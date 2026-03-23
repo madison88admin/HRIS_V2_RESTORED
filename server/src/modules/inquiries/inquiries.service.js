@@ -2,6 +2,8 @@ import Inquiry from './inquiry.model.js';
 import { paginate } from '../../utils/paginate.js';
 import { sendEmail } from '../../utils/email.js';
 import { logger } from '../../utils/logger.js';
+import { createNotification } from '../notifications/notification.service.js';
+import User from '../auth/user.model.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -47,6 +49,27 @@ export const createInquiry = async (data) => {
   } catch (err) {
     logger.error(`Inquiry auto-reply setup failed for ${inquiry.email}: ${err.message}`);
   }
+
+  // Notify admins and HR of new inquiry — non-blocking, fire-and-forget
+  User.find({
+    role: { $in: ['admin', 'super-admin', 'hr'] }
+  }).select('_id').lean()
+    .then(admins =>
+      Promise.allSettled(
+        admins.map(admin =>
+          createNotification(
+            admin._id,
+            'new_inquiry',
+            'New Inquiry Received',
+            inquiry.subject,
+            '/admin/inquiries'
+          )
+        )
+      )
+    )
+    .catch(err =>
+      logger.error(`Inquiry admin notification error: ${err.message}`)
+    );
 
   return inquiry;
 };
