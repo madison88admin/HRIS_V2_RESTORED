@@ -18,6 +18,7 @@ import {
   LogOut,
   Menu,
   X,
+  Settings,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -59,6 +60,7 @@ export default function AdminLayout() {
     { path: '/admin/logs', label: 'Activity Logs', icon: Activity },
     { path: '/admin/announcements', label: 'Announcements', icon: Bell },
     { path: '/admin/reports', label: 'Reports', icon: BarChart3 },
+    { path: '/admin/settings', label: 'Settings', icon: Settings },
   ];
 
   const topNavItems = [{ path: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard }];

@@ -35,6 +35,7 @@ import AdminPreEmployment from '../pages/admin/AdminPreEmployment';
 import AdminPerformance from '../pages/admin/AdminPerformance';
 import AdminOffboarding from '../pages/admin/AdminOffboarding';
 import AdminInquiries from '../pages/admin/AdminInquiries';
+import AdminSettings from '../pages/admin/AdminSettings';
 
 // Pages - Employee
 import EmployeeDashboard from '../pages/employee/EmployeeDashboard';
@@ -175,6 +176,7 @@ export default function AppRouter() {
           <Route path="inquiries" element={<AdminInquiries />} />
           <Route path="pre-employment" element={<AdminPreEmployment />} />
           <Route path="logs" element={<ActivityLogs />} />
+          <Route path="settings" element={<AdminSettings />} />
         </Route>
 
         {/* Employee Routes */}
