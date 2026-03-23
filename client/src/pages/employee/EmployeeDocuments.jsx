@@ -21,6 +21,7 @@ const extractErrorMessage = (error) => {
   return 'Failed to load employee data.';
 };
 
+
 const maskValue = (value) => {
   if (!value) return '****-****';
   const strVal = String(value);
