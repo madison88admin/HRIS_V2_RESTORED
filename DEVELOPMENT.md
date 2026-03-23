@@ -58,7 +58,7 @@ This section reflects the currently implemented runtime behavior and is intended
 | `offboarding` | 🟡 Partial | Admin-only process steps | Offboarding records + in-app notifications; no full system-access automation |
 | `requests` | 🟡 Partial | Employee submit + admin review | Request status updates; no email notification automation |
 | `announcements` | ✅ Implemented | Auth required for reads; audience, priority, active-state filters | Admin CRUD + search/filter/pagination, employee published feed, read tracking (`readBy` + `markAsRead`), in-app notification fan-out |
-| `notifications` | ✅ Implemented | User-scoped reads/writes | In-app notifications only |
+| `notifications` | ✅ Implemented | User-scoped reads/writes | In-app notifications with bell UI wired in Navbar |
 | `reports` | ✅ Implemented | Date/department filters | Dashboard and exports (CSV/PDF), no scheduled email delivery |
 | `logs` | ✅ Implemented | Admin/HR access | Activity audit retrieval/export |
 | `upload` | ✅ Implemented | Multer validation + Supabase config | File persistence and URL handling |
