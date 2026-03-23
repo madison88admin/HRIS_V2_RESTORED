@@ -101,6 +101,7 @@ describe('updateStage() — Bug Condition Exploration (pre-employment gate)', ()
     InterviewSchedule.findOne.mockReturnValue({ lean: vi.fn().mockResolvedValue(null) });
     InterviewSchedule.create.mockResolvedValue({});
     InterviewSchedule.updateMany.mockResolvedValue({});
+    User.findById.mockResolvedValue(makeFakeUser());
   });
 
   // -------------------------------------------------------------------------
@@ -109,7 +110,7 @@ describe('updateStage() — Bug Condition Exploration (pre-employment gate)', ()
   it('Test A: should throw 400 when no PreEmployment record exists for the linked user', async () => {
     // Arrange
     Applicant.findById.mockResolvedValue(makeFakeApplicant());
-    User.findOne.mockResolvedValue(makeFakeUser());
+    User.findById.mockResolvedValue(makeFakeUser());
     PreEmployment.findOne.mockReturnValue({ lean: vi.fn().mockResolvedValue(null) }); // <-- no checklist record
 
     // Act & Assert
@@ -127,7 +128,7 @@ describe('updateStage() — Bug Condition Exploration (pre-employment gate)', ()
   it('Test B: should throw 400 when PreEmployment overallStatus is in-progress with pending required items', async () => {
     // Arrange
     Applicant.findById.mockResolvedValue(makeFakeApplicant());
-    User.findOne.mockResolvedValue(makeFakeUser());
+    User.findById.mockResolvedValue(makeFakeUser());
     PreEmployment.findOne.mockReturnValue({
       lean: vi.fn().mockResolvedValue({
         overallStatus: 'in-progress',
@@ -151,7 +152,11 @@ describe('updateStage() — Bug Condition Exploration (pre-employment gate)', ()
   // -------------------------------------------------------------------------
   it('Test C: should throw 404 when no User record exists for the applicant email', async () => {
     // Arrange
-    Applicant.findById.mockResolvedValue(makeFakeApplicant());
+    Applicant.findById.mockResolvedValue({
+      ...makeFakeApplicant(),
+      userId: null,
+    });
+    User.findById.mockResolvedValue(null);
     User.findOne.mockResolvedValue(null); // <-- no linked user
 
     // Act & Assert

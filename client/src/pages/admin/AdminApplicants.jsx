@@ -15,6 +15,15 @@ import {
 
 // Stage definitions
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
+const TERMINAL_STAGES = ['hired', 'rejected'];
+const VALID_TRANSITIONS = {
+  applied: ['screening', 'rejected'],
+  screening: ['interview', 'rejected'],
+  interview: ['offer', 'rejected'],
+  offer: ['hired', 'rejected'],
+  hired: [],
+  rejected: [],
+};
 const STAGE_COLORS = {
   applied: 'bg-gray-100 text-gray-700',
   screening: 'bg-yellow-100 text-yellow-800',
@@ -25,6 +34,12 @@ const STAGE_COLORS = {
 };
 
 export default function Applicants() {
+  const getAvailableStages = (currentStage) => {
+    return VALID_TRANSITIONS[currentStage] || [];
+  };
+
+  const isTerminalStage = (stage) => TERMINAL_STAGES.includes(stage);
+
   // Main state
   const [applicants, setApplicants] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -122,12 +137,22 @@ export default function Applicants() {
 
   const openStageModal = (applicant) => {
     setStagingApplicant(applicant);
-    setNewStage(applicant.stage);
+    const availableStages = getAvailableStages(applicant.stage);
+    setNewStage(availableStages[0] || '');
     setStageNote('');
     setIsStageModalOpen(true);
   };
 
   const handleStageUpdate = async () => {
+    const availableStages = getAvailableStages(stagingApplicant?.stage);
+    if (!newStage || !availableStages.includes(newStage)) {
+      setToast({
+        message: 'Invalid stage transition for this applicant.',
+        type: 'error',
+      });
+      return;
+    }
+
     if (newStage === stagingApplicant.stage) {
       setIsStageModalOpen(false);
       return;
@@ -156,7 +181,7 @@ export default function Applicants() {
       }
     } catch (err) {
       setToast({
-        message: err.response?.data?.message || 'Failed to update stage.',
+        message: err.response?.data?.error || err.response?.data?.message || 'Failed to update stage.',
         type: 'error',
       });
     } finally {
@@ -330,13 +355,15 @@ export default function Applicants() {
           <Button size="sm" variant="ghost" onClick={() => openDetail(row)}>
             View
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => openStageModal(row)}
-          >
-            Stage
-          </Button>
+          {isTerminalStage(row.stage) ? null : (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => openStageModal(row)}
+            >
+              Stage
+            </Button>
+          )}
           <Button
             size="sm"
             variant="secondary"
@@ -626,16 +653,18 @@ export default function Applicants() {
                   ↓ Offer Letter
                 </button>
               ) : null}
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  setIsDetailOpen(false);
-                  openStageModal(selectedApplicant);
-                }}
-              >
-                Update Stage
-              </Button>
+              {isTerminalStage(selectedApplicant?.stage) ? null : (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setIsDetailOpen(false);
+                    openStageModal(selectedApplicant);
+                  }}
+                >
+                  Update Stage
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 size="sm"
@@ -667,6 +696,31 @@ export default function Applicants() {
       >
         {stagingApplicant && (
           <div className="space-y-4">
+            {(() => {
+              const availableStages = getAvailableStages(stagingApplicant.stage);
+              if (availableStages.length === 0) {
+                return (
+                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                    <p className="text-sm text-gray-600">
+                      This applicant is in a <strong>terminal stage</strong> ({stagingApplicant.stage}) and cannot be moved further.
+                    </p>
+                  </div>
+                );
+              }
+
+              return (
+                <Select
+                  label="Move to Stage"
+                  value={newStage}
+                  onChange={(e) => setNewStage(e.target.value)}
+                  options={availableStages.map((s) => ({
+                    value: s,
+                    label: s.charAt(0).toUpperCase() + s.slice(1),
+                  }))}
+                />
+              );
+            })()}
+
             <p className="text-sm text-gray-600">
               Applicant: <strong>{stagingApplicant.fullName}</strong>
             </p>
@@ -680,16 +734,6 @@ export default function Applicants() {
                 {stagingApplicant.stage}
               </span>
             </p>
-
-            <Select
-              label="Move to Stage"
-              value={newStage}
-              onChange={(e) => setNewStage(e.target.value)}
-              options={STAGES.map((s) => ({
-                value: s,
-                label: s.charAt(0).toUpperCase() + s.slice(1),
-              }))}
-            />
 
             <Input
               label="Note (optional)"
@@ -732,7 +776,7 @@ export default function Applicants() {
                 variant="primary"
                 onClick={handleStageUpdate}
                 isLoading={isSubmittingStage}
-                isDisabled={isSubmittingStage}
+                isDisabled={isSubmittingStage || !newStage}
               >
                 Confirm
               </Button>

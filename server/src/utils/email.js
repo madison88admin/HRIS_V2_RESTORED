@@ -1,15 +1,41 @@
 import { logger } from './logger.js';
 
 export const sendEmail = async ({ to, subject, html }) => {
-  // Placeholder for Brevo email sending
-  // For now, just log the email to console
   try {
-    logger.info(`Email queued for ${to}: "${subject}"`);
-    // In production, integrate Brevo SDK here:
-    // const brevo = new TransactionalEmailsApi();
-    // await brevo.sendTransacEmail({ to, subject, htmlContent: html });
+    const response = await fetch(
+      'https://api.brevo.com/v3/smtp/email',
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'api-key': process.env.BREVO_API_KEY,
+        },
+        body: JSON.stringify({
+          sender: {
+            name: 'Madison 88 HR',
+            email: process.env.BREVO_SENDER_EMAIL ?? 'noreply@madison88.com',
+          },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      throw new Error(`Brevo API error ${response.status}: ${errorBody}`);
+    }
+
+    const result = await response.json();
+    logger.info(
+      `Email sent to ${to}: "${subject}" ` +
+      `(messageId: ${result.messageId ?? 'unknown'})`
+    );
+    return result;
   } catch (err) {
-    logger.error('Email send error:', err);
+    logger.error(`sendEmail failed to ${to}: ${err.message}`);
     throw err;
   }
 };
@@ -94,8 +120,8 @@ export const sendRejectionEmail = async (applicant, jobTitle) => {
     });
     logger.info(`Rejection email sent to ${applicant.email}`);
   } catch (error) {
-    // Fire and forget - never crash stage change
     logger.error(`sendRejectionEmail error: ${error.message}`);
+    throw error;
   }
 };
 

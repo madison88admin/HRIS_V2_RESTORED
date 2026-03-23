@@ -63,24 +63,24 @@ export const createPerformanceEvaluation = async (data) => {
       `${employee.personalInfo?.firstName ?? ''} ${employee.personalInfo?.lastName ?? ''}`.trim() ??
       employee.email
 
-    sendEmail({
-      to: employee.email,
-      subject: 'Performance Evaluation — Action Required',
-      html: `
-        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
-          <h2 style="color:#1a3a5c">Performance Evaluation Created</h2>
-          <p style="color:#4b5563;line-height:1.6">Dear ${empName},</p>
-          <p style="color:#4b5563;line-height:1.6">A performance evaluation has been created for you for the period <strong>${new Date(periodFrom).toLocaleDateString('en-PH')}</strong> to <strong>${new Date(periodTo).toLocaleDateString('en-PH')}</strong>.</p>
-          <p style="color:#4b5563;line-height:1.6">Please log in to complete your self-rating and add your comments.</p>
-          <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Go to My Performance</a>
-          <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
-        </div>
-      `,
-    }).catch(err =>
-      logger.error(
-        `PE notification email error: ${err.message}`
-      )
-    )
+    try {
+      await sendEmail({
+        to: employee.email,
+        subject: 'Performance Evaluation — Action Required',
+        html: `
+          <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+            <h2 style="color:#1a3a5c">Performance Evaluation Created</h2>
+            <p style="color:#4b5563;line-height:1.6">Dear ${empName},</p>
+            <p style="color:#4b5563;line-height:1.6">A performance evaluation has been created for you for the period <strong>${new Date(periodFrom).toLocaleDateString('en-PH')}</strong> to <strong>${new Date(periodTo).toLocaleDateString('en-PH')}</strong>.</p>
+            <p style="color:#4b5563;line-height:1.6">Please log in to complete your self-rating and add your comments.</p>
+            <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Go to My Performance</a>
+            <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+          </div>
+        `,
+      })
+    } catch (err) {
+      logger.error(`PE notification email error: ${err.message}`)
+    }
 
     // Fire-and-forget in-app notification (silent fail)
     createNotification(

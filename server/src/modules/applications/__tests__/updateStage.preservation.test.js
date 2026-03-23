@@ -122,6 +122,9 @@ describe('updateStage() — Preservation (non-buggy inputs unaffected)', () => {
 
     // PreEmployment.findOne uses .lean() chaining in hireApplicant
     PreEmployment.findOne.mockReturnValue({ lean: vi.fn().mockResolvedValue(null) });
+
+    // Job.findById is used with .select() chain in rejection/hire side effects
+    Job.findById.mockReturnValue({ select: vi.fn().mockResolvedValue(makeFakeJob()) });
   });
 
   // -------------------------------------------------------------------------
@@ -162,7 +165,7 @@ describe('updateStage() — Preservation (non-buggy inputs unaffected)', () => {
         updateStage(fakeApplicantId, 'offer', 'admin1', 'Admin One')
       ).rejects.toMatchObject({
         status: 400,
-        message: expect.stringContaining('Cannot skip stages'),
+        message: expect.stringContaining('Invalid transition'),
       });
       expect(PreEmployment.findOne).not.toHaveBeenCalled();
     });
@@ -176,7 +179,7 @@ describe('updateStage() — Preservation (non-buggy inputs unaffected)', () => {
         updateStage(fakeApplicantId, 'applied', 'admin1', 'Admin One')
       ).rejects.toMatchObject({
         status: 400,
-        message: expect.stringContaining('Cannot move backwards'),
+        message: expect.stringContaining('Invalid transition'),
       });
       expect(PreEmployment.findOne).not.toHaveBeenCalled();
     });

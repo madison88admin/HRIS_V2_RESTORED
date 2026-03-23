@@ -30,6 +30,14 @@ dotenv.config();
 
 const app = express();
 
+if (!process.env.BREVO_API_KEY) {
+  logger.warn('BREVO_API_KEY is not set. Email notifications will fail until configured.');
+}
+
+if (!process.env.BREVO_SENDER_EMAIL) {
+  logger.warn('BREVO_SENDER_EMAIL is not set. Using fallback sender in email utility.');
+}
+
 // Connect to MongoDB
 connectDB()
   .then(() => {

@@ -10,8 +10,8 @@ export default function StatusBadge({ status }) {
     screening:      'bg-amber-50 text-amber-700 border-amber-200',
     interview:      'bg-purple-50 text-purple-700 border-purple-200',
     offer:          'bg-green-50 text-green-700 border-green-200',
-    hired:          'bg-green-50 text-green-700 border-green-200',
-    rejected:       'bg-red-50 text-red-700 border-red-200',
+    hired:          'bg-green-100 text-green-800 border-green-300 ring-1 ring-green-300',
+    rejected:       'bg-red-100 text-red-700 border-red-300 ring-1 ring-red-300',
     // Job & Draft statuses
     draft:          'bg-gray-100 text-gray-500 border-gray-200',
     open:           'bg-green-50 text-green-700 border-green-200',
@@ -45,6 +45,8 @@ export default function StatusBadge({ status }) {
     'supervisor-rating': 'Supervisor rating',
     'next-pe': 'Proceed to next PE',
     'regularize': 'For Regularization',
+    hired: '✓ Hired',
+    rejected: '✗ Rejected',
   };
 
   const key = status?.toLowerCase?.() ?? '';

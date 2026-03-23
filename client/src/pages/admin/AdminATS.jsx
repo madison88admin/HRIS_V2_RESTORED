@@ -14,6 +14,15 @@ import {
 } from '../../components/ui';
 
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
+const TERMINAL_STAGES = ['hired', 'rejected'];
+const VALID_TRANSITIONS = {
+  applied: ['screening', 'rejected'],
+  screening: ['interview', 'rejected'],
+  interview: ['offer', 'rejected'],
+  offer: ['hired', 'rejected'],
+  hired: [],
+  rejected: [],
+};
 const STAGE_COLORS = {
   applied: 'bg-slate-50 border-slate-200',
   screening: 'bg-blue-50 border-blue-200',
@@ -58,6 +67,12 @@ const getStageBadgeStatus = (stage) => {
   if (stage === 'offer') return 'offer';
   if (stage === 'screening') return 'screening';
   return 'applied';
+};
+
+const getStageLabel = (stage) => {
+  if (stage === 'hired') return '✓ Hired';
+  if (stage === 'rejected') return '✗ Rejected';
+  return stage ? stage.charAt(0).toUpperCase() + stage.slice(1) : 'Applied';
 };
 
 const normalizeText = (value) => {
@@ -183,6 +198,14 @@ export default function ATS() {
     }));
   }, [jobs]);
 
+  const getAvailableStageOptions = (currentStage) => {
+    const nextStages = VALID_TRANSITIONS[currentStage] || [];
+    return nextStages.map((stage) => ({
+      value: stage,
+      label: stage.charAt(0).toUpperCase() + stage.slice(1),
+    }));
+  };
+
   const tableColumns = useMemo(() => {
     return [
       {
@@ -236,6 +259,13 @@ export default function ATS() {
 
   const handleStageUpdate = async () => {
     if (!newStage || !selectedApp?._id) return;
+
+    const allowedNext = VALID_TRANSITIONS[selectedApp.stage] || [];
+    if (!allowedNext.includes(newStage)) {
+      setToastType('error');
+      setToastMessage('Invalid stage transition for this applicant.');
+      return;
+    }
 
     try {
       setIsUpdatingStage(true);
@@ -502,7 +532,7 @@ export default function ATS() {
                           <p className="text-sm text-slate-700 truncate">{getJobTitle(app.jobId)}</p>
                         </div>
                         <div className="col-span-2">
-                          <Badge status={getStageBadgeStatus(app.stage)} label={app.stage ? app.stage.charAt(0).toUpperCase() + app.stage.slice(1) : 'Applied'} />
+                          <Badge status={getStageBadgeStatus(app.stage)} label={getStageLabel(app.stage)} />
                         </div>
                         <div className="col-span-2">
                           <p className="text-sm text-slate-500">{app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'N/A'}</p>
@@ -523,7 +553,7 @@ export default function ATS() {
                             {[
                               { label: 'Phone', value: app.phone || 'N/A' },
                               { label: 'Applied Date', value: app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'N/A' },
-                              { label: 'Current Stage', value: app.stage ? app.stage.charAt(0).toUpperCase() + app.stage.slice(1) : 'Applied' },
+                              { label: 'Current Stage', value: getStageLabel(app.stage) },
                               { label: 'Cover Letter', value: app.coverLetter ? 'Provided' : 'Not provided' },
                             ].map((field) => (
                               <div key={field.label} className="bg-white rounded-lg px-4 py-3 border border-slate-100">
@@ -560,24 +590,40 @@ export default function ATS() {
                 <div className="p-4 space-y-4 overflow-y-auto max-h-[600px]">
                   <div>
                     <p className="text-[10px] text-slate-400 uppercase tracking-widest mb-2">Current Stage</p>
-                    <Badge status={getStageBadgeStatus(selectedApp.stage)} label={selectedApp.stage ? selectedApp.stage.charAt(0).toUpperCase() + selectedApp.stage.slice(1) : 'Applied'} />
+                    <Badge status={getStageBadgeStatus(selectedApp.stage)} label={getStageLabel(selectedApp.stage)} />
                   </div>
 
                   <div className="border-t border-slate-100" />
 
                   <div>
                     <p className="text-[10px] text-slate-400 uppercase tracking-widest mb-2">Update Stage</p>
-                    <Select label="" name="stage" value={newStage} onChange={(e) => setNewStage(e.target.value)} options={[{ value: '', label: 'Select stage...' }, ...STAGE_OPTIONS]} />
-                    <textarea
-                      value={stageNote}
-                      onChange={(e) => setStageNote(e.target.value)}
-                      placeholder="Optional note..."
-                      rows={2}
-                      className="mt-2 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm resize-none focus:outline-none focus:ring-2 focus:ring-slate-300"
-                    />
-                    <Button onClick={handleStageUpdate} isDisabled={!newStage} isLoading={isUpdatingStage} className="mt-2 w-full">
-                      Update Stage
-                    </Button>
+                    {TERMINAL_STAGES.includes(selectedApp.stage) ? (
+                      <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                        <p className="text-sm text-gray-600">
+                          This applicant is in a <strong>terminal stage</strong> ({selectedApp.stage}) and cannot be moved further.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <Select
+                          label=""
+                          name="stage"
+                          value={newStage}
+                          onChange={(e) => setNewStage(e.target.value)}
+                          options={[{ value: '', label: 'Select stage...' }, ...getAvailableStageOptions(selectedApp.stage)]}
+                        />
+                        <textarea
+                          value={stageNote}
+                          onChange={(e) => setStageNote(e.target.value)}
+                          placeholder="Optional note..."
+                          rows={2}
+                          className="mt-2 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm resize-none focus:outline-none focus:ring-2 focus:ring-slate-300"
+                        />
+                        <Button onClick={handleStageUpdate} isDisabled={!newStage} isLoading={isUpdatingStage} className="mt-2 w-full">
+                          Update Stage
+                        </Button>
+                      </>
+                    )}
                   </div>
 
                   <div className="border-t border-slate-100" />
@@ -652,7 +698,7 @@ export default function ATS() {
                   <div className="flex items-center gap-2 mt-1 flex-wrap">
                     <Badge
                       status={getStageBadgeStatus(selectedApp.stage)}
-                      label={selectedApp.stage || 'applied'}
+                      label={getStageLabel(selectedApp.stage)}
                     />
                     {selectedApp.resumeUrl ? (
                       <a
@@ -692,29 +738,39 @@ export default function ATS() {
 
                 <Card className="bg-slate-50 border border-slate-200 shadow-none">
                   <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-3">Update stage</p>
-                  <Select
-                    label=""
-                    name="stage"
-                    value={newStage}
-                    onChange={(event) => setNewStage(event.target.value)}
-                    options={[{ value: '', label: 'Select new stage...' }, ...STAGE_OPTIONS]}
-                  />
-                  <textarea
-                    value={stageNote}
-                    onChange={(event) => setStageNote(event.target.value)}
-                    placeholder="Optional notes for this stage change"
-                    rows={2}
-                    className="mt-2 w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm resize-none"
-                  />
-                  <div className="mt-2">
-                    <Button
-                      onClick={handleStageUpdate}
-                      isDisabled={!newStage}
-                      isLoading={isUpdatingStage}
-                    >
-                      Update Stage
-                    </Button>
-                  </div>
+                  {TERMINAL_STAGES.includes(selectedApp.stage) ? (
+                    <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                      <p className="text-sm text-gray-600">
+                        This applicant is in a <strong>terminal stage</strong> ({selectedApp.stage}) and cannot be moved further.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <Select
+                        label=""
+                        name="stage"
+                        value={newStage}
+                        onChange={(event) => setNewStage(event.target.value)}
+                        options={[{ value: '', label: 'Select new stage...' }, ...getAvailableStageOptions(selectedApp.stage)]}
+                      />
+                      <textarea
+                        value={stageNote}
+                        onChange={(event) => setStageNote(event.target.value)}
+                        placeholder="Optional notes for this stage change"
+                        rows={2}
+                        className="mt-2 w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm resize-none"
+                      />
+                      <div className="mt-2">
+                        <Button
+                          onClick={handleStageUpdate}
+                          isDisabled={!newStage}
+                          isLoading={isUpdatingStage}
+                        >
+                          Update Stage
+                        </Button>
+                      </div>
+                    </>
+                  )}
                 </Card>
               </div>
 
