@@ -4,6 +4,32 @@ import { logger } from '../../utils/logger.js'
 import { paginate } from '../../utils/paginate.js'
 import { createNotification } from '../notifications/notification.service.js'
 
+const notifyTrainingExpiry = (
+  employeeId,
+  courseName,
+  expiresAt
+) => {
+  if (!employeeId || !expiresAt) return
+
+  try {
+    createNotification(
+      employeeId,
+      'training_expiry',
+      'Training Certificate Expiring Soon',
+      `${courseName} expires on ${new Date(expiresAt).toLocaleDateString('en-PH')}`,
+      '/employee/training'
+    ).catch(err =>
+      logger.error(
+        `Training expiry notification error: ${err.message}`
+      )
+    )
+  } catch (err) {
+    logger.error(
+      `Training expiry notification setup error: ${err.message}`
+    )
+  }
+}
+
 // ── Get all training records (admin) ─────────────
 export const getAllTraining = async (query = {}) => {
   try {
@@ -136,6 +162,13 @@ export const createTraining = async (data) => {
       `Training record created: ${courseName} ` +
       `for employee ${employeeId}`
     )
+
+    notifyTrainingExpiry(
+      employeeId,
+      courseName,
+      record.expiresAt
+    )
+
     return record
   } catch (error) {
     logger.error(`createTraining error: ${error.message}`)
@@ -167,6 +200,13 @@ export const updateTraining = async (id, data) => {
       )
 
     logger.info(`Training record updated: ${id}`)
+
+    notifyTrainingExpiry(
+      record.employeeId,
+      record.courseName,
+      record.expiresAt
+    )
+
     return record
   } catch (error) {
     logger.error(`updateTraining error: ${error.message}`)

@@ -30,9 +30,12 @@ export default function AdminTraining() {
   const [editRecord, setEditRecord]   = useState(null)
   const [form, setForm]               = useState(EMPTY_FORM)
   const [saving, setSaving]           = useState(false)
+  const [certUploading, setCertUploading] = useState(false)
+  const [certFile, setCertFile]       = useState(null)
   const [toast, setToast]             = useState('')
   const [expiringCount, setExpiringCount] = useState(0)
   const [assignMode, setAssignMode] = useState('individual') // 'individual' or 'department'
+  const [expiryFilter, setExpiryFilter] = useState('')
   const departments = [
     ...new Set(
       employees
@@ -93,7 +96,54 @@ export default function AdminTraining() {
 
   useEffect(() => {
     setPage(1)
-  }, [search, statusFilter])
+  }, [search, statusFilter, expiryFilter])
+
+  const handleCertificateUpload = async () => {
+    if (!certFile) {
+      setToast('Please select a certificate file')
+      return
+    }
+
+    try {
+      setCertUploading(true)
+      const formData = new FormData()
+      formData.append('document', certFile)
+      formData.append('documentType', 'certificate')
+
+      const res = await api.post('/upload/documents', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+
+      const documentUrl = res.data?.data?.documentUrl
+      if (!documentUrl) {
+        setToast('Upload succeeded but no document URL was returned')
+        return
+      }
+
+      setForm(prev => ({ ...prev, certUrl: documentUrl }))
+      setCertFile(null)
+      setToast('Certificate uploaded')
+    } catch (err) {
+      setToast(err.response?.data?.error ?? 'Failed to upload certificate')
+    } finally {
+      setCertUploading(false)
+    }
+  }
+
+  const filteredRecords = records.filter((row) => {
+    if (!expiryFilter) return true
+
+    const now = new Date()
+    const expiresAt = row.expiresAt ? new Date(row.expiresAt) : null
+    if (Number.isNaN(expiresAt?.getTime())) return expiryFilter === 'no-expiry'
+
+    const days = Math.floor((expiresAt - now) / (1000 * 60 * 60 * 24))
+
+    if (expiryFilter === 'expiring') return days >= 0 && days <= 30
+    if (expiryFilter === 'expired') return days < 0
+    if (expiryFilter === 'no-expiry') return !row.expiresAt
+    return true
+  })
 
 
   const openCreate = () => {
@@ -408,10 +458,21 @@ export default function AdminTraining() {
           <option value="completed">Completed</option>
           <option value="expired">Expired</option>
         </select>
+        <select
+          value={expiryFilter}
+          onChange={e => setExpiryFilter(e.target.value)}
+          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+        >
+          <option value="">All Expiry</option>
+          <option value="expiring">Expiring within 30 days</option>
+          <option value="expired">Already expired</option>
+          <option value="no-expiry">No expiry date</option>
+        </select>
         <button
           onClick={() => {
             setSearch('')
             setStatusFilter('')
+            setExpiryFilter('')
           }}
           className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[30px] bg-white hover:bg-gray-50"
         >
@@ -423,7 +484,7 @@ export default function AdminTraining() {
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
         <Table
           columns={columns}
-          data={records}
+          data={filteredRecords}
           isLoading={loading}
           emptyMessage="No training records found"
         />
@@ -718,6 +779,22 @@ export default function AdminTraining() {
                   placeholder="https://..."
                   className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
                 />
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                    onChange={e => setCertFile(e.target.files?.[0] ?? null)}
+                    className="block w-full text-[12px] text-gray-600 file:mr-3 file:px-3 file:h-[30px] file:border file:border-gray-200 file:rounded-md file:bg-white file:text-[12px] file:text-gray-600 hover:file:bg-gray-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCertificateUpload}
+                    disabled={certUploading || !certFile}
+                    className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-[#185FA5] bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {certUploading ? 'Uploading...' : 'Upload'}
+                  </button>
+                </div>
               </div>
             </div>
 
