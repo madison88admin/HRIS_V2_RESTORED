@@ -57,7 +57,7 @@ This section reflects the currently implemented runtime behavior and is intended
 | `training` | ✅ Implemented | Admin CRUD + expiry metadata | Cron reminders (admin-facing email); no employee-facing expiry email yet |
 | `offboarding` | 🟡 Partial | Admin-only process steps | Offboarding records + in-app notifications; no full system-access automation |
 | `requests` | 🟡 Partial | Employee submit + admin review | Request status updates; no email notification automation |
-| `inquiries` | 🟡 Partial | Public submit + admin review flow | Backend complete; AdminInquiries UI + public contact form pending Part 2 |
+| `inquiries` | ✅ DONE | Public submit + admin review flow | Backend + frontend complete. Admin inbox, public form, routes wired. |
 | `announcements` | ✅ Implemented | Auth required for reads; audience, priority, active-state filters | Admin CRUD + search/filter/pagination, employee published feed, read tracking (`readBy` + `markAsRead`), in-app notification fan-out |
 | `notifications` | ✅ Implemented | User-scoped reads/writes | In-app notifications with bell UI wired in Navbar |
 | `reports` | ✅ Implemented | Date/department filters | Dashboard and exports (CSV/PDF), no scheduled email delivery |
@@ -76,9 +76,10 @@ This section reflects the currently implemented runtime behavior and is intended
 ### Current Known Gaps (Documented)
 
 1. Job slot decrement and auto-close are not currently executed in the canonical hire stage path.
-2. Inquiries backend is implemented; AdminInquiries UI + public contact form are pending frontend build (Part 2).
-3. Several modules rely on in-app notifications only; email coverage is incomplete by design in current phase.
-4. Onboarding is planned as a separate workflow after hire, not an applicant stage transition.
+2. Priority #3 fully closed.
+3. Straight to Priority #4: Employee Portal Phase 1.
+4. Several modules rely on in-app notifications only; email coverage is incomplete by design in current phase.
+5. Onboarding is planned as a separate workflow after hire, not an applicant stage transition.
 
 ---
 

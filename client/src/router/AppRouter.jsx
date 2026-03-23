@@ -17,6 +17,7 @@ import Home from '../pages/public/Home';
 import Careers from '../pages/public/Careers';
 import AboutUs from '../pages/public/AboutUs';
 import ContactUs from '../pages/public/ContactUs';
+import InquiryForm from '../pages/public/InquiryForm';
 
 // Pages - Admin
 import Dashboard from '../pages/admin/AdminDashboard';
@@ -34,6 +35,7 @@ import AdminRequests from '../pages/admin/AdminRequests';
 import AdminPreEmployment from '../pages/admin/AdminPreEmployment';
 import AdminPerformance from '../pages/admin/AdminPerformance';
 import AdminOffboarding from '../pages/admin/AdminOffboarding';
+import AdminInquiries from '../pages/admin/AdminInquiries';
 
 // Pages - Employee
 import EmployeeDashboard from '../pages/employee/EmployeeDashboard';
@@ -122,6 +124,7 @@ export default function AppRouter() {
           <Route path="/careers" element={<Careers />} />
           <Route path="/about-us" element={<AboutUs />} />
           <Route path="/contact-us" element={<ContactUs />} />
+          <Route path="/inquiries" element={<InquiryForm />} />
           <Route path="/meeting-calendar" element={<MeetingCalendar />} />
         </Route>
 
@@ -171,6 +174,7 @@ export default function AppRouter() {
           <Route path="announcements" element={<Announcements />} />
           <Route path="admins" element={<AdminList />} />
           <Route path="requests" element={<AdminRequests />} />
+          <Route path="inquiries" element={<AdminInquiries />} />
           <Route path="pre-employment" element={<AdminPreEmployment />} />
           <Route path="logs" element={<ActivityLogs />} />
         </Route>
