@@ -89,6 +89,7 @@ export default function Reports() {
   const [isCustomLoading, setIsCustomLoading] = useState(false);
   const [pesoData, setPesoData] = useState([]);
   const [isPesoLoading, setIsPesoLoading] = useState(false);
+  const [dashboardData, setDashboardData] = useState(null);
   const [globalKpi, setGlobalKpi] = useState(null);
   const [globalKpiLoading, setGlobalKpiLoading] = useState(true);
 
@@ -130,6 +131,21 @@ export default function Reports() {
 
     fetchATSTrends();
   }, [activeTab, dateFrom, dateTo, department, status]);
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        const res = await api.get('/reports/dashboard', {
+          params: getFilterParams(),
+        });
+        setDashboardData(res.data?.data || null);
+      } catch (err) {
+        setDashboardData(null);
+      }
+    };
+
+    fetchDashboardData();
+  }, [dateFrom, dateTo, department, status]);
 
   useEffect(() => {
     const fetchDepartments = async () => {
@@ -299,7 +315,7 @@ export default function Reports() {
 
   useEffect(() => {
     if (activeTab === 'peso') fetchPesoReport();
-  }, [activeTab]);
+  }, [activeTab, dateFrom, dateTo, department, status, customFilters.countryOfEmployment]);
 
   const handleExport = async (format) => {
     setIsExporting(format);
@@ -340,8 +356,13 @@ export default function Reports() {
   const atsTrendData =
     (reportData?.atsTrend && reportData.atsTrend.length ? reportData.atsTrend : atsTrend) || [];
   const hiringTrendData =
-    (reportData?.hiringTrend && reportData.hiringTrend.length ? reportData.hiringTrend : hiringTrend) || [];
-  const headcountByDept = reportData?.byDepartment || [];
+    (reportData?.hiringTrend && reportData.hiringTrend.length
+      ? reportData.hiringTrend
+      : (hiringTrend.length ? hiringTrend : (dashboardData?.hiringTrend || []))) || [];
+  const headcountByDept =
+    (reportData?.byDepartment && reportData.byDepartment.length
+      ? reportData.byDepartment
+      : (dashboardData?.byDepartment || []));
 
   const atsBarData = {
     labels: atsTrendData.map((d) => d.month),

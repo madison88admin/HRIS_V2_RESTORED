@@ -81,13 +81,43 @@ const buildMonthBuckets = (rangeStart, rangeEnd) => {
   return buckets;
 };
 
-export const getDashboardStats = async () => {
+export const getDashboardStats = async (filters = {}) => {
   try {
     const now = new Date();
+    const employeeBaseFilter = {
+      role: 'employee',
+      ...buildDateRangeFilter(filters),
+    };
 
-    const employeeTotalQuery = User.countDocuments({ role: 'employee' });
-    const employeeActiveQuery = User.countDocuments({ role: 'employee', isActive: true });
-    const employeeInactiveQuery = User.countDocuments({ role: 'employee', isActive: false });
+    if (filters.department) {
+      employeeBaseFilter.department = filters.department;
+    }
+
+    const employeeTotalQuery = User.countDocuments(employeeBaseFilter);
+    const employeeActiveQuery = User.countDocuments({ ...employeeBaseFilter, isActive: true });
+    const employeeInactiveQuery = User.countDocuments({ ...employeeBaseFilter, isActive: false });
+
+    const byDepartmentQuery = User.aggregate([
+      { $match: employeeBaseFilter },
+      {
+        $group: {
+          _id: { $ifNull: ['$department', '$personalInfo.department'] },
+          total: { $sum: 1 },
+          active: { $sum: { $cond: ['$isActive', 1, 0] } },
+          inactive: { $sum: { $cond: ['$isActive', 0, 1] } },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          department: { $ifNull: ['$_id', 'Unassigned'] },
+          total: 1,
+          active: 1,
+          inactive: 1,
+        },
+      },
+      { $sort: { department: 1 } },
+    ]);
 
     const jobsTotalQuery = Job.countDocuments({});
     const jobsActiveQuery = Job.countDocuments({ status: 'active' });
@@ -119,6 +149,7 @@ export const getDashboardStats = async () => {
       employeeTotal,
       employeeActive,
       employeeInactive,
+      byDepartment,
       jobsTotal,
       jobsActive,
       jobsDraft,
@@ -129,6 +160,7 @@ export const getDashboardStats = async () => {
       employeeTotalQuery,
       employeeActiveQuery,
       employeeInactiveQuery,
+      byDepartmentQuery,
       jobsTotalQuery,
       jobsActiveQuery,
       jobsDraftQuery,
@@ -138,12 +170,14 @@ export const getDashboardStats = async () => {
       upcomingInterviewsQuery,
       recentApplicationsQuery,
       openJobsQuery,
+      getHiringTrend(filters),
     ]);
 
     const stageCounts = rest.slice(0, STAGES.length);
     const upcomingInterviews = rest[STAGES.length];
     const recentApplications = rest[STAGES.length + 1] || [];
     const openJobs = rest[STAGES.length + 2] || [];
+    const hiringTrend = rest[STAGES.length + 3] || [];
 
     const byStage = STAGES.reduce((acc, stage, index) => {
       acc[stage] = stageCounts[index] || 0;
@@ -180,6 +214,8 @@ export const getDashboardStats = async () => {
       interviews: {
         upcoming: upcomingInterviews,
       },
+      byDepartment,
+      hiringTrend,
       recentApplications,
       openJobs,
       recentActivity,
@@ -265,7 +301,7 @@ export const getHeadcountReport = async (filters = {}) => {
         { $match: baseMatch },
         {
           $group: {
-            _id: '$department',
+            _id: { $ifNull: ['$department', '$personalInfo.department'] },
             total: { $sum: 1 },
             active: { $sum: { $cond: ['$isActive', 1, 0] } },
             inactive: { $sum: { $cond: ['$isActive', 0, 1] } },
