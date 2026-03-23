@@ -17,6 +17,7 @@ const notificationSchema = new mongoose.Schema(
         'announcement_posted',
         'training_expiry',
         'new_application',
+        'new_inquiry',
         'request_submitted',
         'pe_created',
         'pe_self_rated',

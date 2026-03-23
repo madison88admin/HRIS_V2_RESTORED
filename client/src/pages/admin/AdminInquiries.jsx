@@ -94,7 +94,7 @@ export default function AdminInquiries() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <PageHeader title="Inquiries" subtitle={`${total} inquiry${total !== 1 ? 'ies' : 'y'} total`} />
+      <PageHeader title="Inquiries" subtitle={`${total} ${total === 1 ? 'inquiry' : 'inquiries'} total`} />
 
       {toast ? (
         <Toast

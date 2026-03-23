@@ -17,7 +17,6 @@ import Home from '../pages/public/Home';
 import Careers from '../pages/public/Careers';
 import AboutUs from '../pages/public/AboutUs';
 import ContactUs from '../pages/public/ContactUs';
-import InquiryForm from '../pages/public/InquiryForm';
 
 // Pages - Admin
 import Dashboard from '../pages/admin/AdminDashboard';
@@ -124,7 +123,6 @@ export default function AppRouter() {
           <Route path="/careers" element={<Careers />} />
           <Route path="/about-us" element={<AboutUs />} />
           <Route path="/contact-us" element={<ContactUs />} />
-          <Route path="/inquiries" element={<InquiryForm />} />
           <Route path="/meeting-calendar" element={<MeetingCalendar />} />
         </Route>
 
