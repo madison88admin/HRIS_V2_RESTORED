@@ -349,8 +349,25 @@ Use case-sensitive search before merging model changes:
 
 ```powershell
 Get-ChildItem -Path server/src -Recurse -File |
-  Select-String -Pattern 'philHealth','philhealth','emergencyContact\.phone','emergencyContact\.contact' -CaseSensitive
+  Select-String -Pattern "philHealth|governmentIds\.philhealth|emergencyContact\.phone|emergencyContact\.contact" -CaseSensitive
 ```
+
+Interpretation guide:
+
+- Any hit on `philHealth` or `emergencyContact.phone` must be fixed before merge.
+- If backend-sensitive files changed and you see no hit for `governmentIds.philhealth` or `emergencyContact.contact`, investigate for missing canonical paths.
+
+### Pre-Merge Checklist
+
+Run this checklist before every merge:
+
+1. Changed files list is reviewed and matches the declared task scope.
+2. Canonical field-name scan is run; no bad forms are present, and correct forms are present where relevant.
+3. API response shape matches `{ success: true, data, total, page, totalPages }` for paginated endpoints.
+4. No `console.log` remains in production paths; Winston logger is used.
+5. Email calls are non-blocking and wrapped in try/catch.
+6. `npm audit` findings are reviewed.
+7. Commit message follows Conventional Commits.
 
 ---
 
