@@ -53,6 +53,7 @@ This section reflects the currently implemented runtime behavior and is intended
 | `interviews` | 🟡 Partial | Admin-driven schedule/status | Interview scheduling; no dedicated outbound interview email flow |
 | `preEmployment` | ✅ Implemented | Required item approvals and `overallStatus === approved` before hire | Gate for hire path; no applicant email on review result |
 | `employees` | ✅ Implemented | Auth + role checks | Profile/doc updates, status updates |
+| Employee Portal (self-svc) | ✅ DONE | EmployeeDocuments.jsx complete with payroll read-only view. EmployeeProfile.jsx all fields wired and saving correctly. |
 | `performance` | 🟡 Partial | Workflow status progression (`self-rating -> supervisor-rating -> acknowledged`) | PE creation email (non-blocking), in-app notifications |
 | `training` | ✅ Implemented | Admin CRUD + expiry metadata | Cron reminders (admin-facing email); no employee-facing expiry email yet |
 | `offboarding` | 🟡 Partial | Admin-only process steps | Offboarding records + in-app notifications; no full system-access automation |

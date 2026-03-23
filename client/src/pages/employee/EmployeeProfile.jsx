@@ -104,6 +104,7 @@ export default function EmployeeProfile() {
           personalEmail: employee.contactInfo?.personalEmail || '',
           companyEmail: employee.contactInfo?.companyEmail || '',
           mainPhone: employee.contactInfo?.mainContactNo || '',
+          altPhone: employee.contactInfo?.emergencyContactNo || '',
           addressLine: employee.contactInfo?.address?.addressLine || '',
           city: employee.contactInfo?.address?.city || '',
           province: employee.contactInfo?.address?.province || '',
@@ -173,6 +174,8 @@ export default function EmployeeProfile() {
           bankName: employee.payrollInfo?.bankName || '',
           accountNumber: employee.payrollInfo?.accountNumber || '',
           accountName: employee.payrollInfo?.accountName || '',
+          accountType: employee.payrollInfo?.accountType || '',
+          bankBranch: employee.payrollInfo?.bankBranch || '',
         });
         setIsEditingBankDetails(true);
         break;
@@ -350,9 +353,7 @@ export default function EmployeeProfile() {
       });
       setShowPasswordSection(false);
     } catch (err) {
-      setToastMessage(
-        err.response?.data?.error ?? 'Failed to change password'
-      );
+      setToastMessage(extractErrorMessage(err));
       setToastType('error');
     } finally {
       setPasswordLoading(false);
@@ -582,11 +583,43 @@ export default function EmployeeProfile() {
             </div>
             <textarea
               placeholder="Address"
-              value={contactForm.address}
-              onChange={(e) => setContactForm({ ...contactForm, address: e.target.value })}
+              value={contactForm.addressLine}
+              onChange={(e) => setContactForm({ ...contactForm, addressLine: e.target.value })}
               rows={3}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            <div className="grid grid-cols-2 gap-4">
+              <input
+                type="text"
+                placeholder="City"
+                value={contactForm.city}
+                onChange={(e) => setContactForm({ ...contactForm, city: e.target.value })}
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <input
+                type="text"
+                placeholder="Province"
+                value={contactForm.province}
+                onChange={(e) => setContactForm({ ...contactForm, province: e.target.value })}
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <input
+                type="text"
+                placeholder="ZIP Code"
+                value={contactForm.zipCode}
+                onChange={(e) => setContactForm({ ...contactForm, zipCode: e.target.value })}
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <input
+                type="text"
+                placeholder="Country"
+                value={contactForm.country}
+                onChange={(e) => setContactForm({ ...contactForm, country: e.target.value })}
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
             <div className="flex gap-2 pt-4">
               <button
                 onClick={() =>
@@ -1298,6 +1331,13 @@ export default function EmployeeProfile() {
               onChange={(e) => setPayrollForm({ ...payrollForm, accountNumber: e.target.value })}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            <input
+              type="text"
+              placeholder="Account Name"
+              value={payrollForm.accountName}
+              onChange={(e) => setPayrollForm({ ...payrollForm, accountName: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
             <div className="flex gap-2 pt-4">
               <button
                 onClick={() =>
@@ -1455,6 +1495,15 @@ export default function EmployeeProfile() {
               }
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            <input
+              type="text"
+              placeholder="Account Name"
+              value={bankDetailsForm.accountName}
+              onChange={(e) =>
+                setBankDetailsForm({ ...bankDetailsForm, accountName: e.target.value })
+              }
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
             <select
               value={bankDetailsForm.accountType}
               onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, accountType: e.target.value })}
@@ -1478,6 +1527,9 @@ export default function EmployeeProfile() {
                     payrollInfo: {
                       bankName: bankDetailsForm.bankName,
                       accountNumber: bankDetailsForm.accountNumber,
+                      accountName: bankDetailsForm.accountName,
+                      accountType: bankDetailsForm.accountType,
+                      bankBranch: bankDetailsForm.bankBranch,
                     },
                   })
                 }
@@ -1499,6 +1551,9 @@ export default function EmployeeProfile() {
             {[
               { key: 'bankName', label: 'Bank Name' },
               { key: 'accountNumber', label: 'Account Number' },
+              { key: 'accountName', label: 'Account Name' },
+              { key: 'accountType', label: 'Account Type' },
+              { key: 'bankBranch', label: 'Bank Branch' },
             ].map((field) => (
               <div key={field.key} className="flex items-center justify-between">
                 <div>
