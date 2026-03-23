@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Copilot Instructions
 > Stack: React 18 + Vite | Node/Express | MongoDB | JWT+AES-256 | Brevo | Supabase
-> Version: v3.1.1 | HEAD: 2fc12dc
+> Version: v3.1.1 | HEAD: 6aa0a35
 
 ---
 
@@ -62,6 +62,45 @@ super-admin | admin | hr | employee | applicant
 - Debounce: 500ms setTimeout/clearTimeout, reset page to 1 on search change
 
 ---
+
+
+---
+
+## NOTIFICATION PATTERN (new modules)
+
+When a new module needs to notify admin/HR on submission:
+
+```javascript
+// In service file — after main save succeeds:
+import { createNotification } from '../notifications/notification.service.js';
+import User from '../auth/user.model.js';
+
+// Query all admins/HR, create notification per user
+User.find({
+  role: { $in: ['admin', 'super-admin', 'hr'] }
+}).select('_id').lean()
+  .then(admins =>
+    Promise.allSettled(
+      admins.map(admin =>
+        createNotification(
+          admin._id,
+          'new_[module]',          // Type: new_inquiry, new_request, etc.
+          '[Title]',               // e.g. 'New Inquiry Received'
+          '[message content]',     // Usually entity subject/title
+          '/admin/[module]'        // Link to admin inbox
+        )
+      )
+    )
+  )
+  .catch(err => logger.error(`[Module] notification error: ${err.message}`));
+```
+
+**Key patterns:**
+- Never await — use `.then().catch()` only (non-blocking, fire-and-forget)
+- Always wrap in try/catch in calling code — never block main API response
+- Type naming: `new_[module]` (e.g. `new_inquiry`, `new_request`)
+- Role filter: `['admin', 'super-admin', 'hr']`
+- Link always points to admin review page
 
 ## BACKLOG — DO NOT TOUCH WITHOUT EXPLICIT INSTRUCTION
 - Job slot decrement on hire
