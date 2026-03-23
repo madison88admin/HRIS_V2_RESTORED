@@ -41,8 +41,9 @@ export default function NotificationBell() {
   const fetchNotifications = async () => {
     try {
       setIsLoading(true);
-      const res = await api.get('/notifications', { params: { limit: 30 } });
-      setNotifications(res.data.data || []);
+      const res = await api.get('/notifications', { params: { limit: 10 } });
+      const list = res.data?.data || [];
+      setNotifications(Array.isArray(list) ? list : []);
     } catch (err) {
       // silent fail
     } finally {
@@ -128,6 +129,7 @@ export default function NotificationBell() {
       {/* Bell Button with Badge */}
       <button
         onClick={handleBellClick}
+        aria-label="Open notifications"
         className="relative p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
       >
         <Bell className="w-5 h-5" />
@@ -173,7 +175,7 @@ export default function NotificationBell() {
                   key={notification._id}
                   onClick={() => handleNotificationClick(notification)}
                   className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 items-start ${
-                    notification.isRead ? 'bg-white' : 'bg-blue-50/40'
+                    notification.isRead ? 'bg-gray-50' : 'bg-white'
                   }`}
                 >
                   {/* Type Icon */}

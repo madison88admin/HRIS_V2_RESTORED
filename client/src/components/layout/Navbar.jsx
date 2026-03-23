@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import NotificationBell from '../ui/NotificationBell';
 
 export default function Navbar() {
   const navigate = useNavigate();
@@ -43,6 +44,7 @@ export default function Navbar() {
             {/* Auth Buttons */}
             {user ? (
               <div className="flex items-center space-x-4">
+                <NotificationBell />
                 <span className="text-[13px] text-gray-700">{user.email}</span>
                 <button
                   onClick={handleLogout}
@@ -107,7 +109,10 @@ export default function Navbar() {
             
             {user ? (
               <>
-                <div className="text-[13px] text-gray-700 py-2">{user.email}</div>
+                <div className="flex items-center justify-between py-2">
+                  <div className="text-[13px] text-gray-700">{user.email}</div>
+                  <NotificationBell />
+                </div>
                 <button
                   onClick={() => {
                     handleLogout();
