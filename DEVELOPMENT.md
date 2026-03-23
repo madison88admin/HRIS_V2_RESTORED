@@ -74,13 +74,26 @@ This section reflects the currently implemented runtime behavior and is intended
 - `client/src/pages/admin/*` -> `applications`, `jobs`, `interviews`, `employees`, `preEmployment`, `performance`, `reports`, `logs`, `training`, `offboarding`, `requests`, `announcements`, `admins`
 - `client/src/pages/employee/*` -> `employees`, `performance`, `requests`, `training`, `announcements`, `notifications`
 
-### Current Known Gaps (Documented)
+### Priority Completion Status
 
-1. Job slot decrement and auto-close are not currently executed in the canonical hire stage path.
-2. Priority #3 fully closed.
-3. Straight to Priority #4: Employee Portal Phase 1.
-4. Several modules rely on in-app notifications only; email coverage is incomplete by design in current phase.
-5. Onboarding is planned as a separate workflow after hire, not an applicant stage transition.
+| Priority | Task | Status | Notes |
+|---|---|---|---|
+| #3 | Contact routing refactor (Inquiry → Contact Us) | ✅ CLOSED | Route `/contact-us` wired, InquiryForm.jsx → ContactUs.jsx |
+| #4 | Employee Portal Phase 1 | ✅ CLOSED | EmployeeDocuments & EmployeeProfile fully wired |
+| #5 | Training module: certificate upload + expiry notifications | ✅ CLOSED | AdminTraining.jsx UI + training.service.js notify helper |
+| #6 | Reports: byDepartment aggregation fix + filter refetch | ✅ CLOSED | Aggregation fixed with $ifNull fallback; filter changes now retrigger fetch; Chart.js wired |
+| #7 Part 1 | Settings backend: singleton module scaffold | ✅ CLOSED | Model, service, controller, routes created + server.js wired |
+| #7 Part 2 | Settings frontend: AdminSettings.jsx | ✅ CLOSED | GET/PATCH /api/settings wired; form persists config; success/error toasts |
+| #8 | Settings: Wire public pages to settings data | 🟡 IN PROGRESS | ContactUs.jsx to fetch GET /api/settings and replace hardcoded values |
+
+### Current Known Gaps & Notes to Fix
+
+1. **Job slot decrement** — Not executed in hire stage path. Backlog item pending business logic confirmation.
+2. **Public pages hardcoded** — Home.jsx, Careers.jsx, ContactUs.jsx still show static text. ContactUs needs immediate wiring to settings (Priority #8). Others in backlog.
+3. **Employee Settings page missing** — Change password + personal notification preferences not yet built. Planned after ContactUs wiring.
+4. **Settings backend fix applied** — updateSettings() upsert logic corrected (was using $setOnInsert improperly; now creates if missing, then updates).
+5. **Email coverage incomplete** — Several modules rely on in-app notifications only; full email automation is phased work by design.
+6. **Onboarding workflow** — Planned as separate process after hire, not applicant stage transition.
 
 ---
 
