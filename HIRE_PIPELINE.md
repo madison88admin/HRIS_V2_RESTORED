@@ -13,17 +13,24 @@ Canonical reference for the applicant-to-employee hire flow. All stages, gates, 
 | 3 | **Interview** | ✅ Done | Interview scheduled via MS Teams. Admin adds scorecard notes after interview. |
 | 4 | **Pre-Employment** | ✅ Done | All required documents must be submitted AND approved by admin before moving to Offer stage. |
 | 5 | **Offer** | ✅ Done | Admin extends offer. Applicant must be at this stage for hire to succeed. Offer letter generated here. |
-| 6 | **Hired** | ✅ Done | Applicant becomes employee. Company email generated. Welcome email sent via Brevo. |
-| 7 | **Onboarding** | 🔲 S9 sprint | New employee completes onboarding checklist. Equipment assigned. System access granted. |
+| 6 | **Hired** | ✅ Done | Applicant becomes employee. User account is activated and welcome email is sent via Brevo. |
+| 7 | **Onboarding** | 🔲 S9 sprint | Post-hire employee workflow (not an applicant stage). New employee completes onboarding checklist. Equipment assigned. System access granted. |
 
 ---
 
 ## Stage Progression Rules
 
-- Stages must advance **in order**: `applied → screening → interview → offer → hired`
-- **Skipping stages is blocked** — e.g. `applied → hired` returns 400 listing the required intermediate stages
-- **Moving backwards is blocked** — e.g. `offer → screening` returns 400
-- **Rejected** is allowed from any stage at any time
+- Stage transitions follow a strict transition map (backend source of truth).
+- Allowed transitions:
+	- `applied -> screening | rejected`
+	- `screening -> interview | rejected`
+	- `interview -> offer | rejected`
+	- `offer -> hired | rejected`
+	- `hired -> (terminal, no transitions)`
+	- `rejected -> (terminal, no transitions)`
+- **Skipping stages is blocked** — e.g. `applied -> hired` returns 400
+- **Moving backwards is blocked** — e.g. `offer -> screening` returns 400
+- **Terminal stages are enforced** — once hired/rejected, no further stage moves are allowed
 
 ---
 
@@ -49,17 +56,27 @@ If any item is pending or rejected → HTTP 400 listing the specific missing ite
 
 ## Hire Flow (Stage 6)
 
-Triggered by `PATCH /api/applications/:id/hire` or `PATCH /api/applications/:id/stage` with `{ newStage: 'hired' }`.
+Primary path: `PATCH /api/applications/:id/stage` with `{ newStage: 'hired' }`.
+
+Legacy endpoint: `PATCH /api/applications/:id/hire` is now a compatibility wrapper that delegates to `updateStage(..., 'hired', ...)`.
 
 What runs on hire:
 
-1. Pre-employment gate check (blocks if not fully approved)
-2. Stage order check (applicant must be at `offer`)
-3. Company email generated — `firstname.lastname@madison88.com` (deduped with numeric suffix if taken)
-4. User record updated → `role: employee`, `isActive: true`, `isVerified: true`, `dateOfEmployment`, `onboardingStatus: pending`
-5. Applicant record updated → `isEmployee: true`, `stage: hired`, TTL (`deletedAt`) removed
-6. Job slots decremented — job auto-closes if slots reach 0
-7. Welcome email sent via Brevo (fire-and-forget, non-blocking)
+1. Transition validation (`offer -> hired` only)
+2. Pre-employment gate check (blocks if not fully approved)
+3. User activation/create flow (`role: employee`, `isActive: true`, `isVerified: true`, `status: active`)
+4. Applicant updated to employee state (`isEmployee: true`, `stage: hired`, TTL removed)
+5. Profile enrichment from application/job data (phone, resume document, employment info)
+6. Welcome email attempted via Brevo using `sendWelcomeEmail()` in a guarded try/catch (non-blocking)
+
+Current implementation note:
+
+- Job slot decrement/auto-close is not currently executed inside the hired stage path.
+
+Onboarding note:
+
+- `hired` is terminal in applicant stage flow.
+- Onboarding is tracked in employee workflows after hire, not as an additional applicant stage transition.
 
 ---
 
@@ -82,10 +99,10 @@ npx vitest run --reporter=verbose src/modules/applications/__tests__/
 
 ## Implementation Notes
 
-- `hireApplicant()` — handles `PATCH /:id/hire`, full hire flow with company email generation
-- `updateStage()` — handles `PATCH /:id/stage`, enforces stage order + pre-employment gate when `newStage === 'hired'`
-- Pre-employment gate uses `linkedUser` variable (not `user`) to avoid shadowing the existing `user` lookup later in the same block
-- `PreEmployment` model is imported once at the bottom of `applications.service.js` alongside `sendWelcomeEmail`
+- `updateStage()` — canonical flow for stage transitions and hire activation logic
+- `hireApplicant()` — compatibility wrapper for `PATCH /:id/hire` that delegates to `updateStage(..., 'hired', ...)`
+- Pre-employment gate uses `linkedUser` lookup before hire side effects run
+- `PreEmployment` and email utilities are imported at module scope in `applications.service.js`
 
 ---
 

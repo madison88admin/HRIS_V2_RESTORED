@@ -39,6 +39,48 @@ Backend runs on `http://localhost:5000`
 
 ---
 
+## Current Module Flow and Progress (March 2026)
+
+This section reflects the currently implemented runtime behavior and is intended as the canonical progress snapshot.
+
+### Flow Summary by Module
+
+| Module | Status | Key Prerequisites/Gates | Key Side Effects |
+|---|---|---|---|
+| `auth` | ✅ Implemented | Valid email, password rules, JWT | Token issuance, role-based access |
+| `applications` | ✅ Implemented | Strict transition map; `offer -> hired` only; pre-employment approval required | Stage history, interview lifecycle, hire activation, rejection/welcome emails (non-blocking) |
+| `jobs` | ✅ Implemented | Job status enum (`draft/active/paused/closed`) | CRUD only; no automatic slot decrement in current hire path |
+| `interviews` | 🟡 Partial | Admin-driven schedule/status | Interview scheduling; no dedicated outbound interview email flow |
+| `preEmployment` | ✅ Implemented | Required item approvals and `overallStatus === approved` before hire | Gate for hire path; no applicant email on review result |
+| `employees` | ✅ Implemented | Auth + role checks | Profile/doc updates, status updates |
+| `performance` | 🟡 Partial | Workflow status progression (`self-rating -> supervisor-rating -> acknowledged`) | PE creation email (non-blocking), in-app notifications |
+| `training` | ✅ Implemented | Admin CRUD + expiry metadata | Cron reminders (admin-facing email); no employee-facing expiry email yet |
+| `offboarding` | 🟡 Partial | Admin-only process steps | Offboarding records + in-app notifications; no full system-access automation |
+| `requests` | 🟡 Partial | Employee submit + admin review | Request status updates; no email notification automation |
+| `announcements` | ✅ Implemented | Auth required for reads; audience, priority, active-state filters | Admin CRUD + search/filter/pagination, employee published feed, read tracking (`readBy` + `markAsRead`), in-app notification fan-out |
+| `notifications` | ✅ Implemented | User-scoped reads/writes | In-app notifications only |
+| `reports` | ✅ Implemented | Date/department filters | Dashboard and exports (CSV/PDF), no scheduled email delivery |
+| `logs` | ✅ Implemented | Admin/HR access | Activity audit retrieval/export |
+| `upload` | ✅ Implemented | Multer validation + Supabase config | File persistence and URL handling |
+| `admins` | ✅ Implemented | Super-admin for management routes | Admin account management; evaluator list for PE |
+
+### Frontend Flow Areas to Backend Mapping
+
+- `client/src/pages/public/*` -> `jobs`, `applications`, `upload`, `interviews` (availability)
+- `client/src/pages/auth/*` -> `auth`
+- `client/src/pages/applicant/*` -> `applications`, `preEmployment`, `interviews`, `notifications`
+- `client/src/pages/admin/*` -> `applications`, `jobs`, `interviews`, `employees`, `preEmployment`, `performance`, `reports`, `logs`, `training`, `offboarding`, `requests`, `announcements`, `admins`
+- `client/src/pages/employee/*` -> `employees`, `performance`, `requests`, `training`, `announcements`, `notifications`
+
+### Current Known Gaps (Documented)
+
+1. Job slot decrement and auto-close are not currently executed in the canonical hire stage path.
+2. Contact form (`public/ContactUs`) has no documented backend endpoint flow in plan docs.
+3. Several modules rely on in-app notifications only; email coverage is incomplete by design in current phase.
+4. Onboarding is planned as a separate workflow after hire, not an applicant stage transition.
+
+---
+
 ## Module Template
 
 Each module should follow this structure:

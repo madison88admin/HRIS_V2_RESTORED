@@ -4,6 +4,13 @@ import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
 import { LoadingSpinner, Button, Badge, Modal, Table, Toast, StatusBadge } from '../../components/ui';
 
+const extractErrorMessage = (err, fallback) => {
+  const message = err?.response?.data?.error;
+  if (typeof message === 'string') return message;
+  if (typeof message?.message === 'string') return message.message;
+  return fallback;
+};
+
 const PRIORITY_COLORS = {
   urgent: 'bg-red-100 text-red-800',
   high: 'bg-orange-100 text-orange-800',
@@ -35,24 +42,53 @@ export default function Announcements() {
   const [isSaving, setIsSaving] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState('success');
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  // Fetch announcements on mount
-  useEffect(() => {
-    fetchAnnouncements();
-  }, []);
+  const [search, setSearch] = useState('');
+  const [filterPriority, setFilterPriority] = useState('all');
+  const [filterAudience, setFilterAudience] = useState('all');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
 
   const fetchAnnouncements = async () => {
     try {
       setIsLoading(true);
       setError('');
-      const response = await api.get('/announcements?limit=50');
+      let query = `/announcements?page=${page}&limit=20`;
+      if (filterPriority !== 'all') query += `&priority=${filterPriority}`;
+      if (filterAudience !== 'all') query += `&targetAudience=${filterAudience}`;
+      if (search.trim()) query += `&search=${encodeURIComponent(search.trim())}`;
+
+      const response = await api.get(query);
       setAnnouncements(response.data?.data || []);
+      setTotalPages(response.data?.totalPages || 1);
+      setTotal(response.data?.total || 0);
     } catch (err) {
-      setError(err?.response?.data?.error || err?.message || 'Failed to load announcements');
+      setError(extractErrorMessage(err, 'Failed to load announcements'));
+      setAnnouncements([]);
     } finally {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchAnnouncements();
+  }, [filterPriority, filterAudience, page]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (page === 1) {
+        fetchAnnouncements();
+      } else {
+        setPage(1);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const openModal = (announcement = null) => {
     if (announcement) {
@@ -89,6 +125,16 @@ export default function Announcements() {
     });
   };
 
+  const openDeleteModal = (announcement) => {
+    setDeleteTarget(announcement);
+    setIsDeleteOpen(true);
+  };
+
+  const closeDeleteModal = () => {
+    setIsDeleteOpen(false);
+    setDeleteTarget(null);
+  };
+
   const handleSave = async () => {
     if (!formData.title || !formData.body) {
       setToastMessage('Title and body are required');
@@ -100,43 +146,39 @@ export default function Announcements() {
       setIsSaving(true);
       if (editingAnnouncement) {
         // Update
-        const response = await api.patch(
-          `/announcements/${editingAnnouncement._id}`,
-          formData
-        );
-        setAnnouncements(
-          announcements.map((a) =>
-            a._id === editingAnnouncement._id ? response.data.data : a
-          )
-        );
+        await api.patch(`/announcements/${editingAnnouncement._id}`, formData);
         setToastMessage('Announcement updated successfully');
       } else {
         // Create
-        const response = await api.post('/announcements', formData);
-        setAnnouncements([response.data.data, ...announcements]);
+        await api.post('/announcements', formData);
         setToastMessage('Announcement created successfully');
       }
       setToastType('success');
       closeModal();
+      fetchAnnouncements();
     } catch (err) {
-      setToastMessage(err?.response?.data?.error || 'Failed to save announcement');
+      setToastMessage(extractErrorMessage(err, 'Failed to save announcement'));
       setToastType('error');
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDelete = async (announcement) => {
-    if (!window.confirm('Delete this announcement? This cannot be undone.')) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget?._id) return;
 
     try {
-      await api.delete(`/announcements/${announcement._id}`);
-      setAnnouncements(announcements.filter((a) => a._id !== announcement._id));
+      setIsDeleting(true);
+      await api.delete(`/announcements/${deleteTarget._id}`);
       setToastMessage('Announcement deleted successfully');
       setToastType('success');
+      closeDeleteModal();
+      fetchAnnouncements();
     } catch (err) {
-      setToastMessage(err?.response?.data?.error || 'Failed to delete announcement');
+      setToastMessage(extractErrorMessage(err, 'Failed to delete announcement'));
       setToastType('error');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -188,7 +230,7 @@ export default function Announcements() {
           </button>
           {user?.role === 'super-admin' ? (
             <button
-              onClick={() => handleDelete(row)}
+              onClick={() => openDeleteModal(row)}
               className="text-red-600 hover:text-red-800 p-1"
               title="Delete"
             >
@@ -233,6 +275,81 @@ export default function Announcements() {
       ) : null}
 
       {/* Table */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{total}</div>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Active</div>
+          <div className="text-2xl font-bold text-[#223B5B]">
+            {announcements.filter((a) => a.isActive).length}
+          </div>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Urgent</div>
+          <div className="text-2xl font-bold text-[#223B5B]">
+            {announcements.filter((a) => a.priority === 'urgent').length}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-3 mb-4 items-center">
+        <input
+          type="text"
+          placeholder="Search title or body..."
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 w-64"
+        />
+
+        <select
+          value={filterPriority}
+          onChange={(e) => {
+            setFilterPriority(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+        >
+          <option value="all">All Priorities</option>
+          <option value="low">Low</option>
+          <option value="normal">Normal</option>
+          <option value="high">High</option>
+          <option value="urgent">Urgent</option>
+        </select>
+
+        <select
+          value={filterAudience}
+          onChange={(e) => {
+            setFilterAudience(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+        >
+          <option value="all">All Audiences</option>
+          <option value="employees">Employees</option>
+          <option value="admins">Admins</option>
+        </select>
+
+        {(search.trim() || filterPriority !== 'all' || filterAudience !== 'all') ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setSearch('');
+              setFilterPriority('all');
+              setFilterAudience('all');
+              setPage(1);
+            }}
+          >
+            Clear
+          </Button>
+        ) : null}
+      </div>
+
       {announcements.length > 0 ? (
         <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
           <table className="w-full">
@@ -270,6 +387,30 @@ export default function Announcements() {
           <p className="text-[13px] text-gray-700">No announcements yet</p>
         </div>
       )}
+
+      {totalPages > 1 ? (
+        <div className="flex justify-center gap-2 mt-4">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+            isDisabled={page === 1}
+          >
+            Previous
+          </Button>
+          <span className="px-3 py-1 text-sm text-gray-600">
+            Page {page} of {totalPages}
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+            isDisabled={page === totalPages}
+          >
+            Next
+          </Button>
+        </div>
+      ) : null}
 
       {/* Modal */}
       {isModalOpen ? (
@@ -359,14 +500,14 @@ export default function Announcements() {
               <Button
                 onClick={closeModal}
                 variant="secondary"
-                disabled={isSaving}
+                isDisabled={isSaving}
               >
                 Cancel
               </Button>
               <Button
                 onClick={handleSave}
                 variant="primary"
-                disabled={isSaving}
+                isDisabled={isSaving}
               >
                 {isSaving ? 'Saving...' : 'Save'}
               </Button>
@@ -374,6 +515,32 @@ export default function Announcements() {
           </div>
         </Modal>
       ) : null}
+
+      <Modal
+        isOpen={isDeleteOpen}
+        onClose={closeDeleteModal}
+        title="Delete Announcement"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600">
+            Delete <strong>"{deleteTarget?.title}"</strong>? This cannot be undone.
+          </p>
+          <div className="flex gap-2 justify-end">
+            <Button variant="secondary" onClick={closeDeleteModal}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={confirmDelete}
+              isLoading={isDeleting}
+              isDisabled={isDeleting}
+            >
+              Delete
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -13,11 +13,12 @@ const createError = (status, message) => {
 
 export const getAnnouncementsController = async (req, res, next) => {
   try {
-    const { limit = 50, page = 1, targetAudience, priority } = req.query;
+    const { limit = 50, page = 1, targetAudience, priority, search } = req.query;
 
     const filters = {};
     if (targetAudience) filters.targetAudience = targetAudience;
     if (priority) filters.priority = priority;
+    if (search) filters.search = search;
 
     const result = await announcementService.getAnnouncements(filters, {
       limit,
@@ -59,13 +60,17 @@ export const createAnnouncementController = async (req, res, next) => {
       });
     }
 
-    const announcement = await announcementService.createAnnouncement(req.user.id, {
-      title,
-      body,
-      targetAudience,
-      priority,
-      isActive,
-    });
+    const announcement = await announcementService.createAnnouncement(
+      req.user.id,
+      req.user.email,
+      {
+        title,
+        body,
+        targetAudience,
+        priority,
+        isActive,
+      }
+    );
 
     // Fan-out notification to all employees/hr users (silent fail)
     try {
@@ -150,6 +155,34 @@ export const deleteAnnouncementController = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Announcement deleted successfully',
+    });
+  } catch (error) {
+    if (error.status === 404) {
+      return res.status(404).json({ error: error.message });
+    }
+    next(error);
+  }
+};
+
+export const getPublishedAnnouncementsController = async (req, res, next) => {
+  try {
+    const result = await announcementService.getPublishedAnnouncements(req.user.id);
+
+    res.status(200).json({
+      success: true,
+      ...result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const markAsReadController = async (req, res, next) => {
+  try {
+    const updated = await announcementService.markAsRead(req.params.id, req.user.id);
+    res.status(200).json({
+      success: true,
+      data: updated,
     });
   } catch (error) {
     if (error.status === 404) {

@@ -29,6 +29,26 @@ const announcementSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+    createdByEmail: {
+      type: String,
+      default: '',
+    },
+    readBy: [
+      {
+        userId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'User',
+        },
+        readAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
   },
   { timestamps: true }
 );
