@@ -23,6 +23,28 @@ const computeStatus = (offboarding) => {
   return anyDone ? 'in-progress' : 'initiated'
 }
 
+// ── Helper — auto-terminate user on offboarding completion ──
+const autoTerminateEmployee = async (employeeId) => {
+  try {
+    await User.findByIdAndUpdate(
+      employeeId,
+      {
+        isActive: false,
+        terminatedAt: new Date(),
+      },
+      { new: true }
+    )
+    logger.info(
+      `Employee ${employeeId} auto-terminated on offboarding completion`
+    )
+  } catch (err) {
+    logger.error(
+      `Auto-terminate failed for employee ${employeeId}: ${err.message}`
+    )
+    // Non-blocking: do not throw or rollback offboarding
+  }
+}
+
 // ── Initiate offboarding ──────────────────────────
 export const initiateOffboarding = async (
   employeeId, adminId, data = {}
@@ -198,6 +220,12 @@ export const updateExitInterview = async (
 
     offboarding.status = computeStatus(offboarding)
     await offboarding.save()
+    
+    // Auto-terminate employee if offboarding is now completed (non-blocking)
+    if (offboarding.status === 'completed') {
+      autoTerminateEmployee(offboarding.employeeId)
+    }
+    
     logger.info(`Exit interview updated for offboarding ${id}`)
     return offboarding
   } catch (error) {
@@ -233,6 +261,12 @@ export const updateAssetReturn = async (
 
     offboarding.status = computeStatus(offboarding)
     await offboarding.save()
+    
+    // Auto-terminate employee if offboarding is now completed (non-blocking)
+    if (offboarding.status === 'completed') {
+      autoTerminateEmployee(offboarding.employeeId)
+    }
+    
     logger.info(
       `Asset ${assetId} updated for offboarding ${id}`
     )
@@ -272,6 +306,12 @@ export const updateSystemAccess = async (
 
     offboarding.status = computeStatus(offboarding)
     await offboarding.save()
+    
+    // Auto-terminate employee if offboarding is now completed (non-blocking)
+    if (offboarding.status === 'completed') {
+      autoTerminateEmployee(offboarding.employeeId)
+    }
+    
     logger.info(
       `System access updated for offboarding ${id}`
     )
@@ -310,6 +350,12 @@ export const updateClearance = async (
 
     offboarding.status = computeStatus(offboarding)
     await offboarding.save()
+    
+    // Auto-terminate employee if offboarding is now completed (non-blocking)
+    if (offboarding.status === 'completed') {
+      autoTerminateEmployee(offboarding.employeeId)
+    }
+    
     logger.info(
       `Clearance ${clearanceId} updated for offboarding ${id}`
     )

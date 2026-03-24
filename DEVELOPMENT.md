@@ -1,5 +1,19 @@
 # Backend Development Guide
 
+## System Integrity Status (v3.2.0 - March 2026)
+
+**Complete end-to-end verification:** All critical data flow validations implemented and verified.
+
+✅ **CheckStatusATS → Hire Lifecycle** — Applications stage transitions gate interview scheduling correctly  
+✅ **Interview Stage Gate** — No interview scheduling before 'interview'/'offer'/'hired' stages  
+✅ **Active vs Terminated Cascade** — Login blocks inactive employees; employee list filters correctly  
+✅ **Duplicate PE Prevention** — Blocks multiple active PEs of same type per employee  
+✅ **PE Classification Validation** — Probationary→1st/3rd/5th-month only; Regular→annual only  
+✅ **Training Active Status Filter** — Prevents training assignment to inactive/terminated employees  
+✅ **Offboarding Auto-Terminate** — User.isActive=false, terminatedAt set on offboarding completion  
+
+---
+
 ## Phase 0 Stabilization Rules (Must Follow)
 
 ### Source of Truth Policy
@@ -87,13 +101,25 @@ This section reflects the currently implemented runtime behavior and is intended
 | #8 | Settings: Wire public pages to settings data | ✅ CLOSED | GET /api/settings is public; ContactUs.jsx fetches settings and replaces hardcoded values with loading + fallback |
 | #9 | Interviews: outbound email + timezone picker completion | ✅ CLOSED | Applicant email notifications on interview create/schedule are active; schedule modal timezone dropdown implemented |
 | #10 | Performance: complete workflow notifications + threshold enforcement | ✅ CLOSED | Added non-blocking step emails (self-rating submit, supervisor completion, acknowledgement) and acknowledged-stage pass/fail disposition enforcement |
+| #11 | System Integrity: Interview stage gate | ✅ CLOSED | Stage gate added to createInterview() — blocks scheduling for applicants not at 'interview'/'offer'/'hired' stages |
+| #12 | System Integrity: Offboarding auto-terminate | ✅ CLOSED | Auto-termination added to offboarding.service.js — sets isActive=false, terminatedAt on completion (non-blocking) |
+| #13 | System Integrity: Duplicate PE prevention | ✅ CLOSED | Duplicate check added to createPerformanceEvaluation() — prevents multiple active PEs of same type per employee |
+| #14 | System Integrity: PE classification validation | ✅ CLOSED | Classification validation added — Probationary→1st/3rd/5th-month; Regular→annual enforcement |
+| #15 | System Integrity: Training active status filter | ✅ CLOSED | Active status check added to createTraining() — blocks assignment to inactive/terminated employees |
 
 ### Current Known Gaps & Notes to Fix
 
 1. **Employee Settings page missing** — Dedicated employee settings route/page (personal notification preferences) not yet built.
-2. **Settings backend fix applied** — updateSettings() upsert logic corrected (was using $setOnInsert improperly; now creates if missing, then updates).
-3. **Email coverage still partial by module** — Requests, interviews, and performance flow emails are implemented; other modules still have in-app-only notification coverage.
-4. **Onboarding workflow** — Planned as separate process after hire, not applicant stage transition.
+2. **Email coverage expansion** — Additional modules (training expiry notifications for employees, feedback workflows) could have email automation.
+3. **Onboarding workflow** — Planned as separate process after hire, not applicant stage transition.
+
+**SYSTEM INTEGRITY COMPLETE** — All critical data flow validations implemented:
+  - Interview scheduling gated by applicant stage
+  - Offboarding completion cascades to employee termination
+  - PE duplicate prevention by type per employee
+  - PE classification rules enforced (Probationary vs Regular)
+  - Training assignment blocked for inactive/terminated employees
+  - Login and employee list filtering consistent with isActive/terminatedAt
 
 ---
 

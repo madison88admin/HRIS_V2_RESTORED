@@ -80,12 +80,46 @@ export const createPerformanceEvaluation = async (data) => {
 
     const employee = await User.findOne({
       _id: employeeId, role: 'employee'
-    }).select('personalInfo email employmentType').lean()
+    }).select('personalInfo email employmentType classification').lean()
 
     if (!employee)
       throw Object.assign(
         new Error('Employee not found'), { status: 404 }
       )
+
+    // Duplicate PE prevention: check for active PE of same type
+    const existingActivePE = await PerformanceEvaluation.findOne({
+      employeeId,
+      evaluationType,
+      status: { $nin: ['completed', 'acknowledged'] },
+    }).lean()
+
+    if (existingActivePE)
+      throw Object.assign(
+        new Error(
+          'An active Performance Evaluation of this type already exists for this employee'
+        ),
+        { status: 409 }
+      )
+
+    // Classification-type validation: enforce PE type eligibility by employee classification
+    const classification = employee.classification ?? 'Regular'
+    const probationaryTypes = ['1st-month', '3rd-month', '5th-month']
+    const regularTypes = ['annual']
+
+    if (classification === 'Probationary' && !probationaryTypes.includes(evaluationType)) {
+      throw Object.assign(
+        new Error('Evaluation type does not match employee classification'),
+        { status: 400 }
+      )
+    }
+
+    if (classification === 'Regular' && !regularTypes.includes(evaluationType)) {
+      throw Object.assign(
+        new Error('Evaluation type does not match employee classification'),
+        { status: 400 }
+      )
+    }
 
     const pe = await PerformanceEvaluation.create({
       employeeId,

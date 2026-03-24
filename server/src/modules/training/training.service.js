@@ -120,12 +120,19 @@ export const createTraining = async (data) => {
 
     // Verify employee exists
     const employee = await User.findById(employeeId)
-      .select('personalInfo.fullName email role')
+      .select('personalInfo.fullName email role isActive terminatedAt')
       .lean()
     if (!employee)
       throw Object.assign(
         new Error('Employee not found'),
         { status: 404 }
+      )
+
+    // Check employee is active and not terminated
+    if (!employee.isActive || employee.terminatedAt)
+      throw Object.assign(
+        new Error('Cannot assign training to an inactive or terminated employee'),
+        { status: 400 }
       )
 
     const record = await TrainingRecord.create({
