@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { Button } from '../../components/ui';
 
@@ -15,11 +15,42 @@ const INITIAL_FORM = {
   message: '',
 };
 
+const FALLBACK_SETTINGS = {
+  siteName: 'Madison 88',
+  contactEmail: 'info@madison88.com',
+  officeAddress: 'Denver, Colorado, United States',
+  officeHours: 'Monday to Friday, 9:00 AM to 6:00 PM',
+};
+
 export default function ContactUs() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [settings, setSettings] = useState(FALLBACK_SETTINGS);
+  const [isSettingsLoading, setIsSettingsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        const response = await api.get('/settings');
+        const data = response?.data?.data || response?.data || {};
+
+        setSettings({
+          siteName: data.siteName || FALLBACK_SETTINGS.siteName,
+          contactEmail: data.contactEmail || FALLBACK_SETTINGS.contactEmail,
+          officeAddress: data.officeAddress || FALLBACK_SETTINGS.officeAddress,
+          officeHours: data.officeHours || FALLBACK_SETTINGS.officeHours,
+        });
+      } catch (err) {
+        setSettings(FALLBACK_SETTINGS);
+      } finally {
+        setIsSettingsLoading(false);
+      }
+    };
+
+    fetchSettings();
+  }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -62,7 +93,7 @@ export default function ContactUs() {
             <div className="flex items-center gap-2 mb-4">
               <span className="w-5 h-px bg-[#2596BE]" />
               <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#2596BE]">
-                Contact Madison 88
+                Contact {settings.siteName}
               </span>
             </div>
             <h1 className="font-serif text-3xl md:text-4xl font-semibold text-[#223B5B] tracking-tight mb-3">
@@ -73,17 +104,20 @@ export default function ContactUs() {
             </p>
 
             <div className="space-y-4 text-sm text-gray-600">
+              {isSettingsLoading ? (
+                <p className="text-xs text-gray-500">Loading contact details...</p>
+              ) : null}
               <div>
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-500 mb-1">Email</p>
-                <p>info@madison88.com</p>
+                <p>{settings.contactEmail}</p>
               </div>
               <div>
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-500 mb-1">Office</p>
-                <p>Denver, Colorado, United States</p>
+                <p>{settings.officeAddress}</p>
               </div>
               <div>
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-500 mb-1">Hours</p>
-                <p>Monday to Friday, 9:00 AM to 6:00 PM</p>
+                <p>{settings.officeHours}</p>
               </div>
             </div>
           </div>

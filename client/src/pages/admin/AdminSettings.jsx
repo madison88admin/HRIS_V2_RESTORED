@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../lib/api';
 import { Button, Toast, PageHeader, LoadingSpinner } from '../../components/ui';
+import { Eye, EyeOff } from 'lucide-react';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -22,6 +23,14 @@ export default function AdminSettings() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [toast, setToast] = useState(null);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [isPasswordLoading, setIsPasswordLoading] = useState(false);
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
 
   /**
    * Fetch settings on component mount
@@ -75,6 +84,51 @@ export default function AdminSettings() {
       setToast({ message: errorMsg, type: 'error' });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (
+      !passwordForm.currentPassword ||
+      !passwordForm.newPassword ||
+      !passwordForm.confirmPassword
+    ) {
+      setToast({ message: 'All password fields are required', type: 'error' });
+      return;
+    }
+
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setToast({ message: 'New passwords do not match', type: 'error' });
+      return;
+    }
+
+    if (passwordForm.newPassword.length < 8) {
+      setToast({ message: 'New password must be at least 8 characters', type: 'error' });
+      return;
+    }
+
+    try {
+      setIsPasswordLoading(true);
+      await api.patch('/auth/change-password', {
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+
+      setToast({ message: 'Password changed successfully', type: 'success' });
+      setPasswordForm({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+      });
+      setShowCurrentPw(false);
+      setShowNewPw(false);
+    } catch (err) {
+      setToast({
+        message: extractErrorMessage(err, 'Failed to change password'),
+        type: 'error',
+      });
+    } finally {
+      setIsPasswordLoading(false);
     }
   };
 
@@ -188,6 +242,94 @@ export default function AdminSettings() {
               isDisabled={isSaving}
             >
               Save Changes
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg border border-gray-200 p-6 mt-6 max-w-2xl">
+        <h2 className="text-[14px] font-semibold text-[#1a3a5c] mb-4">Change Password</h2>
+
+        <div className="space-y-4">
+          <div>
+            <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
+              Current password
+            </label>
+            <div className="relative">
+              <input
+                type={showCurrentPw ? 'text' : 'password'}
+                value={passwordForm.currentPassword}
+                onChange={(e) =>
+                  setPasswordForm((prev) => ({
+                    ...prev,
+                    currentPassword: e.target.value,
+                  }))
+                }
+                className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                placeholder="Enter current password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPw((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+              >
+                {showCurrentPw ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
+              New password
+            </label>
+            <div className="relative">
+              <input
+                type={showNewPw ? 'text' : 'password'}
+                value={passwordForm.newPassword}
+                onChange={(e) =>
+                  setPasswordForm((prev) => ({
+                    ...prev,
+                    newPassword: e.target.value,
+                  }))
+                }
+                className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                placeholder="Min 8 characters"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPw((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+              >
+                {showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
+              Confirm new password
+            </label>
+            <input
+              type="password"
+              value={passwordForm.confirmPassword}
+              onChange={(e) =>
+                setPasswordForm((prev) => ({
+                  ...prev,
+                  confirmPassword: e.target.value,
+                }))
+              }
+              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              placeholder="Re-enter new password"
+            />
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-gray-200">
+            <Button
+              onClick={handleChangePassword}
+              isLoading={isPasswordLoading}
+              isDisabled={isPasswordLoading}
+            >
+              Change Password
             </Button>
           </div>
         </div>

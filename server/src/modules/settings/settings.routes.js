@@ -9,12 +9,10 @@ const router = Router();
 
 /**
  * @route GET /api/settings
- * @access Admin/Super-admin/HR
+ * @access Public
  */
 router.get(
   '/',
-  verifyToken,
-  requireRole('admin', 'super-admin', 'hr'),
   getSettingsController
 );
 
