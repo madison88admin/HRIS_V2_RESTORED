@@ -88,10 +88,10 @@ const sendFailDispositionNotifications = (pe) => {
 
         await sendEmail({
           to: employee.email,
-          subject: 'Performance Evaluation Result — Action Required',
+          subject: 'Performance Evaluation Rejected — Action Required',
           html: `
             <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
-              <h2 style="color:#1a3a5c">Performance Evaluation Result — Action Required</h2>
+              <h2 style="color:#1a3a5c">Performance Evaluation Rejected — Action Required</h2>
               <p style="color:#4b5563;line-height:1.6">Dear ${employeeName},</p>
               <p style="color:#4b5563;line-height:1.6">Your performance evaluation result requires your attention.</p>
               <p style="color:#4b5563;line-height:1.6"><strong>Evaluation Type:</strong> ${getEvaluationTypeLabel(pe.evaluationType)}</p>
