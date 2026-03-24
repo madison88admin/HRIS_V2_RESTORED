@@ -1,4 +1,5 @@
 import Request from './request.model.js';
+import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { sendEmail } from '../../utils/email.js';
 
@@ -15,6 +16,21 @@ export const createRequest = async (
   try {
     if (!type || !subject || !message)
       throw createError(400, 'type, subject and message are required');
+
+    const employee = await User.findOne({
+      _id: userId,
+      role: 'employee',
+    }).select('isActive terminatedAt').lean();
+
+    if (!employee)
+      throw createError(404, 'Employee not found');
+
+    if (!employee.isActive || employee.terminatedAt)
+      throw createError(
+        400,
+        'Inactive or terminated employees cannot submit requests'
+      );
+
     const request = await Request.create({
       userId,
       type,

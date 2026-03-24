@@ -78,14 +78,79 @@ export const createPerformanceEvaluation = async (data) => {
       periodFrom, periodTo, adminId,
     } = data
 
+    const normalizedPeriodFrom = new Date(periodFrom)
+    const normalizedPeriodTo = new Date(periodTo)
+
+    if (
+      Number.isNaN(normalizedPeriodFrom.getTime()) ||
+      Number.isNaN(normalizedPeriodTo.getTime())
+    ) {
+      throw Object.assign(
+        new Error('Invalid evaluation period dates'),
+        { status: 400 }
+      )
+    }
+
+    if (normalizedPeriodFrom >= normalizedPeriodTo) {
+      throw Object.assign(
+        new Error('periodFrom must be earlier than periodTo'),
+        { status: 400 }
+      )
+    }
+
     const employee = await User.findOne({
       _id: employeeId, role: 'employee'
-    }).select('personalInfo email employmentType classification').lean()
+    }).select(
+      'personalInfo email employmentType classification isActive terminatedAt'
+    ).lean()
 
     if (!employee)
       throw Object.assign(
         new Error('Employee not found'), { status: 404 }
       )
+
+    if (!employee.isActive || employee.terminatedAt) {
+      throw Object.assign(
+        new Error('Cannot create Performance Evaluation for an inactive or terminated employee'),
+        { status: 400 }
+      )
+    }
+
+    if (evaluationType === 'annual') {
+      const fiscalYear = normalizedPeriodFrom.getUTCFullYear()
+      const fiscalYearStart = new Date(Date.UTC(fiscalYear, 0, 1, 0, 0, 0, 0))
+      const fiscalYearEnd = new Date(Date.UTC(fiscalYear, 11, 31, 23, 59, 59, 999))
+
+      const existingAnnualPE = await PerformanceEvaluation.findOne({
+        employeeId,
+        evaluationType: 'annual',
+        periodFrom: { $lte: fiscalYearEnd },
+        periodTo: { $gte: fiscalYearStart },
+      }).lean()
+
+      if (existingAnnualPE) {
+        throw Object.assign(
+          new Error(
+            `An annual Performance Evaluation already exists for fiscal year ${fiscalYear}`
+          ),
+          { status: 409 }
+        )
+      }
+    }
+
+    const overlappingPE = await PerformanceEvaluation.findOne({
+      employeeId,
+      status: { $nin: ['completed', 'acknowledged'] },
+      periodFrom: { $lt: normalizedPeriodTo },
+      periodTo: { $gt: normalizedPeriodFrom },
+    }).lean()
+
+    if (overlappingPE) {
+      throw Object.assign(
+        new Error('Evaluation period overlaps with an existing active Performance Evaluation'),
+        { status: 400 }
+      )
+    }
 
     // Duplicate PE prevention: check for active PE of same type
     const existingActivePE = await PerformanceEvaluation.findOne({
@@ -125,8 +190,8 @@ export const createPerformanceEvaluation = async (data) => {
       employeeId,
       evaluatorId,
       evaluationType,
-      periodFrom: new Date(periodFrom),
-      periodTo:   new Date(periodTo),
+      periodFrom: normalizedPeriodFrom,
+      periodTo: normalizedPeriodTo,
       classification: employee.employmentType ?? 'Rank & File',
       status: 'self-rating',
     })

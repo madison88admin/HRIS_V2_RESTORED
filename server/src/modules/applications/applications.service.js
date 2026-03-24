@@ -432,24 +432,39 @@ export const updateStage = async (
       // ════════════════════════════════════════
       try {
         if (applicant.jobId) {
-          const hiredJob = await Job.findById(applicant.jobId);
-          if (hiredJob) {
-            // Prefer availableSlots when present; fallback to slots.
-            const slotField = typeof hiredJob.availableSlots === 'number'
-              ? 'availableSlots'
-              : 'slots';
-            const currentSlots = Number.isFinite(hiredJob[slotField])
-              ? hiredJob[slotField]
+          let decrementedJob = await Job.findOneAndUpdate(
+            { _id: applicant.jobId, availableSlots: { $gt: 0 } },
+            { $inc: { availableSlots: -1 } },
+            { new: true }
+          );
+
+          let slotField = 'availableSlots';
+
+          if (!decrementedJob) {
+            decrementedJob = await Job.findOneAndUpdate(
+              { _id: applicant.jobId, slots: { $gt: 0 } },
+              { $inc: { slots: -1 } },
+              { new: true }
+            );
+            slotField = 'slots';
+          }
+
+          if (decrementedJob) {
+            const remainingSlots = Number.isFinite(decrementedJob[slotField])
+              ? decrementedJob[slotField]
               : 0;
-            const nextSlots = Math.max(0, currentSlots - 1);
 
-            hiredJob[slotField] = nextSlots;
-
-            if (nextSlots === 0) {
-              hiredJob.status = 'closed';
+            if (remainingSlots === 0 && decrementedJob.status !== 'closed') {
+              await Job.findByIdAndUpdate(
+                applicant.jobId,
+                { status: 'closed' },
+                { new: false }
+              );
             }
-
-            await hiredJob.save();
+          } else {
+            logger.warn(
+              `Job slot decrement skipped for applicant ${applicant._id}: no slots available`
+            );
           }
         }
       } catch (slotErr) {
