@@ -4,6 +4,21 @@
 
 **Complete end-to-end verification:** All critical data flow validations implemented and verified.
 
+## Release Snapshot (March 24, 2026)
+
+- ✅ Phase 2.3 released to `main`: centralized safe error responses (`{ error: 'string' }`).
+- ✅ Phase 2.4 released to `main`: JWT JTI blacklist session invalidation with fail-safe logout.
+- ✅ Phase 2.6 released to `main`: company email auto-assign, explicit PE rejection email wording, training expiry admin/HR email alerts.
+- ✅ Production release merged to `main` with release title:
+  - `release: Phase 2.3 + 2.4 + 2.6 - production release for Madison 88`
+
+## Continue Next
+
+- 🔄 Continue with **Phase 2.5: Input Validation Hardening**
+  - Part 1: auth + applications validators
+  - Part 2: interviews + reports validators
+  - Part 3: remaining modules + full regression
+
 ✅ **CheckStatusATS → Hire Lifecycle** — Applications stage transitions gate interview scheduling correctly  
 ✅ **Interview Stage Gate** — No interview scheduling before 'interview'/'offer'/'hired' stages  
 ✅ **Active vs Terminated Cascade** — Login blocks inactive employees; employee list filters correctly  

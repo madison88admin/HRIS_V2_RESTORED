@@ -67,11 +67,14 @@ What runs on hire:
 3. User activation/create flow (`role: employee`, `isActive: true`, `isVerified: true`, `status: active`)
 4. Applicant updated to employee state (`isEmployee: true`, `stage: hired`, TTL removed)
 5. Profile enrichment from application/job data (phone, resume document, employment info)
-6. Welcome email attempted via Brevo using `sendWelcomeEmail()` in a guarded try/catch (non-blocking)
+6. Company email auto-assigned on hire using generated unique format (domain-configurable)
+7. Job slot decremented atomically and auto-close applied when slots reach zero
+8. Welcome email attempted via Brevo using `sendWelcomeEmail()` in a guarded try/catch (non-blocking)
 
 Current implementation note:
 
-- Job slot decrement/auto-close is not currently executed inside the hired stage path.
+- Job slot decrement/auto-close is executed inside the hired stage path.
+- Company email is auto-generated and stored in user `contactInfo.companyEmail` on hire.
 
 Onboarding note:
 
