@@ -49,7 +49,7 @@ This section reflects the currently implemented runtime behavior and is intended
 |---|---|---|---|
 | `auth` | ✅ Implemented | Valid email, password rules, JWT | Token issuance, role-based access |
 | `applications` | ✅ Implemented | Strict transition map; `offer -> hired` only; pre-employment approval required | Stage history, interview lifecycle, hire activation, rejection/welcome emails (non-blocking) |
-| `jobs` | ✅ Implemented | Job status enum (`draft/active/paused/closed`) | CRUD only; no automatic slot decrement in current hire path |
+| `jobs` | ✅ Implemented | Job status enum (`draft/active/paused/closed`) | CRUD + slot decrement on hire now implemented and active |
 | `interviews` | 🟡 Partial | Admin-driven schedule/status | Interview scheduling; no dedicated outbound interview email flow |
 | `preEmployment` | ✅ Implemented | Required item approvals and `overallStatus === approved` before hire | Gate for hire path; no applicant email on review result |
 | `employees` | ✅ Implemented | Auth + role checks | Profile/doc updates, status updates |
@@ -83,17 +83,16 @@ This section reflects the currently implemented runtime behavior and is intended
 | #5 | Training module: certificate upload + expiry notifications | ✅ CLOSED | AdminTraining.jsx UI + training.service.js notify helper |
 | #6 | Reports: byDepartment aggregation fix + filter refetch | ✅ CLOSED | Aggregation fixed with $ifNull fallback; filter changes now retrigger fetch; Chart.js wired |
 | #7 Part 1 | Settings backend: singleton module scaffold | ✅ CLOSED | Model, service, controller, routes created + server.js wired |
-| #7 Part 2 | Settings frontend: AdminSettings.jsx | ✅ CLOSED | GET/PATCH /api/settings wired; form persists config; success/error toasts |
-| #8 | Settings: Wire public pages to settings data | 🟡 IN PROGRESS | ContactUs.jsx to fetch GET /api/settings and replace hardcoded values |
+| #7 Part 2 | Settings frontend: AdminSettings.jsx | ✅ CLOSED | GET/PATCH /api/settings wired; admin password change section added with validation/toast/loading |
+| #8 | Settings: Wire public pages to settings data | ✅ CLOSED | GET /api/settings is public; ContactUs.jsx fetches settings and replaces hardcoded values with loading + fallback |
 
 ### Current Known Gaps & Notes to Fix
 
 1. **Job slot decrement** — Not executed in hire stage path. Backlog item pending business logic confirmation.
-2. **Public pages hardcoded** — Home.jsx, Careers.jsx, ContactUs.jsx still show static text. ContactUs needs immediate wiring to settings (Priority #8). Others in backlog.
-3. **Employee Settings page missing** — Change password + personal notification preferences not yet built. Planned after ContactUs wiring.
-4. **Settings backend fix applied** — updateSettings() upsert logic corrected (was using $setOnInsert improperly; now creates if missing, then updates).
-5. **Email coverage incomplete** — Several modules rely on in-app notifications only; full email automation is phased work by design.
-6. **Onboarding workflow** — Planned as separate process after hire, not applicant stage transition.
+2. **Employee Settings page missing** — Dedicated employee settings route/page (personal notification preferences) not yet built.
+3. **Settings backend fix applied** — updateSettings() upsert logic corrected (was using $setOnInsert improperly; now creates if missing, then updates).
+4. **Email coverage incomplete** — Several modules rely on in-app notifications only; full email automation is phased work by design.
+5. **Onboarding workflow** — Planned as separate process after hire, not applicant stage transition.
 
 ---
 

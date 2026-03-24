@@ -426,6 +426,36 @@ export const updateStage = async (
         logger.error(`Failed to remove applicant TTL: ${ttlErr.message}`);
         // Don't throw — hire continues even if TTL update fails
       }
+
+      // ════════════════════════════════════════
+      // STEP 4 — Decrement job slots after successful hire
+      // ════════════════════════════════════════
+      try {
+        if (applicant.jobId) {
+          const hiredJob = await Job.findById(applicant.jobId);
+          if (hiredJob) {
+            // Prefer availableSlots when present; fallback to slots.
+            const slotField = typeof hiredJob.availableSlots === 'number'
+              ? 'availableSlots'
+              : 'slots';
+            const currentSlots = Number.isFinite(hiredJob[slotField])
+              ? hiredJob[slotField]
+              : 0;
+            const nextSlots = Math.max(0, currentSlots - 1);
+
+            hiredJob[slotField] = nextSlots;
+
+            if (nextSlots === 0) {
+              hiredJob.status = 'closed';
+            }
+
+            await hiredJob.save();
+          }
+        }
+      } catch (slotErr) {
+        logger.error(`Job slot decrement failed for applicant ${applicant._id}: ${slotErr.message}`);
+        // Non-blocking by design: do not fail or rollback hire.
+      }
     }
 
     await applicant.save();

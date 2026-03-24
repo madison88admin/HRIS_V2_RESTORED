@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Copilot Instructions
 > Stack: React 18 + Vite | Node/Express | MongoDB | JWT+AES-256 | Brevo | Supabase
-> Version: v3.1.1 | HEAD: 904bd0f
+> Version: v3.1.1 | HEAD: d6d220f
 
 ---
 
@@ -103,7 +103,5 @@ User.find({
 - Link always points to admin review page
 
 ## BACKLOG — DO NOT TOUCH WITHOUT EXPLICIT INSTRUCTION
-- Job slot decrement on hire
 - Offer letter PDF generation
 - Token blacklist / JTI
-- byDepartment filter bug in reports
