@@ -1,5 +1,6 @@
 import Request from './request.model.js';
 import { logger } from '../../utils/logger.js';
+import { sendEmail } from '../../utils/email.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -68,6 +69,60 @@ export const updateRequestStatus = async (
       { new: true, runValidators: true }
     );
     if (!updated) throw createError(404, 'Request not found');
+
+    // Send status notification emails (non-blocking, fire-and-forget)
+    if (status === 'approved' || status === 'rejected') {
+      try {
+        // Fetch full request with user details
+        const fullRequest = await Request.findById(requestId).populate(
+          'userId',
+          'email personalInfo.givenName personalInfo.surname'
+        );
+
+        if (fullRequest && fullRequest.userId?.email) {
+          const userName =
+            fullRequest.userId.personalInfo?.givenName ||
+            fullRequest.userId.personalInfo?.surname ||
+            'Employee';
+          const typeLabel =
+            fullRequest.type.charAt(0).toUpperCase() +
+            fullRequest.type.slice(1);
+          const subject =
+            status === 'approved'
+              ? 'Your Request Has Been Approved'
+              : 'Your Request Has Been Denied';
+
+          const adminNoteSection = fullRequest.adminNote
+            ? `<p><strong>Admin Notes:</strong> ${fullRequest.adminNote}</p>`
+            : '';
+
+          const html = `
+            <h2>${subject}</h2>
+            <p>Hi ${userName},</p>
+            <p>Your request has been reviewed and ${status}.</p>
+            <ul>
+              <li><strong>Request Type:</strong> ${typeLabel}</li>
+              <li><strong>Subject:</strong> ${fullRequest.subject}</li>
+              <li><strong>Status:</strong> ${status.charAt(0).toUpperCase() + status.slice(1)}</li>
+            </ul>
+            ${adminNoteSection}
+            <p>Please contact HR if you have any questions about this decision.</p>
+          `;
+
+          await sendEmail({
+            to: fullRequest.userId.email,
+            subject,
+            html,
+          });
+        }
+      } catch (emailErr) {
+        logger.error(
+          `Request status email failed for request ${requestId}: ${emailErr.message}`
+        );
+        // Non-blocking: do not throw or rollback status update
+      }
+    }
+
     return updated;
   } catch (error) {
     logger.error(`Update request error: ${error.message}`);

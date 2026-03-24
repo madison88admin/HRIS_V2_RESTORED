@@ -57,7 +57,7 @@ This section reflects the currently implemented runtime behavior and is intended
 | `performance` | 🟡 Partial | Workflow status progression (`self-rating -> supervisor-rating -> acknowledged`) | PE creation email (non-blocking), in-app notifications |
 | `training` | ✅ Implemented | Admin CRUD + expiry metadata | Cron reminders (admin-facing email); no employee-facing expiry email yet |
 | `offboarding` | 🟡 Partial | Admin-only process steps | Offboarding records + in-app notifications; no full system-access automation |
-| `requests` | 🟡 Partial | Employee submit + admin review | Request status updates; no email notification automation |
+| `requests` | ✅ Implemented | Employee submit + admin review | Email automation complete — employee notified on approval and denial. |
 | `inquiries` | ✅ DONE | Public submit + admin review flow | Backend + frontend complete. Admin inbox, public form, routes wired. In-app notifications to admin/HR on new submission (non-blocking). |
 | `announcements` | ✅ Implemented | Auth required for reads; audience, priority, active-state filters | Admin CRUD + search/filter/pagination, employee published feed, read tracking (`readBy` + `markAsRead`), in-app notification fan-out |
 | `notifications` | ✅ Implemented | User-scoped reads/writes | In-app notifications with bell UI wired in Navbar |
