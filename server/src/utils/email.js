@@ -1,7 +1,18 @@
 import { logger } from './logger.js';
 
+const shouldBypassEmailSend = () => (
+  process.env.NODE_ENV === 'test' ||
+  process.env.VITEST === 'true' ||
+  process.env.MOCK_EMAILS === 'true'
+);
+
 export const sendEmail = async ({ to, subject, html }) => {
   try {
+    if (shouldBypassEmailSend()) {
+      logger.info(`Email send mocked in test mode to ${to}: "${subject}"`);
+      return { messageId: 'mocked-test-email', mocked: true };
+    }
+
     const response = await fetch(
       'https://api.brevo.com/v3/smtp/email',
       {

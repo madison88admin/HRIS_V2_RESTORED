@@ -1,4 +1,6 @@
 import jwt from 'jsonwebtoken';
+import TokenBlacklist from '../modules/auth/tokenBlacklist.model.js';
+import { logger } from '../utils/logger.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -7,7 +9,7 @@ const createError = (status, message) => {
 };
 
 // Verify JWT token from Authorization header.
-export const verifyToken = (req, res, next) => {
+export const verifyToken = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader?.startsWith('Bearer ')) {
@@ -17,6 +19,23 @@ export const verifyToken = (req, res, next) => {
   const token = authHeader.split(' ')[1];
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // Backward compatibility: old tokens may not have jti.
+    if (decoded?.jti) {
+      try {
+        const revoked = await TokenBlacklist.findOne({ jti: decoded.jti })
+          .select('_id')
+          .lean();
+
+        if (revoked) {
+          return next(createError(401, 'Session expired. Please log in again.'));
+        }
+      } catch (blacklistQueryError) {
+        // Fail open to avoid auth outages due to transient DB issues.
+        logger.error(`Token blacklist check failed: ${blacklistQueryError.message}`);
+      }
+    }
+
     req.user = decoded; // { id, role, email }
     next();
   } catch (err) {
