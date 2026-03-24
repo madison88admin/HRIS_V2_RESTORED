@@ -50,11 +50,11 @@ This section reflects the currently implemented runtime behavior and is intended
 | `auth` | ✅ Implemented | Valid email, password rules, JWT | Token issuance, role-based access |
 | `applications` | ✅ Implemented | Strict transition map; `offer -> hired` only; pre-employment approval required | Stage history, interview lifecycle, hire activation, rejection/welcome emails (non-blocking) |
 | `jobs` | ✅ Implemented | Job status enum (`draft/active/paused/closed`) | CRUD + slot decrement on hire now implemented and active |
-| `interviews` | 🟡 Partial | Admin-driven schedule/status | Interview scheduling; no dedicated outbound interview email flow |
+| `interviews` | ✅ Implemented | Admin-driven schedule/status | Interview scheduling flow complete with timezone picker UI and outbound applicant email on create/schedule (non-blocking) |
 | `preEmployment` | ✅ Implemented | Required item approvals and `overallStatus === approved` before hire | Gate for hire path; no applicant email on review result |
 | `employees` | ✅ Implemented | Auth + role checks | Profile/doc updates, status updates |
 | Employee Portal (self-svc) | ✅ DONE | EmployeeDocuments.jsx complete with payroll read-only view. EmployeeProfile.jsx all fields wired and saving correctly. |
-| `performance` | 🟡 Partial | Workflow status progression (`self-rating -> supervisor-rating -> acknowledged`) | PE creation email (non-blocking), in-app notifications |
+| `performance` | ✅ Implemented | Workflow status progression (`self-rating -> supervisor-rating -> acknowledged`) | Full PE notifications: in-app + non-blocking emails (create, self-rating submit, supervisor completion, acknowledgement) with threshold/disposition enforcement |
 | `training` | ✅ Implemented | Admin CRUD + expiry metadata | Cron reminders (admin-facing email); no employee-facing expiry email yet |
 | `offboarding` | 🟡 Partial | Admin-only process steps | Offboarding records + in-app notifications; no full system-access automation |
 | `requests` | ✅ Implemented | Employee submit + admin review | Email automation complete — employee notified on approval and denial. |
@@ -85,14 +85,15 @@ This section reflects the currently implemented runtime behavior and is intended
 | #7 Part 1 | Settings backend: singleton module scaffold | ✅ CLOSED | Model, service, controller, routes created + server.js wired |
 | #7 Part 2 | Settings frontend: AdminSettings.jsx | ✅ CLOSED | GET/PATCH /api/settings wired; admin password change section added with validation/toast/loading |
 | #8 | Settings: Wire public pages to settings data | ✅ CLOSED | GET /api/settings is public; ContactUs.jsx fetches settings and replaces hardcoded values with loading + fallback |
+| #9 | Interviews: outbound email + timezone picker completion | ✅ CLOSED | Applicant email notifications on interview create/schedule are active; schedule modal timezone dropdown implemented |
+| #10 | Performance: complete workflow notifications + threshold enforcement | ✅ CLOSED | Added non-blocking step emails (self-rating submit, supervisor completion, acknowledgement) and acknowledged-stage pass/fail disposition enforcement |
 
 ### Current Known Gaps & Notes to Fix
 
-1. **Job slot decrement** — Not executed in hire stage path. Backlog item pending business logic confirmation.
-2. **Employee Settings page missing** — Dedicated employee settings route/page (personal notification preferences) not yet built.
-3. **Settings backend fix applied** — updateSettings() upsert logic corrected (was using $setOnInsert improperly; now creates if missing, then updates).
-4. **Email coverage incomplete** — Several modules rely on in-app notifications only; full email automation is phased work by design.
-5. **Onboarding workflow** — Planned as separate process after hire, not applicant stage transition.
+1. **Employee Settings page missing** — Dedicated employee settings route/page (personal notification preferences) not yet built.
+2. **Settings backend fix applied** — updateSettings() upsert logic corrected (was using $setOnInsert improperly; now creates if missing, then updates).
+3. **Email coverage still partial by module** — Requests, interviews, and performance flow emails are implemented; other modules still have in-app-only notification coverage.
+4. **Onboarding workflow** — Planned as separate process after hire, not applicant stage transition.
 
 ---
 

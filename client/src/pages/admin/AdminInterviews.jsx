@@ -46,6 +46,20 @@ const FILTER_PILLS = [
   { value: 'cancelled',   label: 'Cancelled'   },
 ];
 
+const TIMEZONE_OPTIONS = [
+  'Asia/Manila',
+  'Asia/Singapore',
+  'Asia/Tokyo',
+  'Asia/Hong_Kong',
+  'America/New_York',
+  'America/Chicago',
+  'America/Los_Angeles',
+  'America/Denver',
+  'Europe/London',
+  'Europe/Paris',
+  'Australia/Sydney',
+];
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const extractErrorMessage = (error, fallback) => {
@@ -1121,13 +1135,18 @@ export default function Interviews() {
             >
               Timezone
             </label>
-            <input
+            <select
               id="timezone"
-              type="text"
               value={scheduleTimezone}
               onChange={(e) => setScheduleTimezone(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            >
+              {TIMEZONE_OPTIONS.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label

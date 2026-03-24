@@ -14,6 +14,45 @@ const computeGrade = (total) => {
   return 'E'
 }
 
+const getEvaluationTypeLabel = (evaluationType) => {
+  if (evaluationType === '1st-month') return '1st Month'
+  if (evaluationType === '3rd-month') return '3rd Month'
+  if (evaluationType === '5th-month') return '5th Month'
+  if (evaluationType === 'annual') return 'Annual'
+  return evaluationType ?? 'Performance Evaluation'
+}
+
+const getDispositionLabel = (disposition) => {
+  if (disposition === 'regularize') return 'For Regularization'
+  if (disposition === 'next-pe') return 'Proceed to Next PE'
+  if (disposition === 'fail') return 'Fail'
+  return 'Pending'
+}
+
+const deriveThresholdResult = (
+  totalScore,
+  classification,
+  evaluationType
+) => {
+  const cl = (classification ?? '').toLowerCase()
+  const isSupervisorOrManager =
+    cl.includes('supervisor') || cl.includes('manager')
+
+  const passThreshold = isSupervisorOrManager ? 90 : 80
+  const passed = totalScore >= passThreshold
+  const isFinalPE = evaluationType === '5th-month'
+
+  if (!passed) {
+    return { passed, passThreshold, disposition: 'fail' }
+  }
+
+  return {
+    passed,
+    passThreshold,
+    disposition: isFinalPE ? 'regularize' : 'next-pe',
+  }
+}
+
 const meetsStandardPass = (rating, classification) => {
   const cl = (classification ?? '').toLowerCase()
   if (cl.includes('supervisor') || cl.includes('manager')) {
@@ -64,15 +103,25 @@ export const createPerformanceEvaluation = async (data) => {
       employee.email
 
     try {
+      const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+      const dueDate = pe.periodTo
+        ? new Date(pe.periodTo).toLocaleDateString('en-PH', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        })
+        : null
+
       await sendEmail({
         to: employee.email,
-        subject: 'Performance Evaluation — Action Required',
+        subject: 'Performance Evaluation Created',
         html: `
           <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
             <h2 style="color:#1a3a5c">Performance Evaluation Created</h2>
             <p style="color:#4b5563;line-height:1.6">Dear ${empName},</p>
-            <p style="color:#4b5563;line-height:1.6">A performance evaluation has been created for you for the period <strong>${new Date(periodFrom).toLocaleDateString('en-PH')}</strong> to <strong>${new Date(periodTo).toLocaleDateString('en-PH')}</strong>.</p>
-            <p style="color:#4b5563;line-height:1.6">Please log in to complete your self-rating and add your comments.</p>
+            <p style="color:#4b5563;line-height:1.6">A new <strong>${evaluationTypeLabel}</strong> performance evaluation has been created for you.</p>
+            ${dueDate ? `<p style="color:#4b5563;line-height:1.6"><strong>Due Date:</strong> ${dueDate}</p>` : ''}
+            <p style="color:#4b5563;line-height:1.6">Please log in and complete your self-rating.</p>
             <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Go to My Performance</a>
             <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
           </div>
@@ -140,6 +189,46 @@ export const submitSelfRating = async (
     pe.factorComments = factorComments ?? {}
     pe.status = 'supervisor-rating'
     await pe.save()
+
+    // Non-blocking email to assigned evaluator
+    try {
+      if (pe.evaluatorId) {
+        const [employee, evaluator] = await Promise.all([
+          User.findById(pe.employeeId)
+            .select('personalInfo email')
+            .lean(),
+          User.findById(pe.evaluatorId)
+            .select('personalInfo email')
+            .lean(),
+        ])
+
+        if (evaluator?.email) {
+          const employeeName =
+            employee?.personalInfo?.fullName ??
+            `${employee?.personalInfo?.firstName ?? ''} ${employee?.personalInfo?.lastName ?? ''}`.trim() ??
+            employee?.email ??
+            'Employee'
+
+          await sendEmail({
+            to: evaluator.email,
+            subject: 'Self-Rating Submitted — Action Required',
+            html: `
+              <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+                <h2 style="color:#1a3a5c">Self-Rating Submitted — Action Required</h2>
+                <p style="color:#4b5563;line-height:1.6">${employeeName} has submitted self-rating for <strong>${getEvaluationTypeLabel(pe.evaluationType)}</strong> evaluation.</p>
+                <p style="color:#4b5563;line-height:1.6">Please log in to complete the supervisor rating.</p>
+                <a href="${process.env.FRONTEND_URL}/admin/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Performance Module</a>
+                <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+              </div>
+            `,
+          })
+        }
+      }
+    } catch (emailErr) {
+      logger.error(
+        `PE self-rating email error for ${peId}: ${emailErr.message}`
+      )
+    }
 
     // Notify supervisor/evaluator that employee submitted self-rating
     if (pe.evaluatorId) {
@@ -235,6 +324,39 @@ export const submitSupervisorRating = async (
     pe.status = 'completed'
     await pe.save()
 
+    // Non-blocking email to employee that PE is completed
+    try {
+      const employee = await User.findById(pe.employeeId)
+        .select('personalInfo email')
+        .lean()
+
+      if (employee?.email) {
+        const employeeName =
+          employee.personalInfo?.fullName ??
+          `${employee.personalInfo?.firstName ?? ''} ${employee.personalInfo?.lastName ?? ''}`.trim() ??
+          employee.email
+
+        await sendEmail({
+          to: employee.email,
+          subject: 'Your Performance Evaluation Has Been Completed',
+          html: `
+            <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+              <h2 style="color:#1a3a5c">Your Performance Evaluation Has Been Completed</h2>
+              <p style="color:#4b5563;line-height:1.6">Dear ${employeeName},</p>
+              <p style="color:#4b5563;line-height:1.6">Your <strong>${getEvaluationTypeLabel(pe.evaluationType)}</strong> performance evaluation has been completed.</p>
+              <p style="color:#4b5563;line-height:1.6">Please log in to review and acknowledge your evaluation.</p>
+              <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Review My Evaluation</a>
+              <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+            </div>
+          `,
+        })
+      }
+    } catch (emailErr) {
+      logger.error(
+        `PE completed email error for ${peId}: ${emailErr.message}`
+      )
+    }
+
     // Fire-and-forget in-app notification (silent fail)
     createNotification(
       pe.employeeId,
@@ -279,6 +401,77 @@ export const acknowledgePE = async (peId, userId) => {
     pe.acknowledgedAt = new Date()
     pe.acknowledgedBy = userId
     await pe.save()
+
+    // Non-blocking threshold enforcement on acknowledged PE
+    try {
+      const factors = [
+        'productivity', 'quality', 'mvvEmbrace',
+        'initiative', 'attendance', 'adherenceCRR',
+        'humanRelations'
+      ]
+
+      const totalScore = factors.reduce((sum, factor) => {
+        return sum + (pe.scores?.[factor]?.supervisor ?? 0)
+      }, 0)
+
+      const thresholdResult = deriveThresholdResult(
+        totalScore,
+        pe.classification,
+        pe.evaluationType
+      )
+
+      pe.totalScore = totalScore
+      pe.overallRating = computeGrade(totalScore)
+      pe.meetsStandard = thresholdResult.passed
+      pe.disposition = thresholdResult.disposition
+      await pe.save()
+    } catch (thresholdErr) {
+      logger.error(
+        `PE threshold enforcement failed for ${peId}: ${thresholdErr.message}`
+      )
+      // Non-blocking: do not fail acknowledgement if threshold calc fails
+    }
+
+    // Non-blocking email to admin/HR recipients on acknowledgement
+    try {
+      const employee = await User.findById(pe.employeeId)
+        .select('personalInfo email')
+        .lean()
+
+      const employeeName =
+        employee?.personalInfo?.fullName ??
+        `${employee?.personalInfo?.firstName ?? ''} ${employee?.personalInfo?.lastName ?? ''}`.trim() ??
+        employee?.email ??
+        'Employee'
+
+      const recipients = await User.find({
+        role: { $in: ['admin', 'super-admin', 'hr'] }
+      }).select('email').lean()
+
+      await Promise.allSettled(
+        recipients
+          .filter((recipient) => typeof recipient.email === 'string' && recipient.email)
+          .map((recipient) =>
+            sendEmail({
+              to: recipient.email,
+              subject: 'Performance Evaluation Acknowledged',
+              html: `
+                <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+                  <h2 style="color:#1a3a5c">Performance Evaluation Acknowledged</h2>
+                  <p style="color:#4b5563;line-height:1.6"><strong>${employeeName}</strong> has acknowledged a <strong>${getEvaluationTypeLabel(pe.evaluationType)}</strong> performance evaluation.</p>
+                  <p style="color:#4b5563;line-height:1.6"><strong>Final Disposition:</strong> ${getDispositionLabel(pe.disposition)}</p>
+                  <a href="${process.env.FRONTEND_URL}/admin/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Performance Module</a>
+                  <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+                </div>
+              `,
+            })
+          )
+      )
+    } catch (emailErr) {
+      logger.error(
+        `PE acknowledge email error for ${peId}: ${emailErr.message}`
+      )
+    }
 
     // Notify all admins, super-admins, and HR
     User.find({

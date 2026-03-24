@@ -2,6 +2,7 @@ import InterviewSchedule from './interview.model.js';
 import Applicant from '../applications/applicant.model.js';
 import Job from '../jobs/job.model.js';
 import { logger } from '../../utils/logger.js';
+import { sendEmail } from '../../utils/email.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -122,6 +123,58 @@ export const createInterview = async ({
 
     await interview.save();
 
+    // Send interview scheduling email (non-blocking, fire-and-forget)
+    try {
+      // Fetch applicant email from Applicant record for reliability
+      let recipientEmail = applicantEmail;
+      if (applicantId && !recipientEmail) {
+        const applicant = await Applicant.findById(applicantId).select('email').lean();
+        if (applicant?.email) {
+          recipientEmail = applicant.email;
+        }
+      }
+
+      if (recipientEmail && parsedDate) {
+        const formattedDate = parsedDate.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        });
+        const formattedTime = parsedDate.toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        });
+
+        const subject = 'Your Interview Has Been Scheduled';
+        const timezoneDisplay = timezone || 'Asia/Manila';
+        const html = `
+          <h2>${subject}</h2>
+          <p>Hi ${receiverName || 'Candidate'},</p>
+          <p>Your interview has been scheduled. Please see the details below:</p>
+          <ul>
+            <li><strong>Date:</strong> ${formattedDate}</li>
+            <li><strong>Time:</strong> ${formattedTime} (${timezoneDisplay})</li>
+          </ul>
+          ${interview.meetingLink ? `<p><strong>Meeting Link:</strong> <a href="${interview.meetingLink}">${interview.meetingLink}</a></p>` : ''}
+          ${interview.notes ? `<p><strong>Notes:</strong> ${interview.notes}</p>` : ''}
+          <p>Please confirm your attendance and prepare accordingly.</p>
+          <p>Contact HR if you have any questions.</p>
+        `;
+
+        await sendEmail({
+          to: recipientEmail,
+          subject,
+          html,
+        });
+      }
+    } catch (emailErr) {
+      logger.error(
+        `Interview scheduling email failed: ${emailErr.message}`
+      );
+      // Non-blocking: do not throw or rollback interview creation
+    }
+
     return interview;
   } catch (error) {
     logger.error(`Create interview error: ${error.message}`);
@@ -209,6 +262,57 @@ export const scheduleInterview = async (interviewId, { scheduledAt, timezone, me
 
     if (!updated) {
       throw createError(404, 'Interview not found');
+    }
+
+    // Send interview scheduling email (non-blocking, fire-and-forget)
+    try {
+      // Get applicant email from populated applicantId or fallback to applicantEmail field
+      let recipientEmail = null;
+      if (updated.applicantId?.email) {
+        recipientEmail = updated.applicantId.email;
+      } else if (updated.applicantEmail) {
+        recipientEmail = updated.applicantEmail;
+      }
+
+      if (recipientEmail && updated.scheduledAt) {
+        const formattedDate = updated.scheduledAt.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        });
+        const formattedTime = updated.scheduledAt.toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        });
+
+        const subject = 'Your Interview Has Been Scheduled';
+        const timezoneDisplay = updated.timezone || 'Asia/Manila';
+        const html = `
+          <h2>${subject}</h2>
+          <p>Hi ${updated.receiverName || 'Candidate'},</p>
+          <p>Your interview has been scheduled. Please see the details below:</p>
+          <ul>
+            <li><strong>Date:</strong> ${formattedDate}</li>
+            <li><strong>Time:</strong> ${formattedTime} (${timezoneDisplay})</li>
+          </ul>
+          ${updated.meetingLink ? `<p><strong>Meeting Link:</strong> <a href="${updated.meetingLink}">${updated.meetingLink}</a></p>` : ''}
+          ${updated.notes ? `<p><strong>Notes:</strong> ${updated.notes}</p>` : ''}
+          <p>Please confirm your attendance and prepare accordingly.</p>
+          <p>Contact HR if you have any questions.</p>
+        `;
+
+        await sendEmail({
+          to: recipientEmail,
+          subject,
+          html,
+        });
+      }
+    } catch (emailErr) {
+      logger.error(
+        `Interview scheduling email failed: ${emailErr.message}`
+      );
+      // Non-blocking: do not throw or rollback interview update
     }
 
     return updated;
