@@ -1,6 +1,7 @@
-import { signToken } from '../../utils/jwt.js';
+import { signToken, decodeToken } from '../../utils/jwt.js';
 import User from './user.model.js';
 import Applicant from '../applications/applicant.model.js';
+import TokenBlacklist from './tokenBlacklist.model.js';
 import { getSupabaseClient } from '../../config/supabase.js';
 import { logger } from '../../utils/logger.js';
 
@@ -204,9 +205,47 @@ export const getProfile = async (userId) => {
 /**
  * Logout (frontend will delete JWT from localStorage)
  */
-export const logout = async (userId) => {
-  logger.info(`User logged out: ${userId}`);
-  return { message: 'Logged out successfully' };
+export const logout = async (userId, authorizationHeader) => {
+  try {
+    const token = String(authorizationHeader || '').startsWith('Bearer ')
+      ? String(authorizationHeader).slice(7).trim()
+      : '';
+
+    if (token) {
+      const decoded = decodeToken(token);
+      const jti = decoded?.jti;
+      const exp = decoded?.exp;
+
+      // Backward compatibility: old tokens may not have jti.
+      if (jti && exp) {
+        const expiresAt = new Date(exp * 1000);
+
+        try {
+          await TokenBlacklist.updateOne(
+            { jti },
+            {
+              $setOnInsert: {
+                jti,
+                userId,
+                expiresAt,
+              },
+            },
+            { upsert: true }
+          );
+        } catch (blacklistError) {
+          // Never block logout response if blacklist write fails.
+          logger.error(`Token blacklist write failed: ${blacklistError.message}`);
+        }
+      }
+    }
+
+    logger.info(`User logged out: ${userId}`);
+    return { message: 'Logged out successfully' };
+  } catch (error) {
+    // Fail-safe: logout response should still succeed.
+    logger.error(`Logout processing error: ${error.message}`);
+    return { message: 'Logged out successfully' };
+  }
 };
 
 /**

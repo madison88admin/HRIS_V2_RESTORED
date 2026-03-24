@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'crypto';
 import { logger } from './logger.js';
 
 /**
@@ -6,7 +7,12 @@ import { logger } from './logger.js';
  */
 export const signToken = (payload) => {
   try {
-    return jwt.sign(payload, process.env.JWT_SECRET, {
+    const payloadWithJti = {
+      ...(payload || {}),
+      jti: payload?.jti || randomUUID(),
+    };
+
+    return jwt.sign(payloadWithJti, process.env.JWT_SECRET, {
       expiresIn: process.env.JWT_EXPIRES_IN || '8h',
     });
   } catch (error) {

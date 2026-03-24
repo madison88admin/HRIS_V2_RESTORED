@@ -88,7 +88,7 @@ export const getProfileController = async (req, res, next) => {
 export const logoutController = async (req, res, next) => {
   try {
     const userId = req.user?.id;
-    const result = await logout(userId);
+    const result = await logout(userId, req.headers.authorization);
     logActivity(
       req,
       `User logged out: ${req.user?.email ?? 'unknown'}`,
