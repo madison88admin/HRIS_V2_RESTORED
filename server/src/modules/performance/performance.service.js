@@ -71,6 +71,60 @@ const suggestDisposition = (rating, evalType) => {
   return 'next-pe'
 }
 
+const sendFailDispositionNotifications = (pe) => {
+  if (!pe || pe.disposition !== 'fail' || !pe.employeeId) return
+
+  Promise.resolve()
+    .then(async () => {
+      const employee = await User.findById(pe.employeeId)
+        .select('personalInfo email')
+        .lean()
+
+      if (employee?.email) {
+        const employeeName =
+          employee.personalInfo?.fullName ??
+          `${employee.personalInfo?.firstName ?? ''} ${employee.personalInfo?.lastName ?? ''}`.trim() ??
+          employee.email
+
+        await sendEmail({
+          to: employee.email,
+          subject: 'Performance Evaluation Result — Action Required',
+          html: `
+            <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+              <h2 style="color:#1a3a5c">Performance Evaluation Result — Action Required</h2>
+              <p style="color:#4b5563;line-height:1.6">Dear ${employeeName},</p>
+              <p style="color:#4b5563;line-height:1.6">Your performance evaluation result requires your attention.</p>
+              <p style="color:#4b5563;line-height:1.6"><strong>Evaluation Type:</strong> ${getEvaluationTypeLabel(pe.evaluationType)}</p>
+              <p style="color:#4b5563;line-height:1.6"><strong>Disposition:</strong> ${getDispositionLabel(pe.disposition)}</p>
+              <p style="color:#4b5563;line-height:1.6">Please contact HR for next steps.</p>
+              <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Performance Module</a>
+              <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+            </div>
+          `,
+        })
+      }
+
+      const recipients = await User.find({
+        role: { $in: ['admin', 'super-admin', 'hr'] }
+      }).select('_id').lean()
+
+      await Promise.allSettled(
+        recipients.map((recipient) =>
+          createNotification(
+            recipient._id,
+            'pe_failed',
+            'Performance Evaluation Failed',
+            `An employee received a Fail disposition for ${getEvaluationTypeLabel(pe.evaluationType)} evaluation.`,
+            '/admin/performance'
+          )
+        )
+      )
+    })
+    .catch(err =>
+      logger.error(`PE fail notification error: ${err.message}`)
+    )
+}
+
 export const createPerformanceEvaluation = async (data) => {
   try {
     const {
@@ -467,6 +521,8 @@ export const submitSupervisorRating = async (
       logger.error(`PE completed notif error: ${err.message}`)
     )
 
+    sendFailDispositionNotifications(pe)
+
     logger.info(
       `Supervisor rating submitted for PE ${peId}. Score: ${total} Rating: ${pe.overallRating}`
     )
@@ -524,6 +580,8 @@ export const acknowledgePE = async (peId, userId) => {
       pe.meetsStandard = thresholdResult.passed
       pe.disposition = thresholdResult.disposition
       await pe.save()
+
+      sendFailDispositionNotifications(pe)
     } catch (thresholdErr) {
       logger.error(
         `PE threshold enforcement failed for ${peId}: ${thresholdErr.message}`
@@ -629,6 +687,9 @@ export const updateDisposition = async (
     logger.info(
       `Disposition updated to ${disposition} for PE ${peId} by admin ${adminId}`
     )
+
+    sendFailDispositionNotifications(pe)
+
     return pe
   } catch (error) {
     logger.error(

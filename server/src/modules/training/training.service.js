@@ -3,6 +3,7 @@ import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
 import { paginate } from '../../utils/paginate.js'
 import { createNotification } from '../notifications/notification.service.js'
+import { sendEmail } from '../../utils/email.js'
 
 const notifyTrainingExpiry = (
   employeeId,
@@ -12,17 +13,66 @@ const notifyTrainingExpiry = (
   if (!employeeId || !expiresAt) return
 
   try {
+    const expiryDate = new Date(expiresAt)
+
     createNotification(
       employeeId,
       'training_expiry',
       'Training Certificate Expiring Soon',
-      `${courseName} expires on ${new Date(expiresAt).toLocaleDateString('en-PH')}`,
+      `${courseName} expires on ${expiryDate.toLocaleDateString('en-PH')}`,
       '/employee/training'
     ).catch(err =>
       logger.error(
         `Training expiry notification error: ${err.message}`
       )
     )
+
+    Promise.resolve()
+      .then(async () => {
+        const employee = await User.findById(employeeId)
+          .select('personalInfo email')
+          .lean()
+
+        if (!employee?.email) return
+
+        const employeeName =
+          employee.personalInfo?.fullName ??
+          `${employee.personalInfo?.firstName ?? ''} ${employee.personalInfo?.lastName ?? ''}`.trim() ??
+          employee.email
+
+        const msPerDay = 24 * 60 * 60 * 1000
+        const daysRemaining = Math.max(
+          0,
+          Math.ceil((expiryDate.getTime() - Date.now()) / msPerDay)
+        )
+
+        await sendEmail({
+          to: employee.email,
+          subject: 'Training Certificate Expiring Soon',
+          html: `
+            <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+              <h2 style="color:#1a3a5c">Training Certificate Expiring Soon</h2>
+              <p style="color:#4b5563;line-height:1.6">Dear ${employeeName},</p>
+              <p style="color:#4b5563;line-height:1.6">One of your training certificates is nearing expiry.</p>
+              <p style="color:#4b5563;line-height:1.6"><strong>Course Name:</strong> ${courseName}</p>
+              <p style="color:#4b5563;line-height:1.6"><strong>Expiry Date:</strong> ${expiryDate.toLocaleDateString('en-PH', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              })}</p>
+              <p style="color:#4b5563;line-height:1.6"><strong>Days Remaining:</strong> ${daysRemaining}</p>
+              <p style="color:#4b5563;line-height:1.6">Please coordinate with HR for renewal guidance if needed.</p>
+              <a href="${process.env.FRONTEND_URL}/employee/training" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Training Module</a>
+              <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+            </div>
+          `,
+        })
+      })
+      .catch(err =>
+        logger.error(
+          `Training expiry email error: ${err.message}`
+        )
+      )
   } catch (err) {
     logger.error(
       `Training expiry notification setup error: ${err.message}`
