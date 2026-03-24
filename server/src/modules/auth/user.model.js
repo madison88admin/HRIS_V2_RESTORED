@@ -203,6 +203,13 @@ const userSchema = new mongoose.Schema(
     resumeUrl:        { type: String, default: null },
     applicantId:      { type: mongoose.Schema.Types.ObjectId, ref: 'Applicant', default: null },
     onboardingStatus: { type: String, enum: ['pending', 'in-progress', 'completed'], default: 'pending' },
+
+    // Employee self-service preferences
+    notificationPreferences: {
+      announcements: { type: Boolean, default: true },
+      trainingReminders: { type: Boolean, default: true },
+      hrUpdates: { type: Boolean, default: true },
+    },
   },
   { timestamps: true }
 );

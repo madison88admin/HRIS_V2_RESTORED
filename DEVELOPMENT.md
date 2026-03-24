@@ -14,10 +14,24 @@
 
 ## Continue Next
 
-- 🔄 Continue with **Phase 2.5: Input Validation Hardening**
+- 🔄 Priority 1 (Item 2): **Employee Settings rollout**
+  - Validate employee notification preferences behavior end-to-end
+  - Add coverage for profile update persistence of notification settings
+
+- 🔄 Priority 2 (Item 3): **Onboarding workflow rollout**
+  - Validate onboarding status transitions (`pending` -> `in-progress` -> `completed`)
+  - Add admin/HR visibility and reporting for onboarding completion
+
+- 🔄 Then continue with **Phase 2.5: Input Validation Hardening**
   - Part 1: auth + applications validators
   - Part 2: interviews + reports validators
   - Part 3: remaining modules + full regression
+
+### Handoff Note (Continue Tomorrow)
+
+- Employee Settings and Onboarding pages are now wired for employee self-service.
+- Next check: add coverage for onboarding status + notification preferences update paths.
+- Optional cleanup next run: isolate expected integration-test logs from true failures in CI output filters.
 
 ✅ **CheckStatusATS → Hire Lifecycle** — Applications stage transitions gate interview scheduling correctly  
 ✅ **Interview Stage Gate** — No interview scheduling before 'interview'/'offer'/'hired' stages  
@@ -124,9 +138,9 @@ This section reflects the currently implemented runtime behavior and is intended
 
 ### Current Known Gaps & Notes to Fix
 
-1. **Employee Settings page missing** — Dedicated employee settings route/page (personal notification preferences) not yet built.
+1. **Employee Settings and Onboarding initial rollout completed** — Employee routes/pages are now wired and persist data to user profile.
 2. **Email coverage expansion** — Additional modules (training expiry notifications for employees, feedback workflows) could have email automation.
-3. **Onboarding workflow** — Planned as separate process after hire, not applicant stage transition.
+3. **Onboarding workflow depth** — Admin/HR workflow visibility and checklist automation can be expanded beyond status tracking.
 
 **SYSTEM INTEGRITY COMPLETE** — All critical data flow validations implemented:
   - Interview scheduling gated by applicant stage

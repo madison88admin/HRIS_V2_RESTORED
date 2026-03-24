@@ -44,6 +44,8 @@ import EmployeeDocuments from '../pages/employee/EmployeeDocuments';
 import EmployeeAnnouncements from '../pages/employee/EmployeeAnnouncements';
 import EmployeeContactHR from '../pages/employee/EmployeeContactHR';
 import EmployeeTraining from '../pages/employee/EmployeeTraining';
+import EmployeeSettings from '../pages/employee/EmployeeSettings';
+import EmployeeOnboarding from '../pages/employee/EmployeeOnboarding';
 
 // Pages - Applicant & Auth
 import ApplicantLayout from '../pages/applicant/ApplicantLayout';
@@ -196,6 +198,8 @@ export default function AppRouter() {
           <Route path="documents" element={<EmployeeDocuments />} />
           <Route path="training" element={<EmployeeTraining />} />
           <Route path="performance" element={<EmployeePerformance />} />
+          <Route path="settings" element={<EmployeeSettings />} />
+          <Route path="onboarding" element={<EmployeeOnboarding />} />
         </Route>
 
         {/* Catch all - must be last */}

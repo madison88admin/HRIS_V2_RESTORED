@@ -9,6 +9,8 @@ import {
   Bell,
   MessageSquare,
   GraduationCap,
+  Settings,
+  ClipboardCheck,
   LogOut,
   Menu,
   X,
@@ -23,6 +25,8 @@ const navigationItems = [
   { label: 'Contact HR', path: '/employee/contact-hr', icon: MessageSquare },
   { label: 'Training', path: '/employee/training', icon: GraduationCap },
   { label: 'Performance', path: '/employee/performance', icon: BarChart3 },
+  { label: 'Onboarding', path: '/employee/onboarding', icon: ClipboardCheck },
+  { label: 'Settings', path: '/employee/settings', icon: Settings },
 ];
 
 export default function EmployeeLayout() {

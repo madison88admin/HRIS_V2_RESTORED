@@ -237,6 +237,7 @@ export const getEmployeeById = async (id) => {
 export const updateEmployee = async (id, data = {}) => {
   try {
     const updateData = {};
+    const allowedOnboardingStatuses = ['pending', 'in-progress', 'completed'];
 
     // Personal info
     if (data.personalInfo) updateData.personalInfo = data.personalInfo;
@@ -293,6 +294,26 @@ export const updateEmployee = async (id, data = {}) => {
 
     // Licenses
     if (data.licenses) updateData.licenses = data.licenses;
+
+    // Employee self-service preferences
+    if (data.notificationPreferences) {
+      updateData.notificationPreferences = {
+        announcements: data.notificationPreferences.announcements !== false,
+        trainingReminders: data.notificationPreferences.trainingReminders !== false,
+        hrUpdates: data.notificationPreferences.hrUpdates !== false,
+      };
+    }
+
+    // Onboarding workflow status
+    if (data.onboardingStatus !== undefined) {
+      if (!allowedOnboardingStatuses.includes(data.onboardingStatus)) {
+        throw createError(
+          400,
+          `Invalid onboardingStatus. Must be one of: ${allowedOnboardingStatuses.join(', ')}`
+        );
+      }
+      updateData.onboardingStatus = data.onboardingStatus;
+    }
 
     // Admin-only fields
     if (data.department) updateData.department = data.department;
