@@ -12,6 +12,62 @@ const createError = (status, message) => {
   return err;
 };
 
+const normalizeEmailPart = (value) => {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (!raw) return '';
+
+  return raw
+    .replace(/\s+/g, '.')
+    .replace(/[^a-z0-9.]/g, '')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^\.+|\.+$/g, '');
+};
+
+const getNamePartsForCompanyEmail = (applicant, user) => {
+  const profile = user?.personalInfo ?? {};
+
+  const firstName =
+    profile.firstName ??
+    profile.givenName ??
+    applicant?.fullName?.split(' ')[0] ??
+    '';
+
+  const lastName =
+    profile.lastName ??
+    profile.surname ??
+    applicant?.fullName?.split(' ').slice(1).join(' ') ??
+    '';
+
+  return {
+    first: normalizeEmailPart(firstName),
+    last: normalizeEmailPart(lastName),
+  };
+};
+
+const generateUniqueCompanyEmail = async (applicant, user) => {
+  const { first, last } = getNamePartsForCompanyEmail(applicant, user);
+
+  const baseLocal = [first, last].filter(Boolean).join('.') || 'employee';
+  let suffix = 1;
+
+  while (true) {
+    const localPart = suffix === 1 ? baseLocal : `${baseLocal}${suffix}`;
+    const candidate = `${localPart}@madison88.com`;
+
+    const existing = await User.findOne({
+      'contactInfo.companyEmail': { $regex: new RegExp(`^${candidate}$`, 'i') }
+    })
+      .select('_id')
+      .lean();
+
+    if (!existing || String(existing._id) === String(user?._id)) {
+      return candidate;
+    }
+
+    suffix += 1;
+  }
+};
+
 // Check for duplicate application by jobId and userId
 export const getApplicationDuplicate = async ({ jobId, userId }) => {
   try {
@@ -359,10 +415,18 @@ export const updateStage = async (
       // ════════════════════════════════════════
       // STEP 1 — Copy application data to User profile
       // ════════════════════════════════════════
+      let generatedCompanyEmail = null;
+
       try {
-        const hiredUser = await User.findById(applicant.userId);
+        const userIdForHire = applicant.userId || userToActivate?._id;
+        const hiredUser = userIdForHire
+          ? await User.findById(userIdForHire)
+          : null;
         if (hiredUser) {
           const updates = {};
+
+          generatedCompanyEmail = await generateUniqueCompanyEmail(applicant, hiredUser);
+          updates['contactInfo.companyEmail'] = generatedCompanyEmail;
 
           // Copy phone if exists on application
           if (applicant.phone) {
@@ -389,8 +453,8 @@ export const updateStage = async (
 
           // Apply all updates
           if (Object.keys(updates).length > 0) {
-            await User.findByIdAndUpdate(applicant.userId, updates, { new: true });
-            logger.info(`Hire data copied to user profile: ${applicant.userId}`);
+            await User.findByIdAndUpdate(userIdForHire, updates, { new: true });
+            logger.info(`Hire data copied to user profile: ${userIdForHire}`);
           }
         }
       } catch (profileErr) {
@@ -404,6 +468,7 @@ export const updateStage = async (
       try {
         const refreshedUser = await User.findById(userToActivate._id);
         const companyEmail =
+          generatedCompanyEmail ??
           refreshedUser?.contactInfo?.companyEmail ??
           userToActivate?.contactInfo?.companyEmail ??
           'To be assigned by HR';
