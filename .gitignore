@@ -44,3 +44,9 @@ Thumbs.db
 # Temporary
 tmp/
 temp/
+
+# Local planning/audit docs (keep local only)
+AUDIT_REPORT.md
+SYSTEM_AUDIT_REPORT.md
+VALIDATION_FLOW_DIAGRAM.md
+CURRENT_VS_DESIRED_STATE.md
