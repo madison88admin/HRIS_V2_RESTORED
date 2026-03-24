@@ -20,6 +20,14 @@ const checkTrainingExpiry = async () => {
   logger.info('Running training expiry check...');
 
   const targetDays = [30, 14, 7];
+  const adminRoles = ['admin', 'super-admin', 'hr'];
+
+  const adminRecipients = await User.find({
+    role: { $in: adminRoles },
+    isActive: true,
+  })
+    .select('email personalInfo')
+    .lean();
 
   for (const days of targetDays) {
     try {
@@ -81,6 +89,43 @@ const checkTrainingExpiry = async () => {
           } catch (emailErr) {
             logger.error(`Training expiry email failed for ${employee.email}:`, emailErr);
           }
+
+          // Send admin/HR reminder emails (non-blocking)
+          Promise.allSettled(
+            adminRecipients
+              .filter((recipient) => typeof recipient.email === 'string' && recipient.email)
+              .map((recipient) => {
+                const recipientName = recipient.personalInfo?.fullName
+                  ? recipient.personalInfo.fullName
+                  : recipient.email;
+
+                return sendEmail({
+                  to: recipient.email,
+                  subject: `Training Expiry Reminder — ${record.courseName} (${days} days)`,
+                  html: `
+                    <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+                      <h2 style="color:#1a3a5c">Training Expiry Reminder</h2>
+                      <p>Hi ${recipientName},</p>
+                      <p>An employee training certificate is expiring soon.</p>
+                      <ul>
+                        <li><strong>Employee:</strong> ${employeeName}</li>
+                        <li><strong>Course:</strong> ${record.courseName}</li>
+                        <li><strong>Provider:</strong> ${record.provider || '—'}</li>
+                        <li><strong>Expiry Date:</strong> ${new Date(record.expiresAt).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric',
+                        })}</li>
+                        <li><strong>Days Remaining:</strong> ${days} days</li>
+                      </ul>
+                      <p>Please coordinate renewal support as needed.</p>
+                    </div>
+                  `,
+                });
+              })
+          ).catch((adminEmailErr) => {
+            logger.error(`Training expiry admin email batch failed: ${adminEmailErr.message}`);
+          });
         } catch (recordErr) {
           logger.error('Error processing training record:', recordErr);
         }
