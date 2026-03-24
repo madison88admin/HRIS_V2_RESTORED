@@ -12,6 +12,10 @@ const createError = (status, message) => {
   return err;
 };
 
+const COMPANY_EMAIL_DOMAIN =
+  String(process.env.COMPANY_EMAIL_DOMAIN ?? 'madison88.io').trim() ||
+  'madison88.io';
+
 const normalizeEmailPart = (value) => {
   const raw = String(value ?? '').trim().toLowerCase();
   if (!raw) return '';
@@ -52,7 +56,7 @@ const generateUniqueCompanyEmail = async (applicant, user) => {
 
   while (true) {
     const localPart = suffix === 1 ? baseLocal : `${baseLocal}${suffix}`;
-    const candidate = `${localPart}@madison88.com`;
+    const candidate = `${localPart}@${COMPANY_EMAIL_DOMAIN}`;
 
     const existing = await User.findOne({
       'contactInfo.companyEmail': { $regex: new RegExp(`^${candidate}$`, 'i') }
