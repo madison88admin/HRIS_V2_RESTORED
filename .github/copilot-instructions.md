@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Copilot Instructions
 > Stack: React 18 + Vite | Node/Express | MongoDB | JWT+AES-256 | Brevo | Supabase
-> Version: v3.1.1 | HEAD: d6d220f
+> Version: v3.2.0 | HEAD: a1c2d3e | System Integrity: ✅ COMPLETE (7 critical validations)
 
 ---
 

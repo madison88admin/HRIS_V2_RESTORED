@@ -97,16 +97,32 @@ export const createInterview = async ({
       throw createError(400, 'Invalid scheduledAt value');
     }
 
-    // Resolve applicantId from email — silent fail if not found
+    // Resolve applicantId from email and validate stage — silent fail if not found
     let applicantId = undefined;
     try {
       const applicant = await Applicant.findOne({
         email: { $regex: new RegExp(`^${applicantEmail}$`, 'i') },
       })
-        .select('_id')
+        .select('_id stage')
         .lean();
-      if (applicant) applicantId = applicant._id;
+      
+      if (applicant) {
+        applicantId = applicant._id;
+        
+        // Stage gate: only allow interview scheduling for candidates at 'interview', 'offer', or 'hired' stages
+        const validStages = ['interview', 'offer', 'hired'];
+        if (!validStages.includes(applicant.stage)) {
+          throw createError(
+            400,
+            'Applicant must be at Interview stage or beyond to schedule an interview'
+          );
+        }
+      }
     } catch (e) {
+      if (e.status) {
+        // Re-throw application errors (like stage validation)
+        throw e;
+      }
       logger.warn(`Could not resolve applicantId for ${applicantEmail}`);
     }
 
