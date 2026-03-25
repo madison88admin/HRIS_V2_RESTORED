@@ -19,6 +19,7 @@ import {
   Menu,
   X,
   Settings,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -29,7 +30,7 @@ export default function AdminLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Role guard
-  if (!user || (user.role !== 'admin' && user.role !== 'super-admin')) {
+  if (!user || (user.role !== 'admin' && user.role !== 'super-admin' && user.role !== 'hr')) {
     return <Navigate to="/login" replace />;
   }
 
@@ -48,6 +49,7 @@ export default function AdminLayout() {
 
   const workforceItems = [
     { path: '/admin/employees', label: 'Employees', icon: Users },
+    { path: '/admin/onboarding', label: 'Onboarding', icon: ClipboardCheck },
     { path: '/admin/training', label: 'Training', icon: BookOpen },
     { path: '/admin/performance', label: 'Performance', icon: BarChart3 },
   ];

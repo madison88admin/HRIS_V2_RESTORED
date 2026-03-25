@@ -72,6 +72,37 @@ const generateUniqueCompanyEmail = async (applicant, user) => {
   }
 };
 
+const DEFAULT_ONBOARDING_CHECKLIST = [
+  {
+    key: 'equipment-issuance',
+    title: 'Equipment Issuance',
+    ownerRole: 'it',
+    status: 'pending',
+    dueInDays: 1,
+  },
+  {
+    key: 'access-provisioning',
+    title: 'Access Provisioning',
+    ownerRole: 'it',
+    status: 'pending',
+    dueInDays: 1,
+  },
+  {
+    key: 'policy-orientation',
+    title: 'Policy Orientation',
+    ownerRole: 'hr',
+    status: 'pending',
+    dueInDays: 3,
+  },
+  {
+    key: 'hr-document-completion',
+    title: 'HR Document Completion',
+    ownerRole: 'hr',
+    status: 'pending',
+    dueInDays: 5,
+  },
+];
+
 // Check for duplicate application by jobId and userId
 export const getApplicationDuplicate = async ({ jobId, userId }) => {
   try {
@@ -453,6 +484,13 @@ export const updateStage = async (
           if (job) {
             updates['employmentInfo.position'] = job.title;
             updates['employmentInfo.department'] = job.department;
+          }
+
+          // Auto-create onboarding checklist at hire time if missing.
+          // This avoids manual checklist creation and standardizes onboarding kickoff.
+          if (!Array.isArray(hiredUser.onboardingChecklist) || hiredUser.onboardingChecklist.length === 0) {
+            updates.onboardingChecklist = DEFAULT_ONBOARDING_CHECKLIST;
+            updates.onboardingStatus = 'pending';
           }
 
           // Apply all updates
