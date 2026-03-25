@@ -27,7 +27,6 @@ import trainingRoutes from './modules/training/training.routes.js';
 import offboardingRouter from './modules/offboarding/offboarding.routes.js';
 import preEmploymentRoutes from './modules/preEmployment/preEmployment.routes.js';
 import settingsRoutes from './modules/settings/settings.routes.js';
-import onboardingRoutes from './modules/onboarding/onboarding.routes.js';
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
 
 dotenv.config();
@@ -110,7 +109,6 @@ app.use('/api/upload', uploadRouter);
 app.use('/api/requests', requestRoutes);
 app.use('/api/pre-employment', preEmploymentRoutes);
 app.use('/api/settings', settingsRoutes);
-app.use('/api/onboarding', onboardingRoutes);
 
 // 404 handler
 app.use((req, res) => {
