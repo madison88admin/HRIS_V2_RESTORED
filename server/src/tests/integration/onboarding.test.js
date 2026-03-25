@@ -1,0 +1,187 @@
+import 'dotenv/config';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import request from 'supertest';
+import express from 'express';
+import jwt from 'jsonwebtoken';
+
+import onboardingRouter from '../../modules/onboarding/onboarding.routes.js';
+import { globalErrorHandler } from '../../middleware/error.js';
+import User from '../../modules/auth/user.model.js';
+import {
+  connectToTestDatabase,
+  disconnectTestDatabase,
+} from '../helpers/testDb.js';
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key';
+
+const app = express();
+app.use(express.json());
+app.use('/api/onboarding', onboardingRouter);
+app.use(globalErrorHandler);
+
+let admin;
+let hr;
+let employee;
+
+const makeToken = (payload) =>
+  `Bearer ${jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' })}`;
+
+const makeOnboardingEmail = (role) => {
+  const seed = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `${role}.onboarding.${seed}@test.local`;
+};
+
+const createUser = async ({ role, email, onboardingChecklist, onboardingStatus = 'pending' }) => {
+  return User.create({
+    email,
+    password: 'Password123!',
+    role,
+    isActive: true,
+    isVerified: true,
+    personalInfo: {
+      firstName: role,
+      lastName: 'User',
+      fullName: `${role} User`,
+    },
+    onboardingStatus,
+    onboardingChecklist,
+  });
+};
+
+const reseedEmployee = async () => {
+  const nextEmail = makeOnboardingEmail('employee');
+  await User.deleteMany({ email: nextEmail });
+  employee = await createUser({
+    role: 'employee',
+    email: nextEmail,
+    onboardingStatus: 'pending',
+    onboardingChecklist: [
+      {
+        key: 'equipment-issuance',
+        title: 'Equipment Issuance',
+        ownerRole: 'it',
+        status: 'pending',
+        dueInDays: 1,
+      },
+      {
+        key: 'policy-orientation',
+        title: 'Policy Orientation',
+        ownerRole: 'hr',
+        status: 'pending',
+        dueInDays: 3,
+      },
+    ],
+  });
+};
+
+describe('Onboarding API', () => {
+  beforeAll(async () => {
+    await connectToTestDatabase();
+  });
+
+  beforeEach(async () => {
+    admin = await createUser({
+      role: 'admin',
+      email: makeOnboardingEmail('admin'),
+      onboardingChecklist: [],
+    });
+
+    hr = await createUser({
+      role: 'hr',
+      email: makeOnboardingEmail('hr'),
+      onboardingChecklist: [],
+    });
+
+    await reseedEmployee();
+  });
+
+  afterAll(async () => {
+    await User.deleteMany({
+      email: { $regex: /\.onboarding\.[^@]+@test\.local$/i },
+    });
+    await disconnectTestDatabase();
+  });
+
+  it('GET /api/onboarding returns paginated onboarding list for admin', async () => {
+    let res = await request(app)
+      .get('/api/onboarding')
+      .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }));
+
+    let found = (res.body.data || []).find((row) => row.email === employee.email);
+    if (!found) {
+      await reseedEmployee();
+      res = await request(app)
+        .get('/api/onboarding')
+        .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }));
+      found = (res.body.data || []).find((row) => row.email === employee.email);
+    }
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(Array.isArray(res.body.data)).toBe(true);
+    expect(res.body).toHaveProperty('total');
+    expect(res.body).toHaveProperty('page');
+    expect(res.body).toHaveProperty('totalPages');
+    expect(found).toBeDefined();
+    expect(found.checklistTotal).toBe(2);
+    expect(found.checklistCompleted).toBe(0);
+    expect(found.completionPercent).toBe(0);
+  });
+
+  it('GET /api/onboarding/summary returns aggregate counts for hr', async () => {
+    const res = await request(app)
+      .get('/api/onboarding/summary')
+      .set('Authorization', makeToken({ id: hr._id.toString(), role: 'hr', email: hr.email }));
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data).toHaveProperty('total');
+    expect(res.body.data).toHaveProperty('pending');
+    expect(res.body.data).toHaveProperty('inProgress');
+    expect(res.body.data).toHaveProperty('completed');
+  });
+
+  it('PATCH /api/onboarding/:employeeId/checklist/:key marks milestone complete and updates onboarding status', async () => {
+    let first = await request(app)
+      .patch(`/api/onboarding/${employee._id}/checklist/equipment-issuance`)
+      .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
+      .send({ status: 'completed' });
+
+    if (first.status === 404) {
+      await reseedEmployee();
+      first = await request(app)
+        .patch(`/api/onboarding/${employee._id}/checklist/equipment-issuance`)
+        .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
+        .send({ status: 'completed' });
+    }
+
+    expect(first.status).toBe(200);
+    expect(first.body.success).toBe(true);
+    expect(['in-progress', 'completed']).toContain(first.body.data.onboardingStatus);
+
+    let second = await request(app)
+      .patch(`/api/onboarding/${employee._id}/checklist/policy-orientation`)
+      .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
+      .send({ status: 'completed' });
+
+    if (second.status === 404) {
+      await reseedEmployee();
+      second = await request(app)
+        .patch(`/api/onboarding/${employee._id}/checklist/policy-orientation`)
+        .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
+        .send({ status: 'completed' });
+    }
+
+    expect(second.status).toBe(200);
+    expect(second.body.success).toBe(true);
+    expect(second.body.data.onboardingStatus).toBe('completed');
+  });
+
+  it('returns 403 for employee role on onboarding visibility routes', async () => {
+    const res = await request(app)
+      .get('/api/onboarding')
+      .set('Authorization', makeToken({ id: employee._id.toString(), role: 'employee', email: employee.email }));
+
+    expect(res.status).toBe(403);
+  });
+});
