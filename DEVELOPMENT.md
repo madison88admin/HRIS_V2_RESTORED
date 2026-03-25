@@ -15,36 +15,35 @@
 ## Continue Next
 
 - ✅ Priority 1 (Item 2): **Employee Settings rollout completed**
-  - Employee settings page is wired and persists notification preferences to user profile
+  - Employee settings page is wired and persists notification preferences to user profile.
 
-- ✅ Priority 2 (Item 3): **Onboarding workflow rollout completed (initial)**
-  - Employee onboarding page is wired with status transitions (`pending` -> `in-progress` -> `completed`)
+- ✅ Priority 2 (Item 3): **Onboarding workflow rollout completed (full Item 1 scope)**
+  - Employee onboarding self-service status is wired (`pending` -> `in-progress` -> `completed`).
+  - On hire, default onboarding checklist milestones are auto-created.
+  - Admin/HR onboarding visibility API and summary endpoints are available.
+  - Admin onboarding board is wired with checklist progress updates.
+  - Onboarding checklist updates are activity-logged and integration-tested.
 
-- 🔄 Next build track: **Onboarding depth + admin/HR visibility**
-  - Add admin list/report of onboarding status by employee
-  - Add checklist-driven onboarding milestones and completion audit trail
+- 🔄 Next build track: **Phase 2.5 - Input Validation Hardening**
+  - Part 1: auth + applications validators
+  - Part 2: interviews + reports validators
+  - Part 3: remaining modules + full regression
 
-### Sprint Checklist — Item 1 (Onboarding Depth)
+### Delivered Scope — Item 1 (Onboarding Depth)
 
-1. Backend data model expansion
-  - Add onboarding checklist fields to user profile or dedicated onboarding collection.
-  - Include milestone owner, due date, completedAt, completedBy.
+1. ✅ Backend data model expansion
+  - Onboarding checklist fields added to user profile with milestone metadata.
   - Auto-create onboarding checklist at hire trigger (`updateStage(..., 'hired')`).
-2. Admin/HR onboarding visibility API
-  - Add list endpoint with filters: status, department, date range.
-  - Add summary counts: pending, in-progress, completed.
-3. Milestone update endpoints
-  - Add secure update routes for admin/hr to mark checklist milestones.
-  - Keep employee route limited to their own onboarding status visibility.
-4. Admin UI rollout
-  - Add onboarding board/table in admin pages.
-  - Add per-employee checklist drawer/modal with progress indicators.
-5. Audit and activity logging
-  - Log onboarding milestone updates via activity logger.
-  - Include actor and employee target references.
-6. Tests and release gate
-  - Add integration tests for admin visibility and milestone updates.
-  - Pass full backend regression (62/62 baseline or better) before PR.
+2. ✅ Admin/HR onboarding visibility API
+  - List endpoint with filters and summary counts is implemented.
+3. ✅ Milestone update endpoints
+  - Secure update route for admin/hr milestone status updates is implemented.
+4. ✅ Admin UI rollout
+  - Admin onboarding board and per-employee checklist modal are implemented.
+5. ✅ Audit and activity logging
+  - Onboarding milestone updates are logged with actor context.
+6. ✅ Tests and release gate
+  - Integration tests for onboarding visibility and milestone updates are added and passing.
 
 ### Definition Of Done — Item 1
 
@@ -132,6 +131,7 @@ This section reflects the currently implemented runtime behavior and is intended
 | `performance` | ✅ Implemented | Workflow status progression (`self-rating -> supervisor-rating -> acknowledged`) | Full PE notifications: in-app + non-blocking emails (create, self-rating submit, supervisor completion, acknowledgement) with threshold/disposition enforcement |
 | `training` | ✅ Implemented | Admin CRUD + expiry metadata | Cron reminders (admin-facing email); no employee-facing expiry email yet |
 | `offboarding` | 🟡 Partial | Admin-only process steps | Offboarding records + in-app notifications; no full system-access automation |
+| `onboarding` | ✅ Implemented | Admin/HR role-gated access + employee status visibility | Auto-checklist on hire, admin overview/summary API, checklist milestone update + audit logging, admin onboarding board |
 | `requests` | ✅ Implemented | Employee submit + admin review | Email automation complete — employee notified on approval and denial. |
 | `inquiries` | ✅ DONE | Public submit + admin review flow | Backend + frontend complete. Admin inbox, public form, routes wired. In-app notifications to admin/HR on new submission (non-blocking). |
 | `announcements` | ✅ Implemented | Auth required for reads; audience, priority, active-state filters | Admin CRUD + search/filter/pagination, employee published feed, read tracking (`readBy` + `markAsRead`), in-app notification fan-out |
@@ -146,8 +146,8 @@ This section reflects the currently implemented runtime behavior and is intended
 - `client/src/pages/public/*` -> `jobs`, `applications`, `upload`, `interviews` (availability)
 - `client/src/pages/auth/*` -> `auth`
 - `client/src/pages/applicant/*` -> `applications`, `preEmployment`, `interviews`, `notifications`
-- `client/src/pages/admin/*` -> `applications`, `jobs`, `interviews`, `employees`, `preEmployment`, `performance`, `reports`, `logs`, `training`, `offboarding`, `requests`, `announcements`, `admins`
-- `client/src/pages/employee/*` -> `employees`, `performance`, `requests`, `training`, `announcements`, `notifications`
+- `client/src/pages/admin/*` -> `applications`, `jobs`, `interviews`, `employees`, `onboarding`, `preEmployment`, `performance`, `reports`, `logs`, `training`, `offboarding`, `requests`, `announcements`, `admins`
+- `client/src/pages/employee/*` -> `employees`, `onboarding`, `performance`, `requests`, `training`, `announcements`, `notifications`
 
 ### Priority Completion Status
 
@@ -172,7 +172,7 @@ This section reflects the currently implemented runtime behavior and is intended
 
 1. **Employee Settings and Onboarding initial rollout completed** — Employee routes/pages are now wired and persist data to user profile.
 2. **Email coverage expansion** — Add employee-facing training expiry reminders and optional feedback workflow emails.
-3. **Onboarding workflow depth** — Admin/HR workflow visibility and checklist automation can be expanded beyond status tracking.
+3. **Onboarding workflow depth (future enhancement)** — Core admin/HR visibility and checklist automation are complete; optional depth can extend to equipment/system-access sub-checklists and SLA analytics.
 4. **Offboarding automation depth** — Complete system-access revocation checklist with explicit ownership and completion logs.
 
 **SYSTEM INTEGRITY COMPLETE** — All critical data flow validations implemented:

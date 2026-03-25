@@ -11,6 +11,7 @@ import {
   Select,
   Table,
   Toast,
+  FiltersBar,
 } from '../../components/ui';
 
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
@@ -337,13 +338,13 @@ export default function ATS() {
   const selectedAppNotes = Array.isArray(selectedApp?.notes) ? selectedApp.notes : [];
 
   return (
-    <div className="space-y-5">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
         <PageHeader
           title="ATS Dashboard"
           subtitle="Manage applicants, track pipeline health, and drive hiring decisions"
         />
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5 overflow-hidden">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 overflow-hidden">
           {[
             { label: 'Total', value: dashboardStats.total },
             { label: 'Shortlisted', value: dashboardStats.shortlisted },
@@ -351,63 +352,63 @@ export default function ATS() {
             { label: 'Rejected', value: dashboardStats.rejected },
             { label: 'Conversion', value: `${dashboardStats.conversionRate}%` },
           ].map((stat) => (
-            <div key={stat.label} className="bg-white border border-slate-200 rounded-xl p-4">
+            <div key={stat.label} className="bg-white border border-gray-200 rounded-lg p-4">
               <p className="text-[11px] uppercase tracking-wide text-slate-500 mb-1">{stat.label}</p>
-              <p className="text-[#223B5B] font-bold text-3xl">{stat.value}</p>
+              <p className="text-[#223B5B] font-bold text-2xl">{stat.value}</p>
             </div>
           ))}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 mb-5 shadow-sm">
-          <div className="flex flex-wrap gap-3 items-end">
-            <div className="flex-1 min-w-[140px]">
-              <p className="text-xs font-medium text-slate-500 mb-1">Job</p>
-              <Select
-                label=""
-                name="jobFilter"
-                value={jobFilter}
-                onChange={(event) => setJobFilter(event.target.value)}
-                options={[{ value: '', label: 'All Jobs' }, ...jobOptions]}
-              />
-            </div>
-            <div className="flex-1 min-w-[130px]">
-              <p className="text-xs font-medium text-slate-500 mb-1">Stage</p>
-              <Select
-                label=""
-                name="stageFilter"
-                value={stageFilter}
-                onChange={(event) => setStageFilter(event.target.value)}
-                options={[{ value: '', label: 'All Stages' }, ...STAGE_OPTIONS]}
-              />
-            </div>
-            <div className="flex-1 min-w-[180px]">
-              <p className="text-xs font-medium text-slate-500 mb-1">Search</p>
-              <Input
-                label=""
-                name="searchFilter"
-                value={searchFilter}
-                onChange={(event) => setSearchFilter(event.target.value)}
-                placeholder="Name, email, phone..."
-              />
-            </div>
-            <div className="flex gap-2 pb-0.5">
+        <FiltersBar
+          onReset={() => {
+            setJobFilter('');
+            setStageFilter('');
+            setSearchFilter('');
+            setViewMode('pipeline');
+          }}
+          rightContent={
+            <div className="flex gap-2">
               {VIEW_OPTIONS.map((opt) => (
-                <button
+                <Button
                   key={opt.value}
+                  size="sm"
+                  variant={viewMode === opt.value ? 'primary' : 'secondary'}
                   onClick={() => setViewMode(opt.value)}
-                  className={[
-                    'px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap',
-                    viewMode === opt.value
-                      ? 'bg-[#185FA5] border-[#185FA5] text-white hover:bg-[#0C447C] hover:border-[#0C447C]'
-                      : 'bg-white border-slate-200 text-slate-600 hover:border-[#185FA5] hover:text-[#185FA5]',
-                  ].join(' ')}
                 >
                   {opt.label}
-                </button>
+                </Button>
               ))}
             </div>
+          }
+        >
+          <div className="min-w-[180px]">
+            <Select
+              label=""
+              name="jobFilter"
+              value={jobFilter}
+              onChange={(event) => setJobFilter(event.target.value)}
+              options={[{ value: '', label: 'All Jobs' }, ...jobOptions]}
+            />
           </div>
-        </div>
+          <div className="min-w-[180px]">
+            <Select
+              label=""
+              name="stageFilter"
+              value={stageFilter}
+              onChange={(event) => setStageFilter(event.target.value)}
+              options={[{ value: '', label: 'All Stages' }, ...STAGE_OPTIONS]}
+            />
+          </div>
+          <div className="min-w-[240px]">
+            <Input
+              label=""
+              name="searchFilter"
+              value={searchFilter}
+              onChange={(event) => setSearchFilter(event.target.value)}
+              placeholder="Search name, email, phone..."
+            />
+          </div>
+        </FiltersBar>
 
         {errorMessage ? (
           <Card className="border border-red-200 bg-red-50">

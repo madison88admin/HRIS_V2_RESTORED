@@ -19,9 +19,9 @@ export default function Button({
   };
 
   const sizes = {
-    sm: 'h-[26px] px-3 text-[11px] font-semibold',
-    md: 'h-[32px] px-4 text-[13px] font-medium',
-    lg: 'h-[40px] px-6 text-[14px] font-medium',
+    sm: 'h-[28px] px-3 text-[11px] font-semibold',
+    md: 'h-[34px] px-4 text-[13px] font-semibold',
+    lg: 'h-[40px] px-6 text-[14px] font-semibold',
   };
 
   return (
@@ -32,9 +32,9 @@ export default function Button({
       className={`
         ${variants[variant]}
         ${sizes[size]}
-        rounded-md transition-colors
+        rounded-lg transition-colors
         disabled:opacity-50 disabled:cursor-not-allowed
-        inline-flex items-center gap-2
+        inline-flex items-center gap-2 leading-none
         ${className}
       `}
       {...props}

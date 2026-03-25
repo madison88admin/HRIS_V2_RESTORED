@@ -7,6 +7,8 @@ import Select from '../../components/ui/Select';
 import Table from '../../components/ui/Table';
 import Toast from '../../components/ui/Toast';
 import PageHeader from '../../components/ui/PageHeader';
+import FiltersBar from '../../components/ui/FiltersBar';
+import PaginationBar from '../../components/ui/PaginationBar';
 
 export default function Jobs() {
   // Main state
@@ -37,6 +39,7 @@ export default function Jobs() {
 
   // Filter state
   const [tab, setTab] = useState('all');
+  const [search, setSearch] = useState('');
 
   // Fetch jobs on mount and when page changes
   useEffect(() => {
@@ -177,10 +180,15 @@ export default function Jobs() {
   };
 
   // FILTERS
-  const displayedJobs =
-    tab === 'all'
-      ? jobs
-      : jobs.filter((j) => j.status === tab);
+  const displayedJobs = jobs.filter((job) => {
+    const tabMatch = tab === 'all' ? true : job.status === tab;
+    const q = search.trim().toLowerCase();
+    if (!q) return tabMatch;
+    const title = (job.title || '').toLowerCase();
+    const department = (job.department || '').toLowerCase();
+    const country = (job.country || '').toLowerCase();
+    return tabMatch && (title.includes(q) || department.includes(q) || country.includes(q));
+  });
 
   // STATS
   const stats = [
@@ -280,7 +288,7 @@ export default function Jobs() {
       />
 
       {/* STATS ROW */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {stats.map((stat, idx) => (
           <div
             key={idx}
@@ -297,21 +305,32 @@ export default function Jobs() {
       </div>
 
       {/* FILTER TABS */}
-      <div className="flex gap-2 mb-4">
+      <FiltersBar
+        onReset={() => {
+          setTab('all');
+          setSearch('');
+        }}
+      >
+        <div className="min-w-[240px]">
+          <Input
+            label=""
+            name="jobSearch"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search job title, department, location"
+          />
+        </div>
         {['all', 'active', 'draft', 'closed'].map((tabName) => (
-          <button
+          <Button
             key={tabName}
+            size="sm"
+            variant={tab === tabName ? 'primary' : 'secondary'}
             onClick={() => setTab(tabName)}
-            className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-              tab === tabName
-                ? 'bg-[#185FA5] border-[#185FA5] text-white hover:bg-[#0C447C] hover:border-[#0C447C]'
-                : 'bg-white border-slate-200 text-slate-600 hover:border-[#185FA5] hover:text-[#185FA5]'
-            }`}
           >
             {tabName.charAt(0).toUpperCase() + tabName.slice(1)}
-          </button>
+          </Button>
         ))}
-      </div>
+      </FiltersBar>
 
       {/* JOBS TABLE */}
       <Table
@@ -320,6 +339,10 @@ export default function Jobs() {
         isLoading={isLoading}
         emptyMessage="No job postings found."
       />
+
+      {pagination ? (
+        <PaginationBar pagination={pagination} onPageChange={setPage} compact />
+      ) : null}
 
       {/* TOAST */}
       {toast ? (

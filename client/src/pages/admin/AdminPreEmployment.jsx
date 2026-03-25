@@ -1,6 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../lib/api';
-import { Button, Card, LoadingSpinner, Table, Toast } from '../../components/ui';
+import {
+  Button,
+  Card,
+  LoadingSpinner,
+  Table,
+  Toast,
+  PageHeader,
+  Input,
+  Select,
+  FiltersBar,
+  PaginationBar,
+} from '../../components/ui';
 
 const STATUS_STYLES = {
   'not-started': 'bg-gray-100 text-gray-700',
@@ -32,6 +43,10 @@ export default function AdminPreEmployment() {
   const [error, setError] = useState('');
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState('success');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const limit = 10;
 
   const fetchRecords = useCallback(async () => {
     try {
@@ -130,14 +145,43 @@ export default function AdminPreEmployment() {
     []
   );
 
+  const filteredRecords = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return records.filter((record) => {
+      const applicantName = getApplicantName(record.userId).toLowerCase();
+      const applicantEmail = (record.userId?.email || '').toLowerCase();
+      const position = (record.position || '').toLowerCase();
+      const statusMatch = statusFilter === 'all' || record.overallStatus === statusFilter;
+      const searchMatch =
+        !q || applicantName.includes(q) || applicantEmail.includes(q) || position.includes(q);
+      return statusMatch && searchMatch;
+    });
+  }, [records, search, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / limit));
+  const safePage = Math.min(page, totalPages);
+  const pagedRecords = filteredRecords.slice((safePage - 1) * limit, safePage * limit);
+  const pagination = {
+    page: safePage,
+    limit,
+    total: filteredRecords.length,
+    totalPages,
+    hasPrevPage: safePage > 1,
+    hasNextPage: safePage < totalPages,
+  };
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
+
   if (isLoading) return <LoadingSpinner />;
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">Pre-Employment</h1>
-        <p className="text-[13px] text-gray-500 mt-0.5">Review applicant checklist submissions and approve requirements.</p>
-      </div>
+      <PageHeader
+        title="Pre-Employment"
+        subtitle="Review applicant checklist submissions and approve requirements."
+      />
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
@@ -149,9 +193,47 @@ export default function AdminPreEmployment() {
         <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage('')} />
       ) : null}
 
+      <FiltersBar
+        onReset={() => {
+          setSearch('');
+          setStatusFilter('all');
+          setPage(1);
+        }}
+      >
+        <div className="min-w-[240px]">
+          <Input
+            label=""
+            name="preEmploymentSearch"
+            placeholder="Search name, email, or position..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="preEmploymentStatus"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            options={[
+              { value: 'all', label: 'All Statuses' },
+              { value: 'not-started', label: 'Not Started' },
+              { value: 'in-progress', label: 'In Progress' },
+              { value: 'submitted', label: 'Submitted' },
+              { value: 'approved', label: 'Approved' },
+              { value: 'rejected', label: 'Rejected' },
+            ]}
+          />
+        </div>
+      </FiltersBar>
+
       <Card className="border border-gray-200 p-0 overflow-hidden">
-        <Table data={records} columns={columns} emptyMessage="No pre-employment records found." />
+        <Table data={pagedRecords} columns={columns} emptyMessage="No pre-employment records found." />
       </Card>
+
+      {pagination.total > 0 ? (
+        <PaginationBar pagination={pagination} onPageChange={setPage} />
+      ) : null}
 
       {selectedRecord ? (
         <Card className="border border-gray-200">

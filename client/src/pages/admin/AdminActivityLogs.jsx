@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Button, PageHeader, Table, Toast, LoadingSpinner } from '../../components/ui';
+import { Button, PageHeader, Table, Toast, LoadingSpinner, Input, Select, FiltersBar, PaginationBar } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -262,66 +262,96 @@ export default function ActivityLogs() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 mb-4 items-center">
-        <input
-          type="text"
-          placeholder="Search email, details, resource..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 w-64"
-        />
+      <FiltersBar
+        onReset={() => {
+          setFilterResource('all');
+          setFilterAction('all');
+          setDateFrom('');
+          setDateTo('');
+          setSearch('');
+          setPage(1);
+        }}
+        rightContent={
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={handleExportCsv}
+            isLoading={isExporting}
+            isDisabled={isLoading || isExporting}
+          >
+            {isExporting ? 'Exporting...' : 'Export CSV'}
+          </Button>
+        }
+      >
+        <div className="min-w-[260px]">
+          <Input
+            label=""
+            name="logsSearch"
+            placeholder="Search email, details, resource..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
 
-        <select
-          value={filterResource}
-          onChange={(e) => {
-            setFilterResource(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
-        >
-          <option value="all">All Resources</option>
-          <option value="auth">Auth</option>
-          <option value="employee">Employee</option>
-          <option value="admin">Admin</option>
-          <option value="job">Job</option>
-          <option value="applicant">Applicant</option>
-          <option value="interview">Interview</option>
-          <option value="pre-employment">Pre-Employment</option>
-          <option value="request">Request</option>
-          <option value="announcement">Announcement</option>
-          <option value="training">Training</option>
-          <option value="performance">Performance</option>
-          <option value="report">Report</option>
-        </select>
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="resourceFilter"
+            value={filterResource}
+            onChange={(e) => {
+              setFilterResource(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All Resources' },
+              { value: 'auth', label: 'Auth' },
+              { value: 'employee', label: 'Employee' },
+              { value: 'admin', label: 'Admin' },
+              { value: 'job', label: 'Job' },
+              { value: 'applicant', label: 'Applicant' },
+              { value: 'interview', label: 'Interview' },
+              { value: 'pre-employment', label: 'Pre-Employment' },
+              { value: 'request', label: 'Request' },
+              { value: 'announcement', label: 'Announcement' },
+              { value: 'training', label: 'Training' },
+              { value: 'performance', label: 'Performance' },
+              { value: 'report', label: 'Report' },
+            ]}
+          />
+        </div>
 
-        <select
-          value={filterAction}
-          onChange={(e) => {
-            setFilterAction(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
-        >
-          <option value="all">All Actions</option>
-          <option value="LOGIN">Login</option>
-          <option value="LOGOUT">Logout</option>
-          <option value="CREATE">Create</option>
-          <option value="UPDATE">Update</option>
-          <option value="DELETE">Delete</option>
-          <option value="ACTIVATE">Activate</option>
-          <option value="DEACTIVATE">Deactivate</option>
-          <option value="TERMINATE">Terminate</option>
-          <option value="STATUS_CHANGE">Status Change</option>
-          <option value="STAGE_CHANGE">Stage Change</option>
-          <option value="HIRE">Hire</option>
-          <option value="NOTE_ADDED">Note Added</option>
-          <option value="UPLOAD">Upload</option>
-          <option value="EXPORT">Export</option>
-          <option value="GENERATE">Generate</option>
-        </select>
+        <div className="min-w-[170px]">
+          <Select
+            label=""
+            name="actionFilter"
+            value={filterAction}
+            onChange={(e) => {
+              setFilterAction(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All Actions' },
+              { value: 'LOGIN', label: 'Login' },
+              { value: 'LOGOUT', label: 'Logout' },
+              { value: 'CREATE', label: 'Create' },
+              { value: 'UPDATE', label: 'Update' },
+              { value: 'DELETE', label: 'Delete' },
+              { value: 'ACTIVATE', label: 'Activate' },
+              { value: 'DEACTIVATE', label: 'Deactivate' },
+              { value: 'TERMINATE', label: 'Terminate' },
+              { value: 'STATUS_CHANGE', label: 'Status Change' },
+              { value: 'STAGE_CHANGE', label: 'Stage Change' },
+              { value: 'HIRE', label: 'Hire' },
+              { value: 'NOTE_ADDED', label: 'Note Added' },
+              { value: 'UPLOAD', label: 'Upload' },
+              { value: 'EXPORT', label: 'Export' },
+              { value: 'GENERATE', label: 'Generate' },
+            ]}
+          />
+        </div>
 
         <input
           type="date"
@@ -330,7 +360,7 @@ export default function ActivityLogs() {
             setDateFrom(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+          className="h-[34px] px-3 border border-gray-200 rounded-lg text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
         />
 
         <input
@@ -340,36 +370,9 @@ export default function ActivityLogs() {
             setDateTo(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+          className="h-[34px] px-3 border border-gray-200 rounded-lg text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
         />
-
-        {(filterResource !== 'all' || filterAction !== 'all' || dateFrom || dateTo || search) ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setFilterResource('all');
-              setFilterAction('all');
-              setDateFrom('');
-              setDateTo('');
-              setSearch('');
-              setPage(1);
-            }}
-          >
-            Clear Filters
-          </Button>
-        ) : null}
-
-        <Button
-          size="sm"
-          variant="primary"
-          onClick={handleExportCsv}
-          isLoading={isExporting}
-          isDisabled={isLoading || isExporting}
-        >
-          {isExporting ? 'Exporting...' : 'Export CSV'}
-        </Button>
-      </div>
+      </FiltersBar>
 
       {error ? <p className="text-sm text-red-600 mb-3">{error}</p> : null}
 
@@ -382,27 +385,18 @@ export default function ActivityLogs() {
       <Table data={logs} columns={columns} isLoading={isLoading} emptyMessage="No activity logs found." />
 
       {totalPages > 1 ? (
-        <div className="flex justify-center gap-2 mt-4">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-            isDisabled={page === 1}
-          >
-            Previous
-          </Button>
-          <span className="px-3 py-1 text-sm text-gray-600">
-            Page {page} of {totalPages}
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-            isDisabled={page === totalPages}
-          >
-            Next
-          </Button>
-        </div>
+        <PaginationBar
+          pagination={{
+            page,
+            limit: 50,
+            total,
+            totalPages,
+            hasPrevPage: page > 1,
+            hasNextPage: page < totalPages,
+          }}
+          onPageChange={setPage}
+          compact
+        />
       ) : null}
 
       {selectedLog ? (

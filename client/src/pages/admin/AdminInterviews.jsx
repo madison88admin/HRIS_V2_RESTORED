@@ -11,6 +11,7 @@ import {
   PageHeader,
   Select,
   Toast,
+  FiltersBar,
 } from '../../components/ui';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -844,47 +845,51 @@ export default function Interviews() {
   // ─────────────────────────────────────────────────────────────────────────────
 
   return (
-    <div>
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader
         title="Interviews"
         subtitle="Track and manage scheduled interviews"
       />
 
-      <div className="w-full bg-white border border-slate-200 rounded-xl p-4 mb-3">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">Filter by Status</p>
-        <div className="flex items-center gap-2 flex-wrap justify-start w-full">
-          <div className="min-w-[220px]">
-            <Select
-              label=""
-              name="statusFilter"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setActiveFilter(e.target.value || 'all');
-              }}
-              options={[{ value: '', label: 'All Statuses' }, ...STATUS_OPTIONS]}
-            />
-          </div>
+      <FiltersBar
+        onReset={() => {
+          setStatusFilter('');
+          setActiveFilter('all');
+        }}
+        rightContent={
           <Button onClick={loadInterviews} variant="primary" size="sm">
             Refresh
           </Button>
+        }
+      >
+        <div className="min-w-[220px]">
+          <Select
+            label=""
+            name="statusFilter"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setActiveFilter(e.target.value || 'all');
+            }}
+            options={[{ value: '', label: 'All Statuses' }, ...STATUS_OPTIONS]}
+          />
         </div>
-      </div>
+      </FiltersBar>
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
-        <Card className="border border-slate-200">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <Card className="border border-gray-200">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">TOTAL ACTIVE</p>
           <p className="text-2xl font-bold text-[#223B5B]">{stats.active}</p>
         </Card>
-        <Card className="border border-slate-200">
+        <Card className="border border-gray-200">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">NEEDS SCHEDULING</p>
           <p className="text-2xl font-bold text-[#223B5B]">{stats.pending}</p>
         </Card>
-        <Card className="border border-slate-200">
+        <Card className="border border-gray-200">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">SCHEDULED</p>
           <p className="text-2xl font-bold text-[#223B5B]">{stats.scheduled}</p>
         </Card>
-        <Card className="border border-slate-200">
+        <Card className="border border-gray-200">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">COMPLETED</p>
           <p className="text-2xl font-bold text-[#223B5B]">{stats.completed}</p>
         </Card>
@@ -896,7 +901,7 @@ export default function Interviews() {
 
       {/* ── Error Banner */}
       {errorMessage ? (
-        <Card className="border border-red-200 bg-red-50 mb-4">
+        <Card className="border border-red-200 bg-red-50">
           <p className="text-red-700 text-sm">{errorMessage}</p>
         </Card>
       ) : null}

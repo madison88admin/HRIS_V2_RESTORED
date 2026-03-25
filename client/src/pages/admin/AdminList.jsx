@@ -1,7 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Button, Modal, Table, Toast, StatusBadge } from '../../components/ui';
+import {
+  Button,
+  Modal,
+  Table,
+  Toast,
+  StatusBadge,
+  PageHeader,
+  Input,
+  Select,
+  FiltersBar,
+  PaginationBar,
+} from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -305,16 +316,15 @@ export default function AdminList() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[20px] font-semibold text-[#1a3a5c]">Admin list</h1>
-          <p className="text-[13px] text-gray-500 mt-0.5">Manage administrator accounts and permissions</p>
-        </div>
-        <Button variant="primary" onClick={() => setIsCreateOpen(true)} isDisabled={!isSuperAdmin}>
-          + New Admin
-        </Button>
-      </div>
+      <PageHeader
+        title="Admin list"
+        subtitle="Manage administrator accounts and permissions"
+        action={(
+          <Button variant="primary" onClick={() => setIsCreateOpen(true)} isDisabled={!isSuperAdmin}>
+            + New Admin
+          </Button>
+        )}
+      />
 
       {/* Stats Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
@@ -343,32 +353,43 @@ export default function AdminList() {
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex items-center gap-3 flex-wrap">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-gray-500">Filters</span>
-        <input
-          type="text"
-          placeholder="Search name or email..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] min-w-[200px]"
-        />
-        <select
-          value={filterRole}
-          onChange={(e) => { setFilterRole(e.target.value); setPage(1); }}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-        >
-          <option value="all">All Roles</option>
-          <option value="admin">Admin</option>
-          <option value="hr">HR</option>
-          <option value="super-admin">Super Admin</option>
-        </select>
-        <button
-          onClick={() => { setSearch(''); setFilterRole('all'); setPage(1); }}
-          className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[30px] bg-white hover:bg-gray-50 whitespace-nowrap"
-        >
-          Reset
-        </button>
-      </div>
+      <FiltersBar
+        onReset={() => {
+          setSearch('');
+          setFilterRole('all');
+          setPage(1);
+        }}
+      >
+        <div className="min-w-[220px]">
+          <Input
+            label=""
+            name="adminSearch"
+            placeholder="Search name or email..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="roleFilter"
+            value={filterRole}
+            onChange={(e) => {
+              setFilterRole(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All Roles' },
+              { value: 'admin', label: 'Admin' },
+              { value: 'hr', label: 'HR' },
+              { value: 'super-admin', label: 'Super Admin' },
+            ]}
+          />
+        </div>
+      </FiltersBar>
 
       {/* Error */}
       {error ? <p className="text-sm text-red-600 mb-3">{error}</p> : null}
@@ -382,22 +403,7 @@ export default function AdminList() {
       />
 
       {/* Pagination */}
-      {pagination ? (
-        <div className="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-4 py-3">
-          <span className="text-[12px] text-gray-500">
-            Showing <span className="font-medium text-gray-700">{((pagination.page - 1) * pagination.limit) + 1}</span>{' '}–{' '}<span className="font-medium text-gray-700">{Math.min(pagination.page * pagination.limit, pagination.total)}</span>{' '}of{' '}<span className="font-medium text-gray-700">{pagination.total}</span> records
-          </span>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={!pagination.hasPrevPage} className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">← Prev</button>
-            {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).filter(p => p === 1 || p === pagination.totalPages || Math.abs(p - pagination.page) <= 1).reduce((acc, p, idx, arr) => { if (idx > 0 && p - arr[idx - 1] > 1) acc.push('...'); acc.push(p); return acc; }, []).map((p, idx) =>
-              p === '...' ? (<span key={`ellipsis-${idx}`} className="text-[12px] text-gray-400 px-1">…</span>) : (
-                <button key={p} onClick={() => setPage(p)} className={`h-[30px] w-[30px] rounded-md text-[12px] border transition-colors ${pagination.page === p ? 'bg-[#185FA5] text-white border-[#185FA5]' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>{p}</button>
-              )
-            )}
-            <button onClick={() => setPage(p => Math.min(pagination.totalPages, p + 1))} disabled={!pagination.hasNextPage} className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">Next →</button>
-          </div>
-        </div>
-      ) : null}
+      {pagination ? <PaginationBar pagination={pagination} onPageChange={setPage} /> : null}
 
       {/* Toast */}
       {toast ? (

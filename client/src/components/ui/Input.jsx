@@ -27,7 +27,7 @@ export default function Input({
         placeholder={placeholder}
         disabled={isDisabled}
         className={`
-          w-full h-[32px] px-3 bg-white text-[13px] text-gray-700 border rounded-md
+          w-full h-[34px] px-3 bg-white text-[13px] text-gray-700 border rounded-lg
           focus:outline-none focus:ring-1
           ${error ? 'border-red-400 focus:ring-red-200 focus:border-red-400' : 'border-gray-200 focus:ring-[#185FA5] focus:border-[#185FA5]'}
           disabled:bg-gray-100 disabled:cursor-not-allowed

@@ -6,6 +6,10 @@ import {
   Modal,
   PageHeader,
   Toast,
+  Input,
+  Select,
+  FiltersBar,
+  PaginationBar,
 } from '../../components/ui';
 
 export default function Employees() {
@@ -314,104 +318,115 @@ export default function Employees() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 mb-4 items-center">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-gray-500">Filters</span>
-        <input
-          type="text"
-          placeholder="Search name, email, department..."
-          value={searchInput}
-          onChange={handleSearchChange}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] min-w-[220px]"
-        />
-
-        <select
-          value={filterDept}
-          onChange={(e) => {
-            setFilterDept(e.target.value);
-            setPage(1);
-          }}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-        >
-          <option value="">All departments</option>
-          {departments.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={filterStatus}
-          onChange={(e) => {
-            setFilterStatus(e.target.value);
-            setPage(1);
-          }}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-        >
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-          <option value="on-leave">On leave</option>
-          <option value="terminated">Terminated</option>
-        </select>
-
-        <select
-          value={employmentType}
-          onChange={(e) => {
-            setEmploymentType(e.target.value);
-            setPage(1);
-          }}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-        >
-          <option value="">All types</option>
-          <option value="Full-time">Full-time</option>
-          <option value="Part-time">Part-time</option>
-          <option value="Contract">Contract</option>
-          <option value="Probationary">Probationary</option>
-        </select>
-
-        <button
-          onClick={() => {
-            setSearchInput('');
-            setSearch('');
-            setFilterDept('');
-            setFilterStatus('');
-            setEmploymentType('');
-            setPage(1);
-          }}
-          className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[30px] bg-white hover:bg-gray-50 whitespace-nowrap"
-        >
-          Reset
-        </button>
-
-        {filtersApplied ? (
-          <span className="text-[11px] text-amber-600 font-medium">Filtered results</span>
-        ) : null}
-
-        <div className="ml-auto flex items-center gap-2">
-          <span className="text-[11px] text-gray-500 uppercase tracking-widest font-semibold">Sort</span>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-          >
-            <option value="createdAt">Created</option>
-            <option value="department">Department</option>
-            <option value="status">Status</option>
-            <option value="dateOfEmployment">Start date</option>
-            <option value="personalInfo.lastName">Last name</option>
-            <option value="personalInfo.firstName">First name</option>
-          </select>
-          <select
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value)}
-            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-          >
-            <option value="desc">Desc</option>
-            <option value="asc">Asc</option>
-          </select>
+      <FiltersBar
+        className="mb-4"
+        onReset={() => {
+          setSearchInput('');
+          setSearch('');
+          setFilterDept('');
+          setFilterStatus('');
+          setEmploymentType('');
+          setPage(1);
+        }}
+        rightContent={(
+          <>
+            {filtersApplied ? <span className="text-[11px] text-amber-600 font-medium">Filtered results</span> : null}
+            <span className="text-[11px] text-gray-500 uppercase tracking-widest font-semibold">Sort</span>
+            <div className="min-w-[150px]">
+              <Select
+                label=""
+                name="sortBy"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                options={[
+                  { value: 'createdAt', label: 'Created' },
+                  { value: 'department', label: 'Department' },
+                  { value: 'status', label: 'Status' },
+                  { value: 'dateOfEmployment', label: 'Start date' },
+                  { value: 'personalInfo.lastName', label: 'Last name' },
+                  { value: 'personalInfo.firstName', label: 'First name' },
+                ]}
+              />
+            </div>
+            <div className="min-w-[110px]">
+              <Select
+                label=""
+                name="sortOrder"
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value)}
+                options={[
+                  { value: 'desc', label: 'Desc' },
+                  { value: 'asc', label: 'Asc' },
+                ]}
+              />
+            </div>
+          </>
+        )}
+      >
+        <div className="min-w-[240px]">
+          <Input
+            label=""
+            name="employeeSearch"
+            placeholder="Search name, email, department..."
+            value={searchInput}
+            onChange={handleSearchChange}
+          />
         </div>
-      </div>
+
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="deptFilter"
+            value={filterDept}
+            onChange={(e) => {
+              setFilterDept(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All departments' },
+              ...departments.map((d) => ({ value: d, label: d })),
+            ]}
+          />
+        </div>
+
+        <div className="min-w-[160px]">
+          <Select
+            label=""
+            name="statusFilter"
+            value={filterStatus}
+            onChange={(e) => {
+              setFilterStatus(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All statuses' },
+              { value: 'active', label: 'Active' },
+              { value: 'inactive', label: 'Inactive' },
+              { value: 'on-leave', label: 'On leave' },
+              { value: 'terminated', label: 'Terminated' },
+            ]}
+          />
+        </div>
+
+        <div className="min-w-[160px]">
+          <Select
+            label=""
+            name="employmentType"
+            value={employmentType}
+            onChange={(e) => {
+              setEmploymentType(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All types' },
+              { value: 'Full-time', label: 'Full-time' },
+              { value: 'Part-time', label: 'Part-time' },
+              { value: 'Contract', label: 'Contract' },
+              { value: 'Probationary', label: 'Probationary' },
+            ]}
+          />
+        </div>
+      </FiltersBar>
 
       {error ? <p className="text-sm text-red-600 mb-3">{error}</p> : null}
 
@@ -517,34 +532,11 @@ export default function Employees() {
       </div>
 
       {pagination ? (
-        <div className="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-4 py-3">
-          <span className="text-[12px] text-gray-500">
-            Showing <span className="font-medium text-gray-700">{total === 0 ? 0 : ((pagination.page - 1) * pagination.limit) + 1}</span>
-            {' '}–{' '}
-            <span className="font-medium text-gray-700">{Math.min(pagination.page * pagination.limit, pagination.total)}</span>
-            {' '}of{' '}
-            <span className="font-medium text-gray-700">{pagination.total}</span> employees
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={!pagination.hasPrevPage}
-              className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              ← Prev
-            </button>
-            <span className="text-[12px] text-gray-600 px-2">
-              {pagination.page} / {pagination.totalPages || 1}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(Math.max(pagination.totalPages || 1, 1), p + 1))}
-              disabled={!pagination.hasNextPage}
-              className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Next →
-            </button>
-          </div>
-        </div>
+        <PaginationBar
+          pagination={pagination}
+          onPageChange={setPage}
+          compact
+        />
       ) : null}
 
       {toast ? (

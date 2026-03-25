@@ -14,7 +14,7 @@ Canonical reference for the applicant-to-employee hire flow. All stages, gates, 
 | 4 | **Pre-Employment** | ✅ Done | All required documents must be submitted AND approved by admin before moving to Offer stage. |
 | 5 | **Offer** | ✅ Done | Admin extends offer. Applicant must be at this stage for hire to succeed. Offer letter generated here. |
 | 6 | **Hired** | ✅ Done | Applicant becomes employee. User account is activated and welcome email is sent via Brevo. |
-| 7 | **Onboarding** | 🟡 Partial | Post-hire employee workflow (not an applicant stage). Employee onboarding status tracking is now implemented; checklist/equipment/system-access depth remains. |
+| 7 | **Onboarding** | ✅ Done | Post-hire employee workflow (not an applicant stage). Employee onboarding status tracking, admin/HR visibility, checklist milestones, and audit logging are implemented. |
 
 ---
 
@@ -81,9 +81,10 @@ Onboarding note:
 - `hired` is terminal in applicant stage flow.
 - Onboarding is tracked in employee workflows after hire, not as an additional applicant stage transition.
 - Current implementation includes employee self-service onboarding status tracking (`pending`, `in-progress`, `completed`).
-- Next planned expansion is admin/HR checklist management and completion visibility.
+- Admin/HR checklist management and completion visibility are implemented (`/api/onboarding`, `/api/onboarding/summary`, checklist milestone update route).
+- On successful hire, onboarding checklist milestones are auto-created for the employee.
 
-### Item 1 Execution Plan — Onboarding Depth
+### Item 1 Delivery Summary — Onboarding Depth
 
 1. Checklist scope
 	- Equipment issuance
@@ -107,10 +108,10 @@ Onboarding note:
 
 ### Acceptance Criteria
 
-- New hires appear in an admin onboarding queue.
-- Checklist progress moves employee state from `pending` to `in-progress` to `completed`.
-- Admin/HR can report onboarding completion by period and department.
-- All onboarding updates are traceable in activity logs.
+- ✅ New hires appear in an admin onboarding queue.
+- ✅ Checklist progress moves employee state from `pending` to `in-progress` to `completed`.
+- ✅ Admin/HR can report onboarding completion by period and department.
+- ✅ All onboarding updates are traceable in activity logs.
 
 ---
 
@@ -122,6 +123,7 @@ Location: `server/src/modules/applications/__tests__/`
 |------|----------|--------|
 | `updateStage.bugCondition.test.js` | Pre-employment gate missing in `updateStage()` — 3 cases | ✅ 3/3 pass |
 | `updateStage.preservation.test.js` | Non-hired transitions, interview lifecycle, approved hire path, `hireApplicant()` gate | ✅ 8/8 pass |
+| `src/tests/integration/onboarding.test.js` | Admin onboarding overview/summary, milestone updates, role gating | ✅ 4/4 pass |
 
 Run:
 ```bash
