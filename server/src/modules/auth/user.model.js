@@ -203,6 +203,17 @@ const userSchema = new mongoose.Schema(
     resumeUrl:        { type: String, default: null },
     applicantId:      { type: mongoose.Schema.Types.ObjectId, ref: 'Applicant', default: null },
     onboardingStatus: { type: String, enum: ['pending', 'in-progress', 'completed'], default: 'pending' },
+    onboardingChecklist: [
+      {
+        key: { type: String, required: true },
+        title: { type: String, required: true },
+        ownerRole: { type: String, enum: ['admin', 'hr', 'it', 'employee'], required: true },
+        status: { type: String, enum: ['pending', 'completed'], default: 'pending' },
+        dueInDays: { type: Number, default: 0 },
+        completedAt: { type: Date, default: null },
+        completedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+      },
+    ],
 
     // Employee self-service preferences
     notificationPreferences: {

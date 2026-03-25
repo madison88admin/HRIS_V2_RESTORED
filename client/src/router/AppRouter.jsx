@@ -36,6 +36,7 @@ import AdminPerformance from '../pages/admin/AdminPerformance';
 import AdminOffboarding from '../pages/admin/AdminOffboarding';
 import AdminInquiries from '../pages/admin/AdminInquiries';
 import AdminSettings from '../pages/admin/AdminSettings';
+import AdminOnboarding from '../pages/admin/AdminOnboarding';
 
 // Pages - Employee
 import EmployeeDashboard from '../pages/employee/EmployeeDashboard';
@@ -171,6 +172,7 @@ export default function AppRouter() {
           <Route path="training" element={<Training />} />
           <Route path="performance" element={<AdminPerformance />} />
           <Route path="offboarding" element={<AdminOffboarding />} />
+          <Route path="onboarding" element={<AdminOnboarding />} />
           <Route path="reports" element={<Reports />} />
           <Route path="announcements" element={<Announcements />} />
           <Route path="admins" element={<AdminList />} />

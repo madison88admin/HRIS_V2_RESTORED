@@ -9,6 +9,12 @@ feature/*     → Feature branches (feature/ats-pipeline)
 fix/*         → Bug fixes (fix/jwt-expiry)
 ```
 
+**Required merge path for all future work:**
+
+feature branch -> develop (PR) -> main (PR)
+
+Direct feature pushes to main are not allowed.
+
 ---
 
 ## Setup
