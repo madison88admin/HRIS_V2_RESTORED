@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import api from '../../lib/api';
-import { PageHeader, Card, LoadingSpinner, Toast } from '../../components/ui';
+import { PageHeader, Card, LoadingSpinner, Toast, Input, Select, Button, FiltersBar, PaginationBar } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const m = err?.response?.data?.error;
@@ -118,7 +118,7 @@ export default function AdminOnboarding() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader
         title="Onboarding Overview"
         subtitle="Monitor new hire onboarding status and checklist completion"
@@ -129,7 +129,7 @@ export default function AdminOnboarding() {
           {error}
         </div>
       ) : (
-        <div />
+        null
       )}
 
       {summary ? (
@@ -140,15 +140,15 @@ export default function AdminOnboarding() {
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Pending</p>
-            <p className="text-[22px] font-semibold text-amber-700">{summary.pending || 0}</p>
+            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.pending || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">In Progress</p>
-            <p className="text-[22px] font-semibold text-blue-700">{summary.inProgress || 0}</p>
+            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.inProgress || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Completed</p>
-            <p className="text-[22px] font-semibold text-green-700">{summary.completed || 0}</p>
+            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.completed || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Completion Rate</p>
@@ -156,49 +156,57 @@ export default function AdminOnboarding() {
           </Card>
         </div>
       ) : (
-        <div />
+        null
       )}
 
-      <Card className="border border-gray-200">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input
-            type="text"
+      <FiltersBar
+        onReset={() => {
+          setSearchInput('');
+          setSearch('');
+          setStatus('');
+          setDepartment('');
+          setPage(1);
+        }}
+        rightContent={(
+          <Button size="sm" variant="primary" onClick={fetchOverview}>Refresh</Button>
+        )}
+      >
+        <div className="min-w-[240px]">
+          <Input
+            label=""
+            name="onboardingSearch"
             value={searchInput}
             onChange={handleSearchChange}
             placeholder="Search employee, email, role"
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-[13px]"
           />
-
-          <select
+        </div>
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="onboardingStatus"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-[13px]"
-          >
-            <option value="">All Statuses</option>
-            <option value="pending">Pending</option>
-            <option value="in-progress">In Progress</option>
-            <option value="completed">Completed</option>
-          </select>
-
-          <select
+            options={[
+              { value: '', label: 'All Statuses' },
+              { value: 'pending', label: 'Pending' },
+              { value: 'in-progress', label: 'In Progress' },
+              { value: 'completed', label: 'Completed' },
+            ]}
+          />
+        </div>
+        <div className="min-w-[200px]">
+          <Select
+            label=""
+            name="onboardingDepartment"
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-[13px]"
-          >
-            <option value="">All Departments</option>
-            {departments.map((dept) => (
-              <option key={dept} value={dept}>{dept}</option>
-            ))}
-          </select>
-
-          <button
-            onClick={fetchOverview}
-            className="bg-[#185FA5] text-white rounded-md px-3 py-2 text-[13px] font-medium hover:bg-[#154e87]"
-          >
-            Refresh
-          </button>
+            options={[
+              { value: '', label: 'All Departments' },
+              ...departments.map((dept) => ({ value: dept, label: dept })),
+            ]}
+          />
         </div>
-      </Card>
+      </FiltersBar>
 
       <Card className="border border-gray-200 overflow-hidden">
         {isLoading ? (
@@ -254,24 +262,18 @@ export default function AdminOnboarding() {
         )}
       </Card>
 
-      <div className="flex items-center justify-between">
-        <p className="text-[12px] text-gray-500">Total records: {total}</p>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="px-3 py-1.5 border border-gray-300 rounded text-[12px]"
-          >
-            Previous
-          </button>
-          <span className="text-[12px] text-gray-600">Page {page} / {totalPages}</span>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="px-3 py-1.5 border border-gray-300 rounded text-[12px]"
-          >
-            Next
-          </button>
-        </div>
-      </div>
+      <PaginationBar
+        pagination={{
+          page,
+          limit: 10,
+          total,
+          totalPages,
+          hasPrevPage: page > 1,
+          hasNextPage: page < totalPages,
+        }}
+        onPageChange={setPage}
+        compact
+      />
 
       {selectedEmployee ? (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
@@ -304,7 +306,7 @@ export default function AdminOnboarding() {
           </div>
         </div>
       ) : (
-        <div />
+        null
       )}
 
       {toast ? (
@@ -314,7 +316,7 @@ export default function AdminOnboarding() {
           onClose={() => setToast(null)}
         />
       ) : (
-        <div />
+        null
       )}
     </div>
   );

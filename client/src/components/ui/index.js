@@ -12,3 +12,5 @@ export { default as AuthModal } from './AuthModal';
 export { default as ApplyModal } from './ApplyModal';
 export { default as NotificationBell } from './NotificationBell';
 export { default as StatusBadge } from './StatusBadge';
+export { default as FiltersBar } from './FiltersBar';
+export { default as PaginationBar } from './PaginationBar';

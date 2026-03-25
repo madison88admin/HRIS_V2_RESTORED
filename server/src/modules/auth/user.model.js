@@ -267,3 +267,4 @@ userSchema.methods.comparePassword = async function comparePassword(plainPasswor
 };
 
 export default mongoose.model('User', userSchema);
+       

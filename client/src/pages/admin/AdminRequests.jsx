@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import api from '../../lib/api';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
+import { PageHeader, FiltersBar, Select, Button } from '../../components/ui';
 
 const extractErrorMessage = (error) => {
   if (typeof error?.response?.data?.error === 'string') return error.response.data.error;
@@ -92,22 +93,22 @@ export default function AdminRequests() {
   };
 
   const pendingCount = requests.filter((r) => r.status === 'pending').length;
+  const reviewedCount = requests.filter((r) => r.status === 'reviewed').length;
+  const resolvedCount = requests.filter((r) => r.status === 'approved' || r.status === 'rejected').length;
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-[20px] font-semibold text-[#1a3a5c]">Requests</h1>
-          <p className="text-[13px] text-gray-500 mt-0.5">Review and manage employee requests and approvals.</p>
-        </div>
-        {pendingCount > 0 ? (
+      <PageHeader
+        title="Requests"
+        subtitle="Review and manage employee requests and approvals."
+        action={pendingCount > 0 ? (
           <span className="bg-red-100 text-red-700 text-xs font-semibold px-3 py-1 rounded-full">
             {pendingCount} pending
           </span>
         ) : null}
-      </div>
+      />
 
-      <div className="flex flex-wrap gap-3 mb-6">
+      <div className="flex flex-wrap gap-3">
         <div className="flex gap-2 border-b border-gray-200 flex-1">
           {REQUEST_TYPES.map(({ key, label, icon: Icon }) => (
             <button
@@ -124,21 +125,49 @@ export default function AdminRequests() {
             </button>
           ))}
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="reviewed">Reviewed</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-        </select>
       </div>
 
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{requests.length}</div>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Pending</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{pendingCount}</div>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Reviewed</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{reviewedCount}</div>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Resolved</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{resolvedCount}</div>
+        </div>
+      </div>
+
+      <FiltersBar
+        onReset={() => setStatusFilter('')}
+      >
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="requestStatus"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            options={[
+              { value: '', label: 'All Statuses' },
+              { value: 'pending', label: 'Pending' },
+              { value: 'reviewed', label: 'Reviewed' },
+              { value: 'approved', label: 'Approved' },
+              { value: 'rejected', label: 'Rejected' },
+            ]}
+          />
+        </div>
+      </FiltersBar>
+
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm mb-4">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
           {error}
           <button onClick={fetchRequests} className="ml-3 underline">Retry</button>
         </div>
@@ -221,27 +250,30 @@ export default function AdminRequests() {
                           className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
                         />
                         <div className="flex gap-2">
-                          <button
+                          <Button
+                            size="sm"
+                            variant="secondary"
                             onClick={() => handleUpdateStatus(req._id, 'reviewed')}
                             disabled={updatingId === req._id}
-                            className="flex items-center gap-1 px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm hover:bg-blue-100 disabled:opacity-50"
                           >
                             <Eye size={14} /> Mark Reviewed
-                          </button>
-                          <button
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
                             onClick={() => handleUpdateStatus(req._id, 'approved')}
                             disabled={updatingId === req._id}
-                            className="flex items-center gap-1 px-4 py-2 bg-green-50 text-green-700 border border-green-200 rounded-lg text-sm hover:bg-green-100 disabled:opacity-50"
                           >
                             <CheckCircle size={14} /> Approve
-                          </button>
-                          <button
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
                             onClick={() => handleUpdateStatus(req._id, 'rejected')}
                             disabled={updatingId === req._id}
-                            className="flex items-center gap-1 px-4 py-2 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm hover:bg-red-100 disabled:opacity-50"
                           >
                             <XCircle size={14} /> Reject
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ) : null}

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Bell, Edit2, Trash2, X } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { LoadingSpinner, Button, Badge, Modal, Table, Toast, StatusBadge } from '../../components/ui';
+import { LoadingSpinner, Button, Badge, Modal, Table, Toast, StatusBadge, Input, Select, FiltersBar, PaginationBar, PageHeader } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -246,17 +246,16 @@ export default function Announcements() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[20px] font-semibold text-[#1a3a5c]">Announcements</h1>
-          <p className="text-[13px] text-gray-500 mt-0.5">Create and manage company-wide announcements.</p>
-        </div>
-        <Button onClick={() => openModal()} variant="primary">
-          <Bell size={18} className="mr-2" />
-          New Announcement
-        </Button>
-      </div>
+      <PageHeader
+        title="Announcements"
+        subtitle="Create and manage company-wide announcements."
+        action={(
+          <Button onClick={() => openModal()} variant="primary">
+            <Bell size={18} className="mr-2" />
+            New Announcement
+          </Button>
+        )}
+      />
 
       {/* Error */}
       {error ? (
@@ -294,61 +293,63 @@ export default function Announcements() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 mb-4 items-center">
-        <input
-          type="text"
-          placeholder="Search title or body..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 w-64"
-        />
-
-        <select
-          value={filterPriority}
-          onChange={(e) => {
-            setFilterPriority(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
-        >
-          <option value="all">All Priorities</option>
-          <option value="low">Low</option>
-          <option value="normal">Normal</option>
-          <option value="high">High</option>
-          <option value="urgent">Urgent</option>
-        </select>
-
-        <select
-          value={filterAudience}
-          onChange={(e) => {
-            setFilterAudience(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
-        >
-          <option value="all">All Audiences</option>
-          <option value="employees">Employees</option>
-          <option value="admins">Admins</option>
-        </select>
-
-        {(search.trim() || filterPriority !== 'all' || filterAudience !== 'all') ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setSearch('');
-              setFilterPriority('all');
-              setFilterAudience('all');
+      <FiltersBar
+        onReset={() => {
+          setSearch('');
+          setFilterPriority('all');
+          setFilterAudience('all');
+          setPage(1);
+        }}
+      >
+        <div className="min-w-[240px]">
+          <Input
+            label=""
+            name="announcementSearch"
+            placeholder="Search title or body..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-          >
-            Clear
-          </Button>
-        ) : null}
-      </div>
+          />
+        </div>
+
+        <div className="min-w-[160px]">
+          <Select
+            label=""
+            name="priorityFilter"
+            value={filterPriority}
+            onChange={(e) => {
+              setFilterPriority(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All Priorities' },
+              { value: 'low', label: 'Low' },
+              { value: 'normal', label: 'Normal' },
+              { value: 'high', label: 'High' },
+              { value: 'urgent', label: 'Urgent' },
+            ]}
+          />
+        </div>
+
+        <div className="min-w-[160px]">
+          <Select
+            label=""
+            name="audienceFilter"
+            value={filterAudience}
+            onChange={(e) => {
+              setFilterAudience(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All Audiences' },
+              { value: 'employees', label: 'Employees' },
+              { value: 'admins', label: 'Admins' },
+            ]}
+          />
+        </div>
+      </FiltersBar>
 
       {announcements.length > 0 ? (
         <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
@@ -389,27 +390,18 @@ export default function Announcements() {
       )}
 
       {totalPages > 1 ? (
-        <div className="flex justify-center gap-2 mt-4">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-            isDisabled={page === 1}
-          >
-            Previous
-          </Button>
-          <span className="px-3 py-1 text-sm text-gray-600">
-            Page {page} of {totalPages}
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-            isDisabled={page === totalPages}
-          >
-            Next
-          </Button>
-        </div>
+        <PaginationBar
+          pagination={{
+            page,
+            limit: 20,
+            total,
+            totalPages,
+            hasPrevPage: page > 1,
+            hasNextPage: page < totalPages,
+          }}
+          onPageChange={setPage}
+          compact
+        />
       ) : null}
 
       {/* Modal */}

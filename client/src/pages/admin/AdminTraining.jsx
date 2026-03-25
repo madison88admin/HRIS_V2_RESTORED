@@ -3,6 +3,7 @@ import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
 import Table from '../../components/ui/Table'
 import StatusBadge from '../../components/ui/StatusBadge'
+import { Input, Select, FiltersBar, PaginationBar, PageHeader, Button } from '../../components/ui'
 
 const EMPTY_FORM = {
   employeeId: '', // legacy, for edit
@@ -399,25 +400,38 @@ export default function AdminTraining() {
     },
   ]
 
+  const totalRecords = records.length
+  const completedRecords = records.filter((row) => row.status === 'completed').length
+  const inProgressRecords = records.filter((row) => row.status === 'in-progress').length
+
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
 
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[20px] font-semibold text-[#1a3a5c]">
-            Training Records
-          </h1>
-          <p className="text-[13px] text-gray-500 mt-0.5">
-            Manage employee training and certifications.
-          </p>
+      <PageHeader
+        title="Training Records"
+        subtitle="Manage employee training and certifications."
+        action={
+          <Button variant="primary" onClick={openCreate}>+ Add Training</Button>
+        }
+      />
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{totalRecords}</div>
         </div>
-        <button
-          onClick={openCreate}
-          className="h-[36px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C]"
-        >
-          + Add Training
-        </button>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">In Progress</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{inProgressRecords}</div>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completed</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{completedRecords}</div>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Expiring</div>
+          <div className="text-2xl font-bold text-[#223B5B]">{expiringCount}</div>
+        </div>
       </div>
 
       {/* Expiry alert */}
@@ -437,48 +451,51 @@ export default function AdminTraining() {
       ) : null}
 
       {/* Filters */}
-      <div className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex items-center gap-3 flex-wrap">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-gray-500">
-          Filters
-        </span>
-        <input
-          type="text"
-          placeholder="Search course or provider..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] min-w-[200px]"
-        />
-        <select
-          value={statusFilter}
-          onChange={e => setStatusFilter(e.target.value)}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-        >
-          <option value="">All Statuses</option>
-          <option value="in-progress">In Progress</option>
-          <option value="completed">Completed</option>
-          <option value="expired">Expired</option>
-        </select>
-        <select
-          value={expiryFilter}
-          onChange={e => setExpiryFilter(e.target.value)}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-        >
-          <option value="">All Expiry</option>
-          <option value="expiring">Expiring within 30 days</option>
-          <option value="expired">Already expired</option>
-          <option value="no-expiry">No expiry date</option>
-        </select>
-        <button
-          onClick={() => {
-            setSearch('')
-            setStatusFilter('')
-            setExpiryFilter('')
-          }}
-          className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[30px] bg-white hover:bg-gray-50"
-        >
-          Reset
-        </button>
-      </div>
+      <FiltersBar
+        onReset={() => {
+          setSearch('')
+          setStatusFilter('')
+          setExpiryFilter('')
+        }}
+      >
+        <div className="min-w-[220px]">
+          <Input
+            label=""
+            name="trainingSearch"
+            placeholder="Search course or provider..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="statusFilter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            options={[
+              { value: '', label: 'All Statuses' },
+              { value: 'in-progress', label: 'In Progress' },
+              { value: 'completed', label: 'Completed' },
+              { value: 'expired', label: 'Expired' },
+            ]}
+          />
+        </div>
+        <div className="min-w-[220px]">
+          <Select
+            label=""
+            name="expiryFilter"
+            value={expiryFilter}
+            onChange={(e) => setExpiryFilter(e.target.value)}
+            options={[
+              { value: '', label: 'All Expiry' },
+              { value: 'expiring', label: 'Expiring within 30 days' },
+              { value: 'expired', label: 'Already expired' },
+              { value: 'no-expiry', label: 'No expiry date' },
+            ]}
+          />
+        </div>
+      </FiltersBar>
 
       {/* Table */}
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
@@ -492,47 +509,11 @@ export default function AdminTraining() {
 
       {/* Pagination */}
       {pagination ? (
-        <div className="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-4 py-3">
-          <span className="text-[12px] text-gray-500">
-            Showing{' '}
-            <span className="font-medium text-gray-700">
-              {((pagination.page - 1) * pagination.limit) + 1}
-            </span>
-            {' '}–{' '}
-            <span className="font-medium text-gray-700">
-              {Math.min(
-                pagination.page * pagination.limit,
-                pagination.total
-              )}
-            </span>
-            {' '}of{' '}
-            <span className="font-medium text-gray-700">
-              {pagination.total}
-            </span>
-            {' '}records
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={!pagination.hasPrevPage}
-              className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              ← Prev
-            </button>
-            <span className="text-[12px] text-gray-500">
-              {pagination.page} / {pagination.totalPages}
-            </span>
-            <button
-              onClick={() => setPage(p =>
-                Math.min(pagination.totalPages, p + 1)
-              )}
-              disabled={!pagination.hasNextPage}
-              className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Next →
-            </button>
-          </div>
-        </div>
+        <PaginationBar
+          pagination={pagination}
+          onPageChange={setPage}
+          compact
+        />
       ) : null}
 
       {/* Create / Edit Modal */}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Download } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
@@ -281,7 +281,9 @@ export default function AdminPerformance() {
       label: 'Actions',
       render: (row) => (
         <div className="flex items-center gap-2">
-          <button
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => {
               setSelectedPE(row);
               if (row.status === 'supervisor-rating') {
@@ -299,153 +301,126 @@ export default function AdminPerformance() {
               }
               setShowDetailModal(true);
             }}
-            className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50"
           >
             View
-          </button>
+          </Button>
 
-          <button
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => {
               setSelectedPE(row);
               setShowSelfRatingModal(true);
             }}
-            className="text-[12px] text-gray-600 border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50"
           >
             Self-Rating
-          </button>
+          </Button>
 
-          <button
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => handleDownloadPDF(row._id)}
-            className="text-[12px] text-gray-500 border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50 flex items-center justify-center gap-1"
           >
             <Download size={12} />
             PDF
-          </button>
+          </Button>
         </div>
       ),
     },
   ];
 
+  const totalPE = pes.length;
+  const completedPE = pes.filter((row) => row.status === 'completed' || row.status === 'acknowledged').length;
+  const pendingPE = pes.filter((row) => row.status === 'draft' || row.status === 'self-rating' || row.status === 'supervisor-rating').length;
+  const passPE = pes.filter((row) => row.disposition === 'pass').length;
+
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="w-full flex flex-col gap-4">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[20px] font-semibold text-[#1a3a5c]">
-            Performance Evaluations
-          </h1>
-          <p className="text-[13px] text-gray-500 mt-0.5">
-            Manage employee performance evaluations
-          </p>
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
+      <PageHeader
+        title="Performance Evaluations"
+        subtitle="Manage employee performance evaluations"
+        action={
+          <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+            + New Evaluation
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</p>
+          <p className="text-2xl font-bold text-[#223B5B]">{totalPE}</p>
         </div>
-        <Button
-          variant="primary"
-          onClick={() => setShowCreateModal(true)}
-        >
-          + New Evaluation
-        </Button>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Pending</p>
+          <p className="text-2xl font-bold text-[#223B5B]">{pendingPE}</p>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completed</p>
+          <p className="text-2xl font-bold text-[#223B5B]">{completedPE}</p>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Passed</p>
+          <p className="text-2xl font-bold text-[#223B5B]">{passPE}</p>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-gray-200 rounded-lg p-4 flex gap-3 items-center flex-wrap">
-        <div className="flex items-center gap-2">
-          <label className="text-[12px] font-medium text-gray-700">
-            Status
-          </label>
-          <select
+      <FiltersBar
+        onReset={() => {
+          setStatusFilter('');
+          setTypeFilter('');
+          setPage(1);
+        }}
+      >
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="peStatus"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
-          >
-            <option value="">All</option>
-            <option value="draft">Draft</option>
-            <option value="self-rating">Self Rating</option>
-            <option value="supervisor-rating">Supervisor Rating</option>
-            <option value="completed">Completed</option>
-            <option value="acknowledged">Acknowledged</option>
-          </select>
+            options={[
+              { value: '', label: 'All Statuses' },
+              { value: 'draft', label: 'Draft' },
+              { value: 'self-rating', label: 'Self Rating' },
+              { value: 'supervisor-rating', label: 'Supervisor Rating' },
+              { value: 'completed', label: 'Completed' },
+              { value: 'acknowledged', label: 'Acknowledged' },
+            ]}
+          />
         </div>
 
-        <div className="flex items-center gap-2">
-          <label className="text-[12px] font-medium text-gray-700">
-            Type
-          </label>
-          <select
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="peType"
             value={typeFilter}
             onChange={(e) => {
               setTypeFilter(e.target.value);
               setPage(1);
             }}
-            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
-          >
-            <option value="">All</option>
-            <option value="1st-month">1st Month</option>
-            <option value="3rd-month">3rd Month</option>
-            <option value="5th-month">5th Month</option>
-            <option value="annual">Annual</option>
-          </select>
+            options={[
+              { value: '', label: 'All Types' },
+              { value: '1st-month', label: '1st Month' },
+              { value: '3rd-month', label: '3rd Month' },
+              { value: '5th-month', label: '5th Month' },
+              { value: 'annual', label: 'Annual' },
+            ]}
+          />
         </div>
-      </div>
+      </FiltersBar>
 
       {/* Table */}
       <Table columns={columns} data={pes} isLoading={loading} />
 
       {/* Pagination */}
       {pagination ? (
-        <div className="flex items-center justify-center gap-2">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={!pagination.hasPrevPage}
-            className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            ← Prev
-          </button>
-          {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
-            .filter(
-              (p) =>
-                p === 1 ||
-                p === pagination.totalPages ||
-                Math.abs(p - pagination.page) <= 1
-            )
-            .reduce((acc, p, idx, arr) => {
-              if (idx > 0 && p - arr[idx - 1] > 1) acc.push('...');
-              acc.push(p);
-              return acc;
-            }, [])
-            .map((p, idx) =>
-              p === '...' ? (
-                <span key={`ellipsis-${idx}`} className="text-[12px] text-gray-400 px-1">
-                  …
-                </span>
-              ) : (
-                <button
-                  key={p}
-                  onClick={() => setPage(p)}
-                  className={`h-[30px] w-[30px] rounded-md text-[12px] border transition-colors ${
-                    pagination.page === p
-                      ? 'bg-[#185FA5] text-white border-[#185FA5]'
-                      : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                  }`}
-                >
-                  {p}
-                </button>
-              )
-            )}
-          <button
-            onClick={() =>
-              setPage((p) => Math.min(pagination.totalPages, p + 1))
-            }
-            disabled={!pagination.hasNextPage}
-            className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Next →
-          </button>
-        </div>
+        <PaginationBar pagination={pagination} onPageChange={setPage} />
       ) : null}
 
       {/* Create Modal */}

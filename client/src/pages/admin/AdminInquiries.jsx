@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Archive, Inbox, Eye } from 'lucide-react';
 import api from '../../lib/api';
-import { Button, LoadingSpinner, PageHeader, Toast } from '../../components/ui';
+import { Button, LoadingSpinner, PageHeader, Toast, Input, Select, FiltersBar, PaginationBar } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -131,47 +131,38 @@ export default function AdminInquiries() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 items-center">
-        <input
-          type="text"
-          placeholder="Search name, email, subject..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 w-72"
-        />
-
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
-        >
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-
-        {search.trim() || statusFilter !== 'all' ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setSearch('');
-              setStatusFilter('all');
+      <FiltersBar
+        onReset={() => {
+          setSearch('');
+          setStatusFilter('all');
+          setPage(1);
+        }}
+      >
+        <div className="min-w-[280px]">
+          <Input
+            label=""
+            name="inquiriesSearch"
+            placeholder="Search name, email, subject..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-          >
-            Clear
-          </Button>
-        ) : null}
-      </div>
+          />
+        </div>
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="inquiriesStatus"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            options={STATUS_OPTIONS}
+          />
+        </div>
+      </FiltersBar>
 
       {isLoading ? (
         <div className="flex justify-center py-12">
@@ -247,27 +238,18 @@ export default function AdminInquiries() {
       )}
 
       {totalPages > 1 ? (
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setPage((prev) => prev - 1)}
-            isDisabled={page <= 1}
-          >
-            Previous
-          </Button>
-          <span className="text-sm text-gray-600 px-1">
-            Page {page} of {totalPages}
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setPage((prev) => prev + 1)}
-            isDisabled={page >= totalPages}
-          >
-            Next
-          </Button>
-        </div>
+        <PaginationBar
+          pagination={{
+            page,
+            limit: 20,
+            total,
+            totalPages,
+            hasPrevPage: page > 1,
+            hasNextPage: page < totalPages,
+          }}
+          onPageChange={setPage}
+          compact
+        />
       ) : null}
     </div>
   );

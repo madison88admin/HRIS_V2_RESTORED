@@ -14,6 +14,7 @@ import {
 import { Bar, Line } from 'react-chartjs-2';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
+import { PageHeader, FiltersBar, Input, Select, Button } from '../../components/ui';
 
 ChartJS.register(
   CategoryScale, LinearScale, BarElement,
@@ -497,10 +498,10 @@ export default function Reports() {
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
       {/* ===== SECTION 1: PAGE HEADER ===== */}
-      <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">Reports</h1>
-        <p className="text-[13px] text-gray-500">Analytics and reporting for HR operations</p>
-      </div>
+      <PageHeader
+        title="Reports"
+        subtitle="Analytics and reporting for HR operations"
+      />
 
       {/* ===== SECTION 2: GLOBAL KPI CARDS ===== */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -535,54 +536,58 @@ export default function Reports() {
       </div>
 
       {/* ===== SECTION 3: FILTERS BAR ===== */}
-      <Card>
-        <div className="flex items-center gap-4 flex-wrap">
-          <span className="text-[12px] font-semibold uppercase tracking-widest text-gray-500">Filters</span>
-          <input
+      <FiltersBar
+        onReset={() => {
+          setDateFrom('');
+          setDateTo('');
+          setDepartment('All Departments');
+          setStatus('All Statuses');
+        }}
+      >
+        <div className="w-[170px]">
+          <Input
+            label=""
+            name="dateFrom"
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5] flex-shrink-0"
           />
-          <input
+        </div>
+        <div className="w-[170px]">
+          <Input
+            label=""
+            name="dateTo"
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5] flex-shrink-0"
           />
-          <div className="h-6 w-px bg-gray-300"></div>
-          <select
+        </div>
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="department"
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
-            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5] flex-shrink-0"
-          >
-            <option value="All Departments">All Departments</option>
-            {departments.map((dept) => (
-              <option key={dept} value={dept}>{dept}</option>
-            ))}
-          </select>
-          <select
+            options={[
+              { value: 'All Departments', label: 'All Departments' },
+              ...departments.map((dept) => ({ value: dept, label: dept })),
+            ]}
+          />
+        </div>
+        <div className="min-w-[160px]">
+          <Select
+            label=""
+            name="status"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5] flex-shrink-0"
-          >
-            <option value="All Statuses">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-          </select>
-          <button
-            onClick={() => {
-              setDateFrom('');
-              setDateTo('');
-              setDepartment('All Departments');
-              setStatus('All Statuses');
-            }}
-            className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[30px] bg-white hover:bg-gray-50 whitespace-nowrap"
-          >
-            Reset filters
-          </button>
+            options={[
+              { value: 'All Statuses', label: 'All Statuses' },
+              { value: 'Active', label: 'Active' },
+              { value: 'Inactive', label: 'Inactive' },
+            ]}
+          />
         </div>
-      </Card>
+      </FiltersBar>
 
       {/* ===== SECTION 4: TABBED REPORT CARD ===== */}
       <Card>
@@ -675,7 +680,7 @@ export default function Reports() {
 
         {/* Error messages */}
         {error && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm">
+          <div className="p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm">
             {typeof error === 'string' ? error : error?.message || 'An error occurred'}
           </div>
         )}

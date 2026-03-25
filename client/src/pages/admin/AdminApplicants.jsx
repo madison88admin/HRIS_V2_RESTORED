@@ -11,6 +11,8 @@ import {
   Select,
   Input,
   StatusBadge,
+  FiltersBar,
+  PaginationBar,
 } from '../../components/ui';
 
 // Stage definitions
@@ -405,50 +407,62 @@ export default function Applicants() {
       </div>
 
       {/* FILTERS BAR */}
-      <div className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex items-center gap-3 flex-wrap mb-4">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-gray-500">Filters</span>
-        <input
-          type="text"
-          placeholder="Search name or email..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); }}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] min-w-[200px]"
-        />
+      <FiltersBar
+        className="mb-4"
+        onReset={() => {
+          setSearch('');
+          setFilterStage('all');
+          setFilterJobId('all');
+          setPage(1);
+        }}
+      >
+        <div className="min-w-[220px]">
+          <Input
+            label=""
+            name="applicantSearch"
+            placeholder="Search name or email..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
 
-        <select
-          value={filterStage}
-          onChange={(e) => { setFilterStage(e.target.value); setPage(1); }}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-        >
-          <option value="all">All Stages</option>
-          <option value="applied">Applied</option>
-          <option value="screening">Screening</option>
-          <option value="interview">Interview</option>
-          <option value="offer">Offer</option>
-          <option value="hired">Hired</option>
-          <option value="rejected">Rejected</option>
-        </select>
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="stageFilter"
+            value={filterStage}
+            onChange={(e) => {
+              setFilterStage(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All Stages' },
+              { value: 'applied', label: 'Applied' },
+              { value: 'screening', label: 'Screening' },
+              { value: 'interview', label: 'Interview' },
+              { value: 'offer', label: 'Offer' },
+              { value: 'hired', label: 'Hired' },
+              { value: 'rejected', label: 'Rejected' },
+            ]}
+          />
+        </div>
 
-        <select
-          value={filterJobId}
-          onChange={(e) => { setFilterJobId(e.target.value); setPage(1); }}
-          className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-        >
-          <option value="all">All Jobs</option>
-          {jobs.map((job) => (
-            <option key={job._id} value={job._id}>
-              {job.title}
-            </option>
-          ))}
-        </select>
-
-        <button
-          onClick={() => { setSearch(''); setFilterStage('all'); setFilterJobId('all'); setPage(1); }}
-          className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[30px] bg-white hover:bg-gray-50 whitespace-nowrap"
-        >
-          Reset
-        </button>
-      </div>
+        <div className="min-w-[220px]">
+          <Select
+            label=""
+            name="jobFilter"
+            value={filterJobId}
+            onChange={(e) => {
+              setFilterJobId(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All Jobs' },
+              ...jobs.map((job) => ({ value: job._id, label: job.title })),
+            ]}
+          />
+        </div>
+      </FiltersBar>
 
       {/* APPLICANTS TABLE */}
       <Table
@@ -460,43 +474,8 @@ export default function Applicants() {
 
       {/* PAGINATION */}
       {pagination ? (
-        <div className="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-4 py-3 mt-4">
-          <span className="text-[12px] text-gray-500">
-            Showing{' '}
-            <span className="font-medium text-gray-700">{((pagination.page - 1) * pagination.limit) + 1}</span>
-            {' '}–{' '}
-            <span className="font-medium text-gray-700">{Math.min(pagination.page * pagination.limit, pagination.total)}</span>
-            {' '}of{' '}
-            <span className="font-medium text-gray-700">{pagination.total}</span>
-            {' '}records
-          </span>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage(p => Math.max(1,p-1))}
-              disabled={!pagination.hasPrevPage}
-              className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              ← Prev
-            </button>
-
-            {Array.from({length:pagination.totalPages},(_,i)=>i+1)
-              .filter(p=>p===1||p===pagination.totalPages||Math.abs(p-pagination.page)<=1)
-              .reduce((acc,p,idx,arr)=>{ if(idx>0&&p-arr[idx-1]>1) acc.push('...'); acc.push(p); return acc },[])
-              .map((p,idx)=> p==='...' ? (
-                <span key={`e-${idx}`} className="text-[12px] text-gray-400 px-1">…</span>
-              ) : (
-                <button key={p} onClick={()=>setPage(p)} className={`h-[30px] w-[30px] rounded-md text-[12px] border transition-colors ${pagination.page===p ? 'bg-[#185FA5] text-white border-[#185FA5]' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>{p}</button>
-              ))}
-
-            <button
-              onClick={()=>setPage(p=>Math.min(pagination.totalPages,p+1))}
-              disabled={!pagination.hasNextPage}
-              className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Next →
-            </button>
-          </div>
+        <div className="mt-4">
+          <PaginationBar pagination={pagination} onPageChange={setPage} />
         </div>
       ) : null}
 
