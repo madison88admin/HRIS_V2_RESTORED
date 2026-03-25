@@ -14,45 +14,13 @@
 
 ## Continue Next
 
-- ✅ Priority 1 (Item 2): **Employee Settings rollout completed**
-  - Employee settings page is wired and persists notification preferences to user profile
+- 🔄 Priority 1 (Item 2): **Employee Settings rollout**
+  - Validate employee notification preferences behavior end-to-end
+  - Add coverage for profile update persistence of notification settings
 
-- ✅ Priority 2 (Item 3): **Onboarding workflow rollout completed (initial)**
-  - Employee onboarding page is wired with status transitions (`pending` -> `in-progress` -> `completed`)
-
-- 🔄 Next build track: **Onboarding depth + admin/HR visibility**
-  - Add admin list/report of onboarding status by employee
-  - Add checklist-driven onboarding milestones and completion audit trail
-
-### Sprint Checklist — Item 1 (Onboarding Depth)
-
-1. Backend data model expansion
-  - Add onboarding checklist fields to user profile or dedicated onboarding collection.
-  - Include milestone owner, due date, completedAt, completedBy.
-  - Auto-create onboarding checklist at hire trigger (`updateStage(..., 'hired')`).
-2. Admin/HR onboarding visibility API
-  - Add list endpoint with filters: status, department, date range.
-  - Add summary counts: pending, in-progress, completed.
-3. Milestone update endpoints
-  - Add secure update routes for admin/hr to mark checklist milestones.
-  - Keep employee route limited to their own onboarding status visibility.
-4. Admin UI rollout
-  - Add onboarding board/table in admin pages.
-  - Add per-employee checklist drawer/modal with progress indicators.
-5. Audit and activity logging
-  - Log onboarding milestone updates via activity logger.
-  - Include actor and employee target references.
-6. Tests and release gate
-  - Add integration tests for admin visibility and milestone updates.
-  - Pass full backend regression (62/62 baseline or better) before PR.
-
-### Definition Of Done — Item 1
-
-- Admin/HR can view onboarding progress for all employees.
-- Admin/HR can update onboarding checklist milestones.
-- Employee can view own onboarding state without elevated access.
-- All onboarding actions are audited.
-- Tests pass and changes merge through feature -> develop PR -> main PR.
+- 🔄 Priority 2 (Item 3): **Onboarding workflow rollout**
+  - Validate onboarding status transitions (`pending` -> `in-progress` -> `completed`)
+  - Add admin/HR visibility and reporting for onboarding completion
 
 - 🔄 Then continue with **Phase 2.5: Input Validation Hardening**
   - Part 1: auth + applications validators
@@ -171,9 +139,8 @@ This section reflects the currently implemented runtime behavior and is intended
 ### Current Known Gaps & Notes to Fix
 
 1. **Employee Settings and Onboarding initial rollout completed** — Employee routes/pages are now wired and persist data to user profile.
-2. **Email coverage expansion** — Add employee-facing training expiry reminders and optional feedback workflow emails.
+2. **Email coverage expansion** — Additional modules (training expiry notifications for employees, feedback workflows) could have email automation.
 3. **Onboarding workflow depth** — Admin/HR workflow visibility and checklist automation can be expanded beyond status tracking.
-4. **Offboarding automation depth** — Complete system-access revocation checklist with explicit ownership and completion logs.
 
 **SYSTEM INTEGRITY COMPLETE** — All critical data flow validations implemented:
   - Interview scheduling gated by applicant stage
