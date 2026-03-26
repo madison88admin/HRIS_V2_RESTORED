@@ -4,6 +4,12 @@ import {
   updateOnboardingChecklistItem,
   backfillOnboardingChecklistTemplate,
   markStepComplete,
+  submitPreJoiningSurvey,
+  submitWeek1Survey,
+  recordWeeklyCheckin,
+  createDepartmentalTraining,
+  recordAtmApplication,
+  completeHROrientationSubItem,
 } from './onboarding.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
@@ -191,6 +197,166 @@ export const sendOrientationEmailController = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: updated,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route POST /api/onboarding/feedback/pre-joining
+ * @desc Employee submits pre-joining feedback form
+ */
+export const submitPreJoiningSurveyController = async (req, res, next) => {
+  try {
+    const { rating, responses = {} } = req.body;
+    const survey = await submitPreJoiningSurvey({
+      employeeId: req.user.id,
+      rating,
+      responses,
+    });
+
+    logActivity(req, 'Submitted pre-joining survey', 'onboarding', req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      data: survey,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route POST /api/onboarding/survey/week-1
+ * @desc Employee submits week-1 onboarding survey
+ */
+export const submitWeek1SurveyController = async (req, res, next) => {
+  try {
+    const { rating, responses = {} } = req.body;
+    const survey = await submitWeek1Survey({
+      employeeId: req.user.id,
+      rating,
+      responses,
+    });
+
+    logActivity(req, 'Submitted week-1 survey', 'onboarding', req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      data: survey,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route POST /api/onboarding/:employeeId/checkin
+ * @desc Admin/HR records weekly check-in notes (week 1-4)
+ */
+export const recordWeeklyCheckinController = async (req, res, next) => {
+  try {
+    const { employeeId } = req.params;
+    const { week, notes = '' } = req.body;
+
+    const checkin = await recordWeeklyCheckin({
+      employeeId,
+      week,
+      notes,
+      recordedBy: req.user.id,
+    });
+
+    logActivity(req, `Recorded onboarding check-in week ${week}`, 'onboarding', employeeId);
+
+    return res.status(200).json({
+      success: true,
+      data: checkin,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route POST /api/onboarding/:employeeId/dept-training
+ * @desc Admin/HR records departmental training and marks checklist step complete
+ */
+export const createDepartmentalTrainingController = async (req, res, next) => {
+  try {
+    const { employeeId } = req.params;
+    const { courseName, provider = '' } = req.body;
+
+    if (!courseName || !String(courseName).trim()) {
+      return res.status(400).json({ error: 'courseName is required' });
+    }
+
+    const record = await createDepartmentalTraining({
+      employeeId,
+      courseName: String(courseName).trim(),
+      provider: provider ? String(provider).trim() : '',
+      completedBy: req.user.id,
+    });
+
+    logActivity(req, 'Created departmental training record', 'onboarding', employeeId);
+
+    return res.status(200).json({
+      success: true,
+      data: record,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route PATCH /api/onboarding/:employeeId/atm-application
+ * @desc Admin/HR records ATM application timestamp and marks checklist step complete
+ */
+export const recordAtmApplicationController = async (req, res, next) => {
+  try {
+    const { employeeId } = req.params;
+
+    await recordAtmApplication({
+      employeeId,
+      completedBy: req.user.id,
+    });
+
+    logActivity(req, 'Recorded ATM application', 'onboarding', employeeId);
+
+    return res.status(200).json({
+      success: true,
+      data: { employeeId, updated: true },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route PATCH /api/onboarding/:employeeId/step/hr-orientation/sub-item
+ * @desc Admin/HR records HR orientation sub-item progress
+ */
+export const completeHROrientationSubItemController = async (req, res, next) => {
+  try {
+    const { employeeId } = req.params;
+    const { item } = req.body;
+
+    if (!item) {
+      return res.status(400).json({ error: 'item is required' });
+    }
+
+    const result = await completeHROrientationSubItem({
+      employeeId,
+      item,
+      completedBy: req.user.id,
+    });
+
+    logActivity(req, `Completed HR orientation sub-item: ${item}`, 'onboarding', employeeId);
+
+    return res.status(200).json({
+      success: true,
+      data: result,
     });
   } catch (error) {
     return next(error);

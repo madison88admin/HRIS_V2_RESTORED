@@ -5,6 +5,9 @@ import {
   buildDefaultOnboardingChecklist,
   getOnboardingStatusFromChecklist,
 } from './onboardingTemplate.js';
+import OnboardingSurvey from './onboardingSurvey.model.js';
+import OnboardingCheckin from './onboardingCheckin.model.js';
+import { createTraining } from '../training/training.service.js';
 
 /**
  * Derives current onboarding phase from checklist completion.
@@ -65,6 +68,15 @@ export async function markStepComplete(employeeId, stepKey, completedBy) {
     step.completedAt = new Date();
     step.completedBy = completedBy;
 
+    const completedCount = user.onboardingChecklist.filter((entry) => entry.status === 'completed').length;
+    if (completedCount === 0) {
+      user.onboardingStatus = 'pending';
+    } else if (completedCount === user.onboardingChecklist.length) {
+      user.onboardingStatus = 'completed';
+    } else {
+      user.onboardingStatus = 'in-progress';
+    }
+
     await user.save();
     await updateOnboardingPhase(employeeId); // refresh cache
 
@@ -76,6 +88,139 @@ export async function markStepComplete(employeeId, stepKey, completedBy) {
   }
 }
 
+
+export async function submitSurvey({ employeeId, surveyType, rating, responses = {} }) {
+  try {
+    const survey = await OnboardingSurvey.findOneAndUpdate(
+      { employeeId, surveyType },
+      {
+        $set: {
+          rating,
+          responses,
+          submittedAt: new Date(),
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+      }
+    );
+
+    return survey;
+  } catch (error) {
+    logger.error(`submitSurvey error: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function submitPreJoiningSurvey({ employeeId, rating, responses = {} }) {
+  const survey = await submitSurvey({ employeeId, surveyType: 'pre-joining', rating, responses });
+  await markStepComplete(employeeId, 'pre-joining-feedback', employeeId);
+  return survey;
+}
+
+export async function submitWeek1Survey({ employeeId, rating, responses = {} }) {
+  return submitSurvey({ employeeId, surveyType: 'week-1', rating, responses });
+}
+
+export async function recordWeeklyCheckin({ employeeId, week, notes = '', recordedBy }) {
+  try {
+    const safeWeek = Number(week);
+    if (!Number.isInteger(safeWeek) || safeWeek < 1 || safeWeek > 4) {
+      const err = new Error('week must be an integer from 1 to 4');
+      err.status = 400;
+      throw err;
+    }
+
+    const checkin = await OnboardingCheckin.findOneAndUpdate(
+      { employeeId, week: safeWeek },
+      {
+        $set: {
+          notes,
+          recordedBy,
+          recordedAt: new Date(),
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+      }
+    );
+
+    return checkin;
+  } catch (error) {
+    logger.error(`recordWeeklyCheckin error: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function createDepartmentalTraining({ employeeId, courseName, provider, completedBy }) {
+  try {
+    const record = await createTraining({
+      employeeId,
+      courseName,
+      provider: provider || 'Madison 88 Internal',
+      completedAt: new Date(),
+      status: 'completed',
+    });
+
+    await markStepComplete(employeeId, 'dept-training-tracking', completedBy);
+    return record;
+  } catch (error) {
+    logger.error(`createDepartmentalTraining error: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function recordAtmApplication({ employeeId, completedBy }) {
+  try {
+    await User.findByIdAndUpdate(employeeId, { atmApplicationSubmittedAt: new Date() });
+    await markStepComplete(employeeId, 'atm-application', completedBy);
+  } catch (error) {
+    logger.error(`recordAtmApplication error: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function completeHROrientationSubItem({ employeeId, item, completedBy }) {
+  try {
+    const allowedItems = ['businessIntroduction', 'employeeHandbook', 'officeSystems'];
+    if (!allowedItems.includes(item)) {
+      const err = new Error(`item must be one of: ${allowedItems.join(', ')}`);
+      err.status = 400;
+      throw err;
+    }
+
+    if (item === 'businessIntroduction') {
+      await markStepComplete(employeeId, 'business-introduction', completedBy);
+    }
+    if (item === 'employeeHandbook') {
+      await markStepComplete(employeeId, 'employee-handbook', completedBy);
+    }
+
+    const user = await User.findById(employeeId).select('onboardingChecklist');
+    if (!user) {
+      const err = new Error('Employee not found');
+      err.status = 404;
+      throw err;
+    }
+
+    const businessDone = user.onboardingChecklist?.find((s) => s.key === 'business-introduction')?.status === 'completed';
+    const handbookDone = user.onboardingChecklist?.find((s) => s.key === 'employee-handbook')?.status === 'completed';
+    const officeDone = item === 'officeSystems';
+
+    if (businessDone && handbookDone && officeDone) {
+      await markStepComplete(employeeId, 'hr-orientation', completedBy);
+    }
+
+    return { businessDone, handbookDone, officeDone };
+  } catch (error) {
+    logger.error(`completeHROrientationSubItem error: ${error.message}`);
+    throw error;
+  }
+}
 const buildOnboardingFilter = ({ status = '', department = '', search = '' } = {}) => {
   const filter = { role: 'employee' };
 
@@ -313,4 +458,7 @@ export const backfillOnboardingChecklistTemplate = async () => {
     throw error;
   }
 };
+
+
+
 
