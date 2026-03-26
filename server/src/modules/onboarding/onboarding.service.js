@@ -42,6 +42,40 @@ export async function updateOnboardingPhase(userId) {
   }
 }
 
+
+/**
+ * Mark a single onboarding step as complete.
+ * Updates checklist status, completedAt, completedBy, then refreshes phase cache.
+ * Idempotent: calling twice on same step returns without error.
+ * @param {String} employeeId
+ * @param {String} stepKey - checklist step key
+ * @param {String} completedBy - userId who marked complete
+ * @returns {Object} updated checklist
+ */
+export async function markStepComplete(employeeId, stepKey, completedBy) {
+  try {
+    const user = await User.findById(employeeId).select('onboardingChecklist');
+    if (!user) throw new Error('Employee not found');
+
+    const step = user.onboardingChecklist?.find(s => s.key === stepKey);
+    if (!step) throw new Error(`Step key '${stepKey}' not found`);
+    if (step.status === 'completed') return user.onboardingChecklist; // idempotent
+
+    step.status = 'completed';
+    step.completedAt = new Date();
+    step.completedBy = completedBy;
+
+    await user.save();
+    await updateOnboardingPhase(employeeId); // refresh cache
+
+    logger.info(`Onboarding step '${stepKey}' completed for ${employeeId}`);
+    return user.onboardingChecklist;
+  } catch (err) {
+    logger.error(`markStepComplete error: ${err.message}`);
+    throw err;
+  }
+}
+
 const buildOnboardingFilter = ({ status = '', department = '', search = '' } = {}) => {
   const filter = { role: 'employee' };
 
@@ -279,3 +313,4 @@ export const backfillOnboardingChecklistTemplate = async () => {
     throw error;
   }
 };
+

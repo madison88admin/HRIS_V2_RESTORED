@@ -3,6 +3,10 @@ import Job from '../jobs/job.model.js';
 import User from '../auth/user.model.js';
 import InterviewSchedule from '../interviews/interviewSchedule.model.js';
 import PreEmployment from '../preEmployment/preEmployment.model.js';
+import {
+  buildDefaultOnboardingChecklist,
+  getOnboardingStatusFromChecklist,
+} from '../onboarding/onboardingTemplate.js';
 import { logger } from '../../utils/logger.js';
 import { sendRejectionEmail, sendWelcomeEmail } from '../../utils/email.js';
 
@@ -71,37 +75,6 @@ const generateUniqueCompanyEmail = async (applicant, user) => {
     suffix += 1;
   }
 };
-
-const DEFAULT_ONBOARDING_CHECKLIST = [
-  {
-    key: 'equipment-issuance',
-    title: 'Equipment Issuance',
-    ownerRole: 'it',
-    status: 'pending',
-    dueInDays: 1,
-  },
-  {
-    key: 'access-provisioning',
-    title: 'Access Provisioning',
-    ownerRole: 'it',
-    status: 'pending',
-    dueInDays: 1,
-  },
-  {
-    key: 'policy-orientation',
-    title: 'Policy Orientation',
-    ownerRole: 'hr',
-    status: 'pending',
-    dueInDays: 3,
-  },
-  {
-    key: 'hr-document-completion',
-    title: 'HR Document Completion',
-    ownerRole: 'hr',
-    status: 'pending',
-    dueInDays: 5,
-  },
-];
 
 // Check for duplicate application by jobId and userId
 export const getApplicationDuplicate = async ({ jobId, userId }) => {
@@ -489,8 +462,18 @@ export const updateStage = async (
           // Auto-create onboarding checklist at hire time if missing.
           // This avoids manual checklist creation and standardizes onboarding kickoff.
           if (!Array.isArray(hiredUser.onboardingChecklist) || hiredUser.onboardingChecklist.length === 0) {
-            updates.onboardingChecklist = DEFAULT_ONBOARDING_CHECKLIST;
-            updates.onboardingStatus = 'pending';
+            const seededChecklist = buildDefaultOnboardingChecklist({
+              autoCompleteKeys: generatedCompanyEmail ? ['company-email-auto-assign'] : [],
+              completedBy: adminId || null,
+            });
+            updates.onboardingChecklist = seededChecklist;
+            updates.onboardingStatus = getOnboardingStatusFromChecklist(seededChecklist);
+          }
+
+          // Stamp lifecycle values on hire without overwriting existing classification.
+          updates.employmentStatus = 'probationary';
+          if (!hiredUser.classification) {
+            updates.classification = 'Probationary';
           }
 
           // Apply all updates
