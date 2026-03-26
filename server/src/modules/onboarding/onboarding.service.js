@@ -1,6 +1,46 @@
 import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { paginate } from '../../utils/paginate.js';
+import {
+  buildDefaultOnboardingChecklist,
+  getOnboardingStatusFromChecklist,
+} from './onboardingTemplate.js';
+
+/**
+ * Derives current onboarding phase from checklist completion.
+ * Returns first incomplete phase, or 'complete' if all done.
+ * @param {Array} checklist - onboardingChecklist array from user
+ * @returns {String} phase name: 'pre-onboarding' | 'onboarding' | 'post-onboarding' | 'complete'
+ */
+export function deriveCurrentPhase(checklist) {
+  const phases = ['pre-onboarding', 'onboarding', 'post-onboarding'];
+  for (const phase of phases) {
+    const phaseSteps = checklist.filter(s => s.phase === phase);
+    if (phaseSteps.length === 0) continue;
+    const allDone = phaseSteps.every(s => s.status === 'completed');
+    if (!allDone) return phase;
+  }
+  return 'complete';
+}
+
+/**
+ * Updates cached onboardingPhase on user after any step completes.
+ * Compares derived phase to current cached value; only updates if different.
+ * @param {String} userId
+ */
+export async function updateOnboardingPhase(userId) {
+  try {
+    const user = await User.findById(userId).select('onboardingChecklist onboardingPhase');
+    if (!user) return;
+    const newPhase = deriveCurrentPhase(user.onboardingChecklist || []);
+    if (newPhase !== user.onboardingPhase) {
+      await User.findByIdAndUpdate(userId, { onboardingPhase: newPhase });
+      logger.info(`Onboarding phase advanced to '${newPhase}' for user ${userId}`);
+    }
+  } catch (err) {
+    logger.error(`updateOnboardingPhase error: ${err.message}`);
+  }
+}
 
 const buildOnboardingFilter = ({ status = '', department = '', search = '' } = {}) => {
   const filter = { role: 'employee' };
@@ -173,6 +213,69 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
     };
   } catch (error) {
     logger.error(`updateOnboardingChecklistItem error: ${error.message}`);
+    throw error;
+  }
+};
+
+const mergeChecklistWithTemplate = (existingChecklist = []) => {
+  const template = buildDefaultOnboardingChecklist();
+  const byKey = new Map(
+    (Array.isArray(existingChecklist) ? existingChecklist : []).map((item) => [item.key, item])
+  );
+
+  return template.map((templateItem) => {
+    const existing = byKey.get(templateItem.key);
+    if (!existing) return templateItem;
+
+    return {
+      ...templateItem,
+      status: existing.status || 'pending',
+      completedAt: existing.completedAt || null,
+      completedBy: existing.completedBy || null,
+      dueInDays: Number.isFinite(existing.dueInDays) ? existing.dueInDays : templateItem.dueInDays,
+    };
+  });
+};
+
+export const backfillOnboardingChecklistTemplate = async () => {
+  try {
+    const employees = await User.find({ role: 'employee' })
+      .select('_id onboardingChecklist onboardingStatus')
+      .lean();
+
+    let updated = 0;
+
+    for (const employee of employees) {
+      const mergedChecklist = mergeChecklistWithTemplate(employee.onboardingChecklist);
+      const mergedKeys = mergedChecklist.map((item) => item.key).join('|');
+      const existingKeys = (Array.isArray(employee.onboardingChecklist) ? employee.onboardingChecklist : [])
+        .map((item) => item.key)
+        .join('|');
+
+      const nextStatus = getOnboardingStatusFromChecklist(mergedChecklist);
+      const hasChanged = mergedKeys !== existingKeys || nextStatus !== employee.onboardingStatus;
+
+      if (hasChanged) {
+        await User.updateOne(
+          { _id: employee._id },
+          {
+            $set: {
+              onboardingChecklist: mergedChecklist,
+              onboardingStatus: nextStatus,
+            },
+          }
+        );
+        updated += 1;
+      }
+    }
+
+    return {
+      scanned: employees.length,
+      updated,
+      skipped: employees.length - updated,
+    };
+  } catch (error) {
+    logger.error(`backfillOnboardingChecklistTemplate error: ${error.message}`);
     throw error;
   }
 };
