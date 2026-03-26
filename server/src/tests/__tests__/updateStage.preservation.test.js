@@ -13,14 +13,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ---------------------------------------------------------------------------
 // Mock all Mongoose models BEFORE importing the service
 // ---------------------------------------------------------------------------
-vi.mock('../applicant.model.js', () => ({
+vi.mock('../../modules/applications/applicant.model.js', () => ({
   default: {
     findById: vi.fn(),
     findByIdAndUpdate: vi.fn(),
   },
 }));
 
-vi.mock('../../auth/user.model.js', () => ({
+vi.mock('../../modules/auth/user.model.js', () => ({
   default: {
     findOne: vi.fn(),
     findByIdAndUpdate: vi.fn(),
@@ -28,13 +28,13 @@ vi.mock('../../auth/user.model.js', () => ({
   },
 }));
 
-vi.mock('../../preEmployment/preEmployment.model.js', () => ({
+vi.mock('../../modules/preEmployment/preEmployment.model.js', () => ({
   default: {
     findOne: vi.fn(),
   },
 }));
 
-vi.mock('../../interviews/interviewSchedule.model.js', () => ({
+vi.mock('../../modules/interviews/interviewSchedule.model.js', () => ({
   default: {
     findOne: vi.fn(),
     create: vi.fn(),
@@ -42,7 +42,7 @@ vi.mock('../../interviews/interviewSchedule.model.js', () => ({
   },
 }));
 
-vi.mock('../../jobs/job.model.js', () => ({
+vi.mock('../../modules/jobs/job.model.js', () => ({
   default: {
     findById: vi.fn(),
     findByIdAndUpdate: vi.fn(),
