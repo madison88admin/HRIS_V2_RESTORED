@@ -9,6 +9,7 @@ import OnboardingSurvey from './onboardingSurvey.model.js';
 import OnboardingCheckin from './onboardingCheckin.model.js';
 import { createTraining } from '../training/training.service.js';
 import { createNotification } from '../notifications/notification.service.js';
+import { logActivity } from '../../middleware/activityLogger.js';
 
 /**
  * Derives current onboarding phase from checklist completion.
@@ -107,7 +108,6 @@ export async function submitSurvey({ employeeId, surveyType, rating, responses =
         setDefaultsOnInsert: true,
       }
     );
-
     return survey;
   } catch (error) {
     logger.error(`submitSurvey error: ${error.message}`);

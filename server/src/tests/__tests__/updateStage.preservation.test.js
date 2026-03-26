@@ -59,12 +59,12 @@ vi.mock('../../../utils/email.js', () => ({
 // ---------------------------------------------------------------------------
 // Import service and mocked models AFTER vi.mock declarations
 // ---------------------------------------------------------------------------
-import { updateStage, hireApplicant } from '../applications.service.js';
-import Applicant from '../applicant.model.js';
-import User from '../../auth/user.model.js';
-import PreEmployment from '../../preEmployment/preEmployment.model.js';
-import InterviewSchedule from '../../interviews/interviewSchedule.model.js';
-import Job from '../../jobs/job.model.js';
+import { updateStage, hireApplicant } from '../../modules/applications/applications.service.js';
+import Applicant from '../../modules/applications/applicant.model.js';
+import User from '../../modules/auth/user.model.js';
+import PreEmployment from '../../modules/preEmployment/preEmployment.model.js';
+import InterviewSchedule from '../../modules/interviews/interviewSchedule.model.js';
+import Job from '../../modules/jobs/job.model.js';
 
 // ---------------------------------------------------------------------------
 // Shared fake data
