@@ -459,15 +459,40 @@ export const updateStage = async (
             updates['employmentInfo.department'] = job.department;
           }
 
+          const hasApprovedPreEmployment = preEmp?.overallStatus === 'approved';
+
           // Auto-create onboarding checklist at hire time if missing.
           // This avoids manual checklist creation and standardizes onboarding kickoff.
           if (!Array.isArray(hiredUser.onboardingChecklist) || hiredUser.onboardingChecklist.length === 0) {
+            const autoCompleteKeys = [];
+            if (generatedCompanyEmail) autoCompleteKeys.push('company-email-auto-assign');
+            if (hasApprovedPreEmployment) autoCompleteKeys.push('document-requirements');
+
             const seededChecklist = buildDefaultOnboardingChecklist({
-              autoCompleteKeys: generatedCompanyEmail ? ['company-email-auto-assign'] : [],
+              autoCompleteKeys,
               completedBy: adminId || null,
             });
             updates.onboardingChecklist = seededChecklist;
             updates.onboardingStatus = getOnboardingStatusFromChecklist(seededChecklist);
+          } else if (hasApprovedPreEmployment) {
+            // Keep existing checklist aligned: approved pre-employment means document requirements are complete.
+            const existingChecklist = Array.isArray(hiredUser.onboardingChecklist) ? hiredUser.onboardingChecklist : [];
+            const syncedChecklist = existingChecklist.map((entry) => {
+              if (entry.key !== 'document-requirements') return entry;
+              if (entry.status === 'completed') return entry;
+              return {
+                ...entry,
+                status: 'completed',
+                completedAt: new Date(),
+                completedBy: adminId || null,
+              };
+            });
+
+            const changed = syncedChecklist.some((entry, index) => entry.status !== existingChecklist[index]?.status);
+            if (changed) {
+              updates.onboardingChecklist = syncedChecklist;
+              updates.onboardingStatus = getOnboardingStatusFromChecklist(syncedChecklist);
+            }
           }
 
           // Stamp lifecycle values on hire without overwriting existing classification.
