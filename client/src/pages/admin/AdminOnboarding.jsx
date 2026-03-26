@@ -386,7 +386,12 @@ export default function AdminOnboarding() {
                                 </span>
                               </div>
                               <p className="text-[12px] text-gray-500 mt-1">Owner: {item.ownerRole}</p>
-                              <p className="text-[12px] text-gray-500">Due in: {item.dueInDays} day(s)</p>
+                              <p className="text-[12px] text-gray-500">{item.dueLabel || `Due in ${item.dueInDays} day(s)`}</p>
+                              {item.isTenureBlocked ? (
+                                <p className="text-[12px] text-amber-700 mt-1">
+                                  Available in {item.tenureDaysRemaining} day(s) (requires day {item.tenureRequiredDays}).
+                                </p>
+                              ) : null}
                               <div className="mt-3 flex items-center gap-2">
                                 {item.status === 'completed' ? (
                                   <Button
@@ -403,7 +408,7 @@ export default function AdminOnboarding() {
                                     size="sm"
                                     variant="primary"
                                     isLoading={updatingChecklistKey === `${selectedEmployee._id}:${item.key}:completed`}
-                                    isDisabled={updatingChecklistKey.length > 0}
+                                    isDisabled={updatingChecklistKey.length > 0 || item.isTenureBlocked}
                                     onClick={() => updateChecklistStatus(selectedEmployee._id, item.key, 'completed')}
                                   >
                                     Mark Done

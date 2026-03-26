@@ -141,6 +141,21 @@ const calculateOverallStatus = (items) => {
   return 'not-started';
 };
 
+const syncChecklistToCurrentTemplate = async (record) => {
+  if (!record) return record;
+
+  const mergedItems = mergeWithCurrentTemplate(record.items);
+  const changed = JSON.stringify(record.items || []) !== JSON.stringify(mergedItems);
+
+  if (changed) {
+    record.items = mergedItems;
+    record.overallStatus = calculateOverallStatus(mergedItems);
+    await record.save();
+  }
+
+  return record;
+};
+
 export const ensureChecklist = async (userId) => {
   try {
     let record = await PreEmployment.findOne({ userId });
@@ -151,15 +166,9 @@ export const ensureChecklist = async (userId) => {
         overallStatus: 'not-started',
         items: buildDefaultItems(),
       });
-    } else {
-      const mergedItems = mergeWithCurrentTemplate(record.items);
-      const changed = JSON.stringify(record.items || []) !== JSON.stringify(mergedItems);
-      if (changed) {
-        record.items = mergedItems;
-        record.overallStatus = calculateOverallStatus(mergedItems);
-        await record.save();
-      }
     }
+
+    await syncChecklistToCurrentTemplate(record);
 
     return record;
   } catch (error) {
@@ -212,6 +221,11 @@ export const getAllChecklists = async () => {
       .populate('userId', 'email personalInfo.givenName personalInfo.lastName role')
       .sort({ updatedAt: -1 });
 
+    for (const record of records) {
+      // Bring all legacy records to latest checklist template on admin load.
+      await syncChecklistToCurrentTemplate(record);
+    }
+
     const userIds = records
       .map((record) => record.userId?._id)
       .filter(Boolean);
@@ -261,6 +275,8 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
     if (!record) {
       throw createError(404, 'Pre-employment record not found');
     }
+
+    await syncChecklistToCurrentTemplate(record);
 
     const item = record.items.find((entry) => entry.key === itemKey);
 
