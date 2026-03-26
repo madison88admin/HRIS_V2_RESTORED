@@ -29,7 +29,7 @@ import preEmploymentRoutes from './modules/preEmployment/preEmployment.routes.js
 import settingsRoutes from './modules/settings/settings.routes.js';
 import onboardingRoutes from './modules/onboarding/onboarding.routes.js';
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
-import { startOnboardingPEScheduler } from './jobs/onboardingPEScheduler.js';
+import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPEScheduler.js';
 
 dotenv.config();
 
