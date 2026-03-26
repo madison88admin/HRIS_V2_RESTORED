@@ -83,6 +83,8 @@ Onboarding note:
 - Current implementation includes employee self-service onboarding status tracking (`pending`, `in-progress`, `completed`).
 - Admin/HR checklist management and completion visibility are implemented (`/api/onboarding`, `/api/onboarding/summary`, checklist milestone update route).
 - On successful hire, onboarding checklist milestones are auto-created for the employee.
+- HR orientation completion is order-safe: once `business-introduction` and `employee-handbook` are completed, `hr-orientation` auto-completes regardless of sub-item call sequence.
+- `officeSystems` is a controller-level sub-item signal and is not stored as a standalone checklist milestone.
 
 ### Item 1 Delivery Summary — Onboarding Depth
 

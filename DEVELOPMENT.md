@@ -38,6 +38,7 @@
   - List endpoint with filters and summary counts is implemented.
 3. ✅ Milestone update endpoints
   - Secure update route for admin/hr milestone status updates is implemented.
+  - HR orientation now auto-completes when both `business-introduction` and `employee-handbook` are completed; sub-item request order no longer blocks completion.
 4. ✅ Admin UI rollout
   - Admin onboarding board and per-employee checklist modal are implemented.
 5. ✅ Audit and activity logging
@@ -173,6 +174,7 @@ This section reflects the currently implemented runtime behavior and is intended
 1. **Employee Settings and Onboarding initial rollout completed** — Employee routes/pages are now wired and persist data to user profile.
 2. **Email coverage expansion** — Add employee-facing training expiry reminders and optional feedback workflow emails.
 3. **Onboarding workflow depth (future enhancement)** — Core admin/HR visibility and checklist automation are complete; optional depth can extend to equipment/system-access sub-checklists and SLA analytics.
+  - Note: `officeSystems` is treated as a controller-level sub-item signal and is not persisted as a separate checklist milestone.
 4. **Offboarding automation depth** — Complete system-access revocation checklist with explicit ownership and completion logs.
 
 **SYSTEM INTEGRITY COMPLETE** — All critical data flow validations implemented:
