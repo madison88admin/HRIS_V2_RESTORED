@@ -7,6 +7,9 @@ import {
   uploadEmployeeDocController,
   deleteEmployeeDocController,
   uploadMiddleware,
+  createIDPController,
+  getIDPController,
+  updateIDPGoalController,
 } from './employees.controller.js';
 
 const router = express.Router();
@@ -70,6 +73,28 @@ router.get(
       next(error);
     }
   }
+);
+
+// IDP routes (Sprint 3) — BEFORE /:id catch-all to avoid shadowing
+router.post(
+  '/:employeeId/idp',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  createIDPController
+);
+
+router.get(
+  '/:employeeId/idp',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  getIDPController
+);
+
+router.patch(
+  '/:employeeId/idp/goal/:goalIndex',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  updateIDPGoalController
 );
 
 // Employee-accessible routes (authorization checked in controller)

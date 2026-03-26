@@ -10,6 +10,10 @@ import {
   createDepartmentalTraining,
   recordAtmApplication,
   completeHROrientationSubItem,
+  submit30DaySurvey,
+  submit90DaySurvey,
+  submit120DaySurvey,
+  resolvePIP,
 } from './onboarding.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
@@ -357,6 +361,95 @@ export const completeHROrientationSubItemController = async (req, res, next) => 
     return res.status(200).json({
       success: true,
       data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route POST /api/onboarding/survey/30-day
+ * @desc Employee submit 30-day feedback survey
+ */
+export const submit30DaySurveyController = async (req, res, next) => {
+  try {
+    const { responses } = req.body;
+
+    const survey = await submit30DaySurvey(req.user.id, responses);
+
+    logActivity(req, 'Submitted 30-day survey', 'onboarding', req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      data: survey,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route POST /api/onboarding/survey/90-day
+ * @desc Employee submit 90-day feedback survey
+ */
+export const submit90DaySurveyController = async (req, res, next) => {
+  try {
+    const { responses } = req.body;
+
+    const survey = await submit90DaySurvey(req.user.id, responses);
+
+    logActivity(req, 'Submitted 90-day survey', 'onboarding', req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      data: survey,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route POST /api/onboarding/survey/120-day
+ * @desc Employee submit 120-day feedback survey
+ */
+export const submit120DaySurveyController = async (req, res, next) => {
+  try {
+    const { responses } = req.body;
+
+    const survey = await submit120DaySurvey(req.user.id, responses);
+
+    logActivity(req, 'Submitted 120-day survey', 'onboarding', req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      data: survey,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route PATCH /api/onboarding/:employeeId/pip/resolve
+ * @desc Admin/HR resolve PIP: pass → continue PE schedule, fail → terminate
+ */
+export const resolvePIPController = async (req, res, next) => {
+  try {
+    const { employeeId } = req.params;
+    const { outcome } = req.body;
+
+    if (!outcome || !['pass', 'fail'].includes(outcome)) {
+      return res.status(400).json({ error: 'outcome must be pass or fail' });
+    }
+
+    const updated = await resolvePIP(employeeId, outcome, req.user.id);
+
+    logActivity(req, `PIP resolved (${outcome}) for ${employeeId}`, 'onboarding', employeeId);
+
+    return res.status(200).json({
+      success: true,
+      data: updated,
     });
   } catch (error) {
     return next(error);

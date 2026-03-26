@@ -497,3 +497,87 @@ export const getEmployeeDocuments = async (employeeId) => {
     throw error;
   }
 };
+
+/**
+ * Create Individual Development Plan (IDP) for employee
+ * @param {String} employeeId
+ * @param {Array} goals - IDP goals with structure: [{ goal, targetDate }, ...]
+ * @param {String} createdBy - User ID who created the IDP
+ * @returns {Object} IDP object
+ */
+export const createIDP = async (employeeId, goals = [], createdBy) => {
+  try {
+    if (!employeeId || !createdBy) {
+      throw createError(400, 'employeeId and createdBy are required');
+    }
+
+    const user = await User.findById(employeeId);
+    if (!user) throw createError(404, 'Employee not found');
+
+    user.idp = {
+      createdAt: new Date(),
+      createdBy,
+      goals: Array.isArray(goals)
+        ? goals.map(g => ({
+            goal: g.goal || '',
+            targetDate: g.targetDate || null,
+            status: 'pending',
+          }))
+        : [],
+    };
+
+    await user.save();
+    logger.info(`IDP created for ${employeeId}`);
+    return user.idp;
+  } catch (error) {
+    logger.error(`createIDP error: ${error.message}`);
+    throw error;
+  }
+};
+
+/**
+ * Update a specific IDP goal
+ * @param {String} employeeId
+ * @param {Number} goalIndex - Index in goals array
+ * @param {Object} updates - Partial goal updates
+ * @returns {Object} updated goal
+ */
+export const updateIDPGoal = async (employeeId, goalIndex, updates) => {
+  try {
+    if (typeof goalIndex !== 'number' || goalIndex < 0) {
+      throw createError(400, 'goalIndex must be a non-negative number');
+    }
+
+    const user = await User.findById(employeeId);
+    if (!user) throw createError(404, 'Employee not found');
+    if (!user.idp?.goals?.[goalIndex]) throw createError(404, 'Goal not found');
+
+    const goal = user.idp.goals[goalIndex];
+    if (updates.goal !== undefined) goal.goal = updates.goal;
+    if (updates.targetDate !== undefined) goal.targetDate = updates.targetDate;
+    if (updates.status !== undefined) goal.status = updates.status;
+
+    await user.save();
+    logger.info(`IDP goal ${goalIndex} updated for ${employeeId}`);
+    return goal;
+  } catch (error) {
+    logger.error(`updateIDPGoal error: ${error.message}`);
+    throw error;
+  }
+};
+
+/**
+ * Get IDP for employee
+ * @param {String} employeeId
+ * @returns {Object} IDP object or null
+ */
+export const getIDP = async (employeeId) => {
+  try {
+    const user = await User.findById(employeeId).select('idp');
+    if (!user) throw createError(404, 'Employee not found');
+    return user.idp || null;
+  } catch (error) {
+    logger.error(`getIDP error: ${error.message}`);
+    throw error;
+  }
+};
