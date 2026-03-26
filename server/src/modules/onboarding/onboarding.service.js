@@ -58,7 +58,7 @@ export async function updateOnboardingPhase(userId) {
  */
 export async function markStepComplete(employeeId, stepKey, completedBy) {
   try {
-    const user = await User.findById(employeeId).select('onboardingChecklist');
+    const user = await User.findById(employeeId).select('onboardingChecklist onboardingStatus');
     if (!user) throw new Error('Employee not found');
 
     const step = user.onboardingChecklist?.find(s => s.key === stepKey);

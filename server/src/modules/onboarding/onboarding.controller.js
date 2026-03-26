@@ -439,8 +439,8 @@ export const resolvePIPController = async (req, res, next) => {
     const { employeeId } = req.params;
     const { outcome } = req.body;
 
-    if (!outcome) {
-      return res.status(400).json({ error: 'outcome is required (pass or fail)' });
+    if (!outcome || !['pass', 'fail'].includes(outcome)) {
+      return res.status(400).json({ error: 'outcome must be pass or fail' });
     }
 
     const updated = await resolvePIP(employeeId, outcome, req.user.id);

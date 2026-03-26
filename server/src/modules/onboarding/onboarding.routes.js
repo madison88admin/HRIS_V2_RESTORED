@@ -22,6 +22,7 @@ import {
 
 const router = express.Router();
 
+// 1. Static GET routes
 router.get(
   '/',
   verifyToken,
@@ -36,13 +37,7 @@ router.get(
   getOnboardingSummaryController
 );
 
-router.patch(
-  '/:employeeId/checklist/:key',
-  verifyToken,
-  requireRole(['admin', 'super-admin', 'hr']),
-  updateOnboardingChecklistItemController
-);
-
+// 2. Static POST/PATCH routes (no params) — BEFORE parameterized routes
 router.post(
   '/backfill-template',
   verifyToken,
@@ -51,25 +46,10 @@ router.post(
 );
 
 router.patch(
-  '/:employeeId/step/:key',
-  verifyToken,
-  requireRole(['admin', 'super-admin', 'hr']),
-  markStepCompleteController
-);
-
-router.patch(
   '/confirm-attendance',
   verifyToken,
   confirmAttendanceController
 );
-
-router.post(
-  '/:employeeId/orientation-email',
-  verifyToken,
-  requireRole(['admin', 'super-admin', 'hr']),
-  sendOrientationEmailController
-);
-
 
 router.post(
   '/feedback/pre-joining',
@@ -83,6 +63,46 @@ router.post(
   verifyToken,
   requireRole(['employee', 'admin', 'super-admin', 'hr']),
   submitWeek1SurveyController
+);
+
+router.post(
+  '/survey/30-day',
+  verifyToken,
+  submit30DaySurveyController
+);
+
+router.post(
+  '/survey/90-day',
+  verifyToken,
+  submit90DaySurveyController
+);
+
+router.post(
+  '/survey/120-day',
+  verifyToken,
+  submit120DaySurveyController
+);
+
+// 3. Parameterized routes — AFTER all static routes
+router.patch(
+  '/:employeeId/checklist/:key',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  updateOnboardingChecklistItemController
+);
+
+router.patch(
+  '/:employeeId/step/:key',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  markStepCompleteController
+);
+
+router.post(
+  '/:employeeId/orientation-email',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  sendOrientationEmailController
 );
 
 router.post(
@@ -113,26 +133,6 @@ router.patch(
   completeHROrientationSubItemController
 );
 
-// Sprint 3: Post-onboarding surveys
-router.post(
-  '/survey/30-day',
-  verifyToken,
-  submit30DaySurveyController
-);
-
-router.post(
-  '/survey/90-day',
-  verifyToken,
-  submit90DaySurveyController
-);
-
-router.post(
-  '/survey/120-day',
-  verifyToken,
-  submit120DaySurveyController
-);
-
-// Sprint 3: PIP resolution
 router.patch(
   '/:employeeId/pip/resolve',
   verifyToken,

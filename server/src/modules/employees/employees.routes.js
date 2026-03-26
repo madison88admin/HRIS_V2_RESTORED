@@ -75,6 +75,28 @@ router.get(
   }
 );
 
+// IDP routes (Sprint 3) — BEFORE /:id catch-all to avoid shadowing
+router.post(
+  '/:employeeId/idp',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  createIDPController
+);
+
+router.get(
+  '/:employeeId/idp',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  getIDPController
+);
+
+router.patch(
+  '/:employeeId/idp/goal/:goalIndex',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  updateIDPGoalController
+);
+
 // Employee-accessible routes (authorization checked in controller)
 router.get('/:id', verifyToken, employeeController.getEmployeeByIdController);
 router.patch('/:id', verifyToken, employeeController.updateEmployeeController);
@@ -84,10 +106,5 @@ router.use(verifyToken, requireRole(['admin', 'super-admin', 'hr']));
 
 // DELETE /api/employees/:id (legacy terminate — kept for backward compat)
 router.delete('/:id', employeeController.terminateEmployeeController);
-
-// IDP routes (Sprint 3)
-router.post('/:employeeId/idp', createIDPController);
-router.get('/:employeeId/idp', getIDPController);
-router.patch('/:employeeId/idp/goal/:goalIndex', updateIDPGoalController);
 
 export default router;
