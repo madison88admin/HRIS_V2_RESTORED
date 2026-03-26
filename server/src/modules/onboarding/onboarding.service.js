@@ -10,6 +10,32 @@ import OnboardingCheckin from './onboardingCheckin.model.js';
 import { createTraining } from '../training/training.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
+import PerformanceEvaluation from '../performance/performanceEvaluation.model.js';
+
+const CHECKLIST_PE_TYPE_MAP = {
+  'pe-1st-month': '1st-month',
+  'pe-3rd-month': '3rd-month',
+  'pe-5th-month': '5th-month',
+};
+
+const assertChecklistCompletionAllowed = async ({ employeeId, stepKey }) => {
+  const requiredEvaluationType = CHECKLIST_PE_TYPE_MAP[stepKey];
+  if (!requiredEvaluationType) return;
+
+  const acknowledgedPE = await PerformanceEvaluation.findOne({
+    employeeId,
+    evaluationType: requiredEvaluationType,
+    status: 'acknowledged',
+  }).select('_id').lean();
+
+  if (!acknowledgedPE) {
+    const err = new Error(
+      `Cannot complete '${stepKey}' checklist item until ${requiredEvaluationType} PE is acknowledged.`
+    );
+    err.status = 400;
+    throw err;
+  }
+};
 
 /**
  * Derives current onboarding phase from checklist completion.
@@ -65,6 +91,8 @@ export async function markStepComplete(employeeId, stepKey, completedBy) {
     const step = user.onboardingChecklist?.find(s => s.key === stepKey);
     if (!step) throw new Error(`Step key '${stepKey}' not found`);
     if (step.status === 'completed') return user.onboardingChecklist; // idempotent
+
+    await assertChecklistCompletionAllowed({ employeeId, stepKey });
 
     step.status = 'completed';
     step.completedAt = new Date();
@@ -366,6 +394,10 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
       const err = new Error('Onboarding checklist item not found');
       err.status = 404;
       throw err;
+    }
+
+    if (status === 'completed') {
+      await assertChecklistCompletionAllowed({ employeeId, stepKey: key });
     }
 
     item.status = status;
