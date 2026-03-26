@@ -63,6 +63,47 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ['Regular', 'Probationary', 'Fixed-term', 'Intern'],
     },
+
+    // Onboarding lifecycle (Sprint 0 addition)
+    employmentStatus: {
+      type: String,
+      enum: ['probationary', 'regular', 'terminated', 'fixed-term'],
+      default: 'probationary',
+      index: true,
+    },
+
+    onboardingPhase: {
+      type: String,
+      enum: ['pre-onboarding', 'onboarding', 'post-onboarding', 'complete'],
+      default: 'pre-onboarding',
+    },
+
+    pip: {
+      active: { type: Boolean, default: false },
+      triggeredAt: Date,
+      peId: { type: mongoose.Schema.Types.ObjectId, ref: 'PerformanceEvaluation' },
+      outcome: { type: String, enum: ['pass', 'fail'], default: null },
+      resolvedAt: Date,
+    },
+
+    nopa: {
+      issuedAt: Date,
+      peId: { type: mongoose.Schema.Types.ObjectId, ref: 'PerformanceEvaluation' },
+      regularizationDate: Date,
+    },
+
+    idp: {
+      createdAt: Date,
+      createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      goals: [
+        {
+          goal: String,
+          targetDate: Date,
+          status: { type: String, enum: ['pending', 'in-progress', 'completed'], default: 'pending' },
+        },
+      ],
+    },
+
     countryOfEmployment: {
       type: String,
       enum: ['Philippines', 'USA', 'Indonesia'],
@@ -208,6 +249,8 @@ const userSchema = new mongoose.Schema(
         key: { type: String, required: true },
         title: { type: String, required: true },
         ownerRole: { type: String, enum: ['admin', 'hr', 'it', 'employee'], required: true },
+        phase: { type: String, enum: ['pre-onboarding', 'onboarding', 'post-onboarding'], default: 'onboarding' },
+        stepOrder: { type: Number, default: 0 },
         status: { type: String, enum: ['pending', 'completed'], default: 'pending' },
         dueInDays: { type: Number, default: 0 },
         completedAt: { type: Date, default: null },
