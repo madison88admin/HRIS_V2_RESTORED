@@ -11,6 +11,7 @@ import { createTraining } from '../training/training.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import PerformanceEvaluation from '../performance/performanceEvaluation.model.js';
+import PreEmployment from '../preEmployment/preEmployment.model.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -29,11 +30,14 @@ const TENURE_GATED_STEP_DAYS = {
   'pe-5th-month': 150,
 };
 
+
 const resolveEmploymentStartDate = (employee) => {
   if (employee?.dateOfEmployment) return new Date(employee.dateOfEmployment);
   if (employee?.createdAt) return new Date(employee.createdAt);
   return null;
 };
+
+
 
 const getTenureGateStatus = (employee, stepKey) => {
   const requiredDays = TENURE_GATED_STEP_DAYS[stepKey];
@@ -69,11 +73,38 @@ const getTenureGateStatus = (employee, stepKey) => {
 };
 
 const assertChecklistCompletionAllowed = async ({ employeeId, stepKey, employee = null }) => {
-  const user = employee || await User.findById(employeeId).select('dateOfEmployment createdAt').lean();
+  const user = employee || await User.findById(employeeId).select('dateOfEmployment createdAt onboardingChecklist').lean();
   if (!user) {
     const err = new Error('Employee not found');
     err.status = 404;
     throw err;
+  }
+
+  const checklist = Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : [];
+  const step = checklist.find((entry) => entry.key === stepKey);
+  const currentPhase = deriveCurrentPhase(checklist);
+
+  if (step?.phase && currentPhase !== 'complete' && step.phase !== currentPhase) {
+    const err = new Error(
+      `Cannot complete '${stepKey}' yet. Current phase is '${currentPhase}', but this step belongs to '${step.phase}'.`
+    );
+    err.status = 400;
+    throw err;
+  }
+
+  if (stepKey === 'document-requirements') {
+    const preEmployment = await PreEmployment.findOne({ userId: employeeId })
+      .select('overallStatus')
+      .lean();
+
+    if (!preEmployment || preEmployment.overallStatus !== 'approved') {
+      const currentStatus = preEmployment?.overallStatus || 'not-started';
+      const err = new Error(
+        `Cannot complete 'document-requirements' until pre-employment is approved. Current status: '${currentStatus}'.`
+      );
+      err.status = 400;
+      throw err;
+    }
   }
 
   const tenureGate = getTenureGateStatus(user, stepKey);
@@ -405,10 +436,20 @@ export const getOnboardingOverview = async (query = {}) => {
         };
       });
 
+      const currentPhase = deriveCurrentPhase(checklist);
       const totalChecklistItems = checklist.length;
       const completedChecklistItems = checklist.filter((item) => item.status === 'completed').length;
       const completionPercent = totalChecklistItems > 0
         ? Math.round((completedChecklistItems / totalChecklistItems) * 100)
+        : 0;
+
+      const phaseChecklist = currentPhase === 'complete'
+        ? checklist
+        : checklist.filter((item) => item.phase === currentPhase);
+      const phaseChecklistTotal = phaseChecklist.length;
+      const phaseChecklistCompleted = phaseChecklist.filter((item) => item.status === 'completed').length;
+      const phaseCompletionPercent = phaseChecklistTotal > 0
+        ? Math.round((phaseChecklistCompleted / phaseChecklistTotal) * 100)
         : 0;
 
       return {
@@ -419,11 +460,15 @@ export const getOnboardingOverview = async (query = {}) => {
         email: row.email,
         department: row.department || '',
         positionTitle: row.positionTitle || '',
+        currentPhase,
         onboardingStatus: row.onboardingStatus || 'pending',
         checklist: checklistWithDueMeta,
         checklistTotal: totalChecklistItems,
         checklistCompleted: completedChecklistItems,
         completionPercent,
+        phaseChecklistTotal,
+        phaseChecklistCompleted,
+        phaseCompletionPercent,
       };
     });
 
