@@ -6,6 +6,9 @@ import {
   uploadEmployeeDocument,
   deleteEmployeeDocument,
   getEmployeeDocuments,
+  createIDP,
+  getIDP,
+  updateIDPGoal,
 } from './employees.service.js';
 
 const createError = (status, message) => {
@@ -238,5 +241,85 @@ export const getEmployeeDocsController = async (req, res, next) => {
     res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);
+  }
+};
+
+/**
+ * @route POST /api/employees/:employeeId/idp
+ * @desc Create IDP for employee
+ */
+export const createIDPController = async (req, res, next) => {
+  try {
+    const { employeeId } = req.params;
+    const { goals = [] } = req.body;
+
+    const idp = await employeeService.createIDP(employeeId, goals, req.user.id);
+
+    logActivity(req, `Created IDP for employee ${employeeId}`, 'employees', employeeId);
+
+    return res.status(201).json({
+      success: true,
+      data: idp,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route GET /api/employees/:employeeId/idp
+ * @desc Get IDP for employee
+ */
+export const getIDPController = async (req, res, next) => {
+  try {
+    const { employeeId } = req.params;
+
+    // Employee can view own IDP; admin/hr can view any
+    const isSelf = String(req.user.id) === String(employeeId);
+    const isAdminOrHR = ['admin', 'super-admin', 'hr'].includes(req.user.role);
+
+    if (!isSelf && !isAdminOrHR) {
+      return next(createError(403, 'Forbidden: access denied'));
+    }
+
+    const idp = await employeeService.getIDP(employeeId);
+
+    return res.status(200).json({
+      success: true,
+      data: idp,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route PATCH /api/employees/:employeeId/idp/goal/:goalIndex
+ * @desc Update IDP goal status/targetDate
+ */
+export const updateIDPGoalController = async (req, res, next) => {
+  try {
+    const { employeeId, goalIndex } = req.params;
+    const updates = req.body; // { status?, targetDate?, goal? }
+
+    const goal = await employeeService.updateIDPGoal(
+      employeeId,
+      parseInt(goalIndex, 10),
+      updates
+    );
+
+    logActivity(
+      req,
+      `Updated IDP goal ${goalIndex} for employee ${employeeId}`,
+      'employees',
+      employeeId
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: goal,
+    });
+  } catch (error) {
+    return next(error);
   }
 };

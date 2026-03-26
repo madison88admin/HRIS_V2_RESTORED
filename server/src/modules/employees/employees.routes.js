@@ -7,6 +7,9 @@ import {
   uploadEmployeeDocController,
   deleteEmployeeDocController,
   uploadMiddleware,
+  createIDPController,
+  getIDPController,
+  updateIDPGoalController,
 } from './employees.controller.js';
 
 const router = express.Router();
@@ -81,5 +84,10 @@ router.use(verifyToken, requireRole(['admin', 'super-admin', 'hr']));
 
 // DELETE /api/employees/:id (legacy terminate — kept for backward compat)
 router.delete('/:id', employeeController.terminateEmployeeController);
+
+// IDP routes (Sprint 3)
+router.post('/:employeeId/idp', createIDPController);
+router.get('/:employeeId/idp', getIDPController);
+router.patch('/:employeeId/idp/goal/:goalIndex', updateIDPGoalController);
 
 export default router;

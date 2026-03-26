@@ -8,6 +8,7 @@ import {
 import OnboardingSurvey from './onboardingSurvey.model.js';
 import OnboardingCheckin from './onboardingCheckin.model.js';
 import { createTraining } from '../training/training.service.js';
+import { createNotification } from '../notifications/notification.service.js';
 
 /**
  * Derives current onboarding phase from checklist completion.
@@ -458,6 +459,233 @@ export const backfillOnboardingChecklistTemplate = async () => {
     throw error;
   }
 };
+
+/**
+ * Trigger PIP when PE fails
+ * @param {String} employeeId
+ * @param {String} peId - Performance Evaluation ID
+ * @returns {Object} updated user document
+ */
+export async function triggerPIP(employeeId, peId) {
+  try {
+    const user = await User.findById(employeeId);
+    if (!user) throw new Error('Employee not found');
+    if (user.pip?.active) return user; // idempotent
+
+    user.pip = {
+      active: true,
+      triggeredAt: new Date(),
+      peId,
+      outcome: null,
+      resolvedAt: null,
+    };
+    await user.save();
+
+    logger.info(`PIP triggered for ${employeeId} via PE ${peId}`);
+
+    // Notify HR non-blocking
+    try {
+      const admins = await User.find({
+        role: { $in: ['admin', 'super-admin', 'hr'] },
+        isActive: true,
+      })
+        .select('_id')
+        .lean();
+
+      await Promise.allSettled(
+        admins.map(admin =>
+          createNotification(
+            admin._id,
+            'pip_triggered',
+            'Performance Improvement Plan Triggered',
+            `Employee ${user.personalInfo?.fullName || employeeId} has entered PIP after PE failure`,
+            '/admin/performance'
+          )
+        )
+      );
+    } catch (err) {
+      logger.error(`PIP notification failed: ${err.message}`);
+    }
+
+    return user;
+  } catch (err) {
+    logger.error(`triggerPIP error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Resolve PIP: pass → continue PE schedule, fail → terminate
+ * @param {String} employeeId
+ * @param {String} outcome - 'pass' or 'fail'
+ * @param {String} recordedBy - User ID who recorded resolution
+ * @returns {Object} updated user document
+ */
+export async function resolvePIP(employeeId, outcome, recordedBy) {
+  try {
+    if (!['pass', 'fail'].includes(outcome)) throw new Error('Invalid outcome. Must be "pass" or "fail"');
+
+    const user = await User.findById(employeeId);
+    if (!user?.pip?.active) throw new Error('No active PIP for this employee');
+
+    user.pip.active = false;
+    user.pip.outcome = outcome;
+    user.pip.resolvedAt = new Date();
+
+    if (outcome === 'fail') {
+      // Terminate employee
+      user.employmentStatus = 'terminated';
+      user.isActive = false;
+      user.terminatedAt = new Date();
+      logger.info(`PIP failed; terminating employee ${employeeId}`);
+    } else {
+      // PIP passed — PE schedule continues (cron will trigger next PE)
+      logger.info(`PIP passed for ${employeeId}; PE schedule continues`);
+    }
+
+    await user.save();
+
+    // Log activity
+    try {
+      await logActivity(
+        { user: { id: recordedBy } },
+        `PIP resolved (${outcome}) for ${employeeId}`,
+        'onboarding',
+        employeeId
+      );
+    } catch (logErr) {
+      logger.error(`logActivity failed: ${logErr.message}`);
+    }
+
+    return user;
+  } catch (err) {
+    logger.error(`resolvePIP error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Trigger regularization after 5th month PE passes
+ * @param {String} employeeId
+ * @param {String} peId - Performance Evaluation ID
+ * @param {String} recordedBy - User ID who triggered regularization
+ * @returns {Object} updated user document
+ */
+export async function triggerRegularization(employeeId, peId, recordedBy) {
+  try {
+    const user = await User.findById(employeeId);
+    if (!user) throw new Error('Employee not found');
+    if (user.employmentStatus === 'regular') return user; // idempotent
+
+    // Issue NOPA
+    user.nopa = {
+      issuedAt: new Date(),
+      peId,
+      regularizationDate: new Date(),
+    };
+
+    // Update employment status
+    user.employmentStatus = 'regular';
+    user.classification = 'Regular';
+    user.onboardingPhase = 'complete';
+
+    await user.save();
+
+    logger.info(`Employee ${employeeId} regularized on ${new Date().toISOString()}`);
+
+    // Notify HR/Admin non-blocking
+    try {
+      const admins = await User.find({
+        role: { $in: ['admin', 'super-admin', 'hr'] },
+        isActive: true,
+      })
+        .select('_id')
+        .lean();
+
+      await Promise.allSettled(
+        admins.map(admin =>
+          createNotification(
+            admin._id,
+            'employee_regularized',
+            'Employee Regularized',
+            `${user.personalInfo?.fullName || employeeId} has been regularized after successful probation period`,
+            '/admin/employees'
+          )
+        )
+      );
+    } catch (err) {
+      logger.error(`Regularization notification failed: ${err.message}`);
+    }
+
+    return user;
+  } catch (err) {
+    logger.error(`triggerRegularization error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Submit 30-day feedback survey
+ * @param {String} employeeId
+ * @param {Object} responses - survey responses
+ * @returns {Object} survey document
+ */
+export async function submit30DaySurvey(employeeId, responses = {}) {
+  try {
+    const survey = await OnboardingSurvey.findOneAndUpdate(
+      { employeeId, surveyType: '30-day' },
+      { employeeId, surveyType: '30-day', responses, submittedAt: new Date() },
+      { upsert: true, new: true }
+    );
+    logger.info(`30-day survey submitted for ${employeeId}`);
+    return survey;
+  } catch (err) {
+    logger.error(`submit30DaySurvey error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Submit 90-day feedback survey
+ * @param {String} employeeId
+ * @param {Object} responses - survey responses
+ * @returns {Object} survey document
+ */
+export async function submit90DaySurvey(employeeId, responses = {}) {
+  try {
+    const survey = await OnboardingSurvey.findOneAndUpdate(
+      { employeeId, surveyType: '90-day' },
+      { employeeId, surveyType: '90-day', responses, submittedAt: new Date() },
+      { upsert: true, new: true }
+    );
+    logger.info(`90-day survey submitted for ${employeeId}`);
+    return survey;
+  } catch (err) {
+    logger.error(`submit90DaySurvey error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Submit 120-day feedback survey
+ * @param {String} employeeId
+ * @param {Object} responses - survey responses
+ * @returns {Object} survey document
+ */
+export async function submit120DaySurvey(employeeId, responses = {}) {
+  try {
+    const survey = await OnboardingSurvey.findOneAndUpdate(
+      { employeeId, surveyType: '120-day' },
+      { employeeId, surveyType: '120-day', responses, submittedAt: new Date() },
+      { upsert: true, new: true }
+    );
+    logger.info(`120-day survey submitted for ${employeeId}`);
+    return survey;
+  } catch (err) {
+    logger.error(`submit120DaySurvey error: ${err.message}`);
+    throw err;
+  }
+}
 
 
 

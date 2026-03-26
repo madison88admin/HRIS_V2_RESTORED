@@ -29,6 +29,7 @@ import preEmploymentRoutes from './modules/preEmployment/preEmployment.routes.js
 import settingsRoutes from './modules/settings/settings.routes.js';
 import onboardingRoutes from './modules/onboarding/onboarding.routes.js';
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
+import { startOnboardingPEScheduler } from './jobs/onboardingPEScheduler.js';
 
 dotenv.config();
 
@@ -47,6 +48,7 @@ connectDB()
   .then(() => {
     logger.info('MongoDB connected successfully');
     startTrainingExpiryJob();
+    startOnboardingPEScheduler();
   })
   .catch((err) => {
     logger.error(`Failed to connect to MongoDB: ${err.message}`);

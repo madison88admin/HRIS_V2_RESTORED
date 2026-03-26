@@ -14,6 +14,10 @@ import {
   createDepartmentalTrainingController,
   recordAtmApplicationController,
   completeHROrientationSubItemController,
+  submit30DaySurveyController,
+  submit90DaySurveyController,
+  submit120DaySurveyController,
+  resolvePIPController,
 } from './onboarding.controller.js';
 
 const router = express.Router();
@@ -108,5 +112,33 @@ router.patch(
   requireRole(['admin', 'super-admin', 'hr']),
   completeHROrientationSubItemController
 );
+
+// Sprint 3: Post-onboarding surveys
+router.post(
+  '/survey/30-day',
+  verifyToken,
+  submit30DaySurveyController
+);
+
+router.post(
+  '/survey/90-day',
+  verifyToken,
+  submit90DaySurveyController
+);
+
+router.post(
+  '/survey/120-day',
+  verifyToken,
+  submit120DaySurveyController
+);
+
+// Sprint 3: PIP resolution
+router.patch(
+  '/:employeeId/pip/resolve',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  resolvePIPController
+);
+
 export default router;
 
