@@ -212,7 +212,9 @@ export async function completeHROrientationSubItem({ employeeId, item, completed
     const handbookDone = user.onboardingChecklist?.find((s) => s.key === 'employee-handbook')?.status === 'completed';
     const officeDone = item === 'officeSystems';
 
-    if (businessDone && handbookDone && officeDone) {
+    // Office systems is handled as a controller-level sub-item signal and is not a persisted checklist step.
+    // Auto-complete HR orientation once the two persisted prerequisites are complete, regardless of call order.
+    if (businessDone && handbookDone) {
       await markStepComplete(employeeId, 'hr-orientation', completedBy);
     }
 
