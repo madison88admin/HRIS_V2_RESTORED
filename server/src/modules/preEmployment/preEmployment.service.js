@@ -3,12 +3,32 @@ import Applicant from '../applications/applicant.model.js';
 import { logger } from '../../utils/logger.js';
 
 const DEFAULT_ITEMS = [
-  { key: 'resume', label: 'Updated Resume', required: true },
-  { key: 'government-ids', label: 'Government IDs', required: true },
-  { key: 'medical', label: 'Medical Exam', required: true },
-  { key: 'nbi-clearance', label: 'NBI Clearance', required: true },
-  { key: 'signed-offer', label: 'Signed Offer', required: true },
+  { key: 'id-picture', label: 'ID Picture', required: true },
+  { key: 'unified-id', label: 'Unified ID (if available)', required: false },
+  { key: 'sss-e1-or-id', label: 'SSS E1 or SSS ID', required: true },
+  { key: 'pag-ibig-id', label: 'Pag-IBIG ID', required: true },
+  { key: 'philhealth-id', label: 'PhilHealth ID', required: true },
+  { key: 'employee-information-sheet', label: 'Employee Information Sheet', required: true },
+  { key: 'tin-id', label: 'TIN ID', required: true },
+  { key: 'police-nbi-clearance', label: 'Police/NBI Clearance', required: true },
+  { key: 'school-diploma', label: 'Photocopy of School Diploma', required: true },
+  { key: 'transcript-of-records', label: 'Photocopy of Transcript of Records', required: true },
+  { key: 'birth-certificate', label: 'Photocopy of Birth Certificate', required: true },
+  { key: 'marriage-certificate', label: 'Photocopy of Marriage Certificate', required: true },
+  { key: 'certificate-of-employment', label: 'Certificate of Employment from Previous Employer', required: true },
+  { key: 'bir-2316', label: 'BIR Form 2316 from Previous Employer', required: true },
+  { key: 'pre-employment-medical-exam', label: 'Pre-employment Medical Exam', required: true },
 ];
+
+const UNIFIED_ID_KEY = 'unified-id';
+const GOV_ID_FALLBACK_KEYS = ['sss-e1-or-id', 'pag-ibig-id', 'philhealth-id'];
+
+const LEGACY_KEY_MAP = {
+  resume: 'employee-information-sheet',
+  'government-ids': 'unified-id',
+  medical: 'pre-employment-medical-exam',
+  'nbi-clearance': 'police-nbi-clearance',
+};
 
 const createError = (status, message) => {
   const error = new Error(message);
@@ -25,28 +45,115 @@ const buildDefaultItems = () =>
     adminNote: '',
   }));
 
+const mergeWithCurrentTemplate = (existingItems = []) => {
+  const existingMap = new Map();
+
+  (Array.isArray(existingItems) ? existingItems : []).forEach((item) => {
+    const normalizedKey = LEGACY_KEY_MAP[item.key] || item.key;
+    if (!existingMap.has(normalizedKey)) {
+      existingMap.set(normalizedKey, item);
+    }
+  });
+
+  return DEFAULT_ITEMS.map((templateItem) => {
+    const existing = existingMap.get(templateItem.key);
+    if (!existing) {
+      return {
+        ...templateItem,
+        status: 'pending',
+        documentUrl: '',
+        originalName: '',
+        adminNote: '',
+      };
+    }
+
+    return {
+      key: templateItem.key,
+      label: templateItem.label,
+      required: templateItem.required,
+      status: existing.status || 'pending',
+      documentUrl: existing.documentUrl || '',
+      originalName: existing.originalName || '',
+      adminNote: existing.adminNote || '',
+      uploadedAt: existing.uploadedAt,
+      reviewedAt: existing.reviewedAt,
+    };
+  });
+};
+
+const statusIn = (item, allowed) => item && allowed.includes(item.status);
+
+const governmentIdPathSatisfied = (items, allowedStatuses) => {
+  const byKey = new Map(items.map((item) => [item.key, item]));
+  const unified = byKey.get(UNIFIED_ID_KEY);
+  if (statusIn(unified, allowedStatuses)) return true;
+
+  return GOV_ID_FALLBACK_KEYS.every((key) => statusIn(byKey.get(key), allowedStatuses));
+};
+
+const governmentIdHasBlockingRejection = (items) => {
+  const byKey = new Map(items.map((item) => [item.key, item]));
+  const governmentItems = [UNIFIED_ID_KEY, ...GOV_ID_FALLBACK_KEYS]
+    .map((key) => byKey.get(key))
+    .filter(Boolean);
+
+  const satisfiedViaApprovedPath = governmentIdPathSatisfied(items, ['approved']);
+  if (satisfiedViaApprovedPath) return false;
+
+  return governmentItems.some((item) => item.status === 'rejected');
+};
+
 const calculateOverallStatus = (items) => {
-  const requiredItems = items.filter((item) => item.required);
+  const safeItems = Array.isArray(items) ? items : [];
+  const requiredItems = safeItems.filter(
+    (item) => item.required && !GOV_ID_FALLBACK_KEYS.includes(item.key)
+  );
 
   if (requiredItems.length === 0) return 'not-started';
 
-  if (requiredItems.some((item) => item.status === 'rejected')) {
+  if (requiredItems.some((item) => item.status === 'rejected') || governmentIdHasBlockingRejection(safeItems)) {
     return 'rejected';
   }
 
-  if (requiredItems.every((item) => item.status === 'approved')) {
+  if (
+    requiredItems.every((item) => item.status === 'approved')
+    && governmentIdPathSatisfied(safeItems, ['approved'])
+  ) {
     return 'approved';
   }
 
-  if (requiredItems.every((item) => item.status === 'submitted' || item.status === 'approved')) {
+  if (
+    requiredItems.every((item) => item.status === 'submitted' || item.status === 'approved')
+    && governmentIdPathSatisfied(safeItems, ['submitted', 'approved'])
+  ) {
     return 'submitted';
   }
 
-  if (requiredItems.some((item) => item.status === 'submitted' || item.status === 'approved')) {
+  const govHasProgress = [UNIFIED_ID_KEY, ...GOV_ID_FALLBACK_KEYS].some((key) => {
+    const item = safeItems.find((entry) => entry.key === key);
+    return statusIn(item, ['submitted', 'approved']);
+  });
+
+  if (requiredItems.some((item) => item.status === 'submitted' || item.status === 'approved') || govHasProgress) {
     return 'in-progress';
   }
 
   return 'not-started';
+};
+
+const syncChecklistToCurrentTemplate = async (record) => {
+  if (!record) return record;
+
+  const mergedItems = mergeWithCurrentTemplate(record.items);
+  const changed = JSON.stringify(record.items || []) !== JSON.stringify(mergedItems);
+
+  if (changed) {
+    record.items = mergedItems;
+    record.overallStatus = calculateOverallStatus(mergedItems);
+    await record.save();
+  }
+
+  return record;
 };
 
 export const ensureChecklist = async (userId) => {
@@ -60,6 +167,8 @@ export const ensureChecklist = async (userId) => {
         items: buildDefaultItems(),
       });
     }
+
+    await syncChecklistToCurrentTemplate(record);
 
     return record;
   } catch (error) {
@@ -112,6 +221,11 @@ export const getAllChecklists = async () => {
       .populate('userId', 'email personalInfo.givenName personalInfo.lastName role')
       .sort({ updatedAt: -1 });
 
+    for (const record of records) {
+      // Bring all legacy records to latest checklist template on admin load.
+      await syncChecklistToCurrentTemplate(record);
+    }
+
     const userIds = records
       .map((record) => record.userId?._id)
       .filter(Boolean);
@@ -161,6 +275,8 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
     if (!record) {
       throw createError(404, 'Pre-employment record not found');
     }
+
+    await syncChecklistToCurrentTemplate(record);
 
     const item = record.items.find((entry) => entry.key === itemKey);
 

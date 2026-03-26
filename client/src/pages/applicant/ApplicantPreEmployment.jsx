@@ -16,6 +16,14 @@ const extractErrorMessage = (error, fallback) => {
   return fallback;
 };
 
+const REQUIREMENT_NOTES = {
+  'unified-id': 'Optional if available. If not available, submit all three: SSS E1/ID, Pag-IBIG ID, and PhilHealth ID.',
+  'sss-e1-or-id': 'Required when Unified ID is not provided.',
+  'pag-ibig-id': 'Required when Unified ID is not provided.',
+  'philhealth-id': 'Required when Unified ID is not provided.',
+};
+
+
 export default function ApplicantPreEmployment() {
   const [record, setRecord] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -123,6 +131,9 @@ export default function ApplicantPreEmployment() {
                 ) : (
                   <p className="text-sm text-gray-500 mt-1">No file uploaded yet</p>
                 )}
+                {REQUIREMENT_NOTES[item.key] ? (
+                  <p className="text-xs text-gray-500 mt-2">{REQUIREMENT_NOTES[item.key]}</p>
+                ) : null}
                 {item.adminNote ? (
                   <div className="mt-3 bg-blue-50 border border-blue-100 rounded-lg p-3">
                     <p className="text-xs font-semibold text-blue-700 mb-1">Admin Note</p>

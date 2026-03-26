@@ -9,6 +9,99 @@ import OnboardingSurvey from './onboardingSurvey.model.js';
 import OnboardingCheckin from './onboardingCheckin.model.js';
 import { createTraining } from '../training/training.service.js';
 import { createNotification } from '../notifications/notification.service.js';
+import { logActivity } from '../../middleware/activityLogger.js';
+import PerformanceEvaluation from '../performance/performanceEvaluation.model.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const CHECKLIST_PE_TYPE_MAP = {
+  'pe-1st-month': '1st-month',
+  'pe-3rd-month': '3rd-month',
+  'pe-5th-month': '5th-month',
+};
+
+const TENURE_GATED_STEP_DAYS = {
+  'survey-30-day': 30,
+  'survey-90-day': 90,
+  'survey-120-day': 120,
+  'pe-1st-month': 30,
+  'pe-3rd-month': 90,
+  'pe-5th-month': 150,
+};
+
+const resolveEmploymentStartDate = (employee) => {
+  if (employee?.dateOfEmployment) return new Date(employee.dateOfEmployment);
+  if (employee?.createdAt) return new Date(employee.createdAt);
+  return null;
+};
+
+const getTenureGateStatus = (employee, stepKey) => {
+  const requiredDays = TENURE_GATED_STEP_DAYS[stepKey];
+  if (!requiredDays) {
+    return {
+      requiredDays: null,
+      daysSinceStart: null,
+      daysRemaining: null,
+      isBlocked: false,
+    };
+  }
+
+  const startDate = resolveEmploymentStartDate(employee);
+  if (!startDate || Number.isNaN(startDate.getTime())) {
+    return {
+      requiredDays,
+      daysSinceStart: 0,
+      daysRemaining: requiredDays,
+      isBlocked: true,
+    };
+  }
+
+  const now = new Date();
+  const daysSinceStart = Math.floor((now.getTime() - startDate.getTime()) / DAY_MS);
+  const daysRemaining = Math.max(0, requiredDays - daysSinceStart);
+
+  return {
+    requiredDays,
+    daysSinceStart,
+    daysRemaining,
+    isBlocked: daysSinceStart < requiredDays,
+  };
+};
+
+const assertChecklistCompletionAllowed = async ({ employeeId, stepKey, employee = null }) => {
+  const user = employee || await User.findById(employeeId).select('dateOfEmployment createdAt').lean();
+  if (!user) {
+    const err = new Error('Employee not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const tenureGate = getTenureGateStatus(user, stepKey);
+  if (tenureGate.isBlocked) {
+    const err = new Error(
+      `Cannot complete '${stepKey}' yet. Available after day ${tenureGate.requiredDays} from employment start.`
+    );
+    err.status = 400;
+    throw err;
+  }
+
+  const requiredEvaluationType = CHECKLIST_PE_TYPE_MAP[stepKey];
+  if (!requiredEvaluationType) return;
+
+  const acknowledgedPE = await PerformanceEvaluation.findOne({
+    employeeId,
+    evaluationType: requiredEvaluationType,
+    status: 'acknowledged',
+  }).select('_id').lean();
+
+  if (!acknowledgedPE) {
+    const err = new Error(
+      `Cannot complete '${stepKey}' checklist item until ${requiredEvaluationType} PE is acknowledged.`
+    );
+    err.status = 400;
+    throw err;
+  }
+};
 
 /**
  * Derives current onboarding phase from checklist completion.
@@ -58,12 +151,14 @@ export async function updateOnboardingPhase(userId) {
  */
 export async function markStepComplete(employeeId, stepKey, completedBy) {
   try {
-    const user = await User.findById(employeeId).select('onboardingChecklist onboardingStatus');
+    const user = await User.findById(employeeId).select('onboardingChecklist onboardingStatus dateOfEmployment createdAt');
     if (!user) throw new Error('Employee not found');
 
     const step = user.onboardingChecklist?.find(s => s.key === stepKey);
     if (!step) throw new Error(`Step key '${stepKey}' not found`);
     if (step.status === 'completed') return user.onboardingChecklist; // idempotent
+
+    await assertChecklistCompletionAllowed({ employeeId, stepKey, employee: user });
 
     step.status = 'completed';
     step.completedAt = new Date();
@@ -107,7 +202,6 @@ export async function submitSurvey({ employeeId, surveyType, rating, responses =
         setDefaultsOnInsert: true,
       }
     );
-
     return survey;
   } catch (error) {
     logger.error(`submitSurvey error: ${error.message}`);
@@ -212,7 +306,9 @@ export async function completeHROrientationSubItem({ employeeId, item, completed
     const handbookDone = user.onboardingChecklist?.find((s) => s.key === 'employee-handbook')?.status === 'completed';
     const officeDone = item === 'officeSystems';
 
-    if (businessDone && handbookDone && officeDone) {
+    // Office systems is handled as a controller-level sub-item signal and is not a persisted checklist step.
+    // Auto-complete HR orientation once the two persisted prerequisites are complete, regardless of call order.
+    if (businessDone && handbookDone) {
       await markStepComplete(employeeId, 'hr-orientation', completedBy);
     }
 
@@ -264,7 +360,7 @@ export const getOnboardingOverview = async (query = {}) => {
     const [rows, total] = await Promise.all([
       User.find(filter)
         .select(
-          '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName email department positionTitle onboardingStatus onboardingChecklist createdAt'
+          '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName email department positionTitle onboardingStatus onboardingChecklist dateOfEmployment createdAt'
         )
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -275,6 +371,40 @@ export const getOnboardingOverview = async (query = {}) => {
 
     const employees = rows.map((row) => {
       const checklist = Array.isArray(row.onboardingChecklist) ? row.onboardingChecklist : [];
+      const startDate = resolveEmploymentStartDate(row);
+      const now = Date.now();
+      const checklistWithDueMeta = checklist.map((item) => {
+        const dueDays = Number.isFinite(item?.dueInDays) ? item.dueInDays : 0;
+        let dueDate = null;
+        let dueInDaysRemaining = null;
+        if (startDate && !Number.isNaN(startDate.getTime())) {
+          dueDate = new Date(startDate.getTime() + (dueDays * DAY_MS));
+          dueInDaysRemaining = Math.ceil((dueDate.getTime() - now) / DAY_MS);
+        }
+
+        const dueLabel = item?.status === 'completed'
+          ? 'Completed'
+          : dueInDaysRemaining === null
+            ? `Due in ${dueDays} day(s)`
+            : dueInDaysRemaining > 0
+              ? `Due in ${dueInDaysRemaining} day(s)`
+              : dueInDaysRemaining === 0
+                ? 'Due today'
+                : `${Math.abs(dueInDaysRemaining)} day(s) overdue`;
+
+        const tenureGate = getTenureGateStatus(row, item?.key);
+
+        return {
+          ...item,
+          dueDate,
+          dueInDaysRemaining,
+          dueLabel,
+          tenureRequiredDays: tenureGate.requiredDays,
+          isTenureBlocked: tenureGate.isBlocked,
+          tenureDaysRemaining: tenureGate.daysRemaining,
+        };
+      });
+
       const totalChecklistItems = checklist.length;
       const completedChecklistItems = checklist.filter((item) => item.status === 'completed').length;
       const completionPercent = totalChecklistItems > 0
@@ -290,7 +420,7 @@ export const getOnboardingOverview = async (query = {}) => {
         department: row.department || '',
         positionTitle: row.positionTitle || '',
         onboardingStatus: row.onboardingStatus || 'pending',
-        checklist,
+        checklist: checklistWithDueMeta,
         checklistTotal: totalChecklistItems,
         checklistCompleted: completedChecklistItems,
         completionPercent,
@@ -364,6 +494,10 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
       const err = new Error('Onboarding checklist item not found');
       err.status = 404;
       throw err;
+    }
+
+    if (status === 'completed') {
+      await assertChecklistCompletionAllowed({ employeeId, stepKey: key, employee });
     }
 
     item.status = status;

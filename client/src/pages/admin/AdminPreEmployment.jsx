@@ -28,6 +28,13 @@ const extractErrorMessage = (error, fallback) => {
   return fallback;
 };
 
+const REQUIREMENT_NOTES = {
+  'unified-id': 'Optional if available. If missing, applicant must submit SSS E1/ID, Pag-IBIG ID, and PhilHealth ID.',
+  'sss-e1-or-id': 'Required when Unified ID is not provided.',
+  'pag-ibig-id': 'Required when Unified ID is not provided.',
+  'philhealth-id': 'Required when Unified ID is not provided.',
+};
+
 const getApplicantName = (user) => {
   const firstName = user?.personalInfo?.givenName || '';
   const lastName = user?.personalInfo?.lastName || '';
@@ -264,6 +271,9 @@ export default function AdminPreEmployment() {
                     ) : (
                       <p className="text-[13px] text-gray-700 mt-1">No file uploaded</p>
                     )}
+                    {REQUIREMENT_NOTES[item.key] ? (
+                      <p className="text-xs text-gray-500 mt-2">{REQUIREMENT_NOTES[item.key]}</p>
+                    ) : null}
                     {item.adminNote ? (
                       <p className="text-[13px] text-gray-700 mt-2">Note: {item.adminNote}</p>
                     ) : null}

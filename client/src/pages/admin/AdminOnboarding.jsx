@@ -14,6 +14,23 @@ const STATUS_STYLES = {
   completed: 'bg-green-100 text-green-800',
 };
 
+const PHASE_ORDER = ['pre-onboarding', 'onboarding', 'post-onboarding'];
+
+const PHASE_META = {
+  'pre-onboarding': {
+    label: 'Pre-Onboarding',
+    badge: 'bg-sky-100 text-sky-800',
+  },
+  onboarding: {
+    label: 'Onboarding',
+    badge: 'bg-indigo-100 text-indigo-800',
+  },
+  'post-onboarding': {
+    label: 'Post-Onboarding',
+    badge: 'bg-purple-100 text-purple-800',
+  },
+};
+
 const getProgressClass = (value) => {
   if (value >= 100) return 'w-full';
   if (value >= 75) return 'w-3/4';
@@ -37,6 +54,8 @@ export default function AdminOnboarding() {
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [updatingChecklistKey, setUpdatingChecklistKey] = useState('');
+  const [showCompletedItems, setShowCompletedItems] = useState(false);
   const searchTimeout = useRef(null);
 
   const [departments, setDepartments] = useState([]);
@@ -111,10 +130,46 @@ export default function AdminOnboarding() {
 
   const openChecklist = (row) => {
     setSelectedEmployee(row);
+    setShowCompletedItems(false);
   };
 
   const closeChecklist = () => {
     setSelectedEmployee(null);
+    setShowCompletedItems(false);
+  };
+
+  const updateChecklistStatus = async (employeeId, itemKey, nextStatus) => {
+    const requestKey = `${employeeId}:${itemKey}:${nextStatus}`;
+    try {
+      setUpdatingChecklistKey(requestKey);
+      const res = await api.patch(`/onboarding/${employeeId}/checklist/${itemKey}`, {
+        status: nextStatus,
+      });
+
+      const updated = res.data?.data || {};
+      setSelectedEmployee((prev) => {
+        if (!prev || prev._id !== employeeId) return prev;
+        return {
+          ...prev,
+          onboardingStatus: updated.onboardingStatus || prev.onboardingStatus,
+          checklist: Array.isArray(updated.checklist) ? updated.checklist : prev.checklist,
+        };
+      });
+
+      setToast({
+        message: `Checklist item updated to ${nextStatus}.`,
+        type: 'success',
+      });
+
+      await fetchOverview();
+    } catch (err) {
+      setToast({
+        message: extractErrorMessage(err, 'Failed to update checklist item'),
+        type: 'error',
+      });
+    } finally {
+      setUpdatingChecklistKey('');
+    }
   };
 
   return (
@@ -283,22 +338,92 @@ export default function AdminOnboarding() {
                 <h3 className="text-[16px] font-semibold text-[#1a3a5c]">{selectedEmployee.fullName}</h3>
                 <p className="text-[12px] text-gray-500">Onboarding checklist details</p>
               </div>
-              <button onClick={closeChecklist} className="text-gray-500 hover:text-gray-700 text-[14px]">Close</button>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setShowCompletedItems((prev) => !prev)}
+                >
+                  {showCompletedItems ? 'Show Needed Only' : 'Show Completed'}
+                </Button>
+                <button onClick={closeChecklist} className="text-gray-500 hover:text-gray-700 text-[14px]">Close</button>
+              </div>
             </div>
             <div className="p-5 space-y-3 max-h-[65vh] overflow-auto">
               {Array.isArray(selectedEmployee.checklist) && selectedEmployee.checklist.length > 0 ? (
-                selectedEmployee.checklist.map((item) => (
-                  <div key={item.key} className="border border-gray-200 rounded-md p-3">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[13px] font-medium text-gray-900">{item.title}</p>
-                      <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${item.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
-                        {item.status}
-                      </span>
+                PHASE_ORDER.map((phaseKey) => {
+                  const phaseItems = selectedEmployee.checklist.filter((item) => item.phase === phaseKey);
+                  if (phaseItems.length === 0) return null;
+
+                  const visibleItems = showCompletedItems
+                    ? phaseItems
+                    : phaseItems.filter((item) => item.status !== 'completed');
+
+                  const completedCount = phaseItems.filter((item) => item.status === 'completed').length;
+                  const pendingCount = phaseItems.length - completedCount;
+
+                  return (
+                    <div key={phaseKey} className="border border-gray-200 rounded-lg">
+                      <div className="px-3 py-2 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+                        <div className="flex items-center gap-2">
+                          <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${PHASE_META[phaseKey]?.badge || 'bg-gray-100 text-gray-800'}`}>
+                            {PHASE_META[phaseKey]?.label || phaseKey}
+                          </span>
+                          <span className="text-[11px] text-gray-500">
+                            Needed: {pendingCount} | Done: {completedCount}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-3 space-y-3">
+                        {visibleItems.length > 0 ? (
+                          visibleItems.map((item) => (
+                            <div key={item.key} className="border border-gray-200 rounded-md p-3">
+                              <div className="flex items-center justify-between">
+                                <p className="text-[13px] font-medium text-gray-900">{item.title}</p>
+                                <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${item.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
+                                  {item.status}
+                                </span>
+                              </div>
+                              <p className="text-[12px] text-gray-500 mt-1">Owner: {item.ownerRole}</p>
+                              <p className="text-[12px] text-gray-500">{item.dueLabel || `Due in ${item.dueInDays} day(s)`}</p>
+                              {item.isTenureBlocked ? (
+                                <p className="text-[12px] text-amber-700 mt-1">
+                                  Available in {item.tenureDaysRemaining} day(s) (requires day {item.tenureRequiredDays}).
+                                </p>
+                              ) : null}
+                              <div className="mt-3 flex items-center gap-2">
+                                {item.status === 'completed' ? (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    isLoading={updatingChecklistKey === `${selectedEmployee._id}:${item.key}:pending`}
+                                    isDisabled={updatingChecklistKey.length > 0}
+                                    onClick={() => updateChecklistStatus(selectedEmployee._id, item.key, 'pending')}
+                                  >
+                                    Mark Pending
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    isLoading={updatingChecklistKey === `${selectedEmployee._id}:${item.key}:completed`}
+                                    isDisabled={updatingChecklistKey.length > 0 || item.isTenureBlocked}
+                                    onClick={() => updateChecklistStatus(selectedEmployee._id, item.key, 'completed')}
+                                  >
+                                    Mark Done
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-[12px] text-gray-500">No pending checklist items in this phase.</p>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-[12px] text-gray-500 mt-1">Owner: {item.ownerRole}</p>
-                    <p className="text-[12px] text-gray-500">Due in: {item.dueInDays} day(s)</p>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <p className="text-[13px] text-gray-500">No checklist available.</p>
               )}

@@ -582,6 +582,25 @@ export const acknowledgePE = async (peId, userId) => {
       pe.disposition = thresholdResult.disposition
       await pe.save()
 
+      // Keep onboarding side-effects consistent with manual disposition updates.
+      if (thresholdResult.disposition === 'fail') {
+        try {
+          await triggerPIP(pe.employeeId, peId)
+          logger.info(`PIP triggered via acknowledged PE ${peId}`)
+        } catch (pipErr) {
+          logger.error(`Failed to trigger PIP from acknowledgePE: ${pipErr.message}`)
+        }
+      }
+
+      if (thresholdResult.disposition === 'regularize') {
+        try {
+          await triggerRegularization(pe.employeeId, peId, userId)
+          logger.info(`Regularization triggered via acknowledged PE ${peId}`)
+        } catch (regErr) {
+          logger.error(`Failed to trigger regularization from acknowledgePE: ${regErr.message}`)
+        }
+      }
+
       sendFailDispositionNotifications(pe)
     } catch (thresholdErr) {
       logger.error(

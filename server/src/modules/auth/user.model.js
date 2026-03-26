@@ -82,7 +82,7 @@ const userSchema = new mongoose.Schema(
       active: { type: Boolean, default: false },
       triggeredAt: Date,
       peId: { type: mongoose.Schema.Types.ObjectId, ref: 'PerformanceEvaluation' },
-      outcome: { type: String, enum: ['pass', 'fail'], default: null },
+      outcome: { type: String, enum: ['pass', 'fail', null], default: null },
       resolvedAt: Date,
     },
 

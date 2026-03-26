@@ -1,8 +1,8 @@
 import cron from 'node-cron';
-import User from '../modules/auth/user.model.js';
-import { createPerformanceEvaluation } from '../modules/performance/performance.service.js';
-import { createNotification } from '../modules/notifications/notification.service.js';
-import { logger } from '../utils/logger.js';
+import User from '../auth/user.model.js';
+import { createPerformanceEvaluation } from '../performance/performance.service.js';
+import { createNotification } from '../notifications/notification.service.js';
+import { logger } from '../../utils/logger.js';
 
 const PE_THRESHOLDS = [
   { monthsAfterHire: 1, peType: '1st-month' },

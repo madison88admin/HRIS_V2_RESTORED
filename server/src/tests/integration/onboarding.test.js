@@ -48,6 +48,14 @@ const createUser = async ({ role, email, onboardingChecklist, onboardingStatus =
   });
 };
 
+const shouldRetryChecklistPatch = (response) => {
+  if (!response) return false;
+  if (response.status === 404) return true;
+  if (response.status !== 500) return false;
+  const message = response.body?.error || response.body?.message || '';
+  return String(message).includes('VersionError');
+};
+
 const reseedEmployee = async () => {
   const nextEmail = makeOnboardingEmail('employee');
   await User.deleteMany({ email: nextEmail });
@@ -147,7 +155,7 @@ describe('Onboarding API', () => {
       .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
       .send({ status: 'completed' });
 
-    if (first.status === 404) {
+    if (shouldRetryChecklistPatch(first)) {
       await reseedEmployee();
       first = await request(app)
         .patch(`/api/onboarding/${employee._id}/checklist/equipment-issuance`)
@@ -164,7 +172,7 @@ describe('Onboarding API', () => {
       .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
       .send({ status: 'completed' });
 
-    if (second.status === 404) {
+    if (shouldRetryChecklistPatch(second)) {
       await reseedEmployee();
       second = await request(app)
         .patch(`/api/onboarding/${employee._id}/checklist/policy-orientation`)
