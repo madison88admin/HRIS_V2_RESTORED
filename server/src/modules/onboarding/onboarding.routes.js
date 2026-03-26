@@ -8,6 +8,12 @@ import {
   markStepCompleteController,
   confirmAttendanceController,
   sendOrientationEmailController,
+  submitPreJoiningSurveyController,
+  submitWeek1SurveyController,
+  recordWeeklyCheckinController,
+  createDepartmentalTrainingController,
+  recordAtmApplicationController,
+  completeHROrientationSubItemController,
 } from './onboarding.controller.js';
 
 const router = express.Router();
@@ -60,4 +66,47 @@ router.post(
   sendOrientationEmailController
 );
 
+
+router.post(
+  '/feedback/pre-joining',
+  verifyToken,
+  requireRole(['employee', 'admin', 'super-admin', 'hr']),
+  submitPreJoiningSurveyController
+);
+
+router.post(
+  '/survey/week-1',
+  verifyToken,
+  requireRole(['employee', 'admin', 'super-admin', 'hr']),
+  submitWeek1SurveyController
+);
+
+router.post(
+  '/:employeeId/checkin',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  recordWeeklyCheckinController
+);
+
+router.post(
+  '/:employeeId/dept-training',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  createDepartmentalTrainingController
+);
+
+router.patch(
+  '/:employeeId/atm-application',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  recordAtmApplicationController
+);
+
+router.patch(
+  '/:employeeId/step/hr-orientation/sub-item',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  completeHROrientationSubItemController
+);
 export default router;
+

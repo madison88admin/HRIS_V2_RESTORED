@@ -244,6 +244,8 @@ const userSchema = new mongoose.Schema(
     resumeUrl:        { type: String, default: null },
     applicantId:      { type: mongoose.Schema.Types.ObjectId, ref: 'Applicant', default: null },
     onboardingStatus: { type: String, enum: ['pending', 'in-progress', 'completed'], default: 'pending' },
+    atmApplicationSubmittedAt: { type: Date, default: null },
+    hmoEnrolledAt: { type: Date, default: null },
     onboardingChecklist: [
       {
         key: { type: String, required: true },
