@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger.js'
 import { paginate } from '../../utils/paginate.js'
 import { sendEmail } from '../../utils/email.js'
 import { createNotification } from '../notifications/notification.service.js'
+import { triggerPIP, triggerRegularization } from '../onboarding/onboarding.service.js'
 
 const computeGrade = (total) => {
   if (total >= 100) return 'S'
@@ -689,6 +690,25 @@ export const updateDisposition = async (
     )
 
     sendFailDispositionNotifications(pe)
+
+    // Sprint 3: Trigger onboarding flows based on disposition
+    if (disposition === 'fail') {
+      try {
+        await triggerPIP(pe.employeeId, peId);
+        logger.info(`PIP triggered via PE ${peId}`);
+      } catch (pipErr) {
+        logger.error(`Failed to trigger PIP: ${pipErr.message}`);
+      }
+    }
+
+    if (disposition === 'regularize') {
+      try {
+        await triggerRegularization(pe.employeeId, peId, adminId);
+        logger.info(`Regularization triggered via PE ${peId}`);
+      } catch (regErr) {
+        logger.error(`Failed to trigger regularization: ${regErr.message}`);
+      }
+    }
 
     return pe
   } catch (error) {

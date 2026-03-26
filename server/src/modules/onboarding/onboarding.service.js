@@ -1,7 +1,227 @@
 import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { paginate } from '../../utils/paginate.js';
+import {
+  buildDefaultOnboardingChecklist,
+  getOnboardingStatusFromChecklist,
+} from './onboardingTemplate.js';
+import OnboardingSurvey from './onboardingSurvey.model.js';
+import OnboardingCheckin from './onboardingCheckin.model.js';
+import { createTraining } from '../training/training.service.js';
+import { createNotification } from '../notifications/notification.service.js';
 
+/**
+ * Derives current onboarding phase from checklist completion.
+ * Returns first incomplete phase, or 'complete' if all done.
+ * @param {Array} checklist - onboardingChecklist array from user
+ * @returns {String} phase name: 'pre-onboarding' | 'onboarding' | 'post-onboarding' | 'complete'
+ */
+export function deriveCurrentPhase(checklist) {
+  const phases = ['pre-onboarding', 'onboarding', 'post-onboarding'];
+  for (const phase of phases) {
+    const phaseSteps = checklist.filter(s => s.phase === phase);
+    if (phaseSteps.length === 0) continue;
+    const allDone = phaseSteps.every(s => s.status === 'completed');
+    if (!allDone) return phase;
+  }
+  return 'complete';
+}
+
+/**
+ * Updates cached onboardingPhase on user after any step completes.
+ * Compares derived phase to current cached value; only updates if different.
+ * @param {String} userId
+ */
+export async function updateOnboardingPhase(userId) {
+  try {
+    const user = await User.findById(userId).select('onboardingChecklist onboardingPhase');
+    if (!user) return;
+    const newPhase = deriveCurrentPhase(user.onboardingChecklist || []);
+    if (newPhase !== user.onboardingPhase) {
+      await User.findByIdAndUpdate(userId, { onboardingPhase: newPhase });
+      logger.info(`Onboarding phase advanced to '${newPhase}' for user ${userId}`);
+    }
+  } catch (err) {
+    logger.error(`updateOnboardingPhase error: ${err.message}`);
+  }
+}
+
+
+/**
+ * Mark a single onboarding step as complete.
+ * Updates checklist status, completedAt, completedBy, then refreshes phase cache.
+ * Idempotent: calling twice on same step returns without error.
+ * @param {String} employeeId
+ * @param {String} stepKey - checklist step key
+ * @param {String} completedBy - userId who marked complete
+ * @returns {Object} updated checklist
+ */
+export async function markStepComplete(employeeId, stepKey, completedBy) {
+  try {
+    const user = await User.findById(employeeId).select('onboardingChecklist onboardingStatus');
+    if (!user) throw new Error('Employee not found');
+
+    const step = user.onboardingChecklist?.find(s => s.key === stepKey);
+    if (!step) throw new Error(`Step key '${stepKey}' not found`);
+    if (step.status === 'completed') return user.onboardingChecklist; // idempotent
+
+    step.status = 'completed';
+    step.completedAt = new Date();
+    step.completedBy = completedBy;
+
+    const completedCount = user.onboardingChecklist.filter((entry) => entry.status === 'completed').length;
+    if (completedCount === 0) {
+      user.onboardingStatus = 'pending';
+    } else if (completedCount === user.onboardingChecklist.length) {
+      user.onboardingStatus = 'completed';
+    } else {
+      user.onboardingStatus = 'in-progress';
+    }
+
+    await user.save();
+    await updateOnboardingPhase(employeeId); // refresh cache
+
+    logger.info(`Onboarding step '${stepKey}' completed for ${employeeId}`);
+    return user.onboardingChecklist;
+  } catch (err) {
+    logger.error(`markStepComplete error: ${err.message}`);
+    throw err;
+  }
+}
+
+
+export async function submitSurvey({ employeeId, surveyType, rating, responses = {} }) {
+  try {
+    const survey = await OnboardingSurvey.findOneAndUpdate(
+      { employeeId, surveyType },
+      {
+        $set: {
+          rating,
+          responses,
+          submittedAt: new Date(),
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+      }
+    );
+
+    return survey;
+  } catch (error) {
+    logger.error(`submitSurvey error: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function submitPreJoiningSurvey({ employeeId, rating, responses = {} }) {
+  const survey = await submitSurvey({ employeeId, surveyType: 'pre-joining', rating, responses });
+  await markStepComplete(employeeId, 'pre-joining-feedback', employeeId);
+  return survey;
+}
+
+export async function submitWeek1Survey({ employeeId, rating, responses = {} }) {
+  return submitSurvey({ employeeId, surveyType: 'week-1', rating, responses });
+}
+
+export async function recordWeeklyCheckin({ employeeId, week, notes = '', recordedBy }) {
+  try {
+    const safeWeek = Number(week);
+    if (!Number.isInteger(safeWeek) || safeWeek < 1 || safeWeek > 4) {
+      const err = new Error('week must be an integer from 1 to 4');
+      err.status = 400;
+      throw err;
+    }
+
+    const checkin = await OnboardingCheckin.findOneAndUpdate(
+      { employeeId, week: safeWeek },
+      {
+        $set: {
+          notes,
+          recordedBy,
+          recordedAt: new Date(),
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+      }
+    );
+
+    return checkin;
+  } catch (error) {
+    logger.error(`recordWeeklyCheckin error: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function createDepartmentalTraining({ employeeId, courseName, provider, completedBy }) {
+  try {
+    const record = await createTraining({
+      employeeId,
+      courseName,
+      provider: provider || 'Madison 88 Internal',
+      completedAt: new Date(),
+      status: 'completed',
+    });
+
+    await markStepComplete(employeeId, 'dept-training-tracking', completedBy);
+    return record;
+  } catch (error) {
+    logger.error(`createDepartmentalTraining error: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function recordAtmApplication({ employeeId, completedBy }) {
+  try {
+    await User.findByIdAndUpdate(employeeId, { atmApplicationSubmittedAt: new Date() });
+    await markStepComplete(employeeId, 'atm-application', completedBy);
+  } catch (error) {
+    logger.error(`recordAtmApplication error: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function completeHROrientationSubItem({ employeeId, item, completedBy }) {
+  try {
+    const allowedItems = ['businessIntroduction', 'employeeHandbook', 'officeSystems'];
+    if (!allowedItems.includes(item)) {
+      const err = new Error(`item must be one of: ${allowedItems.join(', ')}`);
+      err.status = 400;
+      throw err;
+    }
+
+    if (item === 'businessIntroduction') {
+      await markStepComplete(employeeId, 'business-introduction', completedBy);
+    }
+    if (item === 'employeeHandbook') {
+      await markStepComplete(employeeId, 'employee-handbook', completedBy);
+    }
+
+    const user = await User.findById(employeeId).select('onboardingChecklist');
+    if (!user) {
+      const err = new Error('Employee not found');
+      err.status = 404;
+      throw err;
+    }
+
+    const businessDone = user.onboardingChecklist?.find((s) => s.key === 'business-introduction')?.status === 'completed';
+    const handbookDone = user.onboardingChecklist?.find((s) => s.key === 'employee-handbook')?.status === 'completed';
+    const officeDone = item === 'officeSystems';
+
+    if (businessDone && handbookDone && officeDone) {
+      await markStepComplete(employeeId, 'hr-orientation', completedBy);
+    }
+
+    return { businessDone, handbookDone, officeDone };
+  } catch (error) {
+    logger.error(`completeHROrientationSubItem error: ${error.message}`);
+    throw error;
+  }
+}
 const buildOnboardingFilter = ({ status = '', department = '', search = '' } = {}) => {
   const filter = { role: 'employee' };
 
@@ -176,3 +396,297 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
     throw error;
   }
 };
+
+const mergeChecklistWithTemplate = (existingChecklist = []) => {
+  const template = buildDefaultOnboardingChecklist();
+  const byKey = new Map(
+    (Array.isArray(existingChecklist) ? existingChecklist : []).map((item) => [item.key, item])
+  );
+
+  return template.map((templateItem) => {
+    const existing = byKey.get(templateItem.key);
+    if (!existing) return templateItem;
+
+    return {
+      ...templateItem,
+      status: existing.status || 'pending',
+      completedAt: existing.completedAt || null,
+      completedBy: existing.completedBy || null,
+      dueInDays: Number.isFinite(existing.dueInDays) ? existing.dueInDays : templateItem.dueInDays,
+    };
+  });
+};
+
+export const backfillOnboardingChecklistTemplate = async () => {
+  try {
+    const employees = await User.find({ role: 'employee' })
+      .select('_id onboardingChecklist onboardingStatus')
+      .lean();
+
+    let updated = 0;
+
+    for (const employee of employees) {
+      const mergedChecklist = mergeChecklistWithTemplate(employee.onboardingChecklist);
+      const mergedKeys = mergedChecklist.map((item) => item.key).join('|');
+      const existingKeys = (Array.isArray(employee.onboardingChecklist) ? employee.onboardingChecklist : [])
+        .map((item) => item.key)
+        .join('|');
+
+      const nextStatus = getOnboardingStatusFromChecklist(mergedChecklist);
+      const hasChanged = mergedKeys !== existingKeys || nextStatus !== employee.onboardingStatus;
+
+      if (hasChanged) {
+        await User.updateOne(
+          { _id: employee._id },
+          {
+            $set: {
+              onboardingChecklist: mergedChecklist,
+              onboardingStatus: nextStatus,
+            },
+          }
+        );
+        updated += 1;
+      }
+    }
+
+    return {
+      scanned: employees.length,
+      updated,
+      skipped: employees.length - updated,
+    };
+  } catch (error) {
+    logger.error(`backfillOnboardingChecklistTemplate error: ${error.message}`);
+    throw error;
+  }
+};
+
+/**
+ * Trigger PIP when PE fails
+ * @param {String} employeeId
+ * @param {String} peId - Performance Evaluation ID
+ * @returns {Object} updated user document
+ */
+export async function triggerPIP(employeeId, peId) {
+  try {
+    const user = await User.findById(employeeId);
+    if (!user) throw new Error('Employee not found');
+    if (user.pip?.active) return user; // idempotent
+
+    user.pip = {
+      active: true,
+      triggeredAt: new Date(),
+      peId,
+      outcome: null,
+      resolvedAt: null,
+    };
+    await user.save();
+
+    logger.info(`PIP triggered for ${employeeId} via PE ${peId}`);
+
+    // Notify HR non-blocking
+    try {
+      const admins = await User.find({
+        role: { $in: ['admin', 'super-admin', 'hr'] },
+        isActive: true,
+      })
+        .select('_id')
+        .lean();
+
+      await Promise.allSettled(
+        admins.map(admin =>
+          createNotification(
+            admin._id,
+            'pip_triggered',
+            'Performance Improvement Plan Triggered',
+            `Employee ${user.personalInfo?.fullName || employeeId} has entered PIP after PE failure`,
+            '/admin/performance'
+          )
+        )
+      );
+    } catch (err) {
+      logger.error(`PIP notification failed: ${err.message}`);
+    }
+
+    return user;
+  } catch (err) {
+    logger.error(`triggerPIP error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Resolve PIP: pass → continue PE schedule, fail → terminate
+ * @param {String} employeeId
+ * @param {String} outcome - 'pass' or 'fail'
+ * @param {String} recordedBy - User ID who recorded resolution
+ * @returns {Object} updated user document
+ */
+export async function resolvePIP(employeeId, outcome, recordedBy) {
+  try {
+    if (!['pass', 'fail'].includes(outcome)) throw new Error('Invalid outcome. Must be "pass" or "fail"');
+
+    const user = await User.findById(employeeId);
+    if (!user?.pip?.active) throw new Error('No active PIP for this employee');
+
+    user.pip.active = false;
+    user.pip.outcome = outcome;
+    user.pip.resolvedAt = new Date();
+
+    if (outcome === 'fail') {
+      // Terminate employee
+      user.employmentStatus = 'terminated';
+      user.isActive = false;
+      user.terminatedAt = new Date();
+      logger.info(`PIP failed; terminating employee ${employeeId}`);
+    } else {
+      // PIP passed — PE schedule continues (cron will trigger next PE)
+      logger.info(`PIP passed for ${employeeId}; PE schedule continues`);
+    }
+
+    await user.save();
+
+    // Log activity
+    try {
+      await logActivity(
+        { user: { id: recordedBy } },
+        `PIP resolved (${outcome}) for ${employeeId}`,
+        'onboarding',
+        employeeId
+      );
+    } catch (logErr) {
+      logger.error(`logActivity failed: ${logErr.message}`);
+    }
+
+    return user;
+  } catch (err) {
+    logger.error(`resolvePIP error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Trigger regularization after 5th month PE passes
+ * @param {String} employeeId
+ * @param {String} peId - Performance Evaluation ID
+ * @param {String} recordedBy - User ID who triggered regularization
+ * @returns {Object} updated user document
+ */
+export async function triggerRegularization(employeeId, peId, recordedBy) {
+  try {
+    const user = await User.findById(employeeId);
+    if (!user) throw new Error('Employee not found');
+    if (user.employmentStatus === 'regular') return user; // idempotent
+
+    // Issue NOPA
+    user.nopa = {
+      issuedAt: new Date(),
+      peId,
+      regularizationDate: new Date(),
+    };
+
+    // Update employment status
+    user.employmentStatus = 'regular';
+    user.classification = 'Regular';
+    user.onboardingPhase = 'complete';
+
+    await user.save();
+
+    logger.info(`Employee ${employeeId} regularized on ${new Date().toISOString()}`);
+
+    // Notify HR/Admin non-blocking
+    try {
+      const admins = await User.find({
+        role: { $in: ['admin', 'super-admin', 'hr'] },
+        isActive: true,
+      })
+        .select('_id')
+        .lean();
+
+      await Promise.allSettled(
+        admins.map(admin =>
+          createNotification(
+            admin._id,
+            'employee_regularized',
+            'Employee Regularized',
+            `${user.personalInfo?.fullName || employeeId} has been regularized after successful probation period`,
+            '/admin/employees'
+          )
+        )
+      );
+    } catch (err) {
+      logger.error(`Regularization notification failed: ${err.message}`);
+    }
+
+    return user;
+  } catch (err) {
+    logger.error(`triggerRegularization error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Submit 30-day feedback survey
+ * @param {String} employeeId
+ * @param {Object} responses - survey responses
+ * @returns {Object} survey document
+ */
+export async function submit30DaySurvey(employeeId, responses = {}) {
+  try {
+    const survey = await OnboardingSurvey.findOneAndUpdate(
+      { employeeId, surveyType: '30-day' },
+      { employeeId, surveyType: '30-day', responses, submittedAt: new Date() },
+      { upsert: true, new: true }
+    );
+    logger.info(`30-day survey submitted for ${employeeId}`);
+    return survey;
+  } catch (err) {
+    logger.error(`submit30DaySurvey error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Submit 90-day feedback survey
+ * @param {String} employeeId
+ * @param {Object} responses - survey responses
+ * @returns {Object} survey document
+ */
+export async function submit90DaySurvey(employeeId, responses = {}) {
+  try {
+    const survey = await OnboardingSurvey.findOneAndUpdate(
+      { employeeId, surveyType: '90-day' },
+      { employeeId, surveyType: '90-day', responses, submittedAt: new Date() },
+      { upsert: true, new: true }
+    );
+    logger.info(`90-day survey submitted for ${employeeId}`);
+    return survey;
+  } catch (err) {
+    logger.error(`submit90DaySurvey error: ${err.message}`);
+    throw err;
+  }
+}
+
+/**
+ * Submit 120-day feedback survey
+ * @param {String} employeeId
+ * @param {Object} responses - survey responses
+ * @returns {Object} survey document
+ */
+export async function submit120DaySurvey(employeeId, responses = {}) {
+  try {
+    const survey = await OnboardingSurvey.findOneAndUpdate(
+      { employeeId, surveyType: '120-day' },
+      { employeeId, surveyType: '120-day', responses, submittedAt: new Date() },
+      { upsert: true, new: true }
+    );
+    logger.info(`120-day survey submitted for ${employeeId}`);
+    return survey;
+  } catch (err) {
+    logger.error(`submit120DaySurvey error: ${err.message}`);
+    throw err;
+  }
+}
+
+
+
+
