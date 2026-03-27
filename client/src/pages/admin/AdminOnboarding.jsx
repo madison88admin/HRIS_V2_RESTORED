@@ -343,6 +343,7 @@ export default function AdminOnboarding() {
                 <tr>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Employee</th>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Department</th>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Pre-employment</th>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Current Phase</th>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Status</th>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Progress</th>
@@ -357,6 +358,13 @@ export default function AdminOnboarding() {
                       <p className="text-[12px] text-gray-500">{row.email}</p>
                     </td>
                     <td className="px-4 py-3 text-[13px] text-gray-700">{row.department || '-'}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${row.preEmploymentApproved ? 'bg-green-100 text-green-800' : row.preEmploymentStatus === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}
+                      >
+                        {row.preEmploymentStatus || 'not-started'}
+                      </span>
+                    </td>
                     <td className="px-4 py-3">
                       <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${PHASE_META[row.onboardingPhase || row.currentPhase]?.badge || 'bg-gray-100 text-gray-700'}`}>
                         {PHASE_META[row.onboardingPhase || row.currentPhase]?.label || row.onboardingPhase || row.currentPhase || 'Pre-Onboarding'}
