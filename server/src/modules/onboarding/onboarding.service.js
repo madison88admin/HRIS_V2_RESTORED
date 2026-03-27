@@ -400,7 +400,20 @@ export const getOnboardingOverview = async (query = {}) => {
       User.countDocuments(filter),
     ]);
 
+    // Fetch pre-employment statuses in one query to avoid N+1 database lookups
+    const preEmploymentRows = await PreEmployment.find({
+      userId: { $in: rows.map((row) => row._id) },
+    })
+      .select('userId overallStatus')
+      .lean();
+
+    const preEmploymentMap = new Map(
+      preEmploymentRows.map((item) => [item.userId.toString(), item.overallStatus])
+    );
+
     const employees = rows.map((row) => {
+      const preEmploymentStatus = preEmploymentMap.get(row._id.toString()) || 'not-started';
+      const preEmploymentApproved = preEmploymentStatus === 'approved';
       const checklist = Array.isArray(row.onboardingChecklist) ? row.onboardingChecklist : [];
       const startDate = resolveEmploymentStartDate(row);
       const now = Date.now();
@@ -462,6 +475,8 @@ export const getOnboardingOverview = async (query = {}) => {
         positionTitle: row.positionTitle || '',
         currentPhase,
         onboardingStatus: row.onboardingStatus || 'pending',
+        preEmploymentStatus,
+        preEmploymentApproved,
         checklist: checklistWithDueMeta,
         checklistTotal: totalChecklistItems,
         checklistCompleted: completedChecklistItems,
