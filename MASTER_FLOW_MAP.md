@@ -1,0 +1,893 @@
+# Madison 88 HRIS/ATS — Master Flow Map
+**Date:** March 27, 2026 | **Version:** v3.2.0 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
+
+---
+
+## QUICK START
+
+**New to the system?** Start here → **SECTION 1: End-to-End System Flow**  
+**Need to understand validations?** Read → **SECTION 3: Validation Gates**  
+**Looking for integration points?** Check → **SECTION 5: Cross-Module Integration**  
+**Need error handling rules?** See → **SECTION 6: Error Handling & Response Patterns**  
+
+---
+
+## SECTION 1: END-TO-END SYSTEM FLOW
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                     MADISON 88 HRIS/ATS COMPLETE FLOW                       │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+PHASE 1: HIRING (PUBLIC APPLICANT → EMPLOYEE)
+═════════════════════════════════════════════════════════════════════════════
+
+  [1] PUBLIC APPLIES
+      ↓
+      📝 Submit resume + personal info via job board (no auth required)
+      ↓ Gate: None
+      ↓
+      
+  [2] APPLICANT CREATED
+      ├─ Stage: "applied"
+      ├─ Email: applicant@email.com
+      ├─ Resume: uploaded to Supabase
+      └─ TTL: 90-day auto-delete (if not hired)
+      ↓ Gate: None
+      ↓
+      
+  [3] ADMIN SCREENS
+      ├─ Review resume
+      ├─ Move to: stage = "screening"
+      ├─ Notification: applicant email (optional)
+      └─ Activity log: created
+      ↓ Gate: None
+      ↓
+      
+  [4] ADMIN INTERVIEWS
+      ├─ Create interview record
+      ├─ Gate ✅: Stage must be "interview" or later (ENFORCED)
+      ├─ Timezone validation
+      ├─ Interview details: date, time, link
+      ├─ Email: invite to applicant + interviewers (non-blocking)
+      ├─ Notification: applicant (in-app + email)
+      └─ Activity log: created
+      ↓ Gate: ✅ Stage validation
+      ↓
+      
+  [5] ADMIN RATES & MOVES TO OFFER
+      ├─ Scorecard: notes/rating
+      ├─ Stage move: interview → offer
+      ├─ Email: offer details to applicant
+      └─ Activity log: created
+      ↓ Gate: None
+      ↓
+      
+  [6] PRE-EMPLOYMENT CHECKLIST (ASYNC PARALLEL)
+      ├─ Applicant submits:
+      │  ├─ Resume
+      │  ├─ Government IDs (Philhealth, BIR, etc.)
+      │  ├─ Medical exam results (scanned PDF)
+      │  ├─ NBI clearance
+      │  └─ Police clearance
+      │
+      ├─ Admin reviews & approves each item
+      ├─ Gate ✅: All items must be "approved" (ENFORCED)
+      ├─ Overall status: computed from items (all approved → overall approved)
+      └─ Notification: employee on approval (event key deduped)
+      │
+      ↓ Gate: ✅ Pre-employment.overallStatus === 'approved'
+      ↓
+      
+  [7] ADMIN MARKS HIRED
+      ├─ Hire action: PATCH /api/applications/:id/hire
+      │  │
+      │  ├─ Validation 1: Stage check (offer → hired only) ✅
+      │  ├─ Validation 2: PE gate (overallStatus === 'approved') ✅
+      │  │
+      │  ├─ IF FAILS: Return 400 (e.g., "PE not yet approved")
+      │  │
+      │  ├─ IF PASSES:
+      │  │  ├─ Create User account (if not exists)
+      │  │  ├─ Set: role='employee', isActive=true, isVerified=true
+      │  │  ├─ Assign: Company email (auto-generated: firstname.lastname@madison88.com)
+      │  │  ├─ Auto-decrement job slots (🔴 NOT ATOMIC — race condition)
+      │  │  ├─ Status 'closed' if slots reach 0
+      │  │  ├─ Mark applicant: isEmployee=true (removes TTL)
+      │  │  ├─ Send: Welcome email (non-blocking, fire-and-forget)
+      │  │  ├─ Activity log: hire recorded
+      │  │  └─ Notification: admin/HR on hire (event key deduped)
+      │  │
+      │  └─ Auto-create onboarding checklist (32 items across 3 phases)
+      │
+      ├─ Response: 200 with updated applicant/user data
+      └─ Result: Applicant now EMPLOYEE
+      
+      ↓ Gate: ✅ Stage + PE approval (CRITICAL)
+      ↓
+
+
+PHASE 2: ONBOARDING (EMPLOYEE BECOMES PRODUCTIVE)
+═════════════════════════════════════════════════════════════════════════════
+
+  [8] PRE-ONBOARDING PHASE (Days 1–6)
+      ├─ Checklist items: 6
+      ├─ Key items:
+      │  ├─ Document Requirements ⚠️ GATED by PE approval
+      │  ├─ Gov Benefits Registration
+      │  ├─ Email + IT Request
+      │  ├─ Company Email Auto-Assign ✅ (completed on hire)
+      │  ├─ Workspace Arrangement
+      │  └─ Attendance Confirmation
+      │
+      ├─ Employee actions: Confirm ready, complete self-service items
+      ├─ Admin actions: Mark complete, assign workspace
+      ├─ Gate ✅: document-requirements blocked until PE approved (ENFORCED)
+      ├─ Notifications: Step completion alerts to admin/HR
+      └─ Status: pending → in-progress → completed
+      
+      ↓ Gate: ✅ PE-gated step (document-requirements)
+      ↓
+      
+  [9] ONBOARDING PHASE (Days 7–30)
+      ├─ Checklist items: 15
+      ├─ Key items:
+      │  ├─ Team Introduction
+      │  ├─ New Hire Kit
+      │  ├─ Biometrics
+      │  ├─ Employment Contract
+      │  ├─ HR Orientation
+      │  ├─ Business Intro
+      │  ├─ Employee Handbook
+      │  ├─ Departmental Training
+      │  ├─ Week-1 Survey
+      │  └─ Monthly Check-in
+      │
+      ├─ Employee actions: Attend sessions, complete callbacks, submit survey
+      ├─ Admin actions: Schedule, mark complete, collect feedback
+      ├─ Surveys: Triggered at day 7 (tenure-gated)
+      ├─ Notifications: Survey due-soon (T-3 days, cron 7AM daily)
+      └─ Status: pending → in-progress → completed
+      
+      ↓ No critical gates (tenure gates on surveys only)
+      ↓
+      
+  [10] POST-ONBOARDING PHASE (Days 30–180+)
+      ├─ Checklist items: 11
+      ├─ Key items:
+      │  ├─ Performance Evaluations (1st-month, 3rd-month, 5th-month)
+      │  ├─ Employee surveys (30-day, 90-day, 120-day)
+      │  ├─ PIP flow (if PE fails)
+      │  ├─ Regularization (if 5th-month PE passes)
+      │  ├─ HMO Enrollment
+      │  └─ IDP Creation
+      │
+      ├─ Employee actions: Complete PE, respond to surveys
+      ├─ Admin actions: Schedule PE, monitor progress, trigger PIP/regularization
+      ├─ Tenure gates: Surveys/PEs cannot be marked before due date ⚠️
+      ├─ Notifications: PE due-soon (T-3), survey due-soon (T-3)
+      └─ Status: pending → in-progress → completed → triggers outcome (PIP/regularize)
+      
+      ↓ Gate: ✅ PE pass/fail determines regularization or PIP
+      ↓
+
+
+PHASE 3: PERFORMANCE EVALUATION & EMPLOYMENT CLASSIFICATION
+═════════════════════════════════════════════════════════════════════════════
+
+  [11] 1ST-MONTH PE (Day 30)
+      ├─ Classification: Probationary only
+      ├─ Type: 1st-month (auto-scheduled on hire)
+      ├─ Threshold: Rank & File ≥80, Supervisor ≥90
+      ├─ Workflow:
+      │  ├─ Created: Employee + supervisor notified
+      │  ├─ Self-rate: Employee submits self-assessment
+      │  ├─ Supervisor rates: Supervisor completes evaluation
+      │  ├─ Admin acknowledges: Reviews & acknowledges with disposition
+      │  └─ Acknowledged: Marks complete, triggers checklist sync ✅
+      │
+      ├─ Gates ✅:
+      │  ├─ Only for probationary class employees
+      │  ├─ No duplicate active PEs of same type (ENFORCED)
+      │  ├─ Employee must be active (🔴 MISSING — CRITICAL GAP)
+      │  └─ No fiscal year duplicate (🔴 MISSING — for annual only)
+      │
+      └─ Outcome: Pass → next PE scheduled | Fail → PIP triggered
+      
+      ↓ Gate: ✅ Classification, ❌ Active status, ❌ Fiscal year
+      ↓
+      
+  [12] 3RD-MONTH PE (Day 90)
+      ├─ Classification: Probationary only
+      ├─ Type: 3rd-month (auto-scheduled after 1st-month acknowledgement)
+      ├─ Threshold: Rank & File ≥80, Supervisor ≥90
+      ├─ Workflow: (Same as 1st-month)
+      ├─ Gates: (Same as 1st-month)
+      └─ Outcome: Pass → 5th-month PE scheduled | Fail → PIP triggered
+      
+      ↓
+      ↓
+      
+  [13] 5TH-MONTH PE (Day 150) ⭐ DECISIVE
+      ├─ Classification: Probationary (for classification decision)
+      ├─ Type: 5th-month (auto-scheduled after 3rd-month acknowledgement)
+      ├─ Threshold: Rank & File ≥80, Supervisor ≥90
+      ├─ Workflow: (Same as 1st/3rd-month)
+      │
+      ├─ Outcome:
+      │  ├─ PASS:
+      │  │  ├─ Employee regularized: class 'Probationary' → 'Regular'
+      │  │  ├─ NOPA issued: Notice of Probation Approval
+      │  │  ├─ Notification: "Congratulations! You've been regularized"
+      │  │  ├─ Checklist: IDP + payroll items unlocked
+      │  │  └─ Benefits: Re-enrolled for regular status
+      │  │
+      │  └─ FAIL:
+      │     └─ PIP triggered (see [14] below)
+      │
+      └─ Result: Employment classification finalized
+      
+      ↓ Gate: ✅ Classification, ❌ Active status, ❌ Fiscal year
+      ↓
+
+
+PHASE 4: PIP & EMPLOYMENT TERMINATION (CONDITIONAL)
+═════════════════════════════════════════════════════════════════════════════
+
+  [14] PERFORMANCE IMPROVEMENT PLAN (PIP)
+      ├─ Trigger: Any PE fails (score < threshold)
+      ├─ Duration: 30 days (from fail date)
+      ├─ Status: user.pip = { active: true, triggeredAt, peId, outcome: null }
+      │
+      ├─ Workflow:
+      │  ├─ Notified: Employee + admin both notified of PIP entry
+      │  ├─ Monitoring: Weekly check-ins with manager
+      │  ├─ Documentation: Activity logs record all check-ins
+      │  ├─ No additional PE: Regular PE schedule paused
+      │  └─ Day 30: HR/Admin resolves with outcome
+      │
+      ├─ Resolution:
+      │  ├─ Admin calls: PATCH /api/onboarding/:employeeId/pip/resolve
+      │  ├─ Payload: { outcome: 'pass' | 'fail' }
+      │  │
+      │  ├─ On outcome='PASS':
+      │  │  ├─ PIP marked resolved
+      │  │  ├─ Regular PE schedule resumes
+      │  │  ├─ Notification: "PIP passed, employment continues"
+      │  │  └─ Employee continues working (if not 5th-month fail)
+      │  │
+      │  └─ On outcome='FAIL':
+      │     ├─ PIP marked resolved with failure
+      │     ├─ Employment terminated (see [15] below)
+      │     ├─ Notification: "Employment terminated"
+      │     └─ Status: user.isActive = false, terminatedAt = now
+      │
+      └─ Result: PIP resolved with pass or fail outcome
+      
+      ↓ Gate: ✅ Admin-only resolution
+      ↓
+      
+  [15] EMPLOYMENT TERMINATION (ON PIP FAIL)
+      ├─ Trigger: PIP resolved with outcome='fail'
+      ├─ Actions:
+      │  ├─ User status: isActive=false, terminatedAt=now()
+      │  ├─ Role: Unchanged (still 'employee')
+      │  ├─ Access: Immediately blocked on next login attempt
+      │  ├─ Training: Blocked for any new assignments
+      │  ├─ Requests: Cannot submit new requests (🔴 MISSING CHECK)
+      │  └─ Activity log: Termination recorded
+      │
+      ├─ Notifications:
+      │  ├─ Employee: "Employment has been terminated"
+      │  └─ Admin: "Employee terminated"
+      │
+      └─ Result: Employee exits system (isActive=false blocks login forever)
+      
+      ↓
+      ↓
+
+
+PHASE 5: OFFBOARDING (EMPLOYEE DEPARTURE)
+═════════════════════════════════════════════════════════════════════════════
+
+  [16] OFFBOARDING INITIATED
+      ├─ Trigger: Admin initiates offboarding manually
+      ├─ Checklist items: 4 independent steps
+      │  ├─ Exit interview
+      │  ├─ Asset return (equipment, access cards, etc.)
+      │  ├─ Clearance approval (manager sign-off)
+      │  └─ System access removal
+      │
+      ├─ Notifications:
+      │  ├─ Admin/HR: "Offboarding checklist created"
+      │  └─ Employee: (optional) "Your offboarding has begun"
+      │
+      └─ Status: pending → in-progress
+      
+      ↓
+      ↓
+      
+  [17] OFFBOARDING STEPS COMPLETED
+      ├─ Admin/HR mark each step complete as it's done
+      ├─ Each completion:
+      │  ├─ Activity log: Step logged with timestamp
+      │  ├─ Notification: (in-app to admin)
+      │  └─ Status: progresses toward "completed"
+      │
+      └─ No strict ordering required (all 4 must eventually complete)
+      
+      ↓
+      ↓
+      
+  [18] OFFBOARDING COMPLETED
+      ├─ Trigger: All 4 steps marked complete
+      ├─ Computed status: automatic "completed"
+      ├─ Auto-termination:
+      │  ├─ Calls terminateEmployee() in background (non-blocking)
+      │  ├─ Sets: user.isActive=false, terminatedAt=now()
+      │  ├─ Never blocks offboarding save (fail-safe pattern)
+      │  └─ Logs: Termination recorded in activity log
+      │
+      ├─ Notifications:
+      │  ├─ Admin/HR: "Employee has been terminated"
+      │  └─ Employee: (optional) "Your employment has ended"
+      │
+      └─ Result: Employee marked terminated, access revoked
+      
+      ↓
+      ↓
+
+
+PHASE 6: EMPLOYEE SELF-SERVICE & REQUESTS (ONGOING)
+═════════════════════════════════════════════════════════════════════════════
+
+  [19] REQUEST SUBMISSION (Leave, Salary, etc.)
+      ├─ Gate ✅: Employee must be active (isActive=true)
+      ├─ Gate 🔴 MISSING: No check for terminated employees (CRITICAL GAP)
+      │
+      ├─ RequestTypes: leave, salary, special
+      ├─ Workflow:
+      │  ├─ Employee creates: type + details + attachments
+      │  ├─ Notification: Admin/HR notified (in-app + email)
+      │  ├─ Admin reviews: details, attachments, context
+      │  └─ Admin decides: approve or deny with reason
+      │
+      ├─ Outcomes:
+      │  ├─ Approved:
+      │  │  ├─ Status: "approved"
+      │  │  ├─ Email: Sent to employee (non-blocking)
+      │  │  └─ Activity log: Recorded
+      │  │
+      │  └─ Denied:
+      │     ├─ Status: "denied"
+      │     ├─ Email: Sent with reason (non-blocking)
+      │     └─ Activity log: Recorded
+      │
+      └─ Result: Request closed with approval/denial
+      
+      ↓ Gate: Active employee check (🔴 MISSING for terminated)
+      ↓
+
+
+PHASE 7: TRAINING & SKILL DEVELOPMENT (ONGOING)
+═════════════════════════════════════════════════════════════════════════════
+
+  [20] TRAINING ASSIGNMENT
+      ├─ Gate ✅: Employee must be active (isActive=true)
+      ├─ Gate ✅: Employee must not be terminated (terminatedAt=null) — ENFORCED
+      │
+      ├─ Training scope: internal courses, external certifications
+      ├─ Workflow:
+      │  ├─ Admin assigns: course + target completion date
+      │  ├─ Email: Training details to employee (non-blocking)
+      │  ├─ Notification: (in-app to employee)
+      │  └─ Status: pending
+      │
+      └─ Tracking: expiry date calculated, reminders queued
+      
+      ↓ Gate: ✅ Active + not terminated (ENFORCED)
+      ↓
+      
+  [21] TRAINING EXPIRY WARNINGS (Cron Job, 8AM Daily)
+      ├─ Scheduler: runs daily at 8:00 AM
+      ├─ Check: All active trainings approaching expiry
+      ├─ Alerts: 14-day, 7-day, 1-day reminders (event key deduped)
+      │
+      ├─ Notifications:
+      │  ├─ Employee: In-app + 🔴 MISSING email notification (LOW PRIORITY)
+      │  ├─ Admin: In-app notification
+      │  └─ Deduplication: eventKey prevents duplicate alerts same window
+      │
+      └─ Result: Reminders sent to employee + admin
+      
+      ↓
+      ↓
+
+
+PHASE 8: ADMIN REPORTS & INSIGHTS (ONGOING)
+═════════════════════════════════════════════════════════════════════════════
+
+  [22] HIRE PIPELINE REPORT
+      ├─ Data: Applicant counts by stage
+      ├─ Metrics: Applied, Screening, Interview, Offer, Hired, Rejected
+      └─ Use: Track hiring funnel and conversion rates
+      
+  [23] ONBOARDING OVERVIEW
+      ├─ Data: Employee counts by onboarding phase
+      ├─ Metrics: Pre-onboarding, Onboarding, Post-onboarding (% completion)
+      └─ Use: Track new hire integration progress
+      
+  [24] PERFORMANCE TRENDS
+      ├─ Data: PE scores by period, pass/fail rates
+      ├─ Metrics: Avg score, pass rate, PIP rate
+      └─ Use: Identify performance trends and risk areas
+      
+  [25] TRAINING STATUS
+      ├─ Data: Trainings by expiry status
+      ├─ Metrics: Active, upcoming expiry, expired
+      └─ Use: Ensure compliance and skill development
+      
+  [26] ACTIVITY LOGS
+      ├─ Data: All actions (hire, PE, training, requests, offboarding, etc.)
+      ├─ Filter: By user, role, date range, action type
+      └─ Use: Audit trail and compliance reporting
+```
+
+---
+
+## SECTION 2: QUICK REFERENCE BY WORKFLOW
+
+### Hiring Workflow (Public → Employee)
+```
+Applied → Screening → Interview → Offer → Pre-Employment → Hired → Onboarding
+   ✅       ✅         ✅ GATED   ✅      ✅ GATED          ✅ GATED   ✅
+```
+
+**Gates:**
+- Interview: Stage must be ≥ 'interview'
+- Hire: Pre-employment must be fully approved
+
+---
+
+### Performance Evaluation Workflow
+```
+1st-Month PE → 3rd-Month PE → 5th-Month PE → Regularize / PIP
+   (Day 30)      (Day 90)        (Day 150)
+   Probationary  Probationary    DECISIVE
+      ✅ PASS      ✅ PASS         ✅ PASS → Regularized
+      ❌ FAIL      ❌ FAIL         ❌ FAIL → PIP
+```
+
+**Gates:**
+- Classification must match PE type
+- No duplicate active PE same type
+- No concurrent PEs (🔴 period overlap check missing)
+- Employee must be active (🔴 missing)
+- No multiple annual PEs same fiscal year (🔴 missing)
+
+---
+
+### Onboarding Workflow
+```
+Pre-Onboarding (6d) → Onboarding (30d) → Post-Onboarding (150d)
+  ⚠️ PE-gated        Regular               PE-driven
+   6 items           15 items             11 items + PIP/Regularize
+```
+
+**Gates:**
+- document-requirements: blocked until PE approved (🔐 ENFORCED)
+- Tenure gates: surveys/PEs cannot complete before due date
+
+---
+
+### Training Workflow
+```
+Assigned → Active → Upcoming Expiry → Expired
+   ✅ GATED        ✅ Daily reminder   ✅ Tracked
+```
+
+**Gates:**
+- Employee must be active (✅ ENFORCED)
+- Employee must not be terminated (✅ ENFORCED)
+
+---
+
+### Request Workflow
+```
+Submitted → Admin Reviews → Approved / Denied
+   🔴 GATED       ✅              ✅
+```
+
+**Gates:**
+- Employee must be active (🔴 MISSING CHECK)
+- Approver must be active (🔴 MISSING CHECK)
+
+---
+
+### Offboarding Workflow
+```
+Initiated → Steps Complete → Status Computed → Terminated
+   ✅           ✅              ✅ AUTO          ✅
+```
+
+**Gates:** None (all steps independent)
+
+---
+
+## SECTION 3: VALIDATION GATES MATRIX
+
+| Gate | Location | Triggers | Enforced | Status | Gap |
+|------|----------|----------|----------|--------|-----|
+| **HIRING** |
+| Stage progression | applications.service.js | updateStage() | ✅ Enum | ✅ WORKS | No |
+| Interview stage | interviews.service.js | createInterview() | ✅ Check | ✅ WORKS | No |
+| Pre-employment approval | applications.service.js | hire() | ✅ Check | ✅ WORKS | No |
+| **PE CREATION** |
+| Classification match | performance.service.js | createPerformance() | ✅ Check | ✅ WORKS | No |
+| Duplicate prevention | performance.service.js | createPerformance() | ✅ Check | ✅ WORKS | No |
+| Employee active check | performance.service.js | createPerformance() | ❌ NONE | ❌ MISSING | 🔴 CRITICAL |
+| Fiscal year unique (annual) | performance.service.js | createPerformance() | ❌ NONE | ❌ MISSING | 🔴 CRITICAL |
+| Period overlap check | performance.service.js | createPerformance() | ❌ NONE | ❌ MISSING | 🔴 CRITICAL |
+| **TRAINING** |
+| Active employee | training.service.js | createTraining() | ✅ Check | ✅ WORKS | No |
+| Not terminated | training.service.js | createTraining() | ✅ Check | ✅ WORKS | No |
+| **REQUESTS** |
+| Employee active | requests.service.js | createRequest() | ❌ NONE | ❌ MISSING | 🔴 CRITICAL |
+| Approver active | requests.service.js | approveRequest() | ❌ NONE | ❌ MISSING | 🔴 CRITICAL |
+| **ONBOARDING** |
+| PE gate on doc checklist | onboarding.service.js | markStepComplete() | ✅ Check | ✅ WORKS | No |
+| Tenure gate on surveys | onboarding.service.js | markStepComplete() | ✅ Check | ✅ WORKS | No |
+| **LOGIN** |
+| Active + verified | auth.service.js | login() | ✅ Check | ✅ WORKS | No |
+| **JOB SLOTS** |
+| Atomic decrement | applications.service.js | hire() | ❌ NOT ATOMIC | 🟡 VULNERABLE | 🟡 RACE CONDITION |
+
+---
+
+## SECTION 4: NOTIFICATION SIGNALS
+
+### By Event Type
+
+| Event | Trigger | Recipients | Type | Dedupe Key | Status |
+|-------|---------|-----------|------|-----------|--------|
+| **HIRING** |
+| Applicant hired | hire() | Applicant | Email + In-app | applicant_id_hire | ✅ |
+| Applicant rejected | updateStage() | Applicant | Email | applicant_id_reject | ✅ |
+| Interview scheduled | createInterview() | Applicant + Interviewers | Email + In-app | interview_id | ✅ |
+| Pre-emp approved | updatePreEmployment() | Employee + Admin | In-app | pe_id_approved | ✅ |
+| **PE WORKFLOWS** |
+| PE created | createPerformance() | Employee + Supervisor | Email + In-app | pe_id_created | ✅ |
+| PE submitted | submitPE() | Supervisor | Email + In-app | pe_id_submitted | ✅ |
+| PE rated | ratePE() | Employee + Admin | Email + In-app | pe_id_rated | ✅ |
+| PE acknowledged | acknowledgePE() | Employee + Admin | Email + In-app | pe_id_acked | ✅ |
+| PE due soon (T-3) | cron 7AM | Employee | In-app | pe_id_T-3 | ✅ |
+| PE rejected | updatePE() | Employee | Email | ❌ MISSING | 🔴 |
+| **PIP WORKFLOWS** |
+| PIP triggered | resolvePIP(fail) | Employee + Admin | In-app | pip_id_triggered | ✅ |
+| PIP resolved | resolvePIP() | Employee + Admin | In-app | pip_id_outcome | ✅ |
+| **REGULARIZATION** |
+| Employee regularized | acknowledgePE(5m-pass) | Employee + Admin | In-app | reg_id | ✅ |
+| **SURVEYS** |
+| Survey due soon (T-3) | cron 7AM | Employee | In-app | survey_key_T-3 | ✅ |
+| **TRAINING** |
+| Training assigned | createTraining() | Employee + Admin | Email + In-app | training_id | ✅ |
+| Training expiry (14d/7d/1d) | cron 8AM | Employee + Admin | In-app | training_id_days | ✅ |
+| Training expiry email | cron 8AM | Employee | Email | ❌ MISSING | 🔴 |
+| **REQUESTS** |
+| Request approved | approveRequest() | Employee | Email + In-app | request_id_approved | ✅ |
+| Request denied | denyRequest() | Employee | Email + In-app | request_id_denied | ✅ |
+| **OFFBOARDING** |
+| Offboarding initiated | initiateOffboarding() | Admin | In-app | offboarding_id | ✅ |
+| Offboarding completed | completeOffboarding() | Admin | In-app | offboarding_id_completed | ✅ |
+| **ONBOARDING** |
+| Onboarding step complete | markStepComplete() | Employee + Admin | In-app | step_key_complete | ✅ |
+| Onboarding phase changed | Auto | Employee + Admin | In-app | phase_changed | ✅ |
+
+**Coverage Summary:**
+- ✅ 18/20 signals working
+- 🔴 2 signals missing (PE rejection email, Training expiry email)
+
+---
+
+## SECTION 5: CROSS-MODULE INTEGRATION POINTS
+
+### 🔗 PE Acknowledgement → Onboarding Sync
+
+**Flow:**
+```
+1. PE acknowledgement triggered
+2. onboarding.markStepComplete() called
+3. Step pe-<type>-acknowledgement auto-marked completed
+4. Next PE in sequence auto-scheduled (if applicable)
+5. If 5th-month + PASS → regularization triggered
+6. If any PE + FAIL → PIP triggered
+7. Notifications sent, activity logged
+```
+
+**Files:**
+- [performance.service.js](server/src/modules/performance/performance.service.js) (acknowledgePE method)
+- [onboarding.service.js](server/src/modules/onboarding/onboarding.service.js) (markStepComplete method)
+
+**Impact:** Ensures PE progression synchronized with onboarding checklist
+
+---
+
+### 🔗 Pre-Employment Approval → Onboarding Gate
+
+**Flow:**
+```
+1. Pre-employment status transitions to 'approved'
+2. document-requirements step becomes completable
+3. Employee notified of approval
+4. Admin notified for next checklist phase
+5. Activity logged
+```
+
+**Files:**
+- [preEmployment.service.js](server/src/modules/preEmployment/preEmployment.service.js) (updatePreEmployment method)
+- [onboarding.service.js](server/src/modules/onboarding/onboarding.service.js) (markStepComplete method)
+
+**Impact:** PE documents validated before onboarding proceeds
+
+---
+
+### 🔗 Hire → Auto-Create Onboarding Checklist
+
+**Flow:**
+```
+1. Applicant marked hired (stage='hired')
+2. User activated (isActive=true, isVerified=true)
+3. Onboarding checklist auto-created (32 items across 3 phases)
+4. Pre-onboarding phase marked current
+5. Notifications sent to admin
+6. Activity logged
+```
+
+**Files:**
+- [applications.service.js](server/src/modules/applications/applications.service.js) (hire method)
+- [onboarding.service.js](server/src/modules/onboarding/onboarding.service.js) (createChecklist method)
+
+**Impact:** Every new hire immediately enters structured onboarding path
+
+---
+
+### 🔗 Offboarding Completion → Auto-Termination
+
+**Flow:**
+```
+1. All offboarding steps marked complete
+2. Status auto-computed to 'completed'
+3. Termination triggered in background (non-blocking)
+4. user.isActive=false, terminatedAt=now()
+5. Next login attempt fails
+6. Training assignments blocked
+7. Activity logged
+```
+
+**Files:**
+- [offboarding.service.js](server/src/modules/offboarding/offboarding.service.js) (complete method)
+- [auth.service.js](server/src/modules/auth/auth.service.js) (login method)
+
+**Impact:** No manual termination step required; offboarding completion triggers employment end
+
+---
+
+### 🔗 PIP Resolution → Employment Termination or Continuation
+
+**Flow:**
+```
+1. HR/Admin resolves PIP with outcome='fail'
+2. Termination triggered immediately
+3. user.isActive=false, terminatedAt=now()
+4. Notifications sent to employee + admin
+5. Activity logged
+```
+
+**Files:**
+- [onboarding.service.js](server/src/modules/onboarding/onboarding.service.js) (resolvePIP method)
+- [auth.service.js](server/src/modules/auth/auth.service.js) (login block)
+
+**Impact:** Failed PIP results in automatic employment termination
+
+---
+
+## SECTION 6: ERROR HANDLING & RESPONSE PATTERNS
+
+### HTTP Status Codes
+
+| Scenario | Code | Example Response | Blocking |
+|----------|------|----------------------------|----------|
+| Validation fail (missing required data) | 400 | `{ error: 'Pre-employment not yet approved' }` | YES |
+| Unauthorized (no auth token) | 401 | `{ error: 'Unauthorized' }` | YES |
+| Forbidden (wrong role) | 403 | `{ error: 'Access denied' }` | YES |
+| Not found (resource doesn't exist) | 404 | `{ error: 'Applicant not found' }` | YES |
+| Conflict (duplicate, race condition) | 409 | `{ error: 'Job slot unavailable' }` | YES |
+| Server error | 500 | `{ error: 'Operation failed' }` | YES |
+
+**Pattern (All endpoints):**
+```javascript
+try {
+  const result = await Service.operation(input);
+  res.status(200).json({ success: true, data: result });
+} catch (error) {
+  logger.error(`Operation failed: ${error.message}`);
+  res.status(error.status || 500).json({ error: error.message || 'Operation failed' });
+}
+```
+
+---
+
+### Email Error Handling (Non-Blocking)
+
+**Pattern:**
+```javascript
+sendEmail({ to, subject, html }).catch(err => {
+  logger.error(`Email send failed: ${err.message}`);
+  // Never blocks main flow
+});
+```
+
+**Result:** Failed emails logged but don't fail the main operation
+
+---
+
+### Notification Error Handling (Non-Blocking)
+
+**Pattern:**
+```javascript
+createNotification(userId, type, title, msg, link)
+  .then(() => logger.info(`Notification sent`))
+  .catch(err => logger.error(`Notification failed: ${err.message}`));
+```
+
+**Result:** Failed notifications logged but don't block main operation
+
+---
+
+## SECTION 7: DATA CONSISTENCY RULES
+
+### User Model as Single Source of Truth
+
+**Rule:** All services query `User` model only, never `Employee`
+
+**Enforcement:**
+```
+✅ auth.service.js imports User
+✅ employees.service.js imports User
+✅ performance.service.js imports User
+✅ training.service.js imports User
+✅ requests.service.js imports User
+✅ applications.service.js imports User
+✅ offboarding.service.js imports User
+```
+
+**Result:** Consistent employee data across all modules
+
+---
+
+### Termination State Consistency
+
+**Fields:**
+- `isActive` (Boolean, default false)
+- `terminatedAt` (Date, optional)
+
+**Checks Applied:**
+| Operation | Check | Status |
+|-----------|-------|--------|
+| Login attempt | isActive=true AND isVerified=true | ✅ ENFORCED |
+| Training assign | isActive=true AND terminatedAt=null | ✅ ENFORCED |
+| PE creation | isActive must be checked | 🔴 MISSING |
+| Request submit | isActive must be checked | 🔴 MISSING |
+| Offboarding init | Not already terminated | 🔴 NOT CHECKED PROPERLY |
+
+---
+
+### TTL & Cleanup
+
+| Entity | Trigger | Duration | Auto-Delete |
+|--------|---------|----------|------------|
+| Applicant | Hire (isEmployee=true) | 90 days | ✅ YES |
+| Training | Expiry date + 30 days | Configurable | ❌ NO (manual) |
+| GDPR Request | Hard delete endpoint | Immediate | ✅ YES |
+
+---
+
+## SECTION 8: COMPLETE VALIDATION CHECKLIST
+
+### 🟢 What's Working (13/13 Critical Gates)
+
+- [x] Stage progression enforced
+- [x] Interview stage gating
+- [x] Pre-employment approval gate
+- [x] PE classification validation
+- [x] PE duplicate prevention
+- [x] Training active filter
+- [x] Offboarding auto-termination
+- [x] Login active/verified check
+- [x] Role-based access control
+- [x] Applicant TTL
+- [x] Email non-blocking pattern
+- [x] Notification pattern
+- [x] User model single source of truth
+
+### 🔴 Critical Gaps (5 Must Fix Before Production)
+
+- [ ] PE active employee check
+- [ ] PE fiscal year validation (annual PEs)
+- [ ] PE period overlap check
+- [ ] Requests employee status filter
+- [ ] Job slots race condition (atomic update)
+
+### 🟡 Medium-Priority Gaps (Nice to Fix Before Launch)
+
+- [ ] Database error mapping (Mongoose)
+- [ ] Company email auto-assign (implemented but verify)
+- [ ] PE rejection email
+- [ ] Training expiry email
+- [ ] Offboarding audit trail
+
+### 🟢 Nice-to-Haves (Backlog OK)
+
+- [ ] JWT token rotation
+- [ ] Logout token blacklist enhancement
+- [ ] Offer letter PDF generation
+- [ ] Advanced reporting dashboards
+- [ ] Soft delete workflows
+
+---
+
+## SECTION 9: IMPLEMENTATION ROADMAP
+
+### Phase 1: Critical Fixes (3 hours)
+
+1. **PE Active Check** (30 min)
+2. **PE Fiscal Year Validation** (30 min)
+3. **PE Period Overlap Check** (30 min)
+4. **Requests Employee Filter** (30 min)
+5. **Job Slots Atomic Update** (1 hour)
+
+### Phase 2: Robustness (4 hours)
+
+- Error mapping
+- Company email verify
+- PE rejection email
+- Training expiry email
+- Load testing
+
+### Phase 3: Enhancements (Backlog)
+
+---
+
+## SECTION 10: QUICK REFERENCE BY ROLE
+
+### For Product Managers
+- Start: [SECTION 1: End-to-End System Flow](#section-1-end-to-end-system-flow)
+- Then: [SECTION 8: Complete Validation Checklist](#section-8-complete-validation-checklist)
+
+### For Developers
+- Start: [SECTION 5: Cross-Module Integration Points](#section-5-cross-module-integration-points)
+- Then: [SECTION 6: Error Handling & Response Patterns](#section-6-error-handling--response-patterns)
+
+### For QA/Testing
+- Start: [SECTION 3: Validation Gates Matrix](#section-3-validation-gates-matrix)
+- Then: [SECTION 8: Complete Validation Checklist](#section-8-complete-validation-checklist)
+
+### For Admins/Ops
+- Start: [SECTION 2: Quick Reference by Workflow](#section-2-quick-reference-by-workflow)
+- Then: [SECTION 7: Data Consistency Rules](#section-7-data-consistency-rules)
+
+---
+
+## Version History
+
+| Date | Version | Changes |
+|------|---------|---------|
+| March 27, 2026 | v1.0 | Initial master flow map consolidation |
+
+---
+
+**Purpose:** This file is the single source for understanding how every flow in Madison 88 HRIS/ATS works, validates, integrates, and handles errors.
+
+**Keep Updated:** Add new flows/integrations as they're developed.
+
+**Maintain Accuracy:** Update gates status when critical gaps are fixed.

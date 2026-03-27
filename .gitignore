@@ -44,7 +44,3 @@ Thumbs.db
 # Temporary
 tmp/
 temp/
-
-# Local documentation (keep only core reference docs + README in git)
-*.md
-!README.md
