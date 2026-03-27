@@ -6,7 +6,8 @@ export const createNotification = async (
   type,
   title,
   message,
-  link
+  link,
+  eventKey = null
 ) => {
   try {
     const notification = await Notification.create({
@@ -15,12 +16,20 @@ export const createNotification = async (
       title,
       message,
       link,
+      eventKey: eventKey || null,
     });
     return notification;
   } catch (err) {
     logger.error('Create notification error:', err);
     throw err;
   }
+};
+
+// Object-style safe helper for compatibility (e.g. offboarding)
+export const createNotificationSafe = async ({
+  userId, type, title, message, link, eventKey = null
+}) => {
+  return createNotification(userId, type, title, message, link, eventKey);
 };
 
 export const createBulkNotifications = async (
