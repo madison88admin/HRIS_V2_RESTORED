@@ -1,6 +1,8 @@
 import PreEmployment from './preEmployment.model.js';
 import Applicant from '../applications/applicant.model.js';
+import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
+import { createNotification } from '../notifications/notification.service.js';
 
 const DEFAULT_ITEMS = [
   { key: 'id-picture', label: 'ID Picture', required: true },
@@ -288,12 +290,60 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
       throw createError(400, 'Cannot approve item without uploaded document');
     }
 
+    const prevOverallStatus = record.overallStatus;
+
     item.status = status;
     item.adminNote = adminNote?.trim() || '';
     item.reviewedAt = new Date();
     record.overallStatus = calculateOverallStatus(record.items);
 
     await record.save();
+
+    // Cross-module event: when pre-employment overallStatus transitions to approved
+    if (prevOverallStatus !== 'approved' && record.overallStatus === 'approved') {
+      // Notify Admin/HR/Super
+      User.find({ role: { $in: ['admin', 'super-admin', 'hr'] }, isActive: true })
+        .select('_id')
+        .lean()
+        .then((admins) =>
+          Promise.allSettled(
+            admins.map((admin) =>
+              createNotification(
+                admin._id,
+                'preemployment_approved',
+                'Pre-employment fully approved',
+                `Pre-employment checklist is approved for ${record.userId?.personalInfo?.fullName || record.userId?.email || 'employee'}`,
+                '/admin/onboarding',
+                `preemployment_approved_${record.userId?._id}`
+              )
+            )
+          )
+        )
+        .catch((notifErr) =>
+          logger.error(`Pre-employment admin notification failed: ${notifErr.message}`)
+        );
+
+      // Notify employee
+      createNotification(
+        record.userId,
+        'preemployment_reviewed',
+        'Your pre-employment was approved',
+        'All pre-employment requirements are approved. Onboarding can proceed.',
+        '/employee/onboarding'
+      ).catch((notifErr) =>
+        logger.error(`Pre-employment employee notification failed: ${notifErr.message}`)
+      );
+
+      // Optional: mark onboarding step complete if exists
+      import('../onboarding/onboarding.service.js')
+        .then(({ markStepComplete }) =>
+          markStepComplete(record.userId, 'document-requirements', record.userId?.toString())
+        )
+        .catch((syncErr) =>
+          logger.error(`Pre-employment -> onboarding sync failed: ${syncErr.message}`)
+        );
+    }
+
     return record;
   } catch (error) {
     logger.error(`Review pre-employment item error: ${error.message}`);

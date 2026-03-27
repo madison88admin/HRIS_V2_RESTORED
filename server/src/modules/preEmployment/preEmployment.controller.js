@@ -47,6 +47,11 @@ export const reviewPreEmploymentItemController = async (req, res, next) => {
     const { status, adminNote } = req.body;
     const record = await reviewChecklistItem(id, itemKey, { status, adminNote });
     logActivity(req, `Pre-employment document reviewed: ${itemKey} - ${status}`, 'pre-employment', id);
+
+    if (record.overallStatus === 'approved') {
+      logActivity(req, `Pre-employment overall status approved`, 'pre-employment', id);
+    }
+
     res.status(200).json({ success: true, data: record });
   } catch (error) {
     next(error);
