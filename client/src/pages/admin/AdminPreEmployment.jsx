@@ -289,12 +289,21 @@ export default function AdminPreEmployment() {
                       >
                         View File
                       </a>
-                    ) : null}
+                    ) : (
+                      <span
+                        className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed"
+                        aria-disabled="true"
+                      >
+                        No File
+                      </span>
+                    )}
                     <Button
                       size="sm"
                       variant="primary"
                       onClick={() => handleReview(selectedRecord._id, item.key, 'approved')}
                       isLoading={isReviewing === `${selectedRecord._id}:${item.key}:approved`}
+                      isDisabled={!item.documentUrl}
+                      title={!item.documentUrl ? 'Upload required before approval' : ''}
                     >
                       Approve
                     </Button>

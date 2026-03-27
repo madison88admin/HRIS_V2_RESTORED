@@ -4,6 +4,26 @@
 
 **Complete end-to-end verification:** All critical data flow validations implemented and verified.
 
+## Recent Changes (March 2026)
+
+- ✅ Onboarding checklist now enforces a hard pre-employment gate for `document-requirements`.
+  - Rule: `document-requirements` can be marked completed only when `PreEmployment.overallStatus === 'approved'`.
+- ✅ Onboarding checklist completion is now phase-locked.
+  - Rule: admin/HR cannot complete a step that belongs to a future phase.
+- ✅ Onboarding overview API now returns phase-aware progress fields per employee:
+  - `currentPhase`
+  - `phaseChecklistTotal`
+  - `phaseChecklistCompleted`
+  - `phaseCompletionPercent`
+- ✅ Admin onboarding table now prioritizes phase progress display with safe fallback to global progress.
+  - Example: pre-onboarding displays `2/6` instead of global `2/32`.
+- ✅ Pre-employment review now blocks approval for items without uploaded files.
+  - Backend guard: approval returns 400 when `documentUrl` is missing.
+- ✅ Admin pre-employment UI now always shows file state:
+  - `View File` when uploaded
+  - `No File` badge when not uploaded
+  - `Approve` disabled when no file is present
+
 ## Release Snapshot (March 24, 2026)
 
 - ✅ Phase 2.3 released to `main`: centralized safe error responses (`{ error: 'string' }`).

@@ -284,6 +284,10 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
       throw createError(404, 'Checklist item not found');
     }
 
+    if (status === 'approved' && !item.documentUrl) {
+      throw createError(400, 'Cannot approve item without uploaded document');
+    }
+
     item.status = status;
     item.adminNote = adminNote?.trim() || '';
     item.reviewedAt = new Date();

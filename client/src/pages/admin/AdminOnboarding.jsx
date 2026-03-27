@@ -31,6 +31,44 @@ const PHASE_META = {
   },
 };
 
+const PHASE_BLUEPRINT = {
+  'pre-onboarding': [
+    'Document requirements',
+    'Government benefits registration',
+    'IT email/computer request',
+    'Workspace arrangement',
+    'Attendance confirmation',
+  ],
+  onboarding: [
+    'Employee intro + onsite team intro',
+    'Contract/NDA/ATM/201 setup',
+    'HR orientation + dept training',
+    'Pre-joining + week-1 + month-1 check-in',
+  ],
+  'post-onboarding': [
+    '30/90/120-day surveys',
+    '1st/3rd/5th month PE gates',
+    'PIP or regularization decision',
+    'HMO/IDP/payroll-benefits update',
+  ],
+};
+
+const getStepTagMeta = (key = '') => {
+  if (key === 'document-requirements') {
+    return { label: 'Document Requirement', className: 'bg-amber-100 text-amber-800 border-amber-200' };
+  }
+
+  if (key.startsWith('pe-') || key.startsWith('survey-')) {
+    return { label: 'PE Trigger', className: 'bg-cyan-100 text-cyan-800 border-cyan-200' };
+  }
+
+  if (key === 'pip-flow' || key === 'regularization-trigger') {
+    return { label: 'Decision Gate', className: 'bg-red-100 text-red-800 border-red-200' };
+  }
+
+  return null;
+};
+
 const getProgressClass = (value) => {
   if (value >= 100) return 'w-full';
   if (value >= 75) return 'w-3/4';
@@ -214,6 +252,38 @@ export default function AdminOnboarding() {
         null
       )}
 
+      <Card className="border border-gray-200">
+        <div className="mb-3">
+          <p className="text-[11px] uppercase tracking-wide text-gray-500">Lifecycle Alignment View</p>
+          <p className="text-[13px] text-gray-600">Pre-Onboarding to Post-Onboarding mapped to the approved implementation blueprint.</p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          {PHASE_ORDER.map((phaseKey) => (
+            <div key={phaseKey} className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${PHASE_META[phaseKey]?.badge || 'bg-gray-100 text-gray-800'}`}>
+                  {PHASE_META[phaseKey]?.label || phaseKey}
+                </span>
+              </div>
+              <ul className="space-y-1">
+                {PHASE_BLUEPRINT[phaseKey].map((line) => (
+                  <li key={`${phaseKey}:${line}`} className="text-[12px] text-gray-700 border border-gray-200 bg-white rounded px-2 py-1">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-gray-600">
+          <span className="px-2 py-1 rounded border border-red-200 bg-red-50 text-red-700">Decision Gate</span>
+          <span className="px-2 py-1 rounded border border-amber-200 bg-amber-50 text-amber-700">Document Requirement</span>
+          <span className="px-2 py-1 rounded border border-cyan-200 bg-cyan-50 text-cyan-700">PE Trigger</span>
+        </div>
+      </Card>
+
       <FiltersBar
         onReset={() => {
           setSearchInput('');
@@ -273,6 +343,7 @@ export default function AdminOnboarding() {
                 <tr>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Employee</th>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Department</th>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Current Phase</th>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Status</th>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Progress</th>
                   <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Actions</th>
@@ -287,17 +358,38 @@ export default function AdminOnboarding() {
                     </td>
                     <td className="px-4 py-3 text-[13px] text-gray-700">{row.department || '-'}</td>
                     <td className="px-4 py-3">
+                      <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${PHASE_META[row.onboardingPhase || row.currentPhase]?.badge || 'bg-gray-100 text-gray-700'}`}>
+                        {PHASE_META[row.onboardingPhase || row.currentPhase]?.label || row.onboardingPhase || row.currentPhase || 'Pre-Onboarding'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
                       <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${STATUS_STYLES[row.onboardingStatus] || STATUS_STYLES.pending}`}>
                         {row.onboardingStatus || 'pending'}
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="text-[12px] text-gray-600 mb-1">
-                        {row.checklistCompleted}/{row.checklistTotal} ({row.completionPercent}%)
-                      </p>
-                      <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                        <div className={`bg-[#185FA5] h-2 ${getProgressClass(row.completionPercent || 0)}`} />
-                      </div>
+                      {(() => {
+                        const progressCompleted = Number.isFinite(row.phaseChecklistCompleted)
+                          ? row.phaseChecklistCompleted
+                          : row.checklistCompleted;
+                        const progressTotal = Number.isFinite(row.phaseChecklistTotal)
+                          ? row.phaseChecklistTotal
+                          : row.checklistTotal;
+                        const progressPercent = Number.isFinite(row.phaseCompletionPercent)
+                          ? row.phaseCompletionPercent
+                          : row.completionPercent;
+
+                        return (
+                          <>
+                            <p className="text-[12px] text-gray-600 mb-1">
+                              {progressCompleted}/{progressTotal} ({progressPercent}%)
+                            </p>
+                            <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
+                              <div className={`bg-[#185FA5] h-2 ${getProgressClass(progressPercent || 0)}`} />
+                            </div>
+                          </>
+                        );
+                      })()}
                     </td>
                     <td className="px-4 py-3">
                       <button
@@ -385,6 +477,13 @@ export default function AdminOnboarding() {
                                   {item.status}
                                 </span>
                               </div>
+                              {getStepTagMeta(item.key) ? (
+                                <div className="mt-2">
+                                  <span className={`inline-block px-2 py-1 rounded text-[10px] font-medium border ${getStepTagMeta(item.key).className}`}>
+                                    {getStepTagMeta(item.key).label}
+                                  </span>
+                                </div>
+                              ) : null}
                               <p className="text-[12px] text-gray-500 mt-1">Owner: {item.ownerRole}</p>
                               <p className="text-[12px] text-gray-500">{item.dueLabel || `Due in ${item.dueInDays} day(s)`}</p>
                               {item.isTenureBlocked ? (

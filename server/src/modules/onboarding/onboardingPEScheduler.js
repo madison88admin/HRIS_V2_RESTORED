@@ -12,8 +12,8 @@ const PE_THRESHOLDS = [
 
 /**
  * Trigger onboarding PEs for probationary employees at scheduled intervals.
- * Checks each probationary employee's hire date.
- * If today >= hireDate + N months, and no PE of that type exists, create it.
+* Checks each probationary employee's dateOfEmployment.
+* If today >= dateOfEmployment + N months, and no PE of that type exists, create it.
  */
 const scheduledOnboardingPEs = async () => {
   try {
@@ -22,25 +22,34 @@ const scheduledOnboardingPEs = async () => {
 
     // Find all probationary employees
     const employees = await User.find({ employmentStatus: 'probationary' })
-      .select('_id hireDate classification personalInfo')
+      .select('_id dateOfEmployment classification personalInfo')
       .lean();
 
     let counted = 0;
     for (const emp of employees) {
-      if (!emp.hireDate) continue;
+      if (!emp.dateOfEmployment) continue;
 
       for (const threshold of PE_THRESHOLDS) {
-        const dueDate = new Date(emp.hireDate);
+        const dueDate = new Date(emp.dateOfEmployment);
         dueDate.setMonth(dueDate.getMonth() + threshold.monthsAfterHire);
 
         if (now >= dueDate) {
           try {
-            // PE creation has built-in duplicate prevention; this call is safe to retry
+            // FIX 2: Compute periodFrom and periodTo so createPerformanceEvaluation
+            // receives the required fields. Previously these were omitted, causing
+            // silent validation failures inside the catch block.
+            const periodFrom = new Date(emp.dateOfEmployment);
+            periodFrom.setMonth(periodFrom.getMonth() + threshold.monthsAfterHire - 1);
+
+            const periodTo = new Date(emp.dateOfEmployment);
+            periodTo.setMonth(periodTo.getMonth() + threshold.monthsAfterHire);
+
             await createPerformanceEvaluation({
               employeeId: emp._id,
               evaluationType: threshold.peType,
               classification: emp.classification,
-              // evaluator TBD via separate admin assignment
+              periodFrom,
+              periodTo,
             });
             counted++;
             logger.info(`PE created for ${emp._id} (${threshold.peType})`);
