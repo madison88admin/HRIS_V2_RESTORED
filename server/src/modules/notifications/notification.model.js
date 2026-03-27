@@ -11,19 +11,27 @@ const notificationSchema = new mongoose.Schema(
     type: {
       type: String,
       enum: [
-        'stage_changed',
-        'interview_scheduled',
-        'request_updated',
-        'announcement_posted',
-        'training_expiry',
-        'new_application',
-        'new_inquiry',
-        'request_submitted',
-        'pe_created',
-        'pe_self_rated',
-        'pe_completed',
-        'training_assigned',
-        'offboarding',
+        // ATS / hire
+        'application_received', 'stage_update', 'hire_complete',
+        // Pre-employment
+        'preemployment_approved', 'preemployment_reviewed', 'preemployment_item_rejected',
+        // Onboarding
+        'onboarding_step_complete', 'onboarding_phase_advanced', 'survey_submitted',
+        // Performance
+        'pe_created', 'pe_submitted', 'pe_rated', 'pe_acknowledged', 'pe_rejected',
+        'pe_triggered', 'pe_due_soon',
+        // Onboarding survey reminders
+        'survey_due_soon',
+        // PIP / regularization
+        'pip_triggered', 'pip_resolved', 'employee_regularized',
+        // Training
+        'training_assigned', 'training_expiry_warning',
+        // Offboarding
+        'offboarding_initiated', 'offboarding_completed',
+        // Requests / inquiries
+        'request_approved', 'request_denied', 'inquiry_received',
+        // Generic fallback
+        'general',
       ],
       required: true,
     },
@@ -31,6 +39,7 @@ const notificationSchema = new mongoose.Schema(
     message: { type: String, required: true },
     link: { type: String, required: true },
     isRead: { type: Boolean, default: false },
+    eventKey: { type: String, default: null, index: true },
   },
   { timestamps: true }
 );
@@ -43,5 +52,8 @@ notificationSchema.index(
   { createdAt: 1 },
   { expireAfterSeconds: 90 * 24 * 60 * 60 }
 );
+
+// Unique index for dedupe (only when eventKey is set)
+notificationSchema.index({ userId: 1, eventKey: 1 }, { unique: true, sparse: true });
 
 export default mongoose.model('Notification', notificationSchema);

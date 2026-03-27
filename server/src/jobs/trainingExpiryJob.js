@@ -57,10 +57,11 @@ const checkTrainingExpiry = async () => {
           // Create in-app notification
           await createNotification(
             employee._id,
-            'training_expiry',
+            'training_expiry_warning',
             'Certification Expiring Soon',
             `Your ${record.courseName} certification expires in ${days} days`,
-            '/employee/dashboard'
+            '/employee/dashboard',
+            `training_expiry_warning_${record._id}_${days}`
           );
 
           // Send Brevo email
@@ -90,7 +91,25 @@ const checkTrainingExpiry = async () => {
             logger.error(`Training expiry email failed for ${employee.email}:`, emailErr);
           }
 
-          // Send admin/HR reminder emails (non-blocking)
+          // Send admin/HR reminder notifications + reminder emails (non-blocking)
+          try {
+            await Promise.allSettled(
+              adminRecipients
+                .map((admin) =>
+                  createNotification(
+                    admin._id,
+                    'training_expiry_warning',
+                    'Training Expiry Reminder',
+                    `${employeeName}'s ${record.courseName} expires in ${days} days`,
+                    '/admin/training',
+                    `training_expiry_warning_${record._id}_${days}`
+                  )
+                )
+            );
+          } catch (adminNotifErr) {
+            logger.error(`Training expiry admin notification failed: ${adminNotifErr.message}`);
+          }
+
           Promise.allSettled(
             adminRecipients
               .filter((recipient) => typeof recipient.email === 'string' && recipient.email)

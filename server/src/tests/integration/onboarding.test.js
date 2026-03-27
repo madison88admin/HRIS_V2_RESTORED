@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import mongoose from 'mongoose';
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import request from 'supertest';
 import express from 'express';
@@ -7,6 +8,9 @@ import jwt from 'jsonwebtoken';
 import onboardingRouter from '../../modules/onboarding/onboarding.routes.js';
 import { globalErrorHandler } from '../../middleware/error.js';
 import User from '../../modules/auth/user.model.js';
+import Notification from '../../modules/notifications/notification.model.js';
+import TrainingRecord from '../../modules/training/training.model.js';
+import { checkTrainingExpiry } from '../../jobs/trainingExpiryJob.js';
 import {
   connectToTestDatabase,
   disconnectTestDatabase,
@@ -191,5 +195,50 @@ describe('Onboarding API', () => {
       .set('Authorization', makeToken({ id: employee._id.toString(), role: 'employee', email: employee.email }));
 
     expect(res.status).toBe(403);
+  });
+
+  it('resolves PIP and creates pip_resolved notifications for employee and admins', async () => {
+    await User.findByIdAndUpdate(employee._id, {
+      pip: { active: true, triggeredAt: new Date(), peId: new mongoose.Types.ObjectId(), outcome: null, resolvedAt: null },
+    });
+
+    const res = await request(app)
+      .patch(`/api/onboarding/${employee._id}/pip/resolve`)
+      .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
+      .send({ outcome: 'pass' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+
+    const employeeNotif = await Notification.findOne({ userId: employee._id, type: 'pip_resolved' }).lean();
+    const adminNotif = await Notification.findOne({ userId: admin._id, type: 'pip_resolved' }).lean();
+
+    expect(employeeNotif).toBeTruthy();
+    expect(adminNotif).toBeTruthy();
+    expect(employeeNotif.message).toContain('successfully completed');
+    expect(adminNotif.message).toContain('has passed');
+  });
+
+  it('creates training_expiry_warning notifications when training expires in 7 days', async () => {
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 7);
+
+    await TrainingRecord.create({
+      employeeId: employee._id,
+      courseName: 'Fire Safety',
+      provider: 'Safety Institute',
+      expiresAt: futureDate,
+      status: 'completed',
+    });
+
+    await checkTrainingExpiry();
+
+    const trainingNotif = await Notification.findOne({
+      userId: employee._id,
+      type: 'training_expiry_warning',
+    }).lean();
+
+    expect(trainingNotif).toBeTruthy();
+    expect(trainingNotif.title).toBe('Certification Expiring Soon');
   });
 });

@@ -674,6 +674,24 @@ export const acknowledgePE = async (peId, userId) => {
       )
 
     logger.info(`PE ${peId} acknowledged by ${userId}`)
+
+    // Cross-module signal: auto-complete PE-related onboarding step
+    const peToOnboardingKey = {
+      '1st-month': 'pe-1st-month',
+      '3rd-month': 'pe-3rd-month',
+      '5th-month': 'pe-5th-month',
+    }
+    const checklistKey = peToOnboardingKey[pe.evaluationType]
+    if (checklistKey) {
+      import('../onboarding/onboarding.service.js')
+        .then(({ markStepComplete }) =>
+          markStepComplete(pe.employeeId, checklistKey, userId)
+        )
+        .catch((err) =>
+          logger.error(`PE->onboarding completion sync failed: ${err.message}`)
+        )
+    }
+
     return pe
   } catch (error) {
     logger.error(`acknowledgePE error: ${error.message}`)

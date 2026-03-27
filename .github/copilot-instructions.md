@@ -42,6 +42,9 @@ super-admin | admin | hr | employee | applicant
 - logActivity: after success, before res.json(), fire-and-forget, never blocking
 - Route protection: verifyToken first, then employee routes, then requireRole
 - JSDoc on every route and model field
+- Onboarding gate: `document-requirements` checklist item is allowed only when `PreEmployment.overallStatus === 'approved'`
+- Onboarding phase lock: checklist completion must match employee `currentPhase` (no future-phase completion)
+- Pre-employment approval guard: checklist item cannot be approved if no `documentUrl` exists
 
 ### Frontend
 - State: Zustand for auth store — React hooks for component state
@@ -60,6 +63,8 @@ super-admin | admin | hr | employee | applicant
 - Tailwind only — inline style only for brand hex: #223B5B #2596BE #162840
 - Badges: inline spans only — no Badge component
 - Debounce: 500ms setTimeout/clearTimeout, reset page to 1 on search change
+- Admin onboarding table progress: prefer phase metrics (`phaseChecklistCompleted/phaseChecklistTotal`) before global totals
+- Admin pre-employment review UI: always show file state (`View File` or `No File`) and disable approve when file is missing
 
 ---
 

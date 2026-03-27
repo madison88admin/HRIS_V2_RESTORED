@@ -400,7 +400,20 @@ export const getOnboardingOverview = async (query = {}) => {
       User.countDocuments(filter),
     ]);
 
+    // Fetch pre-employment statuses in one query to avoid N+1 database lookups
+    const preEmploymentRows = await PreEmployment.find({
+      userId: { $in: rows.map((row) => row._id) },
+    })
+      .select('userId overallStatus')
+      .lean();
+
+    const preEmploymentMap = new Map(
+      preEmploymentRows.map((item) => [item.userId.toString(), item.overallStatus])
+    );
+
     const employees = rows.map((row) => {
+      const preEmploymentStatus = preEmploymentMap.get(row._id.toString()) || 'not-started';
+      const preEmploymentApproved = preEmploymentStatus === 'approved';
       const checklist = Array.isArray(row.onboardingChecklist) ? row.onboardingChecklist : [];
       const startDate = resolveEmploymentStartDate(row);
       const now = Date.now();
@@ -462,6 +475,8 @@ export const getOnboardingOverview = async (query = {}) => {
         positionTitle: row.positionTitle || '',
         currentPhase,
         onboardingStatus: row.onboardingStatus || 'pending',
+        preEmploymentStatus,
+        preEmploymentApproved,
         checklist: checklistWithDueMeta,
         checklistTotal: totalChecklistItems,
         checklistCompleted: completedChecklistItems,
@@ -723,7 +738,41 @@ export async function resolvePIP(employeeId, outcome, recordedBy) {
     }
 
     await user.save();
+    // PIP resolved notifications (employee + HR/admin)
+    try {
+      await createNotification(
+        user._id,
+        'pip_resolved',
+        `PIP ${outcome === 'pass' ? 'Passed' : 'Failed'}`,
+        outcome === 'pass'
+          ? 'Your Performance Improvement Plan has been successfully completed.'
+          : 'Your Performance Improvement Plan was not completed and your employment has been terminated.',
+        '/employee/performance',
+        `pip_resolved_${employeeId}_${outcome}`
+      );
 
+      const admins = await User.find({
+        role: { $in: ['admin', 'super-admin', 'hr'] },
+        isActive: true,
+      })
+        .select('_id')
+        .lean();
+
+      await Promise.allSettled(
+        admins.map((admin) =>
+          createNotification(
+            admin._id,
+            'pip_resolved',
+            'PIP Resolved',
+            `${user.personalInfo?.fullName || employeeId} has ${outcome === 'pass' ? 'passed' : 'failed'} their Performance Improvement Plan`,
+            '/admin/performance',
+            `pip_resolved_${employeeId}_${outcome}`
+          )
+        )
+      );
+    } catch (notifErr) {
+      logger.error(`PIP resolved notification failed: ${notifErr.message}`);
+    }
     // Log activity
     try {
       await logActivity(

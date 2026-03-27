@@ -91,9 +91,9 @@ export const initiateOffboarding = async (
       .then(admins =>
         Promise.allSettled(
           admins.map(a =>
-            createNotification({
+            createNotificationSafe({
               userId: a._id,
-              type:   'offboarding',
+              type:   'offboarding_initiated',
               title:  'Offboarding Initiated',
               message: `Offboarding initiated for ${
                 employee.personalInfo?.fullName ??

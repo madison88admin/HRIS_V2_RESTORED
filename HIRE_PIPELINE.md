@@ -52,6 +52,14 @@ Required documents before moving to Offer:
 
 If any item is pending or rejected → HTTP 400 listing the specific missing items.
 
+### Onboarding Dependency Gate (Post-Hire)
+
+After hire, onboarding step `document-requirements` is now hard-gated by pre-employment approval:
+
+1. `document-requirements` can only be marked completed if `PreEmployment.overallStatus === 'approved'`.
+2. If not approved, checklist update is blocked with HTTP 400.
+3. This prevents premature completion when pre-employment is only partially approved (e.g., `4/15`).
+
 ---
 
 ## Hire Flow (Stage 6)
@@ -114,6 +122,14 @@ Onboarding note:
 - ✅ Checklist progress moves employee state from `pending` to `in-progress` to `completed`.
 - ✅ Admin/HR can report onboarding completion by period and department.
 - ✅ All onboarding updates are traceable in activity logs.
+
+### Additional Onboarding Behavior (March 2026)
+
+- ✅ Checklist completion is phase-locked:
+	- A step can be completed only if it belongs to the employee's current derived phase.
+- ✅ Overview list exposes phase progress metrics:
+	- `currentPhase`, `phaseChecklistTotal`, `phaseChecklistCompleted`, `phaseCompletionPercent`.
+- ✅ Admin onboarding table shows phase progress first (safe fallback to global totals if phase fields are absent).
 
 ---
 
