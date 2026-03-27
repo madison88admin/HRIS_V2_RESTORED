@@ -45,13 +45,6 @@ Thumbs.db
 tmp/
 temp/
 
-# Local planning/audit docs (keep local only)
-AUDIT_REPORT.md
-SYSTEM_AUDIT_REPORT.md
-VALIDATION_FLOW_DIAGRAM.md
-CURRENT_VS_DESIRED_STATE.md
-GAP_ANALYSIS_AND_SCORING.md
-PHASE_2.5_KICKOFF_CHECKLIST.md
-ONBOARDING_*
-SPRINT_1_*
-ONBOARDING_IMPLE
+# Local documentation (keep only core reference docs + README in git)
+*.md
+!README.md
