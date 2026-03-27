@@ -21,7 +21,6 @@ import TrainingRecord from '../../modules/training/training.model.js';
 import User from '../../modules/auth/user.model.js';
 import {
   connectToTestDatabase,
-  dropTestCollections,
   disconnectTestDatabase,
 } from '../helpers/testDb.js';
 
@@ -30,6 +29,7 @@ import {
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key';
 
 const JWT_SECRET = process.env.JWT_SECRET;
+const RUN_ID = `reports-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 // ─── Minimal test app (no rate limiter) ──────────────────────────────────────
 
@@ -59,7 +59,7 @@ const seedApplicants = async (docs) => {
     docs.map((d) => ({
       jobId: fakeOid(),
       fullName: 'Test User',
-      email: 'test@test.com',
+      email: `test.${RUN_ID}@test.local`,
       stage: 'applied',
       phone: '',
       resumeUrl: '',
@@ -70,6 +70,7 @@ const seedApplicants = async (docs) => {
       deletedAt: new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000),
       updatedAt: d.createdAt || now,
       ...d,
+      testRunId: RUN_ID,
     }))
   );
 };
@@ -86,6 +87,7 @@ const seedTraining = async (docs) => {
       updatedAt: d.completedAt || new Date(),
       createdAt: d.completedAt || new Date(),
       ...d,
+      testRunId: RUN_ID,
     }))
   );
 };
@@ -102,6 +104,7 @@ const seedEmployees = async (docs) => {
       isActive: true,
       countryOfEmployment: d.countryOfEmployment || 'Philippines',
       ...d,
+      testRunId: RUN_ID,
     }))
   );
 };
@@ -111,13 +114,15 @@ const seedEmployees = async (docs) => {
 describe('Reports API', () => {
   beforeAll(async () => {
     await connectToTestDatabase();
-    await Applicant.deleteMany({});
-    await TrainingRecord.deleteMany({});
-    await User.deleteMany({});
+    await Applicant.deleteMany({ testRunId: RUN_ID });
+    await TrainingRecord.deleteMany({ testRunId: RUN_ID });
+    await User.deleteMany({ testRunId: RUN_ID });
   });
 
   afterAll(async () => {
-    await dropTestCollections(['applicants', 'trainingrecords', 'users']);
+    await Applicant.deleteMany({ testRunId: RUN_ID });
+    await TrainingRecord.deleteMany({ testRunId: RUN_ID });
+    await User.deleteMany({ testRunId: RUN_ID });
     await disconnectTestDatabase();
   });
 
@@ -125,7 +130,7 @@ describe('Reports API', () => {
 
   describe('1. Reports filter validation', () => {
     beforeEach(async () => {
-      await Applicant.deleteMany({});
+      await Applicant.deleteMany({ testRunId: RUN_ID });
     });
 
     it('returns 400 when dateFrom is after dateTo', async () => {
@@ -181,8 +186,8 @@ describe('Reports API', () => {
   describe('2. Trend data shape', () => {
     describe('with empty collections', () => {
       beforeEach(async () => {
-        await Applicant.deleteMany({});
-        await TrainingRecord.deleteMany({});
+        await Applicant.deleteMany({ testRunId: RUN_ID });
+        await TrainingRecord.deleteMany({ testRunId: RUN_ID });
       });
 
       it('getATSTrend returns [] not null when there is no data', async () => {
@@ -221,8 +226,8 @@ describe('Reports API', () => {
 
     describe('with seeded data', () => {
       beforeEach(async () => {
-        await Applicant.deleteMany({});
-        await TrainingRecord.deleteMany({});
+        await Applicant.deleteMany({ testRunId: RUN_ID });
+        await TrainingRecord.deleteMany({ testRunId: RUN_ID });
 
         // 2 hired in Jan 2026, 1 rejected in Feb 2026
         await seedApplicants([
@@ -321,7 +326,7 @@ describe('Reports API', () => {
 
   describe('3. Report exports with filters', () => {
     beforeEach(async () => {
-      await Applicant.deleteMany({});
+      await Applicant.deleteMany({ testRunId: RUN_ID });
     });
 
     it('GET /api/reports/export/csv?type=ats returns a CSV file', async () => {
@@ -373,7 +378,7 @@ describe('Reports API', () => {
 
   describe('4. Custom/PESO reports', () => {
     beforeEach(async () => {
-      await User.deleteMany({});
+      await User.deleteMany({ testRunId: RUN_ID });
     });
 
     it('POST /api/reports/custom returns selected fields for active employees', async () => {

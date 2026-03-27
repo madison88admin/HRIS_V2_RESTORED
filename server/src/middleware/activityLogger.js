@@ -28,6 +28,15 @@ export const logActivity = async (req, details, resource, resourceId = null) => 
     if (d.includes('generated')) action = 'GENERATE';
     if (d.includes('status changed')) action = 'STATUS_CHANGE';
 
+    const forwardedFor = req.headers?.['x-forwarded-for'];
+    const ip =
+      (Array.isArray(forwardedFor) ? forwardedFor[0] : String(forwardedFor || ''))
+        .split(',')[0]
+        .trim() ||
+      req.socket?.remoteAddress ||
+      req.ip ||
+      'unknown';
+
     await Log.create({
       userId: req.user?.id || null,
       userEmail: req.user?.email || 'system',
@@ -36,7 +45,7 @@ export const logActivity = async (req, details, resource, resourceId = null) => 
       resource,
       resourceId: resourceId ? String(resourceId) : null,
       details,
-      ip: req.ip || req.headers['x-forwarded-for'] || '',
+      ip,
     });
   } catch (err) {
     // Never throw - logging must never crash the main request

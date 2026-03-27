@@ -27,7 +27,6 @@ import { createTraining } from '../../modules/training/training.service.js';
 
 import {
   connectToTestDatabase,
-  dropTestCollections,
   disconnectTestDatabase,
 } from '../helpers/testDb.js';
 
@@ -41,22 +40,61 @@ afterAll(async () => {
   await disconnectTestDatabase();
 });
 
+const createdIds = {
+  users: new Set(),
+  applicants: new Set(),
+  interviews: new Set(),
+  offboardings: new Set(),
+  performances: new Set(),
+  trainings: new Set(),
+};
+
+const trackId = (set, doc) => {
+  if (doc && doc._id) {
+    set.add(doc._id.toString());
+  }
+};
+
 const clearCollections = async () => {
-  await dropTestCollections([
-    'users',
-    'applicants',
-    'interviewschedules',
-    'offboardings',
-    'performanceevaluations',
-    'trainingrecords',
-  ]);
+  const userIds = Array.from(createdIds.users);
+  const applicantIds = Array.from(createdIds.applicants);
+  const interviewIds = Array.from(createdIds.interviews);
+  const offboardingIds = Array.from(createdIds.offboardings);
+  const performanceIds = Array.from(createdIds.performances);
+  const trainingIds = Array.from(createdIds.trainings);
+
+  if (interviewIds.length) {
+    await InterviewSchedule.deleteMany({ _id: { $in: interviewIds } });
+  }
+  if (offboardingIds.length) {
+    await Offboarding.deleteMany({ _id: { $in: offboardingIds } });
+  }
+  if (performanceIds.length) {
+    await PerformanceEvaluation.deleteMany({ _id: { $in: performanceIds } });
+  }
+  if (trainingIds.length) {
+    await TrainingRecord.deleteMany({ _id: { $in: trainingIds } });
+  }
+  if (applicantIds.length) {
+    await Applicant.deleteMany({ _id: { $in: applicantIds } });
+  }
+  if (userIds.length) {
+    await User.deleteMany({ _id: { $in: userIds } });
+  }
+
+  createdIds.users.clear();
+  createdIds.applicants.clear();
+  createdIds.interviews.clear();
+  createdIds.offboardings.clear();
+  createdIds.performances.clear();
+  createdIds.trainings.clear();
 };
 
 // ─── Helper: Create test user ────────────────────────────────────────────────
 
 const createTestUser = async (overrides = {}) => {
   const seed = new mongoose.Types.ObjectId().toString();
-  return User.create({
+  const user = await User.create({
     email: `test-${seed}@test.local`,
     password: 'TestPass123!',
     personalInfo: {
@@ -70,6 +108,8 @@ const createTestUser = async (overrides = {}) => {
     classification: 'Regular',
     ...overrides,
   });
+  createdIds.users.add(user._id.toString());
+  return user;
 };
 
 // ─── Helper: Create test applicant ───────────────────────────────────────────
@@ -79,13 +119,33 @@ const createTestApplicant = async (overrides = {}) => {
   const fullName = 'Test Applicant';
   const seed = new mongoose.Types.ObjectId().toString();
   
-  return Applicant.create({
+  const applicant = await Applicant.create({
     email: `applicant-${seed}@test.local`,
     fullName,
     jobId,
     stage: 'applied',
     ...overrides,
   });
+  createdIds.applicants.add(applicant._id.toString());
+  return applicant;
+};
+
+const createInterviewTracked = async (payload) => {
+  const interview = await createInterview(payload);
+  trackId(createdIds.interviews, interview);
+  return interview;
+};
+
+const createPerformanceEvaluationTracked = async (payload) => {
+  const pe = await createPerformanceEvaluation(payload);
+  trackId(createdIds.performances, pe);
+  return pe;
+};
+
+const createTrainingTracked = async (payload) => {
+  const training = await createTraining(payload);
+  trackId(createdIds.trainings, training);
+  return training;
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -101,7 +161,7 @@ describe('Fix 1: Interview Stage Gate', () => {
     const applicant = await createTestApplicant({ stage: 'applied' });
 
     try {
-      await createInterview({
+      await createInterviewTracked({
         applicantEmail: applicant.email,
         scheduledAt: new Date(),
         receiverName: applicant.fullName,
@@ -119,7 +179,7 @@ describe('Fix 1: Interview Stage Gate', () => {
     const applicant = await createTestApplicant({ stage: 'screening' });
 
     try {
-      await createInterview({
+      await createInterviewTracked({
         applicantEmail: applicant.email,
         scheduledAt: new Date(),
         receiverName: applicant.fullName,
@@ -138,7 +198,7 @@ describe('Fix 1: Interview Stage Gate', () => {
     const applicant = await createTestApplicant({ stage: 'interview' });
 
     try {
-      const result = await createInterview({
+      const result = await createInterviewTracked({
         applicantEmail: applicant.email,
         scheduledAt: new Date(),
         receiverName: applicant.fullName,
@@ -159,7 +219,7 @@ describe('Fix 1: Interview Stage Gate', () => {
     const applicant = await createTestApplicant({ stage: 'offer' });
 
     try {
-      const result = await createInterview({
+      const result = await createInterviewTracked({
         applicantEmail: applicant.email,
         scheduledAt: new Date(),
         receiverName: applicant.fullName,
@@ -180,7 +240,7 @@ describe('Fix 1: Interview Stage Gate', () => {
     const applicant = await createTestApplicant({ stage: 'hired' });
 
     try {
-      const result = await createInterview({
+      const result = await createInterviewTracked({
         applicantEmail: applicant.email,
         scheduledAt: new Date(),
         receiverName: applicant.fullName,
@@ -215,6 +275,7 @@ describe('Fix 2: Offboarding Auto-Terminate', () => {
       reason: 'resignation',
       lastDay: new Date(),
     });
+    trackId(createdIds.offboardings, offboarding);
 
     expect(offboarding).toBeDefined();
     expect(offboarding.status).toBe('initiated');
@@ -262,6 +323,7 @@ describe('Fix 2: Offboarding Auto-Terminate', () => {
     const offboarding = await initiateOffboarding(employee._id, adminId, {
       reason: 'termination',
     });
+    trackId(createdIds.offboardings, offboarding);
 
     expect(offboarding).toBeDefined();
     expect(offboarding.status).toBe('initiated');
@@ -310,7 +372,7 @@ describe('Fix 3: Duplicate PE Prevention', () => {
     const adminId = new mongoose.Types.ObjectId();
 
     // Create first PE
-    const pe1 = await createPerformanceEvaluation({
+    const pe1 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: 'annual',
@@ -324,7 +386,7 @@ describe('Fix 3: Duplicate PE Prevention', () => {
 
     // Try to create duplicate PE of same type
     try {
-      await createPerformanceEvaluation({
+      await createPerformanceEvaluationTracked({
         employeeId: employee._id,
         evaluatorId: evaluator._id,
         evaluationType: 'annual',
@@ -345,7 +407,7 @@ describe('Fix 3: Duplicate PE Prevention', () => {
     const adminId = new mongoose.Types.ObjectId();
 
     // Create 1st-month PE
-    const pe1 = await createPerformanceEvaluation({
+    const pe1 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: '1st-month',
@@ -357,7 +419,7 @@ describe('Fix 3: Duplicate PE Prevention', () => {
     expect(pe1).toBeDefined();
 
     // Create different type PE for same employee (should succeed)
-    const pe2 = await createPerformanceEvaluation({
+    const pe2 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: '3rd-month',
@@ -376,7 +438,7 @@ describe('Fix 3: Duplicate PE Prevention', () => {
     const adminId = new mongoose.Types.ObjectId();
 
     // Create first PE
-    const pe1 = await createPerformanceEvaluation({
+    const pe1 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: 'annual',
@@ -395,7 +457,7 @@ describe('Fix 3: Duplicate PE Prevention', () => {
     expect(acknowledged.status).toBe('acknowledged');
 
     // Create new PE of same type (should succeed)
-    const pe2 = await createPerformanceEvaluation({
+    const pe2 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: 'annual',
@@ -424,7 +486,7 @@ describe('Fix 4: PE Classification Validation', () => {
     const adminId = new mongoose.Types.ObjectId();
 
     try {
-      await createPerformanceEvaluation({
+      await createPerformanceEvaluationTracked({
         employeeId: employee._id,
         evaluatorId: evaluator._id,
         evaluationType: 'annual',
@@ -444,7 +506,7 @@ describe('Fix 4: PE Classification Validation', () => {
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
 
-    const pe = await createPerformanceEvaluation({
+    const pe = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: '1st-month',
@@ -462,7 +524,7 @@ describe('Fix 4: PE Classification Validation', () => {
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
 
-    const pe = await createPerformanceEvaluation({
+    const pe = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: '3rd-month',
@@ -480,7 +542,7 @@ describe('Fix 4: PE Classification Validation', () => {
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
 
-    const pe = await createPerformanceEvaluation({
+    const pe = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: '5th-month',
@@ -499,7 +561,7 @@ describe('Fix 4: PE Classification Validation', () => {
     const adminId = new mongoose.Types.ObjectId();
 
     try {
-      await createPerformanceEvaluation({
+      await createPerformanceEvaluationTracked({
         employeeId: employee._id,
         evaluatorId: evaluator._id,
         evaluationType: '1st-month',
@@ -519,7 +581,7 @@ describe('Fix 4: PE Classification Validation', () => {
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
 
-    const pe = await createPerformanceEvaluation({
+    const pe = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
       evaluationType: 'annual',
@@ -546,7 +608,7 @@ describe('Fix 5: Training Active Status Filter', () => {
     const employee = await createTestUser({ isActive: false });
 
     try {
-      await createTraining({
+      await createTrainingTracked({
         employeeId: employee._id,
         courseName: 'Test Course',
         provider: 'Test Provider',
@@ -566,7 +628,7 @@ describe('Fix 5: Training Active Status Filter', () => {
     });
 
     try {
-      await createTraining({
+      await createTrainingTracked({
         employeeId: employee._id,
         courseName: 'Test Course',
         provider: 'Test Provider',
@@ -585,7 +647,7 @@ describe('Fix 5: Training Active Status Filter', () => {
       terminatedAt: null,
     });
 
-    const result = await createTraining({
+    const result = await createTrainingTracked({
       employeeId: employee._id,
       courseName: 'Test Course',
       provider: 'Test Provider',
@@ -605,7 +667,7 @@ describe('Fix 5: Training Active Status Filter', () => {
     });
 
     try {
-      await createTraining({
+      await createTrainingTracked({
         employeeId: employee1._id,
         courseName: 'Test Course',
         provider: 'Test Provider',
@@ -622,7 +684,7 @@ describe('Fix 5: Training Active Status Filter', () => {
     });
 
     try {
-      await createTraining({
+      await createTrainingTracked({
         employeeId: employee2._id,
         courseName: 'Test Course',
         provider: 'Test Provider',

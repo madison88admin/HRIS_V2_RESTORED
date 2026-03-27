@@ -6,11 +6,15 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 
 import onboardingRouter from '../../modules/onboarding/onboarding.routes.js';
+import performanceRouter from '../../modules/performance/performance.routes.js';
 import { globalErrorHandler } from '../../middleware/error.js';
 import User from '../../modules/auth/user.model.js';
 import Notification from '../../modules/notifications/notification.model.js';
+import PreEmployment from '../../modules/preEmployment/preEmployment.model.js';
+import PerformanceEvaluation from '../../modules/performance/performanceEvaluation.model.js';
 import TrainingRecord from '../../modules/training/training.model.js';
 import { checkTrainingExpiry } from '../../jobs/trainingExpiryJob.js';
+import { buildDefaultOnboardingChecklist, ONBOARDING_WORKFLOW_TEMPLATE } from '../../modules/onboarding/onboardingTemplate.js';
 import {
   connectToTestDatabase,
   disconnectTestDatabase,
@@ -21,6 +25,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key';
 const app = express();
 app.use(express.json());
 app.use('/api/onboarding', onboardingRouter);
+app.use('/api/performance', performanceRouter);
 app.use(globalErrorHandler);
 
 let admin;
@@ -86,12 +91,34 @@ const reseedEmployee = async () => {
   });
 };
 
+const waitForChecklistStatus = async ({
+  userId,
+  stepKey,
+  expectedStatus = 'completed',
+  attempts = 8,
+  delayMs = 200,
+}) => {
+  for (let i = 0; i < attempts; i += 1) {
+    const refreshed = await User.findById(userId).lean();
+    const step = refreshed?.onboardingChecklist?.find((item) => item.key === stepKey);
+    if (step?.status === expectedStatus) {
+      return step;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  return null;
+};
+
 describe('Onboarding API', () => {
   beforeAll(async () => {
     await connectToTestDatabase();
   });
 
   beforeEach(async () => {
+    await PreEmployment.deleteMany({});
+    await PerformanceEvaluation.deleteMany({});
+    await Notification.deleteMany({});
+    await TrainingRecord.deleteMany({});
     admin = await createUser({
       role: 'admin',
       email: makeOnboardingEmail('admin'),
@@ -111,6 +138,8 @@ describe('Onboarding API', () => {
     await User.deleteMany({
       email: { $regex: /\.onboarding\.[^@]+@test\.local$/i },
     });
+    await PreEmployment.deleteMany({});
+    await PerformanceEvaluation.deleteMany({});
     await disconnectTestDatabase();
   });
 
@@ -192,6 +221,115 @@ describe('Onboarding API', () => {
   it('returns 403 for employee role on onboarding visibility routes', async () => {
     const res = await request(app)
       .get('/api/onboarding')
+      .set('Authorization', makeToken({ id: employee._id.toString(), role: 'employee', email: employee.email }));
+
+    expect(res.status).toBe(403);
+  });
+
+  it('advances onboarding phase after completing all pre-onboarding steps', async () => {
+    const preOnboardingKeys = ONBOARDING_WORKFLOW_TEMPLATE
+      .filter((item) => item.phase === 'pre-onboarding')
+      .map((item) => item.key);
+
+    const phaseEmployee = await createUser({
+      role: 'employee',
+      email: makeOnboardingEmail('phase'),
+      onboardingStatus: 'pending',
+      onboardingChecklist: buildDefaultOnboardingChecklist(),
+    });
+
+    await PreEmployment.create({
+      userId: phaseEmployee._id,
+      overallStatus: 'approved',
+      items: [],
+    });
+
+    for (const key of preOnboardingKeys) {
+      const res = await request(app)
+        .patch(`/api/onboarding/${phaseEmployee._id}/step/${key}`)
+        .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }));
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+    }
+
+    const updated = await User.findById(phaseEmployee._id).lean();
+    expect(updated?.onboardingPhase).toBe('onboarding');
+  });
+
+  it('PE acknowledgement completes the matching onboarding checklist step', async () => {
+    const preOnboardingKeys = ONBOARDING_WORKFLOW_TEMPLATE
+      .filter((item) => item.phase === 'pre-onboarding')
+      .map((item) => item.key);
+    const onboardingKeys = ONBOARDING_WORKFLOW_TEMPLATE
+      .filter((item) => item.phase === 'onboarding')
+      .map((item) => item.key);
+
+    const autoCompleteKeys = [...preOnboardingKeys, ...onboardingKeys];
+    const checklist = buildDefaultOnboardingChecklist({
+      autoCompleteKeys,
+      completedBy: admin._id,
+    });
+
+    const pastDate = new Date();
+    pastDate.setDate(pastDate.getDate() - 40);
+
+    const peEmployee = await User.create({
+      email: makeOnboardingEmail('pe-sync'),
+      password: 'Password123!',
+      role: 'employee',
+      isActive: true,
+      isVerified: true,
+      classification: 'Probationary',
+      dateOfEmployment: pastDate,
+      personalInfo: {
+        firstName: 'PE',
+        lastName: 'Sync',
+        fullName: 'PE Sync',
+      },
+      onboardingStatus: 'in-progress',
+      onboardingChecklist: checklist,
+    });
+
+    const pe = await PerformanceEvaluation.create({
+      employeeId: peEmployee._id,
+      evaluatorId: admin._id,
+      evaluationType: '1st-month',
+      periodFrom: pastDate,
+      periodTo: new Date(),
+      classification: 'Rank & File',
+      status: 'completed',
+      scores: {
+        productivity: { supervisor: 20 },
+        quality: { supervisor: 20 },
+        mvvEmbrace: { supervisor: 10 },
+        initiative: { supervisor: 10 },
+        attendance: { supervisor: 18 },
+        adherenceCRR: { supervisor: 12 },
+        humanRelations: { supervisor: 10 },
+      },
+      totalScore: 100,
+      overallRating: 'S',
+      meetsStandard: true,
+      disposition: 'next-pe',
+    });
+
+    const acknowledgeRes = await request(app)
+      .patch(`/api/performance/${pe._id}/acknowledge`)
+      .set('Authorization', makeToken({ id: peEmployee._id.toString(), role: 'employee', email: peEmployee.email }));
+
+    expect(acknowledgeRes.status).toBe(200);
+
+    const peStep = await waitForChecklistStatus({
+      userId: peEmployee._id,
+      stepKey: 'pe-1st-month',
+    });
+    expect(peStep?.status).toBe('completed');
+  });
+
+  it('returns 403 for employee role on onboarding step completion route', async () => {
+    const res = await request(app)
+      .patch(`/api/onboarding/${employee._id}/step/equipment-issuance`)
       .set('Authorization', makeToken({ id: employee._id.toString(), role: 'employee', email: employee.email }));
 
     expect(res.status).toBe(403);

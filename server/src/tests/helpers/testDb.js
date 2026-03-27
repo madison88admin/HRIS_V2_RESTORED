@@ -1,19 +1,16 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 
-const deriveTestUri = () => {
-  if (process.env.MONGO_URI_TEST) return process.env.MONGO_URI_TEST;
-
-  if (process.env.MONGO_URI) {
-    return process.env.MONGO_URI.replace(/\/[^/]+$/, '/hris_test');
-  }
-
-  return 'mongodb://localhost:27017/hris_test';
-};
-
-export const TEST_MONGO_URI = deriveTestUri();
+let mongoServer = null;
+export let TEST_MONGO_URI = null;
 
 export const connectToTestDatabase = async () => {
+  if (!mongoServer) {
+    mongoServer = await MongoMemoryServer.create();
+    TEST_MONGO_URI = mongoServer.getUri();
+  }
+
   if (mongoose.connection.readyState === 0) {
     await mongoose.connect(TEST_MONGO_URI);
   }
@@ -37,5 +34,10 @@ export const dropTestCollections = async (collectionNames = []) => {
 export const disconnectTestDatabase = async () => {
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
+  }
+  if (mongoServer) {
+    await mongoServer.stop();
+    mongoServer = null;
+    TEST_MONGO_URI = null;
   }
 };
