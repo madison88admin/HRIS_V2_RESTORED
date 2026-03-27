@@ -109,6 +109,8 @@ export default function NotificationBell() {
       request_submitted: 'bg-orange-100 text-orange-600',
       pe_due_soon: 'bg-amber-100 text-amber-800',
       survey_due_soon: 'bg-cyan-100 text-cyan-600',
+      pip_resolved: 'bg-violet-100 text-violet-600',
+      training_expiry_warning: 'bg-red-100 text-red-600',
     };
     return colors[type] || 'bg-gray-100 text-gray-600';
   };
@@ -120,6 +122,8 @@ export default function NotificationBell() {
       request_updated: '✅',
       announcement_posted: '📢',
       training_expiry: '⚠️',
+      training_expiry_warning: '⚠️',
+      pip_resolved: '✅',
       new_application: '👤',
       request_submitted: '📝',
       pe_due_soon: '⏰',

@@ -738,7 +738,41 @@ export async function resolvePIP(employeeId, outcome, recordedBy) {
     }
 
     await user.save();
+    // PIP resolved notifications (employee + HR/admin)
+    try {
+      await createNotification(
+        user._id,
+        'pip_resolved',
+        `PIP ${outcome === 'pass' ? 'Passed' : 'Failed'}`,
+        outcome === 'pass'
+          ? 'Your Performance Improvement Plan has been successfully completed.'
+          : 'Your Performance Improvement Plan was not completed and your employment has been terminated.',
+        '/employee/performance',
+        `pip_resolved_${employeeId}_${outcome}`
+      );
 
+      const admins = await User.find({
+        role: { $in: ['admin', 'super-admin', 'hr'] },
+        isActive: true,
+      })
+        .select('_id')
+        .lean();
+
+      await Promise.allSettled(
+        admins.map((admin) =>
+          createNotification(
+            admin._id,
+            'pip_resolved',
+            'PIP Resolved',
+            `${user.personalInfo?.fullName || employeeId} has ${outcome === 'pass' ? 'passed' : 'failed'} their Performance Improvement Plan`,
+            '/admin/performance',
+            `pip_resolved_${employeeId}_${outcome}`
+          )
+        )
+      );
+    } catch (notifErr) {
+      logger.error(`PIP resolved notification failed: ${notifErr.message}`);
+    }
     // Log activity
     try {
       await logActivity(
