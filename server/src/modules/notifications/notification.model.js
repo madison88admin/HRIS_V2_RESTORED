@@ -56,7 +56,13 @@ notificationSchema.index(
   { expireAfterSeconds: 90 * 24 * 60 * 60 }
 );
 
-// Unique index for dedupe (only when eventKey is set)
-notificationSchema.index({ userId: 1, eventKey: 1 }, { unique: true, sparse: true });
+// Unique index for dedupe (only when eventKey is an actual string value)
+notificationSchema.index(
+  { userId: 1, eventKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { eventKey: { $type: 'string' } },
+  }
+);
 
 export default mongoose.model('Notification', notificationSchema);
