@@ -208,7 +208,8 @@ export const createTraining = async (data) => {
               .toLocaleDateString('en-PH')}`
           : ''
       }.`,
-      '/employee/training'
+      '/employee/training',
+      `training_assigned_${employeeId}_${record._id}`
     ).catch(err =>
       logger.error(
         `Training notification error: ${err.message}`

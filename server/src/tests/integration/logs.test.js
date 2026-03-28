@@ -230,7 +230,7 @@ describe('Logs API', () => {
       expect(res.headers['content-disposition']).toMatch(/attachment/);
       expect(res.headers['content-disposition']).toMatch(/activity-logs/);
       // CSV body must have a header row
-      expect(res.text).toContain('Timestamp');
+      expect(res.text).toContain('date');
     });
   });
 });

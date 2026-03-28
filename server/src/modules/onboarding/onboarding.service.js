@@ -779,7 +779,8 @@ export async function resolvePIP(employeeId, outcome, recordedBy) {
         { user: { id: recordedBy } },
         `PIP resolved (${outcome}) for ${employeeId}`,
         'onboarding',
-        employeeId
+        employeeId,
+        'UPDATE'
       );
     } catch (logErr) {
       logger.error(`logActivity failed: ${logErr.message}`);

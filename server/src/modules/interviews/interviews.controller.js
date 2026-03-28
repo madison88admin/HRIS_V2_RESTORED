@@ -52,7 +52,8 @@ export const createInterviewController = async (req, res, next) => {
           'interview_scheduled',
           'Interview Scheduled',
           `Your interview is scheduled for ${interviewDate}`,
-          '/applicant/applications'
+          '/applicant/applications',
+          `interview_scheduled_${applicant.userId}_${interview._id}`
         );
         }
       }

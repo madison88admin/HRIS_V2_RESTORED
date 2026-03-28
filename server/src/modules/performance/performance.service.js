@@ -291,7 +291,8 @@ export const createPerformanceEvaluation = async (data) => {
       'pe_created',
       'Performance Evaluation Ready',
       `Your ${pe.evaluationType} performance evaluation is ready. Please submit your self-rating.`,
-      '/employee/performance'
+      '/employee/performance',
+      `pe_created_${pe.employeeId}_${pe._id}`
     ).catch(err =>
       logger.error(
         `PE created notif error: ${err.message}`
@@ -684,9 +685,23 @@ export const acknowledgePE = async (peId, userId) => {
     const checklistKey = peToOnboardingKey[pe.evaluationType]
     if (checklistKey) {
       import('../onboarding/onboarding.service.js')
-        .then(({ markStepComplete }) =>
-          markStepComplete(pe.employeeId, checklistKey, userId)
-        )
+        .then(async ({ deriveCurrentPhase, markStepComplete }) => {
+          const employee = await User.findById(pe.employeeId)
+            .select('onboardingChecklist')
+            .lean()
+
+          const checklist = Array.isArray(employee?.onboardingChecklist)
+            ? employee.onboardingChecklist
+            : []
+          const step = checklist.find((entry) => entry.key === checklistKey)
+
+          if (!step) return
+
+          const currentPhase = deriveCurrentPhase(checklist)
+          if (currentPhase !== 'complete' && step.phase !== currentPhase) return
+
+          return markStepComplete(pe.employeeId, checklistKey, userId)
+        })
         .catch((err) =>
           logger.error(`PE->onboarding completion sync failed: ${err.message}`)
         )

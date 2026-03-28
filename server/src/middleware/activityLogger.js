@@ -1,9 +1,15 @@
 import Log from '../modules/logs/log.model.js';
 import { logger } from '../utils/logger.js';
 
-export const logActivity = async (req, details, resource, resourceId = null) => {
+export const logActivity = async (
+  req,
+  details,
+  resource,
+  resourceId = null,
+  explicitAction = null
+) => {
   try {
-    let action = req.method;
+    let action = explicitAction || req.method;
 
     // Map HTTP methods to standard action names
     if (req.method === 'POST') action = 'CREATE';
