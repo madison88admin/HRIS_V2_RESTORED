@@ -20,6 +20,9 @@ import {
   X,
   Settings,
   ClipboardCheck,
+  ClipboardList,
+  TrendingUp,
+  UserCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -52,6 +55,9 @@ export default function AdminLayout() {
     { path: '/admin/onboarding', label: 'Onboarding', icon: ClipboardCheck },
     { path: '/admin/training', label: 'Training', icon: BookOpen },
     { path: '/admin/performance', label: 'Performance', icon: BarChart3 },
+    { path: '/admin/onboarding-surveys', label: 'Onboarding Surveys', icon: ClipboardList },
+    { path: '/admin/pips', label: 'Active PIPs', icon: TrendingUp },
+    { path: '/admin/regularization', label: 'Regularization', icon: UserCheck },
   ];
 
   const adminItems = [
