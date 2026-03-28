@@ -37,6 +37,9 @@ import AdminOffboarding from '../pages/admin/AdminOffboarding';
 import AdminInquiries from '../pages/admin/AdminInquiries';
 import AdminSettings from '../pages/admin/AdminSettings';
 import AdminOnboarding from '../pages/admin/AdminOnboarding';
+import AdminOnboardingSurveys from '../pages/admin/AdminOnboardingSurveys';
+import AdminPIPs from '../pages/admin/AdminPIPs';
+import AdminRegularization from '../pages/admin/AdminRegularization';
 
 // Pages - Employee
 import EmployeeDashboard from '../pages/employee/EmployeeDashboard';
@@ -173,6 +176,8 @@ export default function AppRouter() {
           <Route path="performance" element={<AdminPerformance />} />
           <Route path="offboarding" element={<AdminOffboarding />} />
           <Route path="onboarding" element={<AdminOnboarding />} />
+          <Route path="pips" element={<AdminPIPs />} />
+          <Route path="regularization" element={<AdminRegularization />} />
           <Route path="reports" element={<Reports />} />
           <Route path="announcements" element={<Announcements />} />
           <Route path="admins" element={<AdminList />} />
@@ -180,6 +185,7 @@ export default function AppRouter() {
           <Route path="inquiries" element={<AdminInquiries />} />
           <Route path="pre-employment" element={<AdminPreEmployment />} />
           <Route path="logs" element={<ActivityLogs />} />
+          <Route path="onboarding-surveys" element={<AdminOnboardingSurveys />} />
           <Route path="settings" element={<AdminSettings />} />
         </Route>
 
