@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.2.0 | **Last Updated:** March 27, 2026  
+**Version:** v3.3.0 | **Last Updated:** March 28, 2026  
 **Status:** ✅ Production-Ready | Cross-Module Signals Complete (Sprints 0-5)
 
 ---
@@ -210,7 +210,7 @@ In test environments, email sends are mocked automatic:
 - File location: `server/src/tests/integration/`
 - Framework: Vitest + Supertest
 - Scope: Full API routes, cross-module flows
-
+- Current suite status: 22 test files, 140 tests passing
 **Run All Tests:**
 ```bash
 cd server
@@ -402,7 +402,7 @@ This section reflects the currently implemented runtime behavior and is intended
 | Employee Portal (self-svc) | ✅ DONE | EmployeeDocuments.jsx complete with payroll read-only view. EmployeeProfile.jsx all fields wired and saving correctly. |
 | `performance` | ✅ Implemented | Workflow status progression (`self-rating -> supervisor-rating -> acknowledged`) | Full PE notifications: in-app + non-blocking emails (create, self-rating submit, supervisor completion, acknowledgement) with threshold/disposition enforcement |
 | `training` | ✅ Implemented | Admin CRUD + expiry metadata | Cron reminders (admin-facing email); no employee-facing expiry email yet |
-| `offboarding` | 🟡 Partial | Admin-only process steps | Offboarding records + in-app notifications; no full system-access automation |
+| `offboarding` | ✅ Complete | Admin-only process steps | Offboarding records, in-app notifications, and auto-termination flow complete |
 | `onboarding` | ✅ Implemented | Admin/HR role-gated access + employee status visibility | Auto-checklist on hire, admin overview/summary API, checklist milestone update + audit logging, admin onboarding board |
 | `requests` | ✅ Implemented | Employee submit + admin review | Email automation complete — employee notified on approval and denial. |
 | `inquiries` | ✅ DONE | Public submit + admin review flow | Backend + frontend complete. Admin inbox, public form, routes wired. In-app notifications to admin/HR on new submission (non-blocking). |
@@ -749,3 +749,5 @@ Run this checklist before every merge:
 ---
 
 *Sprint 1+ Development Guide for Madison 88 HRIS/ATS*
+
+
