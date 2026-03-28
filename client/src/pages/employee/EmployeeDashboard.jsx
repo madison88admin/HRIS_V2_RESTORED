@@ -52,15 +52,23 @@ export default function EmployeeDashboard() {
   }
 
   const getStatusColor = (status) => {
-    return status === 'active'
-      ? 'bg-green-100 text-green-800'
-      : status === 'on-leave'
-      ? 'bg-yellow-100 text-yellow-800'
-      : 'bg-red-100 text-red-800';
+    const colors = {
+      'active': 'bg-green-100 text-green-800',
+      'on-leave': 'bg-yellow-100 text-yellow-800',
+      'inactive': 'bg-gray-100 text-gray-600',
+      'terminated': 'bg-red-100 text-red-800',
+    };
+    return colors[status] ?? 'bg-gray-100 text-gray-500';
   };
 
   const getStatusLabel = (status) => {
-    return status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Unknown';
+    const labels = {
+      'active': 'Active',
+      'inactive': 'Inactive',
+      'on-leave': 'On Leave',
+      'terminated': 'Terminated',
+    };
+    return labels[status] ?? status ?? '—';
   };
 
   const getRequestStatusColor = (status) => {
