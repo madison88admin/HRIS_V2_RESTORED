@@ -61,6 +61,7 @@ describe('Interviews API', () => {
   let applicantUser;
   let adminUser;
   let job;
+  const adminToken = () => makeToken(adminUser);
 
   beforeAll(async () => {
     await connectToTestDatabase();
@@ -97,6 +98,7 @@ describe('Interviews API', () => {
 
     const res = await request(app)
       .post('/api/interviews')
+      .set('Authorization', adminToken())
       .send({
         applicantEmail: applicantUser.email,
         scheduledAt: new Date().toISOString(),
@@ -121,6 +123,7 @@ describe('Interviews API', () => {
 
     const res = await request(app)
       .post('/api/interviews')
+      .set('Authorization', adminToken())
       .send({
         applicantEmail: applicantUser.email,
         scheduledAt: new Date().toISOString(),

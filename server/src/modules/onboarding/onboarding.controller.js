@@ -1,4 +1,6 @@
 import {
+  getMyOnboarding,
+  getMyNopa,
   getOnboardingOverview,
   getOnboardingSummary,
   updateOnboardingChecklistItem,
@@ -19,6 +21,32 @@ import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
 import { sendEmail } from '../../utils/email.js';
 import { logger } from '../../utils/logger.js';
+
+export const getMyOnboardingController = async (req, res, next) => {
+  try {
+    const result = await getMyOnboarding(req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getMyNopaController = async (req, res, next) => {
+  try {
+    const result = await getMyNopa(req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
 
 /**
  * @route GET /api/onboarding

@@ -47,6 +47,24 @@ const createUser = async ({
   });
 };
 
+const waitForNotifications = async ({
+  query,
+  minCount = 1,
+  attempts = 20,
+  delayMs = 50,
+} = {}) => {
+  for (let index = 0; index < attempts; index += 1) {
+    const notifications = await Notification.find(query).lean();
+    if (notifications.length >= minCount) {
+      return notifications;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+
+  return Notification.find(query).lean();
+};
+
 describe('Offboarding API', () => {
   let admin;
   let employee;
@@ -86,6 +104,14 @@ describe('Offboarding API', () => {
     expect(res.body.data?.status).toBe('initiated');
     expect(res.body.data?.assets?.length).toBeGreaterThan(0);
     expect(res.body.data?.clearances?.length).toBeGreaterThan(0);
+
+    const notifications = await waitForNotifications({
+      query: { type: 'offboarding_initiated' },
+    });
+    expect(notifications.length).toBeGreaterThan(0);
+    notifications.forEach((entry) => {
+      expect(entry.eventKey).toBe(`offboarding_initiated_${res.body.data._id}_${entry.userId.toString()}`);
+    });
   });
 
   it('PATCH exit interview updates status to in-progress', async () => {

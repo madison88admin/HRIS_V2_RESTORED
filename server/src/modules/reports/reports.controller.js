@@ -113,7 +113,7 @@ export const exportCSV = async (req, res, next) => {
         filename = `ats-report-${new Date().toISOString().split('T')[0]}.csv`;
         const stages = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
         csvContent = 'Stage,Count\n' + 
-          stages.map((s) => `${s},${atsData[s] || 0}`).join('\n');
+          stages.map((s) => `${s},${atsData.funnelStages[s] || 0}`).join('\n');
         break;
       }
       case 'headcount': {
@@ -121,7 +121,7 @@ export const exportCSV = async (req, res, next) => {
         const hcData = await getHeadcountReport(filters);
         filename = `headcount-report-${new Date().toISOString().split('T')[0]}.csv`;
         csvContent = 'Department,Total,Active,Inactive\n' +
-          (hcData.departments || [])
+          (hcData.byDepartment || [])
             .map((d) => `${d.department},${d.total},${d.active},${d.inactive}`)
             .join('\n');
         break;
@@ -213,10 +213,10 @@ export const exportPDF = async (req, res, next) => {
         doc.fontSize(10);
         const stages = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
         stages.forEach((s) => {
-          doc.text(`${s}: ${reportData[s] || 0}`);
+          doc.text(`${s}: ${reportData.funnelStages[s] || 0}`);
         });
         doc.moveDown();
-        doc.fontSize(11).text(`Total: ${reportData.total || 0}`);
+        doc.fontSize(11).text(`Total: ${reportData.stats.totalApplicants || 0}`);
         break;
       }
       case 'headcount': {
@@ -225,7 +225,7 @@ export const exportPDF = async (req, res, next) => {
         doc.fontSize(12).text('Headcount by Department:', { underline: true });
         doc.moveDown(0.5);
         doc.fontSize(9);
-        (reportData.departments || []).forEach((d) => {
+        (reportData.byDepartment || []).forEach((d) => {
           doc.text(`${d.department}: Total=${d.total} Active=${d.active} Inactive=${d.inactive}`);
         });
         break;
@@ -236,10 +236,10 @@ export const exportPDF = async (req, res, next) => {
         doc.fontSize(12).text('Employee Status Summary:', { underline: true });
         doc.moveDown(0.5);
         doc.fontSize(10);
-        doc.text(`Total: ${reportData.summary.total}`);
-        doc.text(`Active: ${reportData.summary.active}`);
-        doc.text(`Inactive: ${reportData.summary.inactive}`);
-        doc.text(`Terminated: ${reportData.summary.terminated}`);
+        doc.text(`Total: ${reportData.stats.totalEmployees}`);
+        doc.text(`Active: ${reportData.stats.active}`);
+        doc.text(`Inactive: ${reportData.stats.inactive}`);
+        doc.text(`Terminated: ${reportData.stats.terminated}`);
         doc.moveDown();
         doc.fontSize(12).text('Employee List (First 20):', { underline: true });
         doc.moveDown(0.5);
@@ -255,11 +255,11 @@ export const exportPDF = async (req, res, next) => {
         doc.fontSize(12).text('Training Summary:', { underline: true });
         doc.moveDown(0.5);
         doc.fontSize(10);
-        doc.text(`Total Programs: ${reportData.summary.totalPrograms}`);
-        doc.text(`Total Assignments: ${reportData.summary.totalAssignments}`);
-        doc.text(`Completed: ${reportData.summary.completed}`);
-        doc.text(`Pending: ${reportData.summary.pending}`);
-        doc.text(`Overdue: ${reportData.summary.overdue}`);
+        doc.text(`Total Programs: ${reportData.stats.totalPrograms}`);
+        doc.text(`Total Assignments: ${reportData.stats.totalAssignments}`);
+        doc.text(`Completed: ${reportData.stats.completed}`);
+        doc.text(`Pending: ${reportData.stats.pending}`);
+        doc.text(`Overdue: ${reportData.stats.overdue}`);
         doc.moveDown();
         doc.fontSize(12).text('Assignments (First 20):', { underline: true });
         doc.moveDown(0.5);

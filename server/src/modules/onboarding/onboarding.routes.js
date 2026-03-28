@@ -1,6 +1,8 @@
 import express from 'express';
 import { verifyToken, requireRole } from '../../middleware/auth.js';
 import {
+  getMyOnboardingController,
+  getMyNopaController,
   getOnboardingOverviewController,
   getOnboardingSummaryController,
   updateOnboardingChecklistItemController,
@@ -23,6 +25,20 @@ import {
 const router = express.Router();
 
 // 1. Static GET routes
+router.get(
+  '/me',
+  verifyToken,
+  requireRole(['employee', 'admin', 'super-admin', 'hr']),
+  getMyOnboardingController
+);
+
+router.get(
+  '/me/nopa',
+  verifyToken,
+  requireRole(['employee', 'admin', 'super-admin', 'hr']),
+  getMyNopaController
+);
+
 router.get(
   '/',
   verifyToken,

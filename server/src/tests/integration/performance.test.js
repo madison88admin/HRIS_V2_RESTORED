@@ -142,6 +142,19 @@ describe('Performance Evaluation API', () => {
     expect(supervisorRes.body.data?.overallRating).toBe('S');
     expect(supervisorRes.body.data?.disposition).toBe('next-pe');
 
+    const evaluatorSelfRated = await Notification.find({
+      userId: evaluator._id,
+      type: 'pe_self_rated',
+    }).lean();
+
+    const completedNotifications = await Notification.find({
+      type: 'pe_completed',
+      userId: employee._id,
+    }).lean();
+
+    expect(evaluatorSelfRated.some((item) => item.eventKey === `pe_self_rated_${peId}_evaluator_${evaluator._id}`)).toBe(true);
+    expect(completedNotifications.some((item) => item.eventKey === `pe_completed_${peId}_employee`)).toBe(true);
+
     const acknowledgeRes = await request(app)
       .patch(`/api/performance/${peId}/acknowledge`)
       .set('Authorization', makeToken(employee));

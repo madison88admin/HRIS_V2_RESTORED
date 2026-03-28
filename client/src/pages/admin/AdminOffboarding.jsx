@@ -42,7 +42,10 @@ export default function AdminOffboarding() {
       })
       setOffboardings(res.data.offboardings ?? [])
       setPagination(res.data.pagination ?? null)
-    } catch { setOffboardings([]) }
+    } catch (err) {
+      setOffboardings([])
+      console.error('Offboarding fetch failed:', err)
+    }
     finally { setLoading(false) }
   }
 
@@ -52,7 +55,10 @@ export default function AdminOffboarding() {
         { params: { limit: 200 } }
       )
       setEmployees(res.data.data?.employees ?? [])
-    } catch { setEmployees([]) }
+    } catch (err) {
+      setEmployees([])
+      console.error('Employee fetch failed:', err)
+    }
   }
 
   useEffect(() => { fetchOffboardings() },

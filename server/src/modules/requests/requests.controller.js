@@ -95,7 +95,8 @@ export const updateRequestStatusController = async (req, res, next) => {
         'request_updated',
         'Request Status Updated',
         `Your request "${updated.subject}" is now ${updated.status}`,
-        '/employee/requests'
+        '/employee/requests',
+        'request_update'
       );
     } catch (notifErr) {
       logger.error('Notification error:', notifErr);

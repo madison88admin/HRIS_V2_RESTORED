@@ -24,7 +24,11 @@ export const createNotification = async (
     });
     return notification;
   } catch (err) {
-    logger.error('Create notification error:', err);
+    if (err?.code === 11000) {
+      logger.warn(`Notification deduped for user ${userId} with eventKey ${eventKey}`);
+    } else {
+      logger.error('Create notification error:', err);
+    }
     throw err;
   }
 };
@@ -33,7 +37,14 @@ export const createNotification = async (
 export const createNotificationSafe = async ({
   userId, type, title, message, link, eventKey
 }) => {
-  return createNotification(userId, type, title, message, link, eventKey);
+  try {
+    return await createNotification(userId, type, title, message, link, eventKey);
+  } catch (err) {
+    if (err?.code === 11000) {
+      return null;
+    }
+    throw err;
+  }
 };
 
 export const createBulkNotifications = async (

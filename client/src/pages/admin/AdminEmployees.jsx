@@ -274,6 +274,11 @@ export default function Employees() {
   };
 
   useEffect(() => {
+    if (localStorage.getItem('employeesListStale') === 'true') {
+      localStorage.removeItem('employeesListStale');
+      fetchEmployees();
+      return;
+    }
     fetchEmployees();
   }, [search, filterDept, filterStatus, employmentType, page, sortBy, sortOrder]);
 

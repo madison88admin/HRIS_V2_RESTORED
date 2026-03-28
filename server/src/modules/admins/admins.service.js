@@ -51,6 +51,23 @@ export const getAdmins = async (filters = {}, pagination = {}) => {
   }
 };
 
+export const getEvaluators = async () => {
+  try {
+    return await User.find({
+      role: { $in: ['admin', 'super-admin', 'hr'] },
+      isActive: { $ne: false },
+    })
+      .select(
+        'personalInfo.fullName personalInfo.firstName ' +
+        'personalInfo.lastName email role'
+      )
+      .lean();
+  } catch (error) {
+    logger.error(`Get evaluators error: ${error.message}`);
+    throw error;
+  }
+};
+
 /**
  * Create a new admin account
  */

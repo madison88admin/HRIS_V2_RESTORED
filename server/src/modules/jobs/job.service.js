@@ -1,4 +1,5 @@
 import Job from './job.model.js';
+import { logger } from '../../utils/logger.js';
 
 // Create a new job posting
 export const createJob = async (jobData) => {
@@ -29,7 +30,7 @@ export const getPublicJobs = async (filters = {}) => {
     
     return jobs || [];
   } catch (error) {
-    console.error('Error in getPublicJobs:', error);
+    logger.error(`Error in getPublicJobs: ${error.message}`);
     return []; // Return empty array on error instead of throwing
   }
 };
@@ -43,7 +44,7 @@ export const getAllJobs = async (adminId) => {
     
     return jobs || [];
   } catch (error) {
-    console.error('Error in getAllJobs:', error);
+    logger.error(`Error in getAllJobs: ${error.message}`);
     return []; // Return empty array on error instead of throwing
   }
 };

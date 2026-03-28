@@ -305,9 +305,8 @@ describe('Fix 2: Offboarding Auto-Terminate', () => {
       await updateClearance(updated3._id, clearance._id, true, 'Cleared', adminId);
     }
 
-    // Under current backend status computation this remains in-progress.
     const finalOffboarding = await Offboarding.findById(updated3._id);
-    expect(finalOffboarding.status).toBe('in-progress');
+    expect(finalOffboarding.status).toBe('completed');
 
     // Verify flow remains non-blocking and employee record still resolvable.
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -353,7 +352,7 @@ describe('Fix 2: Offboarding Auto-Terminate', () => {
     const finalOffboarding = await Offboarding.findById(updated3._id);
 
     expect(finalOffboarding).toBeDefined();
-    expect(finalOffboarding.status).toBe('in-progress');
+    expect(finalOffboarding.status).toBe('completed');
   }, 20000);
 });
 

@@ -22,14 +22,14 @@ export const getAvailabilityController = async (req, res, next) => {
 
 export const createInterviewController = async (req, res, next) => {
   try {
-    const { applicantEmail, scheduledAt, timezone, receiverName, adminId, jobId } = req.body;
+    const { applicantEmail, scheduledAt, timezone, receiverName, jobId } = req.body;
 
     const interview = await interviewService.createInterview({
       applicantEmail,
       scheduledAt,
       timezone,
       receiverName,
-      adminId,
+      adminId: req.user.id,
       jobId,
     });
 

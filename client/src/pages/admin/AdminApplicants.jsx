@@ -171,6 +171,7 @@ export default function Applicants() {
       fetchApplicants();
 
       if (newStage === 'hired') {
+        localStorage.setItem('employeesListStale', 'true');
         setToast({
           message: '🎉 Applicant marked as Hired! Employee account activated.',
           type: 'success',
