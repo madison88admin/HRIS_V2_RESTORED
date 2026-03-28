@@ -548,6 +548,88 @@ return res.status(200).json({
 
 For failures, return string errors or pass to next(error) from controllers.
 
+### Frontend Routes
+
+The React client defines routes in `client/src/router/AppRouter.jsx` using react-router-v6 with role-based private route guards.
+
+#### Auth Routes (Public)
+- `/login` — Login page
+- `/signup` — User signup/registration
+- `/pending` — Pending approval page (after signup)
+
+#### Public Routes (Unauthenticated)
+All routes protected by `PublicOnlyRoute` redirect authenticated users to their role dashboard.
+
+- `/` — Home page
+- `/jobs` — Job board (public job listing)
+- `/careers` — Careers page
+- `/about-us` — About us page
+- `/contact-us` — Contact us form
+- `/meeting-calendar` — Meeting calendar (public)
+
+#### Applicant Routes (`/applicant/*`)
+Protected by `PrivateRoute roles={['applicant']}`. Applicants can only view their own applications and interview status.
+
+- `/applicant/dashboard` — Applicant dashboard (index redirects here)
+- `/applicant/applications` — My applications list
+- `/applicant/saved-jobs` — Saved jobs list
+- `/applicant/interview` — Interview schedule and status
+- `/applicant/pre-employment` — Pre-employment documents and status
+- `/applicant/browse-jobs` — Browse public job listings
+
+#### Admin Routes (`/admin/*`)
+Protected by `PrivateRoute roles={['admin', 'super-admin', 'hr']}`. Admins and HR have full system access. Employees are redirected if they attempt to access.
+
+- `/admin/dashboard` — Admin dashboard (index redirects here)
+- `/admin/jobs` — Job management (CRUD)
+- `/admin/applicants` — Applicant management
+- `/admin/ats` — ATS board (applicant pipeline)
+- `/admin/employees` — Employee management
+- `/admin/interviews` — Interview scheduling
+- `/admin/training` — Training assignment and management
+- `/admin/performance` — Performance evaluation module
+- `/admin/offboarding` — Offboarding process management
+- `/admin/onboarding` — Onboarding checklist administration
+- `/admin/onboarding-surveys` — Onboarding survey administration
+- `/admin/pips` — Performance Improvement Plans (PIPs)
+- `/admin/regularization` — Employee regularization tracking
+- `/admin/reports` — Reports and analytics (dashboard + CSV/PDF exports)
+- `/admin/announcements` — Announcement management (create, edit, publish, statistics)
+- `/admin/admins` — Admin account management (super-admin only)
+- `/admin/requests` — Employee requests (leave, benefits, etc.) review
+- `/admin/inquiries` — Public inquiries inbox and management
+- `/admin/pre-employment` — Pre-employment review and approval
+- `/admin/logs` — Activity logs retrieval and export
+- `/admin/settings` — System settings (brand, email, etc.)
+
+#### Employee Routes (`/employee/*`)
+Protected by `PrivateRoute roles={['employee']}`. Employees can only view their own profile, documents, and status.
+
+- `/employee/dashboard` — Employee dashboard (index redirects here)
+- `/employee/profile` — Employee profile (view and edit personal/govt IDs)
+- `/employee/documents` — Employee documents (payroll view, training certificates, etc.)
+- `/employee/announcements` — Company announcements feed (read tracking)
+- `/employee/contact-hr` — Contact HR form (inquiry submission)
+- `/employee/training` — Training assignments and certificates
+- `/employee/performance` — Performance evaluation submissions
+- `/employee/settings` — Employee notification preferences
+- `/employee/onboarding` — Onboarding status and checklist (self-service view)
+
+#### Route Guard Strategy
+
+1. **PublicOnlyRoute** — Redirects authenticated users away from public auth pages
+   - Applicants → `/applicant/browse-jobs`
+   - Employees → `/employee/dashboard`
+   - Admin/super-admin/HR → `/admin/dashboard`
+   - Pending (no role) → `/pending`
+
+2. **PrivateRoute** — Checks auth, role, and state
+   - Extracts `user` from `authStore`
+   - If no user → redirect to `/login`
+   - If user exists but no role → redirect to `/pending`
+   - If roles specified and user role not included → redirect based on user role
+   - Special case: admins cannot access pure employee routes; employees cannot access admin routes
+
 ---
 
 ## Testing
