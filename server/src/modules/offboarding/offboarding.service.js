@@ -51,12 +51,19 @@ export const initiateOffboarding = async (
 ) => {
   try {
     const employee = await User.findById(employeeId)
-      .select('personalInfo email role isActive')
+      .select('personalInfo email role isActive terminatedAt')
       .lean()
     if (!employee)
       throw Object.assign(
         new Error('Employee not found'), { status: 404 }
       )
+
+    if (!employee.isActive || employee.terminatedAt) {
+      throw Object.assign(
+        new Error('Cannot initiate offboarding for an already terminated employee'),
+        { status: 400 }
+      )
+    }
 
     // Check not already offboarding
     const existing = await Offboarding.findOne({

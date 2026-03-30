@@ -975,3 +975,19 @@ export async function submit120DaySurvey(employeeId, responses = {}) {
 
 
 
+
+/**
+ * Get all employees with an active PIP (pip.active === true).
+ * Used by AdminPIPs.jsx — returns User records, not PE records.
+ * @returns {Array} array of user documents with pip and personalInfo fields
+ */
+export async function getActivePIPs() {
+  try {
+    return await User.find({ role: 'employee', 'pip.active': true })
+      .select('personalInfo department dateOfEmployment pip')
+      .lean();
+  } catch (err) {
+    logger.error(`getActivePIPs error: ${err.message}`);
+    throw err;
+  }
+}

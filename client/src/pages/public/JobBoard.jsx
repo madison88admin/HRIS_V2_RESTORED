@@ -36,7 +36,6 @@ export default function JobBoard() {
       const appliedRes = await api.get('/applications/my');
       if (appliedRes.status === 200) {
         const applied = appliedRes.data.data || [];
-        console.log('RAW APPLIED DATA:', applied);
         const ids = applied
           .map(a => {
             if (typeof a.jobId === 'object' && a.jobId?._id)
@@ -46,7 +45,6 @@ export default function JobBoard() {
             return null;
           })
           .filter(Boolean);
-        console.log('APPLIED JOB IDS:', ids);
         setAppliedJobIds(ids);
       }
     } catch (err) {

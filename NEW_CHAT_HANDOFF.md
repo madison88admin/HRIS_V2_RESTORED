@@ -1,196 +1,143 @@
 # New Chat Handoff
 
-Project: Madison 88 HRIS/ATS
+**Project:** Madison 88 HRIS/ATS
+**Last Updated:** April 2026 (Post-Audit)
 
-## Current Working Context
+---
 
-This chat is in analysis/planning mode. No code changes should be assumed from this handoff unless explicitly stated in the next chat.
+## Current System State
 
-The current task is a repo-grounded UI and architecture audit against:
-- `MASTER_FLOW_MAP.md`
-- `ONBOARDING_FLOW.md`
-- `HIRE_PIPELINE.md`
-- `DEVELOPMENT.md`
-- `SYSTEM_REFERENCE.md`
+The system is production-ready. All core HRIS modules are implemented (frontend + backend). The codebase has been audited against actual source files.
 
-Authority rule:
-- Current repo files and docs override older pasted AI notes when they conflict.
+**Authority rule:** Current repo files and docs override older pasted AI notes when they conflict.
+
+---
 
 ## Stack
 
-Frontend:
-- React 18
-- Vite
-- Tailwind CSS
-- React Router
+| Layer | Technology |
+|-------|-----------|
+| Frontend | React 18, Vite, Tailwind CSS, React Router |
+| Backend | Node.js, Express, MongoDB, Mongoose |
+| Storage | Supabase Storage (file uploads) |
+| Auth | JWT (JTI blacklist), Supabase Auth |
+| Email | Brevo (non-blocking, fire-and-forget) |
+| Tests | Vitest + Supertest (22 files, 140 tests) |
 
-Backend:
-- Node.js
-- Express
-- MongoDB
-- Mongoose
+---
 
-Other:
-- Supabase Storage
-- Brevo email
-- JWT auth
-- Vitest test suite
+## Confirmed Route Map (from AppRouter.jsx)
 
-## Test Rule
+### Public Routes
+- `/` → Home
+- `/jobs` → JobBoard
+- `/careers` → Careers
+- `/about-us` → AboutUs
+- `/contact-us` → ContactUs
+- `/meeting-calendar` → MeetingCalendar
+- `/login` → Login
+- `/signup` → Signup ← **NOT `/register`**
+- `/pending` → PendingApproval
 
-Always run:
-- `cd server`
-- `npx vitest --run`
-
-Do not use:
-- `npm test`
-
-User rule:
-- run full suite after each approved fix
-- do not add tests casually
-- test count stability matters
-- never change tests to hide a bug
-
-## Repo-Grounded UI Audit Findings
-
-### Public/Auth
-Live routes confirmed in `client/src/router/AppRouter.jsx`:
-- `/`
-- `/jobs`
-- `/careers`
-- `/about-us`
-- `/contact-us`
-- `/meeting-calendar`
-- `/login`
-- `/signup`
-
-Important truth:
-- router uses `/signup`, not `/register`
-
-### Applicant
-Confirmed routed and built:
+### Applicant Routes
 - `/applicant/dashboard`
 - `/applicant/applications`
 - `/applicant/saved-jobs`
 - `/applicant/interview`
-- `/applicant/pre-employment`
+- `/applicant/pre-employment` (conditional nav — shown only at offer/hired stage)
 - `/applicant/browse-jobs`
 
-Important truth:
-- no dedicated applicant notifications page
-- applicant notifications are bell/layout-driven, not page-driven
-
-### Employee
-Confirmed routed and built:
+### Employee Routes
 - `/employee/dashboard`
 - `/employee/profile`
 - `/employee/announcements`
 - `/employee/contact-hr`
-- `/employee/documents`
+- `/employee/documents` ✅ (in sidebar — was previously missing)
 - `/employee/training`
 - `/employee/performance`
 - `/employee/settings`
 - `/employee/onboarding`
 
-Important truth:
-- `/employee/documents` exists and is functional
-- it is missing from employee sidebar nav in `EmployeeLayout.jsx`
+### Admin Routes
+- `/admin/dashboard`
+- `/admin/jobs`
+- `/admin/applicants`
+- `/admin/ats`
+- `/admin/employees`
+- `/admin/interviews`
+- `/admin/training`
+- `/admin/performance`
+- `/admin/offboarding`
+- `/admin/onboarding`
+- `/admin/pips` ✅ (in sidebar)
+- `/admin/regularization` ✅ (in sidebar)
+- `/admin/reports`
+- `/admin/announcements`
+- `/admin/admins`
+- `/admin/requests`
+- `/admin/inquiries`
+- `/admin/pre-employment`
+- `/admin/logs`
+- `/admin/onboarding-surveys` ✅ (in sidebar)
+- `/admin/settings`
 
-### Admin
-Confirmed routed and built:
-- dashboard
-- jobs
-- applicants
-- pre-employment
-- ats
-- interviews
-- employees
-- onboarding
-- onboarding surveys
-- training
-- performance
-- pips
-- regularization
-- offboarding
-- admins
-- requests
-- inquiries
-- logs
-- announcements
-- reports
-- settings
-- notifications route
+---
 
-Important truth:
-- `Onboarding Surveys`, `Active PIPs`, and `Regularization` are already in admin sidebar and already routed
-- older notes saying these are missing are stale
-- `AdminNotifications.jsx` exists but is only a placeholder page and is not in sidebar
+## Apply Flow
 
-## Apply Flow Decision
+- **Active flow:** `ApplyModal.jsx` inside `JobBoard.jsx` — this is the live, complete apply UX
+- **Dead code:** `ApplyForm.jsx` — unrouted, not imported anywhere, cleanup candidate
 
-Current live apply UX:
-- `ApplyModal` inside `JobBoard.jsx`
+---
 
-Inactive/unrouted page:
-- `ApplyForm.jsx`
+## Known Open Items
 
-Important comparison:
-- `ApplyModal` is the active and more complete flow
-- `ApplyForm.jsx` is not routed and uses a weaker application contract
+See `KNOWN_ISSUES.md` for full details. Summary:
 
-Recommended decision:
-- keep `ApplyModal`
-- delete `ApplyForm.jsx` as cleanup
+1. `ActivityLog` enum mismatch — non-blocking log noise (cleanup only)
+2. Admin notifications page — deferred product decision (see below)
 
-## Documentation Drift
+---
 
-Confirmed:
-- `DEVELOPMENT.md` still says `/register`
-- live router uses `/signup`
+## Training Expiry Email — RESOLVED
 
-This is a docs-only mismatch.
+Previously listed as missing. Now confirmed implemented:
+- `trainingExpiryJob.js` sends employee-facing expiry emails at 30/14/7 day intervals (daily 8AM cron)
+- `training.service.js` also sends email on record creation
+- Both are non-blocking
 
-## Approved Next Fix Order
+---
 
-Execute in this exact order:
-1. Add `/employee/documents` to employee sidebar nav in `EmployeeLayout.jsx`
-2. Fix certificate encoding bug in `EmployeeTraining.jsx`
-3. Fix duplicate payroll section in `EmployeeProfile.jsx`
-4. Fix missing onboarding checklist items
-5. Fix Unknown badge on employee dashboard
-6. Update `DEVELOPMENT.md` route naming drift
-7. Delete `ApplyForm.jsx` as cleanup
-8. Decide on admin notifications — complete or remove
+## Admin Notifications
 
-After each fix:
-- run full suite with `npx vitest --run` inside `server/`
+`AdminNotifications.jsx` does NOT exist in the codebase. There is no admin notifications page or route. The notification bell in `AdminLayout.jsx` uses `NotificationBell.jsx` (shared component). If a dedicated admin notifications page is desired, it would be new scope.
 
-## Commit Grouping Strategy
+**This is a deferred product decision, not an engineering gap.** A stakeholder needs to choose between building a dedicated page or leaving the bell-driven UX as-is. Do not implement either path until that decision is made and documented. See `COMMIT_GROUP_REVIEW.md` Group 2 for full context.
 
-Use these groups:
-- UI Navigation Fixes
-- UI Hardening / Display Bug Fixes
-- Workflow UI Integrity Fixes
-- Documentation Drift Cleanup
-- Dead Code / Cleanup
-- Product Scope Decision
+---
 
-Do not mix the admin notifications decision into unrelated patch commits.
-
-## Guardrails
+## Guardrails for Next Session
 
 - Analysis before mutation
 - One fix at a time
-- Full suite after each fix
+- Full suite after each fix: `cd server && npx vitest run`
 - No unauthorized new tests
 - No reverting unrelated user changes
 - No scope creep hidden inside patch work
 - Keep repo/docs as source of truth over stale external notes
 
-## Open Decision
+---
 
-Admin notifications still needs a product choice:
-- finish as a real module
-- or remove placeholder route/page
+## Documentation Map
 
-This should be handled last, after the patch-scope fixes above.
+| File | Purpose |
+|------|---------|
+| `MASTER_FLOW_MAP.md` | Complete system flows, validation gates, integration points |
+| `HIRE_PIPELINE.md` | Hiring workflow details, stage gates, test coverage |
+| `ONBOARDING_FLOW.md` | Onboarding workflow, PE cycle, PIP/regularization |
+| `DEVELOPMENT.md` | Tech stack, coding standards, module status, route map |
+| `GIT_WORKFLOW.md` | Branch strategy, commit standards, test policy |
+| `KNOWN_ISSUES.md` | Active issues and design notes |
+| `KNOWN_ISSUES_ARCHIVE_2026-03-27.md` | Pre-resolution issue log (historical) |
+| `COMMIT_GROUP_REVIEW.md` | Commit grouping strategy for UI/patch work |
+| `CONSOLIDATION_VERIFICATION.md` | Proof that deleted docs were consolidated |

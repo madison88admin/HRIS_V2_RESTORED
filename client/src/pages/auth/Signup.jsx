@@ -339,8 +339,8 @@ export default function Signup() {
           </div>
         </div>
 
-        {submitError && <p className="mb-4 text-sm text-red-600">{submitError}</p>}
-        {submitSuccess && <p className="mb-4 text-sm text-green-700">{submitSuccess}</p>}
+        {submitError ? <p className="mb-4 text-sm text-red-600">{submitError}</p> : null}
+        {submitSuccess ? <p className="mb-4 text-sm text-green-700">{submitSuccess}</p> : null}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
           {currentSection === 0 && (
@@ -353,7 +353,7 @@ export default function Signup() {
                 />
                 <span>I agree to the terms and conditions</span>
               </label>
-              {errors.agreementAccepted && <p className="text-xs text-red-600">{errors.agreementAccepted.message}</p>}
+              {errors.agreementAccepted ? <p className="text-xs text-red-600">{errors.agreementAccepted.message}</p> : null}
             </div>
           )}
 

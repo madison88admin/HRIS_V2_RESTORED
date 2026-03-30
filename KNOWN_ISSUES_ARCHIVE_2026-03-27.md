@@ -1,9 +1,10 @@
 # Known Issues Archive
 
-**Archived On:** March 28, 2026  
+**Archived On:** March 28, 2026
 **Original Logged Date:** March 27, 2026
+**Archive Status:** ✅ All 10 issues resolved — do not modify this file
 
-This archive preserves the previously tracked known issues list that was fully resolved during the cleanup pass.
+This archive preserves the previously tracked known issues list that was fully resolved during the cleanup pass on March 28, 2026. See `KNOWN_ISSUES.md` for current active issues.
 
 ---
 

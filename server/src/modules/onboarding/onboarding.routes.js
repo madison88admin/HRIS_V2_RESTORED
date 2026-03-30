@@ -20,6 +20,7 @@ import {
   submit90DaySurveyController,
   submit120DaySurveyController,
   resolvePIPController,
+  getActivePIPsController,
 } from './onboarding.controller.js';
 
 const router = express.Router();
@@ -54,6 +55,13 @@ router.get(
 );
 
 // 2. Static POST/PATCH routes (no params) — BEFORE parameterized routes
+router.get(
+  '/pips/active',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  getActivePIPsController
+);
+
 router.post(
   '/backfill-template',
   verifyToken,

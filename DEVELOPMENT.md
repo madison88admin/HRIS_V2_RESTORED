@@ -1,30 +1,41 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.3.0 | **Last Updated:** March 28, 2026  
-**Status:** ✅ Production-Ready | Cross-Module Signals Complete (Sprints 0-5)
+**Version:** v3.3.0 | **Last Updated:** April 2026 (Audit Pass)
+**Status:** ✅ Production-Ready
 
 ---
 
-## 📚 Documentation Navigation
+## Quick Setup
 
-**For complete system overview:**
-→ See `SYSTEM_REFERENCE.md` (sprints status, flows, notification matrix)
+```bash
+# Backend
+cd server
+npm install
+cp .env.example .env
+# Edit .env with your credentials
+npm run dev
+```
 
-**For hiring flow details:**
-→ See `HIRE_PIPELINE.md` (applicant stages, pre-employment gate, hire automation)
-
-**For onboarding workflow:**
-→ See `ONBOARDING_FLOW.md` (phases, PE cycle, PIP/regularization, checklist gates)
-
-**For current system behavior:**
-→ See `SYSTEM_NOW_WORKS.md` (enforcement rules, API snapshots, module status)
-
-**For audit baseline:**
-→ See `SYSTEM_AUDIT_REPORT.md` (March 25 snapshot, integrity checks)
+**Backend runs on:** `http://localhost:5000`
+**Frontend runs on:** `http://localhost:5173` (Vite dev server)
 
 ---
 
-## ✅ System Integrity Status (v3.2.0)
+## Documentation Navigation
+
+| Document | Purpose |
+|----------|---------|
+| `HIRE_PIPELINE.md` | Applicant stages, pre-employment gate, hire automation |
+| `ONBOARDING_FLOW.md` | Phases, PE cycle, PIP/regularization, checklist gates |
+| `MASTER_FLOW_MAP.md` | Complete system flow, validation gates, integration points |
+| `SYSTEM_REFERENCE.md` | High-level current-state reference and sprint status |
+| `VALIDATION_AND_GAPS.md` | Validation status, readiness scoring, remaining backlog |
+| `KNOWN_ISSUES.md` | Active issues and design notes |
+| `GIT_WORKFLOW.md` | Branch naming, PR process, commit standards |
+
+---
+
+## System Integrity Status
 
 All critical data flow validations implemented and verified:
 
@@ -36,73 +47,58 @@ All critical data flow validations implemented and verified:
 - ✅ Training assignment blocked for inactive/terminated employees
 - ✅ Onboarding document-requirements gated by PE approval
 - ✅ Onboarding phase-locked (future phases cannot be completed early)
-- ✅ Cross-module notification signals (Sprints 0-5 complete)
+- ✅ Cross-module notification signals complete
 - ✅ JTI-based JWT blacklist with fail-safe logout
 
 ---
 
-## 🚀 Quick Setup
-
-```bash
-cd server
-npm install
-cp .env.example .env
-# Edit .env with your credentials
-npm run dev
-```
-
-**Backend runs on:** `http://localhost:5000`  
-**Frontend runs on:** `http://localhost:5173` (Vite dev server)
-
----
-
-## 🏗️ Module Structure Template
-
-Each module should follow this standard structure:
+## Module Structure Template
 
 ```
 modules/feature/
   ├── feature.model.js          # Mongoose schema + validation
-  ├── feature.controller.js      # Request handlers + input validation
-  ├── feature.service.js         # Business logic (gates, notifications, integrations)
-  ├── feature.routes.js          # Route definitions + middleware
-  └── feature.test.js (optional) # Unit/integration tests
+  ├── feature.controller.js     # Request handlers + input validation
+  ├── feature.service.js        # Business logic (gates, notifications, integrations)
+  ├── feature.routes.js         # Route definitions + middleware
+  └── feature.test.js (optional)
 ```
 
 ---
 
-## 💾 Source of Truth Policy
+## Source of Truth Policy
 
-**User Model is canonical:**
+**User Model is canonical** (`server/src/modules/auth/user.model.js`):
 - Single source of truth for identity, profile, government IDs, payroll data
 - All runtime services query User with role filters
-- Employee model is legacy/extension-only (seed scripts only)
+- Employee model (`employee.model.js`) is legacy/extension-only (seed scripts only)
 
 **Canonical Field Names (exact case-sensitive):**
 - `governmentIds.philhealth`
 - `emergencyContact.contact`
 
-**Do not introduce alternate spellings.**
+Do not introduce alternate spellings.
 
 ---
 
-## 🔐 Encryption & Data Protection
+## Encryption & Data Protection
 
-**Status:** ✅ Active  
-**Method:** AES-256-CBC (Node.js crypto module)  
+**Status:** ✅ Active
+**Method:** AES-256-CBC (Node.js crypto module)
 **Implementation:** Model-level hooks in `user.model.js`
 
-**Migration History:**
-- One-time backfill completed and archived: `src/scripts/archive/backfillEncryption.done.js`
-- Do not re-run unless explicitly planned
+Encrypted fields:
+- `personalInfo.dateOfBirth`
+- `contactInfo.mainContactNo`
+- `contactInfo.emergencyContactNo`
+- `emergencyContact.contact`
+- `governmentIds.ssn`, `.tin`, `.sss`, `.pagIbig`, `.philhealth`
+- `payrollInfo.accountNumber`, `.basicSalary`
 
 ---
 
-## 📧 Notification Standards
+## Notification Standards
 
 ### Non-Blocking Pattern (Fire-and-Forget)
-
-All cross-module notifications must be non-blocking:
 
 ```javascript
 // CORRECT: Non-blocking, fire-and-forget
@@ -116,27 +112,27 @@ try {
     )
   );
 } catch (err) {
-  logger.error(`Notification error: ${err.message}`); // Log but don't block
+  logger.error(`Notification error: ${err.message}`);
 }
 ```
 
 ### EventKey Deduplication
 
-Use `eventKey` format: `<type>_<id>_<suffix>`
+Format: `<type>_<id>_<suffix>`
 
-Example:
+Examples:
 - `pe_due_soon_<peId>`
 - `survey_due_soon_<userId>_<surveyKey>`
 - `training_expiry_warning_<recordId>_<days>`
 
-Prevents duplicate notifications in same window via unique index on `(userId, eventKey)`.
+Prevents duplicate notifications via unique index on `(userId, eventKey)`.
 
 ---
 
-## 🔄 Cross-Module Integration Points
+## Cross-Module Integration Points
 
 ### Performance Evaluation → Onboarding Sync
-**File:** `server/src/modules/performance/performance.service.js` → `acknowledgePE()`
+**File:** `performance.service.js` → `acknowledgePE()`
 
 On PE acknowledgement:
 1. Corresponding PE checklist item auto-marks completed
@@ -144,14 +140,13 @@ On PE acknowledgement:
 3. If 5th-month PE pass → regularization triggered
 4. If any PE fail → PIP triggered
 
-**Implementation:** Dynamic import prevents circular dependency:
+Uses dynamic import to prevent circular dependency:
 ```javascript
 const { markStepComplete } = await import('../onboarding/onboarding.service.js');
-await markStepComplete(employeeId, `pe-${peType}-acknowledgement`, userId);
 ```
 
 ### Pre-Employment → Onboarding Gate
-**File:** `server/src/modules/preEmployment/preEmployment.service.js` → on approval transition
+**File:** `preEmployment.service.js` → on approval transition
 
 Gate enforces:
 - `document-requirements` checklist step cannot be completed until `PreEmployment.overallStatus === 'approved'`
@@ -159,22 +154,16 @@ Gate enforces:
 
 ---
 
-## 🕐 Scheduler Jobs (Daily at 7 AM)
+## Scheduler Jobs
 
-**File:** `server/src/modules/onboarding/onboardingPEScheduler.js`
-
-Runs every day at 7:00 AM:
-1. **Schedule PEs:** Check all probationary employees for due PE thresholds
-2. **PE Due-Soon:** Notify employees with PE due in T-3 days
-3. **Survey Reminders:** Notify employees with survey due in T-3 days
-
-**Cron Expression:** `0 7 * * *`
+| Job | Schedule | File |
+|-----|----------|------|
+| PE scheduling + due-soon + survey reminders | Daily 7AM | `onboarding/onboardingPEScheduler.js` |
+| Training expiry warnings (30/14/7 days) | Daily 8AM | `jobs/trainingExpiryJob.js` |
 
 ---
 
-## ✉️ Email Standards
-
-### Brevo Integration (Non-Blocking)
+## Email Standards (Brevo)
 
 ```javascript
 import { sendEmail } from '../../utils/email.js';
@@ -187,144 +176,151 @@ try {
     html: '<h1>Email HTML</h1>'
   });
 } catch (err) {
-  logger.error(`Email failed to ${user.email}: ${err.message}`); // Log only
+  logger.error(`Email failed to ${user.email}: ${err.message}`);
 }
 ```
 
-### Test Mode
-In test environments, email sends are mocked automatic:
-- Detection: `process.env.NODE_ENV === 'test'` or `process.env.VITEST === 'true'`
-- Behavior: Logs to logger.info instead of calling Brevo API
-- No quota impact
+In test environments (`NODE_ENV === 'test'` or `VITEST === 'true'`), email sends are mocked.
 
 ---
 
-## 🧪 Testing Standards
+## Testing Standards
 
-### Unit Tests
-- File location: `server/src/tests/unit/`
-- Framework: Vitest
-- Scope: Service functions, utility functions
-
-### Integration Tests
-- File location: `server/src/tests/integration/`
-- Framework: Vitest + Supertest
-- Scope: Full API routes, cross-module flows
-- Current suite status: 22 test files, 140 tests passing
-**Run All Tests:**
+**Framework:** Vitest + Supertest
+**Run all tests:**
 ```bash
 cd server
 npx vitest run
 ```
 
-**Run Specific Suite:**
+**Run specific suite:**
 ```bash
 npx vitest run src/tests/integration/onboarding.test.js
 ```
 
----
-
-## 📋 Recent Releases
-
-**Phase 2.6 (March 2026):**  
-✅ Company email auto-assign | Email notifications | Training expiry cron | Offboarding fixes
-
-**Phase 2.4 (March 2026):**  
-✅ JWT JTI blacklist | Token revocation on logout | Fail-safe session logic
-
-**Phase 2.3 (March 2026):**  
-✅ Centralized error responses | Safe error message handling
-
-**Earlier Phases (2.0-2.2):**  
-✅ Core HRIS/ATS | Hire pipeline | Pre-employment | Performance | Onboarding | Requests
+**Current suite status:** ✅ 22 test files, 140 tests passing
 
 ---
 
 ## Module Implementation Status
 
-| Module | Status | Notes |
-|--------|--------|-------|
-| auth | ✅ Complete | JWT + JTI blacklist, Supabase Auth integration |
-| applications | ✅ Complete | Stage transitions, pre-employment gate, hire activation |
-| jobs | ✅ Complete | CRUD + slot management |
-| interviews | ✅ Complete | Scheduling, stage gates, email notifications |
-| preEmployment | ✅ Complete | Item approval, override guard (no file → no approve) |
-| employees | ✅ Complete | Profile updates, status management |
-| performance | ✅ Complete | PE workflow, acknowledgement, threshold enforcement, PIP/regularization |
-| training | ✅ Complete | CRUD + expiry cron notifications |
-| onboarding | ✅ Complete | Checklist gates, phase logic, PE/survey integration, 32-item template |
-| offboarding | ✅ Complete | Admin-driven, auto-terminates on completion |
-| requests | ✅ Complete | Submit + review workflow |
-| inquiries | ✅ Complete | Public submission + admin review |
-| announcements | ✅ Complete | Admin CRUD + employee feed + read tracking |
-| notifications | ✅ Complete | In-app notifications + bell UI |
-| reports | ✅ Complete | Filtering, exports (CSV/PDF) |
-| logs | ✅ Complete | Activity audit + export |
-| upload | ✅ Complete | Multer + Supabase Storage |
-| admins | ✅ Complete | Admin account management |
+| Module | Backend | Frontend | Notes |
+|--------|---------|----------|-------|
+| auth | ✅ Complete | ✅ Complete | JWT + JTI blacklist, Supabase Auth |
+| applications | ✅ Complete | ✅ Complete | Stage transitions, pre-employment gate, hire automation |
+| jobs | ✅ Complete | ✅ Complete | CRUD + slot management + auto-close |
+| interviews | ✅ Complete | ✅ Complete | Scheduling, stage gates, email notifications, timezone picker |
+| preEmployment | ✅ Complete | ✅ Complete | Item approval, override guard, applicant upload UI |
+| employees | ✅ Complete | ✅ Complete | Profile updates, status management |
+| performance | ✅ Complete | ✅ Complete | PE workflow, acknowledgement, threshold enforcement, PIP/regularization |
+| training | ✅ Complete | ✅ Complete | CRUD + expiry cron + employee-facing email notifications |
+| onboarding | ✅ Complete | ✅ Complete | Checklist gates, phase logic, PE/survey integration, 32-item template |
+| offboarding | ✅ Complete | ✅ Complete | Admin-driven, auto-terminates on completion |
+| requests | ✅ Complete | ✅ Complete | Submit + review workflow + email automation |
+| inquiries | ✅ Complete | ✅ Complete | Public submission + admin review + in-app notifications |
+| announcements | ✅ Complete | ✅ Complete | Admin CRUD + employee feed + read tracking + notification fan-out |
+| notifications | ✅ Complete | ✅ Complete | In-app notifications + bell UI in Navbar |
+| reports | ✅ Complete | ✅ Complete | Filtering, exports (CSV/PDF), Chart.js |
+| logs | ✅ Complete | ✅ Complete | Activity audit + export |
+| upload | ✅ Complete | ✅ Complete | Multer + Supabase Storage |
+| admins | ✅ Complete | ✅ Complete | Admin account management |
+| settings | ✅ Complete | ✅ Complete | Singleton settings model, public GET, admin PATCH |
 
 ---
 
-## Frontend Page Structure
+## Frontend Route Map (Actual — from AppRouter.jsx)
 
-**Public Routes:**
-- `/` → Job listing
-- `/apply/:jobId` → Application form
-- `/contact-us` → Inquiry form
+**Public Routes (wrapped in PublicOnlyRoute — redirects logged-in users):**
+- `/` → `Home.jsx`
+- `/jobs` → `JobBoard.jsx`
+- `/careers` → `Careers.jsx`
+- `/about-us` → `AboutUs.jsx`
+- `/contact-us` → `ContactUs.jsx`
+- `/meeting-calendar` → `MeetingCalendar.jsx`
 
 **Auth Routes:**
-- `/login` → Login page
-- `/signup` → Applicant registration
+- `/login` → `Login.jsx`
+- `/signup` → `Signup.jsx` ← **Note: `/register` is NOT a valid route**
+- `/pending` → `PendingApproval.jsx`
 
-**Applicant Routes:**
-- `/applicant/dashboard` → Applicant dashboard
-- `/applicant/applications` → My applications
-- `/applicant/interviews` → My interviews
-- `/applicant/pre-employment` → Pre-employment checklist
+**Applicant Routes (role: applicant):**
+- `/applicant/dashboard` → `ApplicantDashboard.jsx`
+- `/applicant/applications` → `MyApplications.jsx`
+- `/applicant/saved-jobs` → `ApplicantSavedJobs.jsx`
+- `/applicant/interview` → `ApplicantInterviews.jsx`
+- `/applicant/pre-employment` → `ApplicantPreEmployment.jsx` (conditional nav)
+- `/applicant/browse-jobs` → `JobBoard.jsx`
 
-**Employee Routes:**
-- `/employee/dashboard` → Employee dashboard
-- `/employee/profile` → Profile & settings
-- `/employee/onboarding` → Onboarding checklist
-- `/employee/performance` → PE feedback
-- `/employee/requests` → Requests
-- `/employee/announcements` → Announcements
+**Employee Routes (role: employee):**
+- `/employee/dashboard` → `EmployeeDashboard.jsx`
+- `/employee/profile` → `EmployeeProfile.jsx`
+- `/employee/announcements` → `EmployeeAnnouncements.jsx`
+- `/employee/contact-hr` → `EmployeeContactHR.jsx`
+- `/employee/documents` → `EmployeeDocuments.jsx` ✅ (in sidebar)
+- `/employee/training` → `EmployeeTraining.jsx`
+- `/employee/performance` → `EmployeePerformance.jsx`
+- `/employee/settings` → `EmployeeSettings.jsx`
+- `/employee/onboarding` → `EmployeeOnboarding.jsx`
 
-**Admin Routes:**
-- `/admin/dashboard` → Admin dashboard
-- `/admin/applicants` → ATS board
-- `/admin/jobs` → Job management
-- `/admin/interviews` → Interview scheduling
-- `/admin/pre-employment` → Pre-employment review
-- `/admin/employees` → Employee list
-- `/admin/onboarding` → Onboarding board
-- `/admin/performance` → PE management + PIP control
-- `/admin/training` → Training records
-- `/admin/requests` → Request review
-- `/admin/announcements` → Announcement management
-- `/admin/reports` → Dashboards
-- `/admin/logs` → Activity audit
+**Admin Routes (roles: admin, super-admin, hr):**
+- `/admin/dashboard` → `AdminDashboard.jsx`
+- `/admin/jobs` → `AdminJobs.jsx`
+- `/admin/applicants` → `AdminApplicants.jsx`
+- `/admin/ats` → `AdminATS.jsx`
+- `/admin/employees` → `AdminEmployees.jsx`
+- `/admin/interviews` → `AdminInterviews.jsx`
+- `/admin/training` → `AdminTraining.jsx`
+- `/admin/performance` → `AdminPerformance.jsx`
+- `/admin/offboarding` → `AdminOffboarding.jsx`
+- `/admin/onboarding` → `AdminOnboarding.jsx`
+- `/admin/pips` → `AdminPIPs.jsx`
+- `/admin/regularization` → `AdminRegularization.jsx`
+- `/admin/reports` → `AdminReports.jsx`
+- `/admin/announcements` → `AdminAnnouncements.jsx`
+- `/admin/admins` → `AdminList.jsx`
+- `/admin/requests` → `AdminRequests.jsx`
+- `/admin/inquiries` → `AdminInquiries.jsx`
+- `/admin/pre-employment` → `AdminPreEmployment.jsx`
+- `/admin/logs` → `AdminActivityLogs.jsx`
+- `/admin/onboarding-surveys` → `AdminOnboardingSurveys.jsx`
+- `/admin/settings` → `AdminSettings.jsx`
 
 ---
 
-## Critical Enforcement Points (Coding)
+## Admin Sidebar Navigation (Actual — from AdminLayout.jsx)
+
+**Recruitment section:**
+- Jobs, Applicants, Pre-Employment, ATS Pipeline, Interviews
+
+**Workforce section:**
+- Employees, Onboarding, Training, Performance, Onboarding Surveys, Active PIPs, Regularization
+
+**Admin section:**
+- Admin List, Requests, Inquiries, Offboarding, Activity Logs, Announcements, Reports, Settings
+
+---
+
+## Employee Sidebar Navigation (Actual — from EmployeeLayout.jsx)
+
+Dashboard, My Profile, Announcements, Contact HR, Training, Performance, Onboarding, Settings, Documents
+
+---
+
+## Coding Standards
 
 ### 1. Error Responses Must Be Strings
 ```javascript
 // ✅ CORRECT
 res.status(400).json({ error: 'Employee not found' });
-
 // ❌ WRONG
 res.status(400).json({ error: new Error('Employee not found') });
 ```
 
-### 2. No Console.log (Backend)
+### 2. No Console.log (Backend or Frontend)
 ```javascript
-// ✅ CORRECT
+// ✅ CORRECT (backend)
 logger.info('Event occurred');
-logger.error('Error message');
-
-// ❌ WRONG
+// ❌ WRONG (App.jsx currently violates this — see KNOWN_ISSUES.md)
 console.log('Event occurred');
 ```
 
@@ -332,17 +328,14 @@ console.log('Event occurred');
 ```javascript
 // ✅ CORRECT
 const { data } = await api.get('/api/employees');
-
 // ❌ WRONG
 const data = await fetch('/api/employees').then(r => r.json());
-const data = await axios.get('/api/employees');
 ```
 
 ### 4. Ternary Only (No && in JSX)
 ```javascript
 // ✅ CORRECT
 {isLoading ? <LoadingSpinner /> : <Content />}
-
 // ❌ WRONG
 {isLoading && <LoadingSpinner />}
 ```
@@ -351,403 +344,41 @@ const data = await axios.get('/api/employees');
 ```javascript
 // ✅ MUST HAVE
 import React from 'react';
-export const MyComponent = () => { ... };
-
-// ❌ MISSING
-export const MyComponent = () => { ... };  // React not imported
 ```
 
 ---
 
-## Git Workflow
-
-See `GIT_WORKFLOW.md` for:
-- Branch naming conventions
-- PR process
-- Commit message standards
-- Code review checkpoints
-
----
-
-## Next Priority Tasks
-
-1. 🔄 Phase 3: Advanced analytics + reporting dashboards (optional backlog)
-2. 🔄 Phase 4: Mobile app extension (optional backlog)
-3. 🔄 Continued hardening: Additional module tests, edge case coverage
-
----
-
-**Questions?** Review the relevant document:
-- System flow → `SYSTEM_REFERENCE.md` or `HIRE_PIPELINE.md` or `ONBOARDING_FLOW.md`
-- Coding standards → This file  
-- Release/branch workflow → `GIT_WORKFLOW.md`
-
-
----
-
-## Current Module Flow and Progress (March 2026)
-
-This section reflects the currently implemented runtime behavior and is intended as the canonical progress snapshot.
-
-### Flow Summary by Module
-
-| Module | Status | Key Prerequisites/Gates | Key Side Effects |
-|---|---|---|---|
-| `auth` | ✅ Implemented | Valid email, password rules, JWT | Token issuance, role-based access |
-| `applications` | ✅ Implemented | Strict transition map; `offer -> hired` only; pre-employment approval required | Stage history, interview lifecycle, hire activation, rejection/welcome emails (non-blocking) |
-| `jobs` | ✅ Implemented | Job status enum (`draft/active/paused/closed`) | CRUD + slot decrement on hire now implemented and active |
-| `interviews` | ✅ Implemented | Admin-driven schedule/status | Interview scheduling flow complete with timezone picker UI and outbound applicant email on create/schedule (non-blocking) |
-| `preEmployment` | ✅ Implemented | Required item approvals and `overallStatus === approved` before hire | Gate for hire path; no applicant email on review result |
-| `employees` | ✅ Implemented | Auth + role checks | Profile/doc updates, status updates |
-| Employee Portal (self-svc) | ✅ DONE | EmployeeDocuments.jsx complete with payroll read-only view. EmployeeProfile.jsx all fields wired and saving correctly. |
-| `performance` | ✅ Implemented | Workflow status progression (`self-rating -> supervisor-rating -> acknowledged`) | Full PE notifications: in-app + non-blocking emails (create, self-rating submit, supervisor completion, acknowledgement) with threshold/disposition enforcement |
-| `training` | ✅ Implemented | Admin CRUD + expiry metadata | Cron reminders (admin-facing email); no employee-facing expiry email yet |
-| `offboarding` | ✅ Complete | Admin-only process steps | Offboarding records, in-app notifications, and auto-termination flow complete |
-| `onboarding` | ✅ Implemented | Admin/HR role-gated access + employee status visibility | Auto-checklist on hire, admin overview/summary API, checklist milestone update + audit logging, admin onboarding board |
-| `requests` | ✅ Implemented | Employee submit + admin review | Email automation complete — employee notified on approval and denial. |
-| `inquiries` | ✅ DONE | Public submit + admin review flow | Backend + frontend complete. Admin inbox, public form, routes wired. In-app notifications to admin/HR on new submission (non-blocking). |
-| `announcements` | ✅ Implemented | Auth required for reads; audience, priority, active-state filters | Admin CRUD + search/filter/pagination, employee published feed, read tracking (`readBy` + `markAsRead`), in-app notification fan-out |
-| `notifications` | ✅ Implemented | User-scoped reads/writes | In-app notifications with bell UI wired in Navbar |
-| `reports` | ✅ Implemented | Date/department filters | Dashboard and exports (CSV/PDF), no scheduled email delivery |
-| `logs` | ✅ Implemented | Admin/HR access | Activity audit retrieval/export |
-| `upload` | ✅ Implemented | Multer validation + Supabase config | File persistence and URL handling |
-| `admins` | ✅ Implemented | Super-admin for management routes | Admin account management; evaluator list for PE |
-
-### Frontend Flow Areas to Backend Mapping
-
-- `client/src/pages/public/*` -> `jobs`, `applications`, `upload`, `interviews` (availability)
-- `client/src/pages/auth/*` -> `auth`
-- `client/src/pages/applicant/*` -> `applications`, `preEmployment`, `interviews`, `notifications`
-- `client/src/pages/admin/*` -> `applications`, `jobs`, `interviews`, `employees`, `onboarding`, `preEmployment`, `performance`, `reports`, `logs`, `training`, `offboarding`, `requests`, `announcements`, `admins`
-- `client/src/pages/employee/*` -> `employees`, `onboarding`, `performance`, `requests`, `training`, `announcements`, `notifications`
-
-### Priority Completion Status
-
-| Priority | Task | Status | Notes |
-|---|---|---|---|
-| #3 | Contact routing refactor (Inquiry → Contact Us) | ✅ CLOSED | Route `/contact-us` wired, InquiryForm.jsx → ContactUs.jsx |
-| #4 | Employee Portal Phase 1 | ✅ CLOSED | EmployeeDocuments & EmployeeProfile fully wired |
-| #5 | Training module: certificate upload + expiry notifications | ✅ CLOSED | AdminTraining.jsx UI + training.service.js notify helper |
-| #6 | Reports: byDepartment aggregation fix + filter refetch | ✅ CLOSED | Aggregation fixed with $ifNull fallback; filter changes now retrigger fetch; Chart.js wired |
-| #7 Part 1 | Settings backend: singleton module scaffold | ✅ CLOSED | Model, service, controller, routes created + server.js wired |
-| #7 Part 2 | Settings frontend: AdminSettings.jsx | ✅ CLOSED | GET/PATCH /api/settings wired; admin password change section added with validation/toast/loading |
-| #8 | Settings: Wire public pages to settings data | ✅ CLOSED | GET /api/settings is public; ContactUs.jsx fetches settings and replaces hardcoded values with loading + fallback |
-| #9 | Interviews: outbound email + timezone picker completion | ✅ CLOSED | Applicant email notifications on interview create/schedule are active; schedule modal timezone dropdown implemented |
-| #10 | Performance: complete workflow notifications + threshold enforcement | ✅ CLOSED | Added non-blocking step emails (self-rating submit, supervisor completion, acknowledgement) and acknowledged-stage pass/fail disposition enforcement |
-| #11 | System Integrity: Interview stage gate | ✅ CLOSED | Stage gate added to createInterview() — blocks scheduling for applicants not at 'interview'/'offer'/'hired' stages |
-| #12 | System Integrity: Offboarding auto-terminate | ✅ CLOSED | Auto-termination added to offboarding.service.js — sets isActive=false, terminatedAt on completion (non-blocking) |
-| #13 | System Integrity: Duplicate PE prevention | ✅ CLOSED | Duplicate check added to createPerformanceEvaluation() — prevents multiple active PEs of same type per employee |
-| #14 | System Integrity: PE classification validation | ✅ CLOSED | Classification validation added — Probationary→1st/3rd/5th-month; Regular→annual enforcement |
-| #15 | System Integrity: Training active status filter | ✅ CLOSED | Active status check added to createTraining() — blocks assignment to inactive/terminated employees |
-
-### Current Known Gaps & Notes to Fix
-
-1. **Employee Settings and Onboarding initial rollout completed** — Employee routes/pages are now wired and persist data to user profile.
-2. **Email coverage expansion** — Add employee-facing training expiry reminders and optional feedback workflow emails.
-3. **Onboarding workflow depth (future enhancement)** — Core admin/HR visibility and checklist automation are complete; optional depth can extend to equipment/system-access sub-checklists and SLA analytics.
-  - Note: `officeSystems` is treated as a controller-level sub-item signal and is not persisted as a separate checklist milestone.
-4. **Offboarding automation depth** — Complete system-access revocation checklist with explicit ownership and completion logs.
-
-**SYSTEM INTEGRITY COMPLETE** — All critical data flow validations implemented:
-  - Interview scheduling gated by applicant stage
-  - Offboarding completion cascades to employee termination
-  - PE duplicate prevention by type per employee
-  - PE classification rules enforced (Probationary vs Regular)
-  - Training assignment blocked for inactive/terminated employees
-  - Login and employee list filtering consistent with isActive/terminatedAt
-
----
-
-## Module Template
-
-Each module should follow this structure:
-
-```
-modules/feature/
-  ├── feature.model.js          # Mongoose schema
-  ├── feature.controller.js      # Request handlers
-  ├── feature.service.js         # Business logic
-  ├── feature.routes.js          # Route definitions
-  └── feature.test.js            # Tests
-```
-
-### Example: Job Module
-
-**job.model.js** — Define schema with validation
-```javascript
-const jobSchema = new mongoose.Schema({ ... });
-export default mongoose.model('Job', jobSchema);
-```
-
-**job.service.js** — Business logic layer
-```javascript
-export const getJobs = async (filters) => {
-  return Job.find(filters).populate('postedBy');
-};
-```
-
-**job.controller.js** — Handle HTTP requests
-```javascript
-export const listJobs = async (req, res, next) => {
-  try {
-    const jobs = await getJobs({ status: 'active' });
-    res.json(jobs);
-  } catch (error) {
-    next(error);
-  }
-};
-```
-
-**job.routes.js** — Define endpoints
-```javascript
-router.get('/', listJobs);
-router.post('/', verifyToken, requireRole('admin'), createJob);
-```
-
----
-
-## API Patterns
-
-### Protected Route
-```javascript
-router.patch(
-  '/:id/stage',
-  verifyToken,          // JWT required
-  requireRole('admin'), // Role check
-  updateApplicationStage
-);
-```
-
-### Pagination
-```javascript
-const { page = 1, limit = 10 } = req.query;
-const skip = (page - 1) * limit;
-const items = await Model.find().skip(skip).limit(limit);
-```
-
-### Error Handling
-```javascript
-export const errorHandler = (err, req, res, next) => {
-  if (err.name === 'ValidationError') {
-    return res.status(400).json({ error: err.message });
-  }
-  res.status(err.status || 500).json({ error: err.message });
-};
-```
-
-### Response Contract Pattern
-
-Keep API contracts stable and frontend-safe.
-
-```javascript
-return res.status(200).json({
-  success: true,
-  data,
-});
-```
-
-For failures, return string errors or pass to next(error) from controllers.
-
----
-
-## Testing
-
-Run tests:
-```bash
-npm test
-npm run test:coverage
-```
-
-### Unit Test Example
-```javascript
-import { describe, it, expect } from 'vitest';
-import { getJobs } from '../job.service.js';
-
-describe('Job Service', () => {
-  it('should return active jobs', async () => {
-    const jobs = await getJobs({ status: 'active' });
-    expect(jobs).toBeInstanceOf(Array);
-  });
-});
-```
-
-### Integration Test (with Supertest)
-```javascript
-import request from 'supertest';
-import app from '../../server.js';
-
-describe('GET /api/jobs', () => {
-  it('should return list of jobs', async () => {
-    const res = await request(app).get('/api/jobs');
-    expect(res.status).toBe(200);
-    expect(res.body).toBeInstanceOf(Array);
-  });
-});
-```
-
----
-
-## Encryption & Security
-
-### Encrypt Sensitive Fields
-```javascript
-import { encrypt } from '../../utils/encrypt.js';
-
-const isEncrypted = (value) => typeof value === 'string' && value.includes(':');
-
-if (this.isModified('governmentIds.sss') && this.governmentIds?.sss && !isEncrypted(this.governmentIds.sss)) {
-  this.governmentIds.sss = encrypt(this.governmentIds.sss);
-}
-```
-
-Always guard against double-encryption when updating existing rows.
-
-### JWT Token
-```javascript
-import { signToken, verifyTokenUtil } from '../../utils/jwt.js';
-
-const token = signToken({ id: user._id, role: user.role });
-const decoded = verifyTokenUtil(token);
-```
-
-### Rate Limiting
-```javascript
-import { apiLimiter, loginLimiter } from '../../middleware/rateLimiter.js';
-
-router.post('/login', loginLimiter, handleLogin);
-router.use(apiLimiter);
-```
-
----
-
-## MongoDB & TTL Indexes
-
-### View Indexes
-```bash
-# In MongoDB Compass or Atlas Shell
-db.applicants.getIndexes()
-```
-
-### Promote Applicant to Employee
-```javascript
-await Applicant.findByIdAndUpdate(
-  applicantId,
-  {
-    isEmployee: true,
-    $unset: { deletedAt: '' }
-  }
-);
-```
-
-The TTL index will no longer apply after this.
-
----
-
-## Logging
-
-```javascript
-import { logger } from '../../utils/logger.js';
-
-logger.info('User logged in');
-logger.error('Database connection failed');
-logger.warn('Deprecated API endpoint');
-logger.debug('Trace information');
-```
-
-Logs are written to `logs/` directory.
+## Pre-Merge Checklist
+
+1. Changed files list reviewed and matches declared task scope
+2. Canonical field-name scan run; no bad forms present
+3. API response shape matches `{ success: true, data, total, page, totalPages }` for paginated endpoints
+4. No `console.log` in production paths; Winston logger used
+5. Email calls are non-blocking and wrapped in try/catch
+6. `npm audit` findings reviewed
+7. Commit message follows Conventional Commits
 
 ---
 
 ## Environment Variables
-
-All secrets go in `.env` — NEVER commit this file.
 
 ```
 NODE_ENV=development
 MONGO_URI=mongodb+srv://...
 JWT_SECRET=...
 ENCRYPTION_KEY=...
-```
-
-Validate on startup with a config file:
-
-```javascript
-const requiredVars = ['MONGO_URI', 'JWT_SECRET'];
-requiredVars.forEach(v => {
-  if (!process.env[v]) throw new Error(`Missing ${v}`);
-});
+SUPABASE_URL=...
+SUPABASE_SERVICE_KEY=...
+FRONTEND_URL=http://localhost:5173
 ```
 
 ---
 
-## Common Tasks
+## Known Gaps (Non-Blocking Backlog)
 
-### Add a New Module
-
-1. Create folder `modules/feature/`
-2. Create `feature.model.js` (schema)
-3. Create `feature.service.js` (logic)
-4. Create `feature.controller.js` (handlers)
-5. Create `feature.routes.js` (endpoints)
-6. Import routes in `server.js`
-
-### Add Service Query Safely (User-first)
-
-1. Import User model from modules/auth/user.model.js
-2. Add role filter to every query when targeting employees/admins/applicants
-3. Preserve canonical field names for sensitive paths
-4. Ensure responses follow `{ success, data }` pattern
-
-Example:
-
-```javascript
-const employees = await User.find({ role: 'employee', isActive: true })
-  .select('-password')
-  .lean();
-```
-
-### Debug a Route
-
-1. Add breakpoint in controller
-2. Run `npm run dev` (with nodemon)
-3. VS Code debugger will pause
-4. Inspect variables in Debug pane
-
-### Test Database Locally
-
-Use MongoDB Compass — connect to your local MongoDB:
-```
-mongodb://localhost:27017/hris_v2_dev
-```
-
-### Verify Canonical Sensitive Keys
-
-Use case-sensitive search before merging model changes:
-
-```powershell
-Get-ChildItem -Path server/src -Recurse -File |
-  Select-String -Pattern "philHealth|governmentIds\.philhealth|emergencyContact\.phone|emergencyContact\.contact" -CaseSensitive
-```
-
-Interpretation guide:
-
-- Any hit on `philHealth` or `emergencyContact.phone` must be fixed before merge.
-- If backend-sensitive files changed and you see no hit for `governmentIds.philhealth` or `emergencyContact.contact`, investigate for missing canonical paths.
-
-### Pre-Merge Checklist
-
-Run this checklist before every merge:
-
-1. Changed files list is reviewed and matches the declared task scope.
-2. Canonical field-name scan is run; no bad forms are present, and correct forms are present where relevant.
-3. API response shape matches `{ success: true, data, total, page, totalPages }` for paginated endpoints.
-4. No `console.log` remains in production paths; Winston logger is used.
-5. Email calls are non-blocking and wrapped in try/catch.
-6. `npm audit` findings are reviewed.
-7. Commit message follows Conventional Commits.
+1. Phase 3: Advanced analytics + reporting dashboards (optional backlog)
+2. Phase 4: Mobile app extension (optional backlog)
 
 ---
 
 *Sprint 1+ Development Guide for Madison 88 HRIS/ATS*
-
-

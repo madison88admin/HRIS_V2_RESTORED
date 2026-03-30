@@ -110,6 +110,16 @@ const sendFailDispositionNotifications = (pe) => {
         })
       }
 
+      // In-app notification to employee (pe_rejected — 20/20 signal coverage)
+      await createNotificationSafe({
+        userId: pe.employeeId,
+        type: 'pe_rejected',
+        title: 'Performance Evaluation — Action Required',
+        message: `Your ${getEvaluationTypeLabel(pe.evaluationType)} evaluation received a Fail disposition. Please contact HR for next steps.`,
+        link: '/employee/performance',
+        eventKey: buildNotificationEventKey('pe_rejected', pe._id, 'employee'),
+      })
+
       const recipients = await User.find({
         role: { $in: ['admin', 'super-admin', 'hr'] }
       }).select('_id').lean()

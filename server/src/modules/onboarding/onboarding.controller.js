@@ -16,6 +16,7 @@ import {
   submit90DaySurvey,
   submit120DaySurvey,
   resolvePIP,
+  getActivePIPs,
 } from './onboarding.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
@@ -478,6 +479,22 @@ export const resolvePIPController = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: updated,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route GET /api/onboarding/pips/active
+ * @desc Admin/HR list all employees with an active PIP (pip.active === true)
+ */
+export const getActivePIPsController = async (req, res, next) => {
+  try {
+    const pips = await getActivePIPs();
+    return res.status(200).json({
+      success: true,
+      data: pips,
     });
   } catch (error) {
     return next(error);

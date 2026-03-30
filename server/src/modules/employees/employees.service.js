@@ -1,4 +1,5 @@
 import User from '../auth/user.model.js';
+import { EMPLOYMENT_STATUS_VALUES } from '../auth/user.model.js';
 import { encrypt, decrypt } from '../../utils/encrypt.js';
 import { logger } from '../../utils/logger.js';
 import { getSupabaseClient } from '../../config/supabase.js';
@@ -106,6 +107,15 @@ export const getEmployees = async (query = {}) => {
         { employmentType },
         { classification: employmentType },
       ];
+    }
+
+    if (query.employmentStatus) {
+      // Validated against the model enum — if a new status is added to user.model.js,
+      // this guard updates automatically via the imported EMPLOYMENT_STATUS_VALUES constant.
+      if (EMPLOYMENT_STATUS_VALUES.includes(query.employmentStatus)) {
+        filter.employmentStatus = query.employmentStatus;
+      }
+      // Invalid values are silently ignored — returns all employees without the filter
     }
 
     // Text search - name or email
