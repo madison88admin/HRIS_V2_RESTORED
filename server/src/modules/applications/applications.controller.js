@@ -363,7 +363,8 @@ export const updateStageController = async (req, res, next) => {
           'stage_changed',
           'Application Update',
           `Your application for ${applicant.jobId?.title || 'a position'} has moved to ${newStage}`,
-          '/applicant/applications'
+          '/applicant/applications',
+          `stage_changed_${applicant.userId}_${applicant._id ?? id}`
         );
       }
     } catch (notifErr) {

@@ -329,16 +329,30 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
         'preemployment_reviewed',
         'Your pre-employment was approved',
         'All pre-employment requirements are approved. Onboarding can proceed.',
-        '/employee/onboarding'
+        '/employee/onboarding',
+        `preemployment_reviewed_${record.userId}_${record._id}`
       ).catch((notifErr) =>
         logger.error(`Pre-employment employee notification failed: ${notifErr.message}`)
       );
 
       // Optional: mark onboarding step complete if exists
       import('../onboarding/onboarding.service.js')
-        .then(({ markStepComplete }) =>
-          markStepComplete(record.userId, 'document-requirements', record.userId?.toString())
-        )
+        .then(async ({ markStepComplete }) => {
+          const user = await User.findById(record.userId)
+            .select('onboardingChecklist')
+            .lean();
+
+          const hasDocumentRequirementsStep = Array.isArray(user?.onboardingChecklist) &&
+            user.onboardingChecklist.some((step) => step.key === 'document-requirements');
+
+          if (!hasDocumentRequirementsStep) return;
+
+          return markStepComplete(
+            record.userId,
+            'document-requirements',
+            record.userId?.toString()
+          );
+        })
         .catch((syncErr) =>
           logger.error(`Pre-employment -> onboarding sync failed: ${syncErr.message}`)
         );

@@ -10,6 +10,8 @@ import {
 import { logger } from '../../utils/logger.js';
 import { sendRejectionEmail, sendWelcomeEmail } from '../../utils/email.js';
 
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const createError = (status, message) => {
   const err = new Error(message);
   err.status = status;
@@ -61,9 +63,10 @@ const generateUniqueCompanyEmail = async (applicant, user) => {
   while (true) {
     const localPart = suffix === 1 ? baseLocal : `${baseLocal}${suffix}`;
     const candidate = `${localPart}@${COMPANY_EMAIL_DOMAIN}`;
+    const escapedCandidate = escapeRegex(candidate);
 
     const existing = await User.findOne({
-      'contactInfo.companyEmail': { $regex: new RegExp(`^${candidate}$`, 'i') }
+      'contactInfo.companyEmail': { $regex: new RegExp(`^${escapedCandidate}$`, 'i') }
     })
       .select('_id')
       .lean();
@@ -153,9 +156,10 @@ export const getApplications = async (filters = {}, pagination = {}) => {
     if (jobId) query.jobId = jobId;
     if (stage) query.stage = stage;
     if (search) {
+      const escapedSearch = escapeRegex(search);
       query.$or = [
-        { fullName: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
+        { fullName: { $regex: escapedSearch, $options: 'i' } },
+        { email: { $regex: escapedSearch, $options: 'i' } },
       ];
     }
     if (email) {
@@ -369,9 +373,10 @@ export const updateStage = async (
 
       // Fallback to email lookup (case-insensitive)
       if (!userToActivate) {
+        const escapedApplicantEmail = escapeRegex(applicant.email);
         userToActivate = await User.findOne({
           email: {
-            $regex: new RegExp(`^${applicant.email}$`, 'i')
+            $regex: new RegExp(`^${escapedApplicantEmail}$`, 'i')
           }
         })
       }

@@ -22,14 +22,14 @@ export const getAvailabilityController = async (req, res, next) => {
 
 export const createInterviewController = async (req, res, next) => {
   try {
-    const { applicantEmail, scheduledAt, timezone, receiverName, adminId, jobId } = req.body;
+    const { applicantEmail, scheduledAt, timezone, receiverName, jobId } = req.body;
 
     const interview = await interviewService.createInterview({
       applicantEmail,
       scheduledAt,
       timezone,
       receiverName,
-      adminId,
+      adminId: req.user.id,
       jobId,
     });
 
@@ -52,7 +52,8 @@ export const createInterviewController = async (req, res, next) => {
           'interview_scheduled',
           'Interview Scheduled',
           `Your interview is scheduled for ${interviewDate}`,
-          '/applicant/applications'
+          '/applicant/applications',
+          `interview_scheduled_${applicant.userId}_${interview._id}`
         );
         }
       }

@@ -62,7 +62,8 @@ export const createInquiry = async (data) => {
             'new_inquiry',
             'New Inquiry Received',
             inquiry.subject,
-            '/admin/inquiries'
+            '/admin/inquiries',
+            'inquiry_update'
           )
         )
       )

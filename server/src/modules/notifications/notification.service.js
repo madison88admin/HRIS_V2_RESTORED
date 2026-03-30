@@ -7,29 +7,44 @@ export const createNotification = async (
   title,
   message,
   link,
-  eventKey = null
+  eventKey
 ) => {
   try {
+    if (!eventKey || typeof eventKey !== 'string' || !eventKey.trim()) {
+      throw new Error(`eventKey is required for notification type "${type}"`);
+    }
+
     const notification = await Notification.create({
       userId,
       type,
       title,
       message,
       link,
-      eventKey: eventKey || null,
+      eventKey: eventKey.trim(),
     });
     return notification;
   } catch (err) {
-    logger.error('Create notification error:', err);
+    if (err?.code === 11000) {
+      logger.warn(`Notification deduped for user ${userId} with eventKey ${eventKey}`);
+    } else {
+      logger.error('Create notification error:', err);
+    }
     throw err;
   }
 };
 
 // Object-style safe helper for compatibility (e.g. offboarding)
 export const createNotificationSafe = async ({
-  userId, type, title, message, link, eventKey = null
+  userId, type, title, message, link, eventKey
 }) => {
-  return createNotification(userId, type, title, message, link, eventKey);
+  try {
+    return await createNotification(userId, type, title, message, link, eventKey);
+  } catch (err) {
+    if (err?.code === 11000) {
+      return null;
+    }
+    throw err;
+  }
 };
 
 export const createBulkNotifications = async (

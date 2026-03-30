@@ -1,9 +1,10 @@
 import express from 'express';
 import * as employeeController from './employees.controller.js';
 import { verifyToken, requireRole } from '../../middleware/auth.js';
-import User from '../auth/user.model.js';
 import {
   getEmployeeDocsController,
+  getMyDocsController,
+  uploadMyDocController,
   uploadEmployeeDocController,
   deleteEmployeeDocController,
   uploadMiddleware,
@@ -53,26 +54,13 @@ router.delete(
   deleteEmployeeDocController
 );
 
-router.get(
+router.get('/me/documents', verifyToken, getMyDocsController);
+
+router.post(
   '/me/documents',
   verifyToken,
-  async (req, res, next) => {
-    try {
-      const employeeId = req.user.id;
-      const user = await User.findById(employeeId)
-        .select('documents').lean();
-      if (!user)
-        return res.status(404).json({
-          error: 'Employee not found',
-        });
-      res.status(200).json({
-        success: true,
-        data: { documents: user.documents ?? [] },
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+  uploadMiddleware,
+  uploadMyDocController
 );
 
 // IDP routes (Sprint 3) — BEFORE /:id catch-all to avoid shadowing

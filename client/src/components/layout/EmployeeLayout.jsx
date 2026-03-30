@@ -23,11 +23,11 @@ const navigationItems = [
   { label: 'My Profile', path: '/employee/profile', icon: User },
   { label: 'Announcements', path: '/employee/announcements', icon: Bell },
   { label: 'Contact HR', path: '/employee/contact-hr', icon: MessageSquare },
-  { label: 'Documents', path: '/employee/documents', icon: FileText },
   { label: 'Training', path: '/employee/training', icon: GraduationCap },
   { label: 'Performance', path: '/employee/performance', icon: BarChart3 },
   { label: 'Onboarding', path: '/employee/onboarding', icon: ClipboardCheck },
   { label: 'Settings', path: '/employee/settings', icon: Settings },
+    { label: 'Documents', path: '/employee/documents', icon: FileText },
 ];
 
 export default function EmployeeLayout() {

@@ -2,7 +2,7 @@ import Offboarding from './offboarding.model.js'
 import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
 import { paginate } from '../../utils/paginate.js'
-import { createNotification } from '../notifications/notification.service.js'
+import { createNotificationSafe } from '../notifications/notification.service.js'
 
 // ── Helper — recompute status ─────────────────────
 const computeStatus = (offboarding) => {
@@ -11,7 +11,7 @@ const computeStatus = (offboarding) => {
   const exitDone = offboarding.exitInterview.conducted
   const accessDone =
     offboarding.systemAccess.emailDisabled &&
-    offboarding.systemsRevoked
+    offboarding.systemAccess.systemsRevoked
 
   if (allAssetsReturned && allClearances && exitDone && accessDone) {
     return 'completed'
@@ -94,6 +94,7 @@ export const initiateOffboarding = async (
             createNotificationSafe({
               userId: a._id,
               type:   'offboarding_initiated',
+              eventKey: `offboarding_initiated_${offboarding._id}_${a._id}`,
               title:  'Offboarding Initiated',
               message: `Offboarding initiated for ${
                 employee.personalInfo?.fullName ??

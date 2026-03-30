@@ -38,6 +38,10 @@ export const getTrainingByIdController =
   async (req, res, next) => {
     try {
       const record = await getTrainingById(req.params.id)
+      const isAdmin = ['admin', 'super-admin', 'hr'].includes(req.user.role);
+      if (!isAdmin && record.employeeId?.toString() !== req.user.id) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
       res.status(200).json({ success: true, data: record })
     } catch (error) {
       next(error)

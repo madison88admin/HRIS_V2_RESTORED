@@ -4,9 +4,15 @@ import Job from '../jobs/job.model.js';
 import Applicant from '../applications/applicant.model.js';
 import InterviewSchedule from '../interviews/interview.model.js';
 import TrainingRecord from '../training/training.model.js';
+import { decrypt } from '../../utils/encrypt.js';
 import { logger } from '../../utils/logger.js';
 
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
+
+const maybeDecrypt = (value) => {
+  if (!value || typeof value !== 'string') return value;
+  return value.includes(':') ? decrypt(value) : value;
+};
 
 const buildDateRangeFilter = (filters = {}) => {
   const { dateFrom, dateTo } = filters;
@@ -793,6 +799,14 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
       .lean();
 
     return employees.map((emp) => {
+      if (emp.personalInfo?.dateOfBirth) emp.personalInfo.dateOfBirth = maybeDecrypt(emp.personalInfo.dateOfBirth);
+      if (emp.contactInfo?.mainContactNo) emp.contactInfo.mainContactNo = maybeDecrypt(emp.contactInfo.mainContactNo);
+      if (emp.governmentIds?.sss) emp.governmentIds.sss = maybeDecrypt(emp.governmentIds.sss);
+      if (emp.governmentIds?.tin) emp.governmentIds.tin = maybeDecrypt(emp.governmentIds.tin);
+      if (emp.governmentIds?.pagIbig) emp.governmentIds.pagIbig = maybeDecrypt(emp.governmentIds.pagIbig);
+      if (emp.governmentIds?.philhealth) emp.governmentIds.philhealth = maybeDecrypt(emp.governmentIds.philhealth);
+      if (emp.emergencyContact?.contact) emp.emergencyContact.contact = maybeDecrypt(emp.emergencyContact.contact);
+
       const row = {};
       fields.forEach((field) => {
         switch (field) {

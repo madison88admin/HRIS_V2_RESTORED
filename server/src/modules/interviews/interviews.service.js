@@ -10,6 +10,7 @@ const createError = (status, message) => {
   return err;
 };
 
+const DEFAULT_TIMEZONE = process.env.DEFAULT_TIMEZONE ?? 'Asia/Manila';
 const DEFAULT_TIME_SLOTS = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'];
 
 const toSlot = (dateValue) => {
@@ -130,7 +131,7 @@ export const createInterview = async ({
       applicantEmail,
       receiverName,
       scheduledAt: parsedDate,
-      timezone: timezone || 'Asia/Manila',
+      timezone: timezone || DEFAULT_TIMEZONE,
       adminId: adminId || undefined,
       jobId: jobId || undefined,
       applicantId: applicantId || undefined,
@@ -163,7 +164,7 @@ export const createInterview = async ({
         });
 
         const subject = 'Your Interview Has Been Scheduled';
-        const timezoneDisplay = timezone || 'Asia/Manila';
+        const timezoneDisplay = timezone || DEFAULT_TIMEZONE;
         const html = `
           <h2>${subject}</h2>
           <p>Hi ${receiverName || 'Candidate'},</p>
@@ -265,7 +266,7 @@ export const scheduleInterview = async (interviewId, { scheduledAt, timezone, me
       interviewId,
       {
         scheduledAt: parsedDate,
-        timezone: timezone || 'Asia/Manila',
+        timezone: timezone || DEFAULT_TIMEZONE,
         meetingLink: meetingLink || null,
         status: 'scheduled',
       },
@@ -303,7 +304,7 @@ export const scheduleInterview = async (interviewId, { scheduledAt, timezone, me
         });
 
         const subject = 'Your Interview Has Been Scheduled';
-        const timezoneDisplay = updated.timezone || 'Asia/Manila';
+        const timezoneDisplay = updated.timezone || DEFAULT_TIMEZONE;
         const html = `
           <h2>${subject}</h2>
           <p>Hi ${updated.receiverName || 'Candidate'},</p>

@@ -5,6 +5,8 @@ import { paginate } from '../../utils/paginate.js'
 import { createNotification } from '../notifications/notification.service.js'
 import { sendEmail } from '../../utils/email.js'
 
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 const notifyTrainingExpiry = (
   employeeId,
   courseName,
@@ -17,10 +19,11 @@ const notifyTrainingExpiry = (
 
     createNotification(
       employeeId,
-      'training_expiry',
+      'training_expiry_warning',
       'Training Certificate Expiring Soon',
       `${courseName} expires on ${expiryDate.toLocaleDateString('en-PH')}`,
-      '/employee/training'
+      '/employee/training',
+      'training_expiry_warning'
     ).catch(err =>
       logger.error(
         `Training expiry notification error: ${err.message}`
@@ -96,9 +99,10 @@ export const getAllTraining = async (query = {}) => {
     if (employeeId) filter.employeeId = employeeId
 
     if (search.trim()) {
+      const escapedSearch = escapeRegex(search.trim())
       filter.$or = [
-        { courseName: { $regex: search, $options: 'i' } },
-        { provider:   { $regex: search, $options: 'i' } },
+        { courseName: { $regex: escapedSearch, $options: 'i' } },
+        { provider:   { $regex: escapedSearch, $options: 'i' } },
       ]
     }
 
@@ -208,7 +212,8 @@ export const createTraining = async (data) => {
               .toLocaleDateString('en-PH')}`
           : ''
       }.`,
-      '/employee/training'
+      '/employee/training',
+      `training_assigned_${employeeId}_${record._id}`
     ).catch(err =>
       logger.error(
         `Training notification error: ${err.message}`

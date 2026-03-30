@@ -76,7 +76,7 @@ export const updateEmployeeController = async (req, res, next) => {
       return next(createError(403, 'Forbidden: access denied'));
     }
 
-    const employee = await employeeService.updateEmployee(req.params.id, req.body);
+    const employee = await employeeService.updateEmployee(req.params.id, req.body, req.user.role);
 
     logActivity(
       req,
@@ -215,6 +215,30 @@ export const uploadEmployeeDocController = async (req, res, next) => {
   }
 };
 
+export const uploadMyDocController = async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+    const employeeId = req.user.id;
+    const { docType = 'other', label = '' } = req.body;
+    const allowed = ['government-id', 'nbi', 'medical', 'clearance', 'other'];
+
+    if (!allowed.includes(docType))
+      return res.status(400).json({ error: `Invalid docType. Must be: ${allowed.join(', ')}` });
+
+    const doc = await uploadEmployeeDocument(employeeId, req.file, docType, label);
+    logActivity(
+      req,
+      `Self-service document uploaded: ${docType}`,
+      'employee',
+      employeeId
+    );
+    res.status(201).json({ success: true, message: 'Document uploaded successfully', data: doc });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const deleteEmployeeDocController = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -238,6 +262,15 @@ export const getEmployeeDocsController = async (req, res, next) => {
   try {
     const { id } = req.params;
     const result = await getEmployeeDocuments(id);
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getMyDocsController = async (req, res, next) => {
+  try {
+    const result = await getEmployeeDocuments(req.user.id);
     res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);

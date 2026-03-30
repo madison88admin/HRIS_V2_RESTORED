@@ -1,5 +1,17 @@
-import { getAdmins, createAdmin, updateAdmin, setAdminStatus } from './admins.service.js';
+import { getAdmins, getEvaluators, createAdmin, updateAdmin, setAdminStatus } from './admins.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
+
+export const getEvaluatorsController = async (req, res, next) => {
+  try {
+    const evaluators = await getEvaluators();
+    res.status(200).json({
+      success: true,
+      data: evaluators,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 /**
  * GET /api/admins

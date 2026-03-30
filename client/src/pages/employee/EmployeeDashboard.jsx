@@ -68,7 +68,8 @@ export default function EmployeeDashboard() {
       'on-leave': 'On Leave',
       'terminated': 'Terminated',
     };
-    return labels[status] ?? status ?? '—';
+    if (!status || !labels[status]) return '—';
+    return labels[status];
   };
 
   const getRequestStatusColor = (status) => {

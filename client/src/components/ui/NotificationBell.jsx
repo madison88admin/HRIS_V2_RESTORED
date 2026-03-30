@@ -34,7 +34,7 @@ export default function NotificationBell() {
       const res = await api.get('/notifications/unread-count');
       setUnreadCount(res.data.data?.count || 0);
     } catch (err) {
-      // silent fail
+      setUnreadCount(0);
     }
   };
 
@@ -45,7 +45,9 @@ export default function NotificationBell() {
       const list = res.data?.data || [];
       setNotifications(Array.isArray(list) ? list : []);
     } catch (err) {
-      // silent fail
+      setNotifications([]);
+      setIsLoading(false);
+      console.error('Notification fetch failed:', err);
     } finally {
       setIsLoading(false);
     }
@@ -228,7 +230,7 @@ export default function NotificationBell() {
             <button
               onClick={() => {
                 setIsOpen(false);
-                navigate('/notifications');
+                navigate('/admin/notifications');
               }}
               className="text-xs text-blue-600 hover:text-blue-800 font-medium py-1"
             >

@@ -12,14 +12,14 @@ const notificationSchema = new mongoose.Schema(
       type: String,
       enum: [
         // ATS / hire
-        'application_received', 'stage_update', 'hire_complete',
+        'application_received', 'stage_update', 'stage_changed', 'hire_complete',
         // Pre-employment
         'preemployment_approved', 'preemployment_reviewed', 'preemployment_item_rejected',
         // Onboarding
-        'onboarding_step_complete', 'onboarding_phase_advanced', 'survey_submitted',
+        'onboarding_step_complete', 'onboarding_phase_advanced', 'survey_submitted', 'interview_scheduled',
         // Performance
         'pe_created', 'pe_submitted', 'pe_rated', 'pe_acknowledged', 'pe_rejected',
-        'pe_triggered', 'pe_due_soon',
+        'pe_triggered', 'pe_due_soon', 'pe_self_rated', 'pe_completed', 'pe_failed',
         // Onboarding survey reminders
         'survey_due_soon',
         // PIP / regularization
@@ -29,7 +29,10 @@ const notificationSchema = new mongoose.Schema(
         // Offboarding
         'offboarding_initiated', 'offboarding_completed',
         // Requests / inquiries
-        'request_approved', 'request_denied', 'inquiry_received',
+        'request_approved', 'request_denied', 'request_submitted', 'request_updated',
+        'inquiry_received', 'new_inquiry',
+        // Announcements
+        'announcement_posted',
         // Generic fallback
         'general',
       ],
@@ -53,7 +56,13 @@ notificationSchema.index(
   { expireAfterSeconds: 90 * 24 * 60 * 60 }
 );
 
-// Unique index for dedupe (only when eventKey is set)
-notificationSchema.index({ userId: 1, eventKey: 1 }, { unique: true, sparse: true });
+// Unique index for dedupe (only when eventKey is an actual string value)
+notificationSchema.index(
+  { userId: 1, eventKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { eventKey: { $type: 'string' } },
+  }
+);
 
 export default mongoose.model('Notification', notificationSchema);

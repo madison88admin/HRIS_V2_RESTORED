@@ -34,6 +34,10 @@ import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPESch
 dotenv.config();
 
 const app = express();
+const devOrigins = String(process.env.DEV_ORIGINS ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 if (!process.env.BREVO_API_KEY) {
   logger.warn('BREVO_API_KEY is not set. Email notifications will fail until configured.');
@@ -61,16 +65,7 @@ app.use(helmet());
 // CORS configuration - allow multiple localhost ports during development
 const allowedOrigins = process.env.NODE_ENV === 'production'
   ? [process.env.FRONTEND_URL]
-  : [
-      'http://localhost:5173',
-      'http://localhost:5174',
-      'http://localhost:5175',
-      'http://localhost:5176',
-      'http://localhost:5177',
-      'http://localhost:5178',
-      'http://localhost:3000',
-      'http://localhost:5000',
-    ];
+  : devOrigins;
 
 app.use(cors({
   origin: (origin, callback) => {

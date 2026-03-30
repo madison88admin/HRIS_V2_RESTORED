@@ -13,6 +13,7 @@ const router = Router();
  */
 router.get(
   '/',
+  verifyToken,
   getSettingsController
 );
 

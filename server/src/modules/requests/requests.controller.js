@@ -21,7 +21,8 @@ export const createRequestController = async (req, res, next) => {
         'request_submitted',
         'Request Submitted',
         `Your ${type} request "${subject}" has been submitted`,
-        '/employee/requests'
+        '/employee/requests',
+        `request_submitted_${req.user.id}_${request._id}`
       );
     } catch (notifErr) {
       logger.error('Notification error:', notifErr);
@@ -41,7 +42,8 @@ export const createRequestController = async (req, res, next) => {
               'request_submitted',
               'New Request Submitted',
               `New ${request.type ?? 'request'} submitted by ${req.user?.email ?? 'employee'}`,
-              '/admin/requests'
+              '/admin/requests',
+              `request_submitted_${admin._id}_${request._id}`
             )
           )
         )
@@ -93,7 +95,8 @@ export const updateRequestStatusController = async (req, res, next) => {
         'request_updated',
         'Request Status Updated',
         `Your request "${updated.subject}" is now ${updated.status}`,
-        '/employee/requests'
+        '/employee/requests',
+        'request_update'
       );
     } catch (notifErr) {
       logger.error('Notification error:', notifErr);

@@ -13,6 +13,11 @@ import { logActivity } from '../../middleware/activityLogger.js';
 import PerformanceEvaluation from '../performance/performanceEvaluation.model.js';
 import PreEmployment from '../preEmployment/preEmployment.model.js';
 
+const buildNotificationEventKey = (type, recordId, suffix = '') => {
+  const base = `${type}_${recordId}`;
+  return suffix ? `${base}_${suffix}` : base;
+};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const CHECKLIST_PE_TYPE_MAP = {
@@ -150,6 +155,55 @@ export function deriveCurrentPhase(checklist) {
   }
   return 'complete';
 }
+
+export const getMyOnboarding = async (employeeId) => {
+  try {
+    const user = await User.findOne({ _id: employeeId, role: 'employee' })
+      .select('onboardingChecklist onboardingStatus onboardingPhase dateOfEmployment createdAt')
+      .lean();
+
+    if (!user) {
+      const err = new Error('Employee not found');
+      err.status = 404;
+      throw err;
+    }
+
+    return {
+      onboardingChecklist: Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : [],
+      onboardingStatus: user.onboardingStatus || 'pending',
+      onboardingPhase: user.onboardingPhase || deriveCurrentPhase(user.onboardingChecklist || []),
+      dateOfEmployment: user.dateOfEmployment || null,
+      createdAt: user.createdAt || null,
+    };
+  } catch (error) {
+    logger.error(`getMyOnboarding error: ${error.message}`);
+    throw error;
+  }
+};
+
+export const getMyNopa = async (employeeId) => {
+  try {
+    const user = await User.findOne({ _id: employeeId, role: 'employee' })
+      .select('nopa employmentStatus')
+      .lean();
+
+    if (!user) {
+      const err = new Error('Employee not found');
+      err.status = 404;
+      throw err;
+    }
+
+    return {
+      employmentStatus: user.employmentStatus || 'probationary',
+      issuedAt: user.nopa?.issuedAt || null,
+      peId: user.nopa?.peId || null,
+      regularizationDate: user.nopa?.regularizationDate || null,
+    };
+  } catch (error) {
+    logger.error(`getMyNopa error: ${error.message}`);
+    throw error;
+  }
+};
 
 /**
  * Updates cached onboardingPhase on user after any step completes.
@@ -693,7 +747,8 @@ export async function triggerPIP(employeeId, peId) {
             'pip_triggered',
             'Performance Improvement Plan Triggered',
             `Employee ${user.personalInfo?.fullName || employeeId} has entered PIP after PE failure`,
-            '/admin/performance'
+            '/admin/performance',
+            buildNotificationEventKey('pip_triggered', peId, `admin_${admin._id}`)
           )
         )
       );
@@ -779,7 +834,8 @@ export async function resolvePIP(employeeId, outcome, recordedBy) {
         { user: { id: recordedBy } },
         `PIP resolved (${outcome}) for ${employeeId}`,
         'onboarding',
-        employeeId
+        employeeId,
+        'UPDATE'
       );
     } catch (logErr) {
       logger.error(`logActivity failed: ${logErr.message}`);
@@ -837,7 +893,8 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
             'employee_regularized',
             'Employee Regularized',
             `${user.personalInfo?.fullName || employeeId} has been regularized after successful probation period`,
-            '/admin/employees'
+            '/admin/employees',
+            buildNotificationEventKey('employee_regularized', peId, `admin_${admin._id}`)
           )
         )
       );

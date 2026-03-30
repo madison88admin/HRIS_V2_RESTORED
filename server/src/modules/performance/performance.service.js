@@ -3,8 +3,13 @@ import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
 import { paginate } from '../../utils/paginate.js'
 import { sendEmail } from '../../utils/email.js'
-import { createNotification } from '../notifications/notification.service.js'
+import { createNotification, createNotificationSafe } from '../notifications/notification.service.js'
 import { triggerPIP, triggerRegularization } from '../onboarding/onboarding.service.js'
+
+const buildNotificationEventKey = (type, recordId, suffix = '') => {
+  const base = `${type}_${recordId}`
+  return suffix ? `${base}_${suffix}` : base
+}
 
 const computeGrade = (total) => {
   if (total >= 100) return 'S'
@@ -111,13 +116,14 @@ const sendFailDispositionNotifications = (pe) => {
 
       await Promise.allSettled(
         recipients.map((recipient) =>
-          createNotification(
-            recipient._id,
-            'pe_failed',
-            'Performance Evaluation Failed',
-            `An employee received a Fail disposition for ${getEvaluationTypeLabel(pe.evaluationType)} evaluation.`,
-            '/admin/performance'
-          )
+          createNotificationSafe({
+            userId: recipient._id,
+            type: 'pe_failed',
+            title: 'Performance Evaluation Failed',
+            message: `An employee received a Fail disposition for ${getEvaluationTypeLabel(pe.evaluationType)} evaluation.`,
+            link: '/admin/performance',
+            eventKey: buildNotificationEventKey('pe_failed', pe._id, `admin_${recipient._id}`)
+          })
         )
       )
     })
@@ -169,6 +175,17 @@ export const createPerformanceEvaluation = async (data) => {
         new Error('Cannot create Performance Evaluation for an inactive or terminated employee'),
         { status: 400 }
       )
+    }
+
+    const activeOffboarding = await (await import('../offboarding/offboarding.model.js')).default.findOne({
+      employeeId,
+      status: { $nin: ['completed'] }
+    }).lean();
+    if (activeOffboarding) {
+      throw Object.assign(
+        new Error('Cannot create Performance Evaluation for an employee with active offboarding'),
+        { status: 400 }
+      );
     }
 
     if (evaluationType === 'annual') {
@@ -291,7 +308,8 @@ export const createPerformanceEvaluation = async (data) => {
       'pe_created',
       'Performance Evaluation Ready',
       `Your ${pe.evaluationType} performance evaluation is ready. Please submit your self-rating.`,
-      '/employee/performance'
+      '/employee/performance',
+      `pe_created_${pe.employeeId}_${pe._id}`
     ).catch(err =>
       logger.error(
         `PE created notif error: ${err.message}`
@@ -391,7 +409,8 @@ export const submitSelfRating = async (
         'pe_self_rated',
         'Employee Self-Rating Submitted',
         `Employee has submitted self-rating for ${pe.evaluationType} evaluation. Please complete the supervisor rating.`,
-        '/admin/performance'
+        '/admin/performance',
+        buildNotificationEventKey('pe_self_rated', pe._id, `evaluator_${pe.evaluatorId}`)
       ).catch(err =>
         logger.error(`PE self-rated notif error: ${err.message}`)
       )
@@ -414,7 +433,8 @@ export const submitSelfRating = async (
               'pe_self_rated',
               'Employee Self-Rating Submitted',
               `An employee has submitted their self-rating. Please complete the supervisor rating.`,
-              '/admin/performance'
+              '/admin/performance',
+              buildNotificationEventKey('pe_self_rated', pe._id, `admin_${a._id}`)
             )
           )
         )
@@ -517,7 +537,8 @@ export const submitSupervisorRating = async (
       'pe_completed',
       'Performance Evaluation Completed',
       `Your performance evaluation is complete. Score: ${total} — Grade: ${pe.overallRating}. Please acknowledge.`,
-      '/employee/performance'
+      '/employee/performance',
+      buildNotificationEventKey('pe_completed', pe._id, 'employee')
     ).catch(err =>
       logger.error(`PE completed notif error: ${err.message}`)
     )
@@ -662,7 +683,8 @@ export const acknowledgePE = async (peId, userId) => {
               'pe_completed',
               'Performance Evaluation Acknowledged',
               `An employee has acknowledged their performance evaluation.`,
-              '/admin/performance'
+              '/admin/performance',
+              buildNotificationEventKey('pe_acknowledged', pe._id, `admin_${a._id}`)
             )
           )
         )
@@ -684,9 +706,23 @@ export const acknowledgePE = async (peId, userId) => {
     const checklistKey = peToOnboardingKey[pe.evaluationType]
     if (checklistKey) {
       import('../onboarding/onboarding.service.js')
-        .then(({ markStepComplete }) =>
-          markStepComplete(pe.employeeId, checklistKey, userId)
-        )
+        .then(async ({ deriveCurrentPhase, markStepComplete }) => {
+          const employee = await User.findById(pe.employeeId)
+            .select('onboardingChecklist')
+            .lean()
+
+          const checklist = Array.isArray(employee?.onboardingChecklist)
+            ? employee.onboardingChecklist
+            : []
+          const step = checklist.find((entry) => entry.key === checklistKey)
+
+          if (!step) return
+
+          const currentPhase = deriveCurrentPhase(checklist)
+          if (currentPhase !== 'complete' && step.phase !== currentPhase) return
+
+          return markStepComplete(pe.employeeId, checklistKey, userId)
+        })
         .catch((err) =>
           logger.error(`PE->onboarding completion sync failed: ${err.message}`)
         )

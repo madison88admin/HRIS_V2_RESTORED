@@ -1301,101 +1301,7 @@ export default function EmployeeProfile() {
         )}
       </Card>
 
-      {/* Section 9: Payroll */}
-      <Card className="border border-gray-200">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Payroll Information</h2>
-          {!isEditingPayroll ? (
-            <button
-              onClick={() => startEditSection('payroll')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
-            >
-              Edit
-            </button>
-          ) : null}
-        </div>
 
-        {isEditingPayroll ? (
-          <div className="space-y-4">
-            <input
-              type="text"
-              placeholder="Bank Name"
-              value={payrollForm.bankName}
-              onChange={(e) => setPayrollForm({ ...payrollForm, bankName: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <input
-              type="text"
-              placeholder="Account Number"
-              value={payrollForm.accountNumber}
-              onChange={(e) => setPayrollForm({ ...payrollForm, accountNumber: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <input
-              type="text"
-              placeholder="Account Name"
-              value={payrollForm.accountName}
-              onChange={(e) => setPayrollForm({ ...payrollForm, accountName: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <div className="flex gap-2 pt-4">
-              <button
-                onClick={() =>
-                  saveSection('payroll', {
-                    payrollInfo: {
-                      bankName: payrollForm.bankName,
-                      accountNumber: payrollForm.accountNumber,
-                      accountName: payrollForm.accountName,
-                    },
-                  })
-                }
-                disabled={isSavingSection === 'payroll'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
-              >
-                {isSavingSection === 'payroll' ? 'Saving...' : 'Save'}
-              </button>
-              <button
-                onClick={() => cancelEdit('payroll')}
-                className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {[
-              { key: 'bankName', label: 'Bank Name' },
-              { key: 'accountNumber', label: 'Account Number' },
-              { key: 'accountName', label: 'Account Name' },
-            ].map((field) => (
-              <div key={field.key} className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">{field.label}</p>
-                  <p className="font-medium text-gray-900">
-                    {revealedFields[field.key] || isAdmin
-                      ? employee?.payrollInfo?.[field.key] || '—'
-                      : maskValue(employee?.payrollInfo?.[field.key])}
-                  </p>
-                </div>
-                {!isAdmin ? (
-                  <button
-                    onClick={() =>
-                      setRevealedFields({
-                        ...revealedFields,
-                        [field.key]: !revealedFields[field.key],
-                      })
-                    }
-                    className="p-2 text-gray-600 hover:text-gray-900"
-                  >
-                    {revealedFields[field.key] ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
 
       {/* Section 10: Profile Picture */}
       <Card className="border border-gray-200">
@@ -1680,53 +1586,7 @@ export default function EmployeeProfile() {
         ) : null}
       </div>
 
-      {/* Payroll Information — read only */}
-      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold text-[#1a3a5c]">
-            Payroll Information
-          </h2>
-          <span className="text-[11px] text-gray-400 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-full">
-            View only
-          </span>
-        </div>
-        <div className="px-5 py-4 grid grid-cols-2 gap-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Bank name
-            </p>
-            <p className="text-[13px] text-gray-700">
-              {employee?.payrollInfo?.bankName ?? '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Account name
-            </p>
-            <p className="text-[13px] text-gray-700">
-              {employee?.payrollInfo?.accountName ?? '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Account number
-            </p>
-            <p className="text-[13px] text-gray-700 font-mono">
-              {employee?.payrollInfo?.accountNumber
-                ? maskValue(employee.payrollInfo.accountNumber)
-                : '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Basic salary
-            </p>
-            <p className="text-[13px] text-gray-400 italic">
-              Contact HR to view salary information
-            </p>
-          </div>
-        </div>
-      </div>
+
     </div>
   );
 }
