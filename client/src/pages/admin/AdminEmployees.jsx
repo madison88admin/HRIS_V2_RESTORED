@@ -10,6 +10,7 @@ import {
   Select,
   FiltersBar,
   PaginationBar,
+  StatusBadge,
 } from '../../components/ui';
 
 export default function Employees() {
@@ -54,15 +55,6 @@ export default function Employees() {
     const familyName = employee?.name?.family_name || employee?.personalInfo?.lastName || '';
     const fullName = employee?.personalInfo?.fullName || `${givenName} ${familyName}`.trim();
     return fullName || employee?.email || 'Unknown';
-  };
-
-  const getStatusBadge = (employee) => {
-    const status = employee?.status || (employee?.isActive ? 'active' : 'inactive');
-    if (status === 'active') return { label: 'Active', class: 'bg-green-100 text-green-700' };
-    if (status === 'inactive') return { label: 'Inactive', class: 'bg-red-100 text-red-700' };
-    if (status === 'on-leave') return { label: 'On leave', class: 'bg-amber-100 text-amber-700' };
-    if (status === 'terminated') return { label: 'Terminated', class: 'bg-gray-100 text-gray-600' };
-    return { label: status, class: 'bg-gray-100 text-gray-600' };
   };
 
   const getParams = () => ({
@@ -480,7 +472,6 @@ export default function Employees() {
               </tr>
             ) : (
               employees.map((emp) => {
-                const badge = getStatusBadge(emp);
                 const displayName = getEmployeeName(emp);
                 const initials = `${emp?.personalInfo?.firstName?.[0] || emp?.personalInfo?.givenName?.[0] || ''}${emp?.personalInfo?.lastName?.[0] || ''}`;
                 return (
@@ -504,9 +495,7 @@ export default function Employees() {
                     <td className="px-4 py-3 text-[13px] text-gray-700">{emp.positionTitle || emp.position || '—'}</td>
                     <td className="px-4 py-3 text-[13px] text-gray-700">{emp.employmentType || emp.classification || '—'}</td>
                     <td className="px-4 py-3">
-                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${badge.class}`}>
-                        {badge.label}
-                      </span>
+                      <StatusBadge status={emp.status || (emp.isActive ? 'active' : 'inactive')} />
                     </td>
                     <td className="px-4 py-3 text-[13px] text-gray-500">
                       {emp.dateOfEmployment ? new Date(emp.dateOfEmployment).toLocaleDateString('en-PH') : '—'}
@@ -579,9 +568,7 @@ export default function Employees() {
                 {/* Name + email + status */}
                 <p className="text-white font-semibold text-[13px] text-center leading-snug">{getEmployeeName(selectedEmployee)}</p>
                 <p className="text-white/50 text-xs text-center mt-0.5 mb-2">{selectedEmployee.email}</p>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium mb-2 ${getStatusBadge(selectedEmployee).class}`}>
-                  {getStatusBadge(selectedEmployee).label}
-                </span>
+                <StatusBadge status={selectedEmployee.status || (selectedEmployee.isActive ? 'active' : 'inactive')} />
 
                 {/* Divider */}
                 <div className="w-full border-t border-white/10 mb-2" />

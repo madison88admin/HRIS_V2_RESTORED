@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, LoadingSpinner } from '../../components/ui';
+import { Card, LoadingSpinner, PageHeader, StatusBadge } from '../../components/ui';
 import { MapPin, Briefcase, Clock, User } from 'lucide-react';
 
 export default function EmployeeDashboard() {
@@ -86,12 +86,7 @@ export default function EmployeeDashboard() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">
-          Welcome, {employee?.firstName || user?.name || 'Employee'}
-        </h1>
-        <p className="text-gray-600 mt-2">Here's your workspace overview</p>
-      </div>
+      <PageHeader title="Dashboard" subtitle="Here's your workspace overview" />
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
@@ -117,13 +112,9 @@ export default function EmployeeDashboard() {
               <MapPin size={16} />
               {employee?.department}
             </p>
-            <span
-              className={`inline-block mt-4 px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(
-                employee?.status
-              )}`}
-            >
-              {getStatusLabel(employee?.status)}
-            </span>
+            <div className="mt-4">
+              <StatusBadge status={employee?.status} />
+            </div>
           </div>
         </Card>
 
@@ -212,13 +203,9 @@ export default function EmployeeDashboard() {
                       {new Date(request.createdAt).toLocaleDateString()}
                     </p>
                   </div>
-                  <span
-                    className={`ml-2 px-2 py-1 rounded text-xs font-medium whitespace-nowrap ${getRequestStatusColor(
-                      request.status
-                    )}`}
-                  >
-                    {request.status.charAt(0).toUpperCase() + request.status.slice(1)}
-                  </span>
+                  <div className="ml-2">
+                    <StatusBadge status={request.status} />
+                  </div>
                 </div>
               ))}
             </div>

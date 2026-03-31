@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { LoadingSpinner, AuthModal, ApplyModal } from '../../components/ui';
+import { LoadingSpinner, AuthModal, ApplyModal, Card } from '../../components/ui';
 
 export default function Careers() {
   const navigate = useNavigate();
@@ -220,10 +220,11 @@ export default function Careers() {
                   {/* Job Rows */}
                   <div className="flex flex-col gap-3">
                     {filteredJobs.map((job) => (
-                      <div
+                      <Card
                         key={job._id}
                         onClick={() => setSelectedJob(job)}
-                        className="group flex items-center gap-5 px-7 py-6 bg-white border border-gray-200 rounded-lg cursor-pointer transition-all duration-200 hover:border-[#223B5B] hover:shadow-lg"
+                        padding="none"
+                        className="group flex items-center gap-5 px-7 py-6 cursor-pointer transition-all duration-200 hover:border-[#223B5B] hover:shadow-lg"
                       >
                         {/* Accent Dot */}
                         <span className="w-2 h-2 rounded-full bg-[#2596BE] flex-shrink-0" />
@@ -257,7 +258,7 @@ export default function Careers() {
                         <span className="text-gray-300 ml-3 flex-shrink-0 transition-all group-hover:text-[#223B5B] group-hover:translate-x-1">
                           -&gt;
                         </span>
-                      </div>
+                      </Card>
                     ))}
                   </div>
                 </div>

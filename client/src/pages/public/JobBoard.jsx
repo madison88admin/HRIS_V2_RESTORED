@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { ApplyModal, AuthModal } from '../../components/ui';
+import { ApplyModal, AuthModal, Card } from '../../components/ui';
 
 export default function JobBoard() {
   const navigate = useNavigate();
@@ -171,14 +171,15 @@ export default function JobBoard() {
 
             <div className="space-y-4">
               {jobs.map((job) => (
-                <div
+                <Card
                   key={job._id}
-                  className={`bg-white rounded-lg shadow-sm border-2 cursor-pointer transition ${
+                  onClick={() => setSelectedJob(job)}
+                  padding="none"
+                  className={`cursor-pointer transition ${
                     selectedJob?._id === job._id
                       ? 'border-blue-500 shadow-md'
                       : 'border-transparent hover:shadow-md'
                   }`}
-                  onClick={() => setSelectedJob(job)}
                 >
                   <div className="p-6">
                     <div className="flex justify-between items-start mb-2">
@@ -200,7 +201,7 @@ export default function JobBoard() {
                       </span>
                     </div>
                   </div>
-                </div>
+                </Card>
               ))}
             </div>
           </div>

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 export default function Footer() {
   return (
-    <footer style={{ backgroundColor: '#162840' }} className="pt-16 pb-8 px-[6%]">
+    <footer className="bg-brand-primary pt-16 pb-8 px-[6%]">
       <div className="max-w-[1100px] mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 pb-12 border-b border-white/[0.08]">
         <div>
           <div className="inline-block border border-white/30 px-3 py-1 rounded-sm mb-4 text-base font-bold text-white tracking-tight">

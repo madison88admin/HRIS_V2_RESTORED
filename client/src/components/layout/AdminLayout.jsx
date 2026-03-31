@@ -26,6 +26,30 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+export const ROUTE_TITLE_MAP = {
+  '/admin/dashboard': 'Dashboard',
+  '/admin/employees': 'Employees',
+  '/admin/jobs': 'Job Postings',
+  '/admin/applicants': 'Applicants',
+  '/admin/ats': 'ATS Pipeline',
+  '/admin/interviews': 'Interviews',
+  '/admin/onboarding': 'Onboarding',
+  '/admin/offboarding': 'Offboarding',
+  '/admin/pre-employment': 'Pre-Employment',
+  '/admin/performance': 'Performance',
+  '/admin/pips': 'PIPs',
+  '/admin/regularization': 'Regularization',
+  '/admin/training': 'Training',
+  '/admin/requests': 'Requests',
+  '/admin/inquiries': 'Inquiries',
+  '/admin/announcements': 'Announcements',
+  '/admin/reports': 'Reports',
+  '/admin/settings': 'Settings',
+  '/admin/admins': 'Admin Users',
+  '/admin/activity-logs': 'Activity Logs',
+  '/admin/surveys': 'Onboarding Surveys',
+};
+
 export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -55,7 +79,7 @@ export default function AdminLayout() {
     { path: '/admin/onboarding', label: 'Onboarding', icon: ClipboardCheck },
     { path: '/admin/training', label: 'Training', icon: BookOpen },
     { path: '/admin/performance', label: 'Performance', icon: BarChart3 },
-    { path: '/admin/onboarding-surveys', label: 'Onboarding Surveys', icon: ClipboardList },
+    { path: '/admin/surveys', label: 'Onboarding Surveys', icon: ClipboardList },
     { path: '/admin/pips', label: 'Active PIPs', icon: TrendingUp },
     { path: '/admin/regularization', label: 'Regularization', icon: UserCheck },
   ];
@@ -65,7 +89,7 @@ export default function AdminLayout() {
     { path: '/admin/requests', label: 'Requests', icon: MessageSquare },
     { path: '/admin/inquiries', label: 'Inquiries', icon: MessageSquare },
     { path: '/admin/offboarding', label: 'Offboarding', icon: LogOut },
-    { path: '/admin/logs', label: 'Activity Logs', icon: Activity },
+    { path: '/admin/activity-logs', label: 'Activity Logs', icon: Activity },
     { path: '/admin/announcements', label: 'Announcements', icon: Bell },
     { path: '/admin/reports', label: 'Reports', icon: BarChart3 },
     { path: '/admin/settings', label: 'Settings', icon: Settings },
@@ -74,6 +98,15 @@ export default function AdminLayout() {
   const topNavItems = [{ path: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard }];
 
   const isActive = (path) => location.pathname === path;
+
+  const pageTitle = ROUTE_TITLE_MAP[location.pathname] || 'Dashboard';
+
+  const initials = user?.firstName && user?.lastName
+    ? `${user.firstName[0]}${user.lastName[0]}`
+    : user?.email?.[0]?.toUpperCase() || '?';
+
+  const activeClass = 'bg-brand-accent text-white relative overflow-hidden font-medium before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[3px] before:bg-brand-highlight before:rounded-r-sm';
+  const inactiveClass = 'text-gray-500 hover:bg-gray-50 hover:text-brand-primary border border-transparent';
 
   return (
     <div className="flex h-screen bg-gray-50">
@@ -86,8 +119,9 @@ export default function AdminLayout() {
         {/* Sidebar Header */}
         <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200">
           <div>
-            <h2 className="text-[20px] font-semibold text-[#1a3a5c]">Madison 88</h2>
-            <p className="text-[13px] text-gray-500">Admin Console</p>
+            <img src="/darklogo.png" alt="Madison 88" className="h-10" />
+            <p className="text-sm font-medium text-brand-primary">{user?.firstName} {user?.lastName}</p>
+            <p className="text-xs text-gray-500">{user?.role}</p>
           </div>
           <button
             onClick={() => setIsSidebarOpen(false)}
@@ -111,9 +145,7 @@ export default function AdminLayout() {
                     setIsSidebarOpen(false);
                   }}
                   className={`w-full flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                    isActive(item.path)
-                      ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                      : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
+                    isActive(item.path) ? activeClass : inactiveClass
                   }`}
                 >
                   <Icon size={18} />
@@ -125,9 +157,11 @@ export default function AdminLayout() {
 
           {/* Recruitment Section */}
           <div className="mb-3">
-            <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
-              Recruitment
-            </p>
+            <div className="border-t border-gray-100 pt-3 mt-1">
+              <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
+                Recruitment
+              </p>
+            </div>
             <div className="space-y-2 px-4">
               {recruitmentItems.map((item) => {
                 const Icon = item.icon;
@@ -139,9 +173,7 @@ export default function AdminLayout() {
                       setIsSidebarOpen(false);
                     }}
                     className={`w-full flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                      isActive(item.path)
-                        ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                        : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
+                      isActive(item.path) ? activeClass : inactiveClass
                     }`}
                   >
                     <Icon size={18} />
@@ -154,9 +186,11 @@ export default function AdminLayout() {
 
           {/* Workforce Section */}
           <div className="mb-3">
-            <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
-              Workforce
-            </p>
+            <div className="border-t border-gray-100 pt-3 mt-1">
+              <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
+                Workforce
+              </p>
+            </div>
             <div className="space-y-2 px-4">
               {workforceItems.map((item) => {
                 const Icon = item.icon;
@@ -168,9 +202,7 @@ export default function AdminLayout() {
                       setIsSidebarOpen(false);
                     }}
                     className={`w-full flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                      isActive(item.path)
-                        ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                        : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
+                      isActive(item.path) ? activeClass : inactiveClass
                     }`}
                   >
                     <Icon size={18} />
@@ -183,9 +215,11 @@ export default function AdminLayout() {
 
           {/* Admin Section */}
           <div className="mb-3">
-            <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
-              Admin
-            </p>
+            <div className="border-t border-gray-100 pt-3 mt-1">
+              <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
+                Admin
+              </p>
+            </div>
             <div className="space-y-2 px-4">
               {adminItems.map((item) => {
                 const Icon = item.icon;
@@ -197,9 +231,7 @@ export default function AdminLayout() {
                       setIsSidebarOpen(false);
                     }}
                     className={`w-full flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                      isActive(item.path)
-                        ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                        : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
+                      isActive(item.path) ? activeClass : inactiveClass
                     }`}
                   >
                     <Icon size={18} />
@@ -215,7 +247,7 @@ export default function AdminLayout() {
         <div className="p-4 border-t border-gray-200">
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 w-full h-[36px] px-4 rounded-md text-[13px] text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] font-medium transition-colors"
+            className="flex items-center gap-3 w-full h-[36px] px-4 rounded-md text-[13px] text-gray-500 hover:bg-gray-50 hover:text-brand-primary font-medium transition-colors"
           >
             <LogOut size={20} />
             <span>Logout</span>
@@ -235,17 +267,20 @@ export default function AdminLayout() {
             >
               <Menu size={24} />
             </button>
-            <h1 className="hidden lg:block text-[20px] font-semibold text-[#1a3a5c]">
-              Madison 88 HRIS
+            <h1 className="hidden lg:block text-[20px] font-semibold text-brand-primary">
+              {pageTitle}
             </h1>
           </div>
 
-          {/* Right: NotificationBell & Email */}
+          {/* Right: NotificationBell, Avatar & Email */}
           <div className="flex items-center gap-3">
             <NotificationBell />
-            <p className="text-[13px] text-gray-700">
-              {user?.email}
-            </p>
+            <div className="flex items-center gap-2">
+              <div className="bg-brand-accent text-white rounded-full w-8 h-8 flex items-center justify-center text-xs font-semibold">
+                {initials}
+              </div>
+              <p className="text-[13px] text-gray-700">{user?.email}</p>
+            </div>
           </div>
         </header>
 

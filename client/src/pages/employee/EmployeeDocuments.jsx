@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import Toast from '../../components/ui/Toast';
+import { PageHeader, Card } from '../../components/ui';
+import { useToast } from '../../hooks/useToast';
 
 const DOC_TYPE_LABELS = {
   contract: 'Employment Contract',
@@ -31,11 +32,11 @@ const maskValue = (value) => {
 
 export default function EmployeeDocuments() {
   const { user } = useAuthStore();
+  const { toast } = useToast();
   const [employee, setEmployee] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadForm, setUploadForm] = useState({
     file: null,
@@ -92,10 +93,7 @@ export default function EmployeeDocuments() {
 
   const handleUpload = async () => {
     if (!uploadForm.file) {
-      setToast({
-        message: 'Please select a file to upload.',
-        type: 'error',
-      });
+      toast({ type: 'error', message: 'Please select a file to upload.' });
       return;
     }
 
@@ -115,10 +113,7 @@ export default function EmployeeDocuments() {
         },
       });
 
-      setToast({
-        message: 'Document uploaded successfully.',
-        type: 'success',
-      });
+      toast({ type: 'success', message: 'Document uploaded successfully.' });
       setUploadForm({
         file: null,
         docType: 'government-id',
@@ -126,10 +121,7 @@ export default function EmployeeDocuments() {
       });
       await fetchDocs();
     } catch (err) {
-      setToast({
-        message: extractErrorMessage(err),
-        type: 'error',
-      });
+      toast({ type: 'error', message: extractErrorMessage(err) });
     } finally {
       setUploading(false);
     }
@@ -137,16 +129,9 @@ export default function EmployeeDocuments() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">
-          My Documents
-        </h1>
-        <p className="text-[13px] text-gray-500 mt-0.5">
-          View and download your employment documents and payroll details.
-        </p>
-      </div>
+      <PageHeader title="Documents" subtitle="View and download your employment documents and payroll details." />
 
-      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+      <Card className="border border-gray-200 overflow-hidden p-0">
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <h2 className="text-[14px] font-semibold text-[#1a3a5c]">
             Payroll Information
@@ -191,9 +176,9 @@ export default function EmployeeDocuments() {
             </p>
           </div>
         </div>
-      </div>
+      </Card>
 
-      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+      <Card className="border border-gray-200 overflow-hidden p-0">
         <div className="px-5 py-4 border-b border-gray-100">
           <h2 className="text-[14px] font-semibold text-[#1a3a5c]">
             Upload Document
@@ -268,7 +253,7 @@ export default function EmployeeDocuments() {
             {uploading ? 'Uploading...' : 'Upload Document'}
           </button>
         </div>
-      </div>
+      </Card>
 
       {loading ? (
         <div className="bg-white border border-gray-200 rounded-lg p-10 text-center text-[13px] text-gray-400">
@@ -291,9 +276,9 @@ export default function EmployeeDocuments() {
       ) : (
         <div className="flex flex-col gap-3">
           {documents.map((doc, idx) => (
-            <div
+            <Card
               key={doc.id || idx}
-              className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex items-center justify-between gap-4"
+              className="border border-gray-200 px-4 py-3 flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0 text-[11px] text-[#185FA5] font-semibold">
@@ -327,18 +312,10 @@ export default function EmployeeDocuments() {
               >
                 Download
               </a>
-            </div>
+            </Card>
           ))}
         </div>
       )}
-
-      {toast ? (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
-      ) : null}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Bell, Edit2, Trash2, X } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { LoadingSpinner, Button, Badge, Modal, Table, Toast, StatusBadge, Input, Select, FiltersBar, PaginationBar, PageHeader } from '../../components/ui';
+import { LoadingSpinner, Button, Modal, Table, Toast, StatusBadge, Input, Select, FiltersBar, PaginationBar, PageHeader } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;

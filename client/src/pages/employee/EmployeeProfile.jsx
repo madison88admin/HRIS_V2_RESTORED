@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, LoadingSpinner, Toast } from '../../components/ui';
+import { Card, LoadingSpinner, PageHeader } from '../../components/ui';
+import { useToast } from '../../hooks/useToast';
 import { Eye, EyeOff, Plus, Trash2, Upload } from 'lucide-react';
 
 const extractErrorMessage = (error) => {
@@ -25,11 +26,10 @@ const maskValue = (value) => {
 
 export default function EmployeeProfile() {
   const { user } = useAuthStore();
+  const { toast } = useToast();
   const [employee, setEmployee] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toastMessage, setToastMessage] = useState('');
-  const [toastType, setToastType] = useState('success');
   const [revealedFields, setRevealedFields] = useState({});
   const [showPasswordSection, setShowPasswordSection] = useState(false);
   const [passwordForm, setPasswordForm] = useState({
@@ -226,12 +226,10 @@ export default function EmployeeProfile() {
       setIsSavingSection(section);
       const response = await api.patch(`/employees/${user?.id}`, data);
       setEmployee(response.data.data);
-      setToastType('success');
-      setToastMessage(`${section.charAt(0).toUpperCase() + section.slice(1)} updated successfully`);
+      toast({ type: 'success', message: `${section.charAt(0).toUpperCase() + section.slice(1)} updated successfully` });
       cancelEdit(section);
     } catch (err) {
-      setToastType('error');
-      setToastMessage(extractErrorMessage(err));
+      toast({ type: 'error', message: extractErrorMessage(err) });
     } finally {
       setIsSavingSection('');
     }
@@ -243,8 +241,7 @@ export default function EmployeeProfile() {
       if (!file) return;
 
       if (file.size > 2 * 1024 * 1024) {
-        setToastType('error');
-        setToastMessage('File size must be less than 2MB');
+        toast({ type: 'error', message: 'File size must be less than 2MB' });
         return;
       }
 
@@ -260,11 +257,9 @@ export default function EmployeeProfile() {
         ...prev,
         profilePicUrl: response.data.data.profilePicUrl,
       }));
-      setToastType('success');
-      setToastMessage('Profile picture updated successfully');
+      toast({ type: 'success', message: 'Profile picture updated successfully' });
     } catch (err) {
-      setToastType('error');
-      setToastMessage(extractErrorMessage(err));
+      toast({ type: 'error', message: extractErrorMessage(err) });
     } finally {
       setIsUploadingProfilePic(false);
     }
@@ -276,8 +271,7 @@ export default function EmployeeProfile() {
       if (!file) return;
 
       if (file.size > 2 * 1024 * 1024) {
-        setToastType('error');
-        setToastMessage('File size must be less than 2MB');
+        toast({ type: 'error', message: 'File size must be less than 2MB' });
         return;
       }
 
@@ -293,11 +287,9 @@ export default function EmployeeProfile() {
         ...prev,
         documents: [...(prev.documents || []), response.data.data.documentUrl],
       }));
-      setToastType('success');
-      setToastMessage('Document uploaded successfully');
+      toast({ type: 'success', message: 'Document uploaded successfully' });
     } catch (err) {
-      setToastType('error');
-      setToastMessage(extractErrorMessage(err));
+      toast({ type: 'error', message: extractErrorMessage(err) });
     } finally {
       setIsUploadingDocument(false);
     }
@@ -309,11 +301,9 @@ export default function EmployeeProfile() {
         ...prev,
         documents: prev.documents?.filter((doc) => doc !== docUrl) || [],
       }));
-      setToastType('success');
-      setToastMessage('Document removed');
+      toast({ type: 'success', message: 'Document removed' });
     } catch (err) {
-      setToastType('error');
-      setToastMessage(extractErrorMessage(err));
+      toast({ type: 'error', message: extractErrorMessage(err) });
     }
   };
 
@@ -322,21 +312,16 @@ export default function EmployeeProfile() {
       if (!passwordForm.currentPassword ||
           !passwordForm.newPassword ||
           !passwordForm.confirmPassword) {
-        setToastMessage('All password fields are required');
-        setToastType('error');
+        toast({ type: 'error', message: 'All password fields are required' });
         return;
       }
       if (passwordForm.newPassword !==
           passwordForm.confirmPassword) {
-        setToastMessage('New passwords do not match');
-        setToastType('error');
+        toast({ type: 'error', message: 'New passwords do not match' });
         return;
       }
       if (passwordForm.newPassword.length < 8) {
-        setToastMessage(
-          'New password must be at least 8 characters'
-        );
-        setToastType('error');
+        toast({ type: 'error', message: 'New password must be at least 8 characters' });
         return;
       }
       setPasswordLoading(true);
@@ -344,8 +329,7 @@ export default function EmployeeProfile() {
         currentPassword: passwordForm.currentPassword,
         newPassword:     passwordForm.newPassword,
       });
-      setToastMessage('Password changed successfully');
-      setToastType('success');
+      toast({ type: 'success', message: 'Password changed successfully' });
       setPasswordForm({
         currentPassword: '',
         newPassword: '',
@@ -353,8 +337,7 @@ export default function EmployeeProfile() {
       });
       setShowPasswordSection(false);
     } catch (err) {
-      setToastMessage(extractErrorMessage(err));
-      setToastType('error');
+      toast({ type: 'error', message: extractErrorMessage(err) });
     } finally {
       setPasswordLoading(false);
     }
@@ -368,23 +351,12 @@ export default function EmployeeProfile() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">My Profile</h1>
-        <p className="text-gray-600 mt-2">Manage your personal and employment information</p>
-      </div>
+      <PageHeader title="My Profile" subtitle="Manage your personal and employment information" />
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
           {error}
         </div>
-      ) : null}
-
-      {toastMessage ? (
-        <Toast
-          message={toastMessage}
-          type={toastType}
-          onClose={() => setToastMessage('')}
-        />
       ) : null}
 
       {/* Section 1: Personal Info */}

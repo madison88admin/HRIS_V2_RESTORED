@@ -2,7 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, Toast } from '../../components/ui';
+import { Card, PageHeader } from '../../components/ui';
+import { useToast } from '../../hooks/useToast';
 // Inline onboarding template for checklist merge
 const ONBOARDING_WORKFLOW_TEMPLATE = [
   { key: 'document-requirements', title: 'Document Requirements Checklist', ownerRole: 'hr', phase: 'pre-onboarding' },
@@ -53,6 +54,7 @@ const STATUS_LABELS = {
 
 export default function EmployeeOnboarding() {
   const { user } = useAuthStore();
+  const { toast } = useToast();
   const [status, setStatus] = useState('pending');
   const [phase, setPhase] = useState('pre-onboarding');
   const [checklist, setChecklist] = useState([]);
@@ -60,7 +62,6 @@ export default function EmployeeOnboarding() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState({ message: '', type: 'success' });
 
   useEffect(() => {
     const loadOnboarding = async () => {
@@ -119,16 +120,10 @@ export default function EmployeeOnboarding() {
                 : item.status,
         }))
       );
-      setToast({
-        message: `Onboarding marked as ${STATUS_LABELS[newStatus]}.`,
-        type: 'success',
-      });
+      toast({ type: 'success', message: `Onboarding marked as ${STATUS_LABELS[newStatus]}.` });
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to update onboarding status'));
-      setToast({
-        message: extractErrorMessage(err, 'Failed to update onboarding status'),
-        type: 'error',
-      });
+      toast({ type: 'error', message: extractErrorMessage(err, 'Failed to update onboarding status') });
     } finally {
       setIsSaving(false);
     }
@@ -145,10 +140,7 @@ export default function EmployeeOnboarding() {
 
     const printableWindow = window.open('', '_blank', 'width=800,height=900');
     if (!printableWindow) {
-      setToast({
-        message: 'Unable to open print window.',
-        type: 'error',
-      });
+      toast({ type: 'error', message: 'Unable to open print window.' });
       return;
     }
 
@@ -184,12 +176,7 @@ export default function EmployeeOnboarding() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">Onboarding</h1>
-        <p className="text-[13px] text-gray-500 mt-1">
-          Track your onboarding progress after hire.
-        </p>
-      </div>
+      <PageHeader title="Onboarding" subtitle="Track your onboarding progress after hire." />
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-red-700">
@@ -326,12 +313,6 @@ export default function EmployeeOnboarding() {
           </div>
         </div>
       </Card>
-
-      {toast.message ? (
-        <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: '', type: 'success' })} />
-      ) : (
-        <div />
-      )}
     </div>
   );
 }

@@ -2,11 +2,12 @@ import React from 'react';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import { Input, Button } from '../../components/ui';
 
 export default function Login() {
   const navigate = useNavigate();
   const { login } = useAuthStore();
-  
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -32,13 +33,11 @@ export default function Login() {
       const result = await login(formData.email, formData.password);
       const role = result?.user?.role;
 
-      // Redirect based on role
       if (['admin', 'super-admin', 'hr'].includes(role)) navigate('/admin/dashboard');
       else if (role === 'employee')                       navigate('/employee/profile');
       else if (role === 'applicant')                      navigate('/applicant/dashboard');
       else                                                navigate('/pending');
     } catch (err) {
-      // Extract error message
       let errorMessage = 'Login failed. Please try again.';
       if (err.response?.data?.error) {
         if (typeof err.response.data.error === 'object' && err.response.data.error.message) {
@@ -47,8 +46,7 @@ export default function Login() {
           errorMessage = err.response.data.error;
         }
       }
-      
-      // Check if this is a pending approval message
+
       const isPendingMessage = errorMessage.toLowerCase().includes('pending');
       if (isPendingMessage) {
         setWarning(errorMessage);
@@ -63,70 +61,67 @@ export default function Login() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-100 py-12 px-4">
       <div className="w-full max-w-md bg-white rounded-lg shadow-md p-8">
-        {/* Header */}
-        <h1 className="text-3xl font-bold text-center mb-2">Madison 88</h1>
-        <p className="text-center text-gray-600 mb-8">HRIS & ATS Platform</p>
+        {/* Logo */}
+        <img src="/darklogo.png" alt="Madison 88" className="h-12 mx-auto mb-6" />
 
-        {/* Error Message (Red) */}
+        {/* Error Message */}
         {error && (
-          <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded">
+          <div className="mb-4 border-l-4 border-red-400 bg-red-50 px-4 py-3 rounded text-sm text-red-700 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
             {error}
           </div>
         )}
 
-        {/* Warning Message (Yellow - for pending status) */}
+        {/* Warning Message (for pending status) */}
         {warning && (
-          <div className="mb-4 p-3 bg-yellow-100 border border-yellow-400 text-yellow-800 rounded">
+          <div className="mb-4 border-l-4 border-yellow-400 bg-yellow-50 px-4 py-3 rounded text-sm text-yellow-800 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
             {warning}
           </div>
         )}
 
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Email */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Email Address
-            </label>
-            <input
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="your@email.com"
-              required
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
-          </div>
+          <Input
+            type="email"
+            name="email"
+            label="Email Address"
+            value={formData.email}
+            onChange={handleChange}
+            placeholder="your@email.com"
+            required
+          />
 
-          {/* Password */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Password
-            </label>
-            <input
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              placeholder="••••••••"
-              required
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
-          </div>
+          <Input
+            type="password"
+            name="password"
+            label="Password"
+            value={formData.password}
+            onChange={handleChange}
+            placeholder="••••••••"
+            required
+          />
 
-          {/* Submit Button */}
-          <button
+          <Button
             type="submit"
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-bold py-2 rounded-lg transition"
+            variant="primary"
+            isLoading={loading}
+            className="w-full justify-center"
           >
-            {loading ? 'Logging in...' : 'Login'}
-          </button>
+            Login
+          </Button>
         </form>
 
         {/* Footer */}
-        <p className="text-center text-gray-600 mt-6">
+        <p className="text-center text-gray-600 mt-6 text-sm">
           Don't have an account?{' '}
           <Link to="/signup" className="text-blue-600 hover:underline font-medium">
             Sign Up

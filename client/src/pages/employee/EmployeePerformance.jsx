@@ -1,20 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Button } from '../../components/ui';
-import { Card } from '../../components/ui';
-import Toast from '../../components/ui/Toast';
+import { Modal, LoadingSpinner, StatusBadge, Button, Card, PageHeader } from '../../components/ui';
+import { useToast } from '../../hooks/useToast';
 import { Download } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
 
 export default function EmployeePerformance() {
   const { user } = useAuthStore();
+  const { toast } = useToast();
   const [pes, setPes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedPE, setSelectedPE] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState(null);
 
   const [selfScores, setSelfScores] = useState({
     productivity: '',
@@ -52,10 +51,7 @@ export default function EmployeePerformance() {
         const res = await api.get('/performance/my');
         setPes(res.data.data ?? []);
       } catch (err) {
-        setToast({
-          message: 'Failed to load performance evaluations',
-          type: 'error',
-        });
+        toast({ type: 'error', message: 'Failed to load performance evaluations' });
         setPes([]);
       } finally {
         setLoading(false);
@@ -90,10 +86,7 @@ export default function EmployeePerformance() {
       const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly);
       const missingScore = rateableFactors.find((f) => selfScores[f] === '' || selfScores[f] === null);
       if (missingScore) {
-        setToast({
-          message: `Please rate all factors. Missing: ${PE_CRITERIA[missingScore].label}`,
-          type: 'error',
-        });
+        toast({ type: 'error', message: `Please rate all factors. Missing: ${PE_CRITERIA[missingScore].label}` });
         setSubmitting(false);
         return;
       }
@@ -106,10 +99,7 @@ export default function EmployeePerformance() {
 
         if (grade === 'S' || grade === 'A') {
           if (!selfComments[factor] || selfComments[factor].trim() === '') {
-            setToast({
-              message: `Comment required for ${grade === 'S' ? 'Excellent (S)' : 'Very Good (A)'} rating on ${PE_CRITERIA[factor].label}`,
-              type: 'error',
-            });
+            toast({ type: 'error', message: `Comment required for ${grade === 'S' ? 'Excellent (S)' : 'Very Good (A)'} rating on ${PE_CRITERIA[factor].label}` });
             setSubmitting(false);
             return;
           }
@@ -118,10 +108,7 @@ export default function EmployeePerformance() {
 
       // Validate employee comment is not empty
       if (!comment || comment.trim() === '') {
-        setToast({
-          message: 'Please provide your overall comments',
-          type: 'error',
-        });
+        toast({ type: 'error', message: 'Please provide your overall comments' });
         setSubmitting(false);
         return;
       }
@@ -131,18 +118,12 @@ export default function EmployeePerformance() {
         employeeComment: comment,
         factorComments: selfComments,
       });
-      setToast({
-        message: 'Self-rating submitted successfully',
-        type: 'success',
-      });
+      toast({ type: 'success', message: 'Self-rating submitted successfully' });
       setShowDetailModal(false);
       const res = await api.get('/performance/my');
       setPes(res.data.data ?? []);
     } catch (err) {
-      setToast({
-        message: err.response?.data?.error || 'Failed to submit self-rating',
-        type: 'error',
-      });
+      toast({ type: 'error', message: err.response?.data?.error || 'Failed to submit self-rating' });
     } finally {
       setSubmitting(false);
     }
@@ -152,18 +133,12 @@ export default function EmployeePerformance() {
     try {
       setSubmitting(true);
       await api.patch(`/performance/${selectedPE._id}/acknowledge`);
-      setToast({
-        message: 'Performance evaluation acknowledged',
-        type: 'success',
-      });
+      toast({ type: 'success', message: 'Performance evaluation acknowledged' });
       setShowDetailModal(false);
       const res = await api.get('/performance/my');
       setPes(res.data.data ?? []);
     } catch (err) {
-      setToast({
-        message: err.response?.data?.error || 'Failed to acknowledge',
-        type: 'error',
-      });
+      toast({ type: 'error', message: err.response?.data?.error || 'Failed to acknowledge' });
     } finally {
       setSubmitting(false);
     }
@@ -183,10 +158,7 @@ export default function EmployeePerformance() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setToast({
-        message: 'Failed to download PDF',
-        type: 'error',
-      });
+      toast({ type: 'error', message: 'Failed to download PDF' });
     }
   };
 
@@ -194,15 +166,7 @@ export default function EmployeePerformance() {
 
   return (
     <div className="w-full flex flex-col gap-4">
-      {/* Page Header */}
-      <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">
-          My Performance Evaluations
-        </h1>
-        <p className="text-[13px] text-gray-500 mt-0.5">
-          View your evaluation history and submit ratings.
-        </p>
-      </div>
+      <PageHeader title="Performance" subtitle="View your evaluation history and submit ratings." />
 
       {/* Empty State */}
       {pes.length === 0 ? (
@@ -839,15 +803,6 @@ export default function EmployeePerformance() {
           </div>
         ) : null}
       </Modal>
-
-      {/* Toast */}
-      {toast ? (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
-      ) : null}
     </div>
   );
 }

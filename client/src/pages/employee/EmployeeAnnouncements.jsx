@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { LoadingSpinner } from '../../components/ui';
+import { LoadingSpinner, PageHeader, Card, StatusBadge } from '../../components/ui';
 import { X, Calendar } from 'lucide-react';
 
 const extractErrorMessage = (error) => {
@@ -58,10 +58,7 @@ export default function Announcements() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Announcements</h1>
-        <p className="text-gray-600 mt-2">Stay updated with company announcements</p>
-      </div>
+      <PageHeader title="Announcements" subtitle="Stay updated with company announcements" />
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
@@ -76,10 +73,10 @@ export default function Announcements() {
       ) : (
         <div className="grid gap-4">
           {announcements.map((announcement) => (
-            <div
+            <Card
               key={announcement._id}
               onClick={() => setSelectedAnnouncement(announcement)}
-              className="bg-white border border-gray-200 rounded-lg p-6 hover:shadow-md transition-shadow cursor-pointer"
+              className="border border-gray-200 hover:shadow-md transition-shadow cursor-pointer"
             >
               <div className="flex items-start justify-between">
                 <div className="flex-1">
@@ -95,23 +92,12 @@ export default function Announcements() {
                       {formatDate(announcement.createdAt)}
                     </div>
                     {announcement.priority ? (
-                      <span
-                        className={
-                          announcement.priority === 'high'
-                            ? 'px-2 py-1 bg-red-100 text-red-700 rounded'
-                            : announcement.priority === 'medium'
-                            ? 'px-2 py-1 bg-yellow-100 text-yellow-700 rounded'
-                            : 'px-2 py-1 bg-green-100 text-green-700 rounded'
-                        }
-                      >
-                        {announcement.priority.charAt(0).toUpperCase() +
-                          announcement.priority.slice(1)}
-                      </span>
+                      <StatusBadge status={announcement.priority} />
                     ) : null}
                   </div>
                 </div>
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -130,18 +116,7 @@ export default function Announcements() {
                     {formatDate(selectedAnnouncement.createdAt)}
                   </div>
                   {selectedAnnouncement.priority ? (
-                    <span
-                      className={
-                        selectedAnnouncement.priority === 'high'
-                          ? 'px-2 py-1 bg-red-100 text-red-700 rounded text-xs'
-                          : selectedAnnouncement.priority === 'medium'
-                          ? 'px-2 py-1 bg-yellow-100 text-yellow-700 rounded text-xs'
-                          : 'px-2 py-1 bg-green-100 text-green-700 rounded text-xs'
-                      }
-                    >
-                      {selectedAnnouncement.priority.charAt(0).toUpperCase() +
-                        selectedAnnouncement.priority.slice(1)}
-                    </span>
+                    <StatusBadge status={selectedAnnouncement.priority} />
                   ) : null}
                 </div>
               </div>

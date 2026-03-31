@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import api from '../../lib/api';
@@ -9,6 +9,8 @@ export default function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef(null);
+  const bellButtonRef = useRef(null);
+  const listRef = useRef(null);
   const navigate = useNavigate();
 
   // Poll unread count every 60 seconds
@@ -29,11 +31,24 @@ export default function NotificationBell() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Keyboard: Escape closes
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        bellButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
   const fetchUnreadCount = async () => {
     try {
       const res = await api.get('/notifications/unread-count');
       setUnreadCount(res.data.data?.count || 0);
-    } catch (err) {
+    } catch {
       setUnreadCount(0);
     }
   };
@@ -46,7 +61,6 @@ export default function NotificationBell() {
       setNotifications(Array.isArray(list) ? list : []);
     } catch (err) {
       setNotifications([]);
-      setIsLoading(false);
       console.error('Notification fetch failed:', err);
     } finally {
       setIsLoading(false);
@@ -57,6 +71,13 @@ export default function NotificationBell() {
     const opening = !isOpen;
     setIsOpen(opening);
     if (opening) fetchNotifications();
+  };
+
+  const handleBellKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleBellClick();
+    }
   };
 
   const handleNotificationClick = async (notification) => {
@@ -72,8 +93,7 @@ export default function NotificationBell() {
       }
       setIsOpen(false);
       navigate(notification.link);
-    } catch (err) {
-      // still navigate even if mark read fails
+    } catch {
       setIsOpen(false);
       navigate(notification.link);
     }
@@ -84,10 +104,34 @@ export default function NotificationBell() {
       await api.patch('/notifications/read-all');
       setUnreadCount(0);
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    } catch (err) {
+    } catch {
       // silent fail
     }
   };
+
+  // ArrowUp/ArrowDown keyboard navigation within the list
+  const handleListKeyDown = useCallback(
+    (e) => {
+      if (!listRef.current) return;
+      const items = Array.from(
+        listRef.current.querySelectorAll('button[data-notification-item]')
+      );
+      if (!items.length) return;
+      const focused = document.activeElement;
+      const idx = items.indexOf(focused);
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = idx < items.length - 1 ? items[idx + 1] : items[0];
+        next?.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = idx > 0 ? items[idx - 1] : items[items.length - 1];
+        prev?.focus();
+      }
+    },
+    []
+  );
 
   const timeAgo = (dateStr) => {
     const diff = Date.now() - new Date(dateStr).getTime();
@@ -134,42 +178,56 @@ export default function NotificationBell() {
     return icons[type] || '🔔';
   };
 
+  const badgeLabel = unreadCount > 9 ? '9+' : unreadCount;
+
   return (
     <div className="relative" ref={dropdownRef}>
-      {/* Bell Button with Badge */}
+      {/* Bell Button */}
       <button
+        ref={bellButtonRef}
         onClick={handleBellClick}
+        onKeyDown={handleBellKeyDown}
         aria-label="Open notifications"
+        aria-expanded={isOpen}
+        aria-haspopup="true"
         className="relative p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
       >
         <Bell className="w-5 h-5" />
-        {unreadCount > 0 ? (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
-            {unreadCount > 99 ? '99+' : unreadCount}
+        {unreadCount > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-brand-accent text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
+            {badgeLabel}
           </span>
-        ) : null}
+        )}
       </button>
 
       {/* Dropdown */}
-      {isOpen ? (
-        <div className="absolute right-0 top-10 w-80 bg-white rounded-xl border border-gray-200 shadow-xl z-50 overflow-hidden">
+      {isOpen && (
+        <div
+          className="absolute right-0 top-10 w-80 bg-white rounded-lg border border-gray-200 shadow-dropdown z-50 overflow-hidden"
+          role="dialog"
+          aria-label="Notifications"
+        >
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
             <span className="text-sm font-semibold text-gray-800">
               Notifications
             </span>
-            {unreadCount > 0 ? (
+            {unreadCount > 0 && (
               <button
                 onClick={handleMarkAllRead}
-                className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                className="text-xs text-brand-accent hover:text-brand-accent-dark font-medium"
               >
                 Mark all as read
               </button>
-            ) : null}
+            )}
           </div>
 
           {/* Body */}
-          <div className="max-h-80 overflow-y-auto">
+          <div
+            ref={listRef}
+            className="max-h-80 overflow-y-auto"
+            onKeyDown={handleListKeyDown}
+          >
             {isLoading ? (
               <div className="py-8 text-center text-sm text-gray-400">
                 Loading...
@@ -183,12 +241,12 @@ export default function NotificationBell() {
               notifications.map((notification) => (
                 <button
                   key={notification._id}
+                  data-notification-item
                   onClick={() => handleNotificationClick(notification)}
-                  className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 items-start ${
+                  className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 items-start focus:outline-none focus:bg-gray-50 ${
                     notification.isRead ? 'bg-gray-50' : 'bg-white'
                   }`}
                 >
-                  {/* Type Icon */}
                   <span
                     className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(
                       notification.type
@@ -197,7 +255,6 @@ export default function NotificationBell() {
                     {getTypeIcon(notification.type)}
                   </span>
 
-                  {/* Content */}
                   <div className="flex-1 min-w-0">
                     <p
                       className={`text-sm leading-snug truncate ${
@@ -216,9 +273,8 @@ export default function NotificationBell() {
                     </p>
                   </div>
 
-                  {/* Unread Dot */}
-                  {notification.isRead ? null : (
-                    <span className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0 mt-1.5" />
+                  {!notification.isRead && (
+                    <span className="w-2 h-2 bg-brand-accent rounded-full flex-shrink-0 mt-1.5" />
                   )}
                 </button>
               ))
@@ -232,13 +288,13 @@ export default function NotificationBell() {
                 setIsOpen(false);
                 navigate('/admin/notifications');
               }}
-              className="text-xs text-blue-600 hover:text-blue-800 font-medium py-1"
+              className="text-xs text-brand-accent hover:text-brand-accent-dark font-medium py-1"
             >
               View all notifications
             </button>
           </div>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

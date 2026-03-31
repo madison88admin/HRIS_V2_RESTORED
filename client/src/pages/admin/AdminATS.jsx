@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../../lib/api';
 import {
-  Badge,
+  StatusBadge,
   Button,
   Card,
   Input,
@@ -231,7 +231,7 @@ export default function ATS() {
         key: 'stage',
         label: 'Stage',
         render: (row) => (
-          <Badge
+          <StatusBadge
             status={getStageBadgeStatus(row.stage)}
             label={row.stage ? row.stage.charAt(0).toUpperCase() + row.stage.slice(1) : 'Applied'}
           />
@@ -429,7 +429,7 @@ export default function ATS() {
                 <Card key={stage} className={`${STAGE_COLORS[stage]} border p-4 w-64 flex-shrink-0 rounded-xl`}>
                   <div className="flex items-center justify-between mb-3">
                     <h2 className="font-bold text-slate-900 capitalize">{stage}</h2>
-                    <Badge
+                    <StatusBadge
                       status={getStageBadgeStatus(stage)}
                       label={String(stageItems.length)}
                     />
@@ -533,7 +533,7 @@ export default function ATS() {
                           <p className="text-sm text-slate-700 truncate">{getJobTitle(app.jobId)}</p>
                         </div>
                         <div className="col-span-2">
-                          <Badge status={getStageBadgeStatus(app.stage)} label={getStageLabel(app.stage)} />
+                          <StatusBadge status={getStageBadgeStatus(app.stage)} label={getStageLabel(app.stage)} />
                         </div>
                         <div className="col-span-2">
                           <p className="text-sm text-slate-500">{app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'N/A'}</p>
@@ -591,7 +591,7 @@ export default function ATS() {
                 <div className="p-4 space-y-4 overflow-y-auto max-h-[600px]">
                   <div>
                     <p className="text-[10px] text-slate-400 uppercase tracking-widest mb-2">Current Stage</p>
-                    <Badge status={getStageBadgeStatus(selectedApp.stage)} label={getStageLabel(selectedApp.stage)} />
+                    <StatusBadge status={getStageBadgeStatus(selectedApp.stage)} label={getStageLabel(selectedApp.stage)} />
                   </div>
 
                   <div className="border-t border-slate-100" />
@@ -670,7 +670,7 @@ export default function ATS() {
                 <p className="text-[11px] uppercase tracking-wide text-slate-500">{stage}</p>
                 <p className="text-3xl font-bold text-[#223B5B] mt-1">{stageCounts[stage] || 0}</p>
                 <div className="mt-3">
-                  <Badge
+                  <StatusBadge
                     status={getStageBadgeStatus(stage)}
                     label={`${dashboardStats.total > 0 ? Math.round(((stageCounts[stage] || 0) / dashboardStats.total) * 100) : 0}% of pipeline`}
                   />
@@ -697,7 +697,7 @@ export default function ATS() {
                   <p className="text-base font-semibold text-slate-900">{selectedApp.fullName || 'Unknown'}</p>
                   <p className="text-sm text-slate-500">{selectedApp.email || 'No email'}</p>
                   <div className="flex items-center gap-2 mt-1 flex-wrap">
-                    <Badge
+                    <StatusBadge
                       status={getStageBadgeStatus(selectedApp.stage)}
                       label={getStageLabel(selectedApp.stage)}
                     />

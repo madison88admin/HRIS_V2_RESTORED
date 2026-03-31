@@ -346,8 +346,8 @@ The system is now **production ready**. All previously listed backlog items are 
 ### Phase 2: Remaining backlog
 
 - Database error mapping
-- Environment warning cleanup
 - Load testing
+- Add startup warnings for missing LOG_LEVEL / COMPANY_EMAIL_DOMAIN (backlog — see Nice-to-Haves)
 
 ### Phase 3: Nice-to-haves
 

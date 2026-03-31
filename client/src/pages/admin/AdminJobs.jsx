@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../lib/api';
-import { LoadingSpinner, Button, Badge, StatusBadge } from '../../components/ui';
+import { LoadingSpinner, Button, StatusBadge } from '../../components/ui';
 import Modal from '../../components/ui/Modal';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';

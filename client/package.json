@@ -26,8 +26,11 @@
   "devDependencies": {
     "@testing-library/jest-dom": "^5.16.0",
     "@testing-library/react": "^14.0.0",
+    "@testing-library/user-event": "^14.6.1",
     "@vitejs/plugin-react": "^4.0.0",
     "autoprefixer": "^10.4.14",
+    "fast-check": "^4.6.0",
+    "jsdom": "^29.0.1",
     "postcss": "^8.4.24",
     "vite": "^4.4.0",
     "vitest": "^0.34.0"

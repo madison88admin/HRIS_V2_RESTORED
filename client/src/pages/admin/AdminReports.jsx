@@ -14,7 +14,7 @@ import {
 import { Bar, Line } from 'react-chartjs-2';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { PageHeader, FiltersBar, Input, Select, Button } from '../../components/ui';
+import { PageHeader, FiltersBar, Input, Select, Button, StatusBadge } from '../../components/ui';
 
 ChartJS.register(
   CategoryScale, LinearScale, BarElement,
@@ -43,27 +43,7 @@ const KpiCard = ({ label, value, delta, deltaClassName = '', isLoading = false }
   </Card>
 );
 
-// Status badge component
-const StatusBadge = ({ status }) => {
-  let bgColor = 'bg-gray-50 text-gray-500 border-gray-200';
-  const statusLower = status?.toLowerCase();
-  
-  if (statusLower === 'active') bgColor = 'bg-green-50 text-green-700 border-green-200';
-  else if (statusLower === 'inactive') bgColor = 'bg-red-50 text-red-700 border-red-200';
-  else if (statusLower === 'pending') bgColor = 'bg-amber-50 text-amber-700 border-amber-200';
-  else if (statusLower === 'overdue') bgColor = 'bg-red-50 text-red-700 border-red-200';
-  else if (statusLower === 'completed') bgColor = 'bg-green-50 text-green-700 border-green-200';
-  else if (statusLower === 'hired') bgColor = 'bg-blue-50 text-blue-700 border-blue-200';
-  else if (statusLower === 'rejected') bgColor = 'bg-red-50 text-red-700 border-red-200';
-  else if (statusLower === 'draft') bgColor = 'bg-gray-50 text-gray-600 border-gray-200';
-  else if (statusLower === 'quiet') bgColor = 'bg-gray-50 text-gray-500 border-gray-200';
 
-  return (
-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${bgColor}`}>
-      {status}
-    </span>
-  );
-};
 
 export default function Reports() {
   const user = useAuthStore((state) => state.user);

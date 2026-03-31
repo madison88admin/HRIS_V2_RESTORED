@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import api from '../../lib/api';
 import {
-  Badge,
+  StatusBadge,
   Button,
   Card,
   LoadingSpinner,
-  Toast,
+  PageHeader,
 } from '../../components/ui';
+import { useToast } from '../../hooks/useToast';
 import {
   FileText,
   Clock,
@@ -55,8 +56,7 @@ const extractErrorMessage = (error, fallback) => {
 export default function ContactHR() {
   const [activeTab, setActiveTab] = useState('meeting');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
-  const [toastType, setToastType] = useState('success');
+  const { toast } = useToast();
   const [myRequests, setMyRequests] = useState([]);
   const [isLoadingReqs, setIsLoadingReqs] = useState(false);
   const [reqError, setReqError] = useState('');

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import NotificationBell from '../ui/NotificationBell';
@@ -7,6 +7,15 @@ export default function Navbar() {
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 60);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -21,12 +30,19 @@ export default function Navbar() {
   ];
 
   return (
-    <nav className="sticky top-0 z-50 bg-white shadow-md">
+    <nav
+      className={[
+        'sticky top-0 z-50 bg-white border-b border-gray-200 transition-all duration-200',
+        scrolled ? 'backdrop-blur-sm shadow-dropdown' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
           <Link to="/" className="flex items-center">
-            <img src="/darklogo.png" alt="Madison 88" className="h-[50px]" />
+            <img src="/darklogo.png" alt="Madison 88" className="h-12" />
           </Link>
 
           {/* Desktop Navigation */}
@@ -35,7 +51,7 @@ export default function Navbar() {
               <Link
                 key={link.path}
                 to={link.path}
-                className="text-[13px] text-gray-500 hover:text-[#1a3a5c] transition-colors"
+                className="text-[13px] text-gray-500 hover:text-brand-primary transition-colors"
               >
                 {link.label}
               </Link>
@@ -56,7 +72,7 @@ export default function Navbar() {
             ) : (
               <button
                 onClick={() => navigate('/login')}
-                className="inline-flex items-center h-[32px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] transition-colors"
+                className="inline-flex items-center h-[32px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-accent-dark transition-colors"
               >
                 Sign In
               </button>
@@ -101,12 +117,12 @@ export default function Navbar() {
                 key={link.path}
                 to={link.path}
                 onClick={() => setIsMenuOpen(false)}
-                className="block text-[13px] text-gray-500 hover:text-[#1a3a5c] transition-colors py-2"
+                className="block text-[13px] text-gray-500 hover:text-brand-primary transition-colors py-2"
               >
                 {link.label}
               </Link>
             ))}
-            
+
             {user ? (
               <>
                 <div className="flex items-center justify-between py-2">
@@ -129,7 +145,7 @@ export default function Navbar() {
                   navigate('/login');
                   setIsMenuOpen(false);
                 }}
-                className="w-full inline-flex items-center justify-center h-[32px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] transition-colors"
+                className="w-full inline-flex items-center justify-center h-[32px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-accent-dark transition-colors"
               >
                 Sign In
               </button>

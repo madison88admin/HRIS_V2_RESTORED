@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
 import {
-  Badge,
+  StatusBadge,
   Button,
   Card,
   LoadingSpinner,

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
+import { Input, Select, Button } from '../../components/ui';
 
 const SECTION_TITLES = {
   0: 'Agreement',
@@ -333,7 +334,7 @@ export default function Signup() {
           </div>
           <div className="w-full bg-gray-200 rounded-full h-2.5">
             <div
-              className="bg-blue-600 h-2.5 rounded-full transition-all"
+              className="bg-brand-accent h-2.5 rounded-full transition-all duration-300"
               style={{ width: `${((currentVisibleIndex + 1) / visibleSections.length) * 100}%` }}
             />
           </div>
@@ -359,43 +360,46 @@ export default function Signup() {
 
           {currentSection === 1 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input type="date" className="input" {...register('date_of_employment', { required: 'Required' })} />
-              <select className="input" {...register('classification', { required: 'Required' })}>
+              <Input type="date" {...register('date_of_employment', { required: 'Required' })} error={errors.date_of_employment?.message} />
+              <Select {...register('classification', { required: 'Required' })} error={errors.classification?.message}>
                 <option value="Regular">Regular</option>
                 <option value="Probationary">Probationary</option>
                 <option value="Fixed-term">Fixed-term</option>
                 <option value="Intern">Intern</option>
-              </select>
-              <select className="input" {...register('country_of_employment', { required: 'Required' })}>
+              </Select>
+              <Select {...register('country_of_employment', { required: 'Required' })} error={errors.country_of_employment?.message}>
                 <option value="Philippines">Philippines</option>
                 <option value="USA">USA</option>
                 <option value="Indonesia">Indonesia</option>
-              </select>
-              <input placeholder="Position title" className="input" {...register('position_title', { required: 'Required' })} />
-              <input placeholder="Department" className="input" {...register('department', { required: 'Required' })} />
-              <input placeholder="Direct supervisor" className="input" {...register('direct_supervisor', { required: 'Required' })} />
-              <input placeholder="Company name" className="input md:col-span-2" {...register('company_name', { required: 'Required' })} />
+              </Select>
+              <Input placeholder="Position title" {...register('position_title', { required: 'Required' })} error={errors.position_title?.message} />
+              <Input placeholder="Department" {...register('department', { required: 'Required' })} error={errors.department?.message} />
+              <Input placeholder="Direct supervisor" {...register('direct_supervisor', { required: 'Required' })} error={errors.direct_supervisor?.message} />
+              <div className="md:col-span-2">
+                <Input placeholder="Company name" {...register('company_name', { required: 'Required' })} error={errors.company_name?.message} />
+              </div>
             </div>
           )}
 
           {currentSection === 2 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input
-                type="email"
-                placeholder="Email"
-                className="input md:col-span-2"
-                {...register('email', {
-                  required: 'Required',
-                  pattern: {
-                    value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                    message: 'Invalid email format',
-                  },
-                })}
-              />
-              <input
+              <div className="md:col-span-2">
+                <Input
+                  type="email"
+                  placeholder="Email"
+                  {...register('email', {
+                    required: 'Required',
+                    pattern: {
+                      value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                      message: 'Invalid email format',
+                    },
+                  })}
+                  error={errors.email?.message}
+                />
+              </div>
+              <Input
                 type="password"
                 placeholder="Password"
-                className="input"
                 {...register('password', {
                   required: 'Required',
                   pattern: {
@@ -403,97 +407,106 @@ export default function Signup() {
                     message: 'Min 8 chars with uppercase, lowercase, number, symbol',
                   },
                 })}
+                error={errors.password?.message}
               />
-              <input
+              <Input
                 type="password"
                 placeholder="Confirm password"
-                className="input"
                 {...register('confirm_password', {
                   required: 'Required',
                   validate: (value) => value === watch('password') || 'Passwords do not match',
                 })}
+                error={errors.confirm_password?.message}
               />
             </div>
           )}
 
           {currentSection === 3 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input placeholder="Given name" className="input" {...register('given_name', { required: 'Required' })} />
-              <input placeholder="Middle name" className="input" {...register('middle_name')} />
-              <input placeholder="Last name" className="input" {...register('last_name', { required: 'Required' })} />
-              <input placeholder="Suffix" className="input" {...register('suffix')} />
-              <input type="date" className="input" {...register('date_of_birth', { required: 'Required' })} />
-              <select className="input" {...register('sex')}>
+              <Input placeholder="Given name" {...register('given_name', { required: 'Required' })} error={errors.given_name?.message} />
+              <Input placeholder="Middle name" {...register('middle_name')} />
+              <Input placeholder="Last name" {...register('last_name', { required: 'Required' })} error={errors.last_name?.message} />
+              <Input placeholder="Suffix" {...register('suffix')} />
+              <Input type="date" {...register('date_of_birth', { required: 'Required' })} error={errors.date_of_birth?.message} />
+              <Select {...register('sex')}>
                 <option>Male</option>
                 <option>Female</option>
                 <option>Non-binary</option>
                 <option>Prefer not to say</option>
-              </select>
-              <select className="input" {...register('civil_status')}>
+              </Select>
+              <Select {...register('civil_status')}>
                 <option>Single</option>
                 <option>Married</option>
                 <option>Annulled</option>
                 <option>Divorced</option>
                 <option>Widowed</option>
                 <option>Legally Separated</option>
-              </select>
-              <input placeholder="Religion" className="input" {...register('religion')} />
-              <input placeholder="Nationality" className="input md:col-span-2" {...register('nationality', { required: 'Required' })} />
+              </Select>
+              <Input placeholder="Religion" {...register('religion')} />
+              <div className="md:col-span-2">
+                <Input placeholder="Nationality" {...register('nationality', { required: 'Required' })} error={errors.nationality?.message} />
+              </div>
             </div>
           )}
 
           {currentSection === 4 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input type="email" placeholder="Personal email" className="input" {...register('personal_email', { required: 'Required' })} />
-              <input type="email" placeholder="Company email" className="input" {...register('company_email')} />
-              <input placeholder="Main contact no" className="input" {...register('main_contact_no', { required: 'Required' })} />
-              <input placeholder="Emergency contact no" className="input" {...register('emergency_contact_no', { required: 'Required' })} />
-              <input placeholder="Address line" className="input md:col-span-2" {...register('address_line', { required: 'Required' })} />
-              <input placeholder="City" className="input" {...register('city', { required: 'Required' })} />
-              <input placeholder="Province" className="input" {...register('province', { required: 'Required' })} />
-              <input placeholder="Zip code" className="input" {...register('zip_code', { required: 'Required' })} />
-              <input placeholder="Country" className="input" {...register('country', { required: 'Required' })} />
+              <Input type="email" placeholder="Personal email" {...register('personal_email', { required: 'Required' })} error={errors.personal_email?.message} />
+              <Input type="email" placeholder="Company email" {...register('company_email')} />
+              <Input placeholder="Main contact no" {...register('main_contact_no', { required: 'Required' })} error={errors.main_contact_no?.message} />
+              <Input placeholder="Emergency contact no" {...register('emergency_contact_no', { required: 'Required' })} error={errors.emergency_contact_no?.message} />
+              <div className="md:col-span-2">
+                <Input placeholder="Address line" {...register('address_line', { required: 'Required' })} error={errors.address_line?.message} />
+              </div>
+              <Input placeholder="City" {...register('city', { required: 'Required' })} error={errors.city?.message} />
+              <Input placeholder="Province" {...register('province', { required: 'Required' })} error={errors.province?.message} />
+              <Input placeholder="Zip code" {...register('zip_code', { required: 'Required' })} error={errors.zip_code?.message} />
+              <Input placeholder="Country" {...register('country', { required: 'Required' })} error={errors.country?.message} />
             </div>
           )}
 
           {currentSection === 5 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input placeholder="School name" className="input" {...register('school_name', { required: 'Required' })} />
-              <select className="input" {...register('attainment', { required: 'Required' })}>
+              <Input placeholder="School name" {...register('school_name', { required: 'Required' })} error={errors.school_name?.message} />
+              <Select {...register('attainment', { required: 'Required' })} error={errors.attainment?.message}>
                 <option>High School</option>
                 <option>Vocational</option>
                 <option>Associate</option>
                 <option>Bachelor's</option>
                 <option>Master's</option>
                 <option>Doctoral</option>
-              </select>
-              <input placeholder="Course" className="input" {...register('course', { required: 'Required' })} />
-              <input placeholder="Year graduated" className="input" {...register('year_graduated', { required: 'Required' })} />
+              </Select>
+              <Input placeholder="Course" {...register('course', { required: 'Required' })} error={errors.course?.message} />
+              <Input placeholder="Year graduated" {...register('year_graduated', { required: 'Required' })} error={errors.year_graduated?.message} />
             </div>
           )}
 
           {currentSection === 6 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input placeholder="Emergency contact name" className="input" {...register('emergency_name', { required: 'Required' })} />
-              <input placeholder="Relationship" className="input" {...register('emergency_relationship', { required: 'Required' })} />
-              <input placeholder="Emergency contact number" className="input md:col-span-2" {...register('emergency_contact', { required: 'Required' })} />
+              <Input placeholder="Emergency contact name" {...register('emergency_name', { required: 'Required' })} error={errors.emergency_name?.message} />
+              <Input placeholder="Relationship" {...register('emergency_relationship', { required: 'Required' })} error={errors.emergency_relationship?.message} />
+              <div className="md:col-span-2">
+                <Input placeholder="Emergency contact number" {...register('emergency_contact', { required: 'Required' })} error={errors.emergency_contact?.message} />
+              </div>
               <label className="md:col-span-2 flex items-center gap-2 text-sm text-gray-700">
                 <input type="checkbox" {...register('same_address')} />
                 <span>Same address as contact information</span>
               </label>
-              <input placeholder="Address line" disabled={sameAddress} className="input md:col-span-2 disabled:bg-gray-100" {...register('emergency_address_line', { required: 'Required' })} />
-              <input placeholder="City" disabled={sameAddress} className="input disabled:bg-gray-100" {...register('emergency_city', { required: 'Required' })} />
-              <input placeholder="Province" disabled={sameAddress} className="input disabled:bg-gray-100" {...register('emergency_province', { required: 'Required' })} />
-              <input placeholder="Zip code" disabled={sameAddress} className="input disabled:bg-gray-100" {...register('emergency_zip_code', { required: 'Required' })} />
-              <input placeholder="Country" disabled={sameAddress} className="input disabled:bg-gray-100" {...register('emergency_country', { required: 'Required' })} />
+              <div className="md:col-span-2">
+                <Input placeholder="Address line" isDisabled={sameAddress} {...register('emergency_address_line', { required: 'Required' })} error={errors.emergency_address_line?.message} />
+              </div>
+              <Input placeholder="City" isDisabled={sameAddress} {...register('emergency_city', { required: 'Required' })} error={errors.emergency_city?.message} />
+              <Input placeholder="Province" isDisabled={sameAddress} {...register('emergency_province', { required: 'Required' })} error={errors.emergency_province?.message} />
+              <Input placeholder="Zip code" isDisabled={sameAddress} {...register('emergency_zip_code', { required: 'Required' })} error={errors.emergency_zip_code?.message} />
+              <Input placeholder="Country" isDisabled={sameAddress} {...register('emergency_country', { required: 'Required' })} error={errors.emergency_country?.message} />
             </div>
           )}
 
           {currentSection === 7 && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <input placeholder="HMO provider" className="input" {...register('hmo_provider', { required: 'Required' })} />
-                <input placeholder="HMO card number" className="input" {...register('hmo_card_number', { required: 'Required' })} />
+                <Input placeholder="HMO provider" {...register('hmo_provider', { required: 'Required' })} error={errors.hmo_provider?.message} />
+                <Input placeholder="HMO card number" {...register('hmo_card_number', { required: 'Required' })} error={errors.hmo_card_number?.message} />
               </div>
 
               <div className="space-y-2">
@@ -504,10 +517,10 @@ export default function Signup() {
                       control={control}
                       name={`dependents.${index}.name`}
                       render={({ field: depField }) => (
-                        <input
+                        <Input
                           {...depField}
                           placeholder={`Dependent ${index + 1}`}
-                          className="input flex-1"
+                          className="flex-1"
                         />
                       )}
                     />
@@ -530,7 +543,7 @@ export default function Signup() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <select className="input" {...register('blood_type')}>
+                <Select {...register('blood_type')}>
                   <option>A+</option>
                   <option>A-</option>
                   <option>B+</option>
@@ -540,7 +553,7 @@ export default function Signup() {
                   <option>O+</option>
                   <option>O-</option>
                   <option>I don't know</option>
-                </select>
+                </Select>
                 <label className="flex items-center gap-2 text-sm text-gray-700">
                   <input type="checkbox" {...register('blood_donation_consent')} />
                   <span>I consent to blood donation if needed</span>
@@ -551,19 +564,23 @@ export default function Signup() {
 
           {currentSection === 8 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input placeholder="SSN" className="input" {...register('ssn', { required: 'Required' })} />
-              <input placeholder="TIN" className="input" {...register('tin', { required: 'Required' })} />
-              <input placeholder="SSS" className="input" {...register('sss', { required: 'Required' })} />
-              <input placeholder="Pag-IBIG" className="input" {...register('pag_ibig', { required: 'Required' })} />
-              <input placeholder="PhilHealth" className="input md:col-span-2" {...register('philhealth', { required: 'Required' })} />
+              <Input placeholder="SSN" {...register('ssn', { required: 'Required' })} error={errors.ssn?.message} />
+              <Input placeholder="TIN" {...register('tin', { required: 'Required' })} error={errors.tin?.message} />
+              <Input placeholder="SSS" {...register('sss', { required: 'Required' })} error={errors.sss?.message} />
+              <Input placeholder="Pag-IBIG" {...register('pag_ibig', { required: 'Required' })} error={errors.pag_ibig?.message} />
+              <div className="md:col-span-2">
+                <Input placeholder="PhilHealth" {...register('philhealth', { required: 'Required' })} error={errors.philhealth?.message} />
+              </div>
             </div>
           )}
 
           {currentSection === 9 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input placeholder="Bank name" className="input" {...register('bank_name', { required: 'Required' })} />
-              <input placeholder="Account number" className="input" {...register('account_number', { required: 'Required' })} />
-              <input placeholder="Account name" className="input md:col-span-2" {...register('account_name', { required: 'Required' })} />
+              <Input placeholder="Bank name" {...register('bank_name', { required: 'Required' })} error={errors.bank_name?.message} />
+              <Input placeholder="Account number" {...register('account_number', { required: 'Required' })} error={errors.account_number?.message} />
+              <div className="md:col-span-2">
+                <Input placeholder="Account name" {...register('account_name', { required: 'Required' })} error={errors.account_name?.message} />
+              </div>
             </div>
           )}
 
@@ -606,20 +623,6 @@ export default function Signup() {
           </Link>
         </p>
       </div>
-
-      <style>{`
-        .input {
-          width: 100%;
-          padding: 0.625rem 0.875rem;
-          border: 1px solid #d1d5db;
-          border-radius: 0.5rem;
-          outline: none;
-        }
-        .input:focus {
-          border-color: #2563eb;
-          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-        }
-      `}</style>
     </div>
   );
 }

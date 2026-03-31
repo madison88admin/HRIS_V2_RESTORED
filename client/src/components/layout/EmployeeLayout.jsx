@@ -18,6 +18,18 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+const ROUTE_TITLE_MAP = {
+  '/employee/dashboard': 'Dashboard',
+  '/employee/profile': 'My Profile',
+  '/employee/announcements': 'Announcements',
+  '/employee/contact-hr': 'Contact HR',
+  '/employee/training': 'Training',
+  '/employee/performance': 'Performance',
+  '/employee/onboarding': 'Onboarding',
+  '/employee/settings': 'Settings',
+  '/employee/documents': 'Documents',
+};
+
 const navigationItems = [
   { label: 'Dashboard', path: '/employee/dashboard', icon: LayoutDashboard },
   { label: 'My Profile', path: '/employee/profile', icon: User },
@@ -27,8 +39,13 @@ const navigationItems = [
   { label: 'Performance', path: '/employee/performance', icon: BarChart3 },
   { label: 'Onboarding', path: '/employee/onboarding', icon: ClipboardCheck },
   { label: 'Settings', path: '/employee/settings', icon: Settings },
-    { label: 'Documents', path: '/employee/documents', icon: FileText },
+  { label: 'Documents', path: '/employee/documents', icon: FileText },
 ];
+
+const activeClass =
+  'bg-brand-accent text-white relative overflow-hidden font-medium before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[3px] before:bg-brand-highlight before:rounded-r-sm';
+const inactiveClass =
+  'text-gray-500 hover:bg-gray-50 hover:text-brand-primary border border-transparent';
 
 export default function EmployeeLayout() {
   const { user, logout } = useAuthStore();
@@ -45,6 +62,13 @@ export default function EmployeeLayout() {
     window.location.href = '/login';
   };
 
+  const pageTitle = ROUTE_TITLE_MAP[location.pathname] || 'Dashboard';
+
+  const initials =
+    user?.firstName && user?.lastName
+      ? `${user.firstName[0]}${user.lastName[0]}`
+      : user?.email?.[0]?.toUpperCase() || '?';
+
   return (
     <div className="flex h-screen bg-gray-50">
       {/* Sidebar */}
@@ -55,7 +79,15 @@ export default function EmployeeLayout() {
       >
         {/* Sidebar Header */}
         <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200">
-          <h2 className="text-[20px] font-semibold text-[#1a3a5c]">Madison 88</h2>
+          <div>
+            <img src="/darklogo.png" alt="Madison 88" className="h-10" />
+            <p className="text-sm font-medium text-brand-primary">
+              {user?.name || `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || 'Employee'}
+            </p>
+            <p className="text-xs text-gray-500">
+              {user?.position || user?.role || 'Employee'}
+            </p>
+          </div>
           <button
             onClick={() => setIsSidebarOpen(false)}
             className="lg:hidden text-gray-600 hover:text-gray-900"
@@ -77,9 +109,7 @@ export default function EmployeeLayout() {
                   to={item.path}
                   onClick={() => setIsSidebarOpen(false)}
                   className={`flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                    isActive
-                      ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                      : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
+                    isActive ? activeClass : inactiveClass
                   }`}
                 >
                   <Icon size={18} />
@@ -94,7 +124,7 @@ export default function EmployeeLayout() {
         <div className="p-4 border-t border-gray-200">
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 w-full h-[36px] px-4 rounded-md text-[13px] text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] font-medium transition-colors"
+            className="flex items-center gap-3 w-full h-[36px] px-4 rounded-md text-[13px] text-gray-500 hover:bg-gray-50 hover:text-brand-primary font-medium transition-colors"
           >
             <LogOut size={20} />
             <span>Logout</span>
@@ -106,7 +136,7 @@ export default function EmployeeLayout() {
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Navbar */}
         <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-6 shadow-sm">
-          {/* Left: Hamburger Menu & Logo (mobile) */}
+          {/* Left: Hamburger Menu & Page Title */}
           <div className="flex items-center gap-4">
             <button
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -114,24 +144,20 @@ export default function EmployeeLayout() {
             >
               <Menu size={24} />
             </button>
-            <h1 className="hidden lg:block text-[20px] font-semibold text-[#1a3a5c]">
-              Madison 88 HRIS
+            <h1 className="hidden lg:block text-[20px] font-semibold text-brand-primary">
+              {pageTitle}
             </h1>
           </div>
 
-          {/* Center: Employee Name */}
-          <div className="hidden md:block">
-            <p className="text-[13px] text-gray-700">
-              Welcome, {user?.name || user?.firstName || 'Employee'}
-            </p>
-          </div>
-
-          {/* Right: NotificationBell & Email */}
+          {/* Right: NotificationBell, Avatar & Email */}
           <div className="flex items-center gap-3">
             <NotificationBell />
-            <p className="text-[13px] text-gray-700">
-              {user?.email}
-            </p>
+            <div className="flex items-center gap-2">
+              <div className="bg-brand-accent text-white rounded-full w-8 h-8 flex items-center justify-center text-xs font-semibold">
+                {initials}
+              </div>
+              <p className="text-[13px] text-gray-700">{user?.email}</p>
+            </div>
           </div>
         </header>
 

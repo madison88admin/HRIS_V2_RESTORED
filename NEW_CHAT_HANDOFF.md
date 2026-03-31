@@ -94,8 +94,9 @@ The system is production-ready. All core HRIS modules are implemented (frontend 
 
 See `KNOWN_ISSUES.md` for full details. Summary:
 
-1. `ActivityLog` enum mismatch — non-blocking log noise (cleanup only)
-2. Admin notifications page — deferred product decision (see below)
+- No active blocking issues
+- Duplicate training assignment check — confirmed gap, non-blocking, held for separate decision
+- Admin notifications page — deferred product decision (see below)
 
 ---
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
-import { Clock, LogOut } from 'lucide-react'
+import { Card, Button } from '../../components/ui'
 
 const PendingApproval = () => {
   const navigate = useNavigate()
@@ -21,13 +21,26 @@ const PendingApproval = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm max-w-md w-full p-10 text-center">
-        
-        {/* Icon */}
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+      <Card variant="default" padding="none" className="max-w-md w-full p-10 text-center">
+
+        {/* Status Icon */}
         <div className="flex justify-center mb-6">
           <div className="w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center">
-            <Clock className="w-8 h-8 text-yellow-500" />
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="w-8 h-8 text-yellow-500"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
           </div>
         </div>
 
@@ -55,14 +68,15 @@ const PendingApproval = () => {
         ) : null}
 
         {/* Logout Button */}
-        <button
+        <Button
+          variant="secondary"
           onClick={handleLogout}
-          disabled={isLoggingOut}
-          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-800 text-white text-sm font-semibold rounded-xl hover:bg-gray-700 disabled:opacity-50 transition-colors"
+          isDisabled={isLoggingOut}
+          isLoading={isLoggingOut}
+          className="w-full justify-center"
         >
-          <LogOut className="w-4 h-4" />
-          {isLoggingOut ? 'Logging out...' : 'Logout'}
-        </button>
+          Logout
+        </Button>
 
         {/* Footer Email */}
         <p className="text-xs text-gray-400 mt-6">
@@ -71,7 +85,7 @@ const PendingApproval = () => {
             hr@madison88.com
           </a>
         </p>
-      </div>
+      </Card>
     </div>
   )
 }

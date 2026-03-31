@@ -55,10 +55,10 @@ export default function Home() {
           textAlign: 'center'
         }}>
         <div className="text-center text-white">
-          <h1 className="font-bold text-5xl mb-4">
+          <h1 className="text-3xl font-semibold text-brand-primary mb-4">
             A Global Force in Outdoor Fashion
           </h1>
-          <p className="text-2xl">
+          <p className="text-lg text-gray-500">
             Building High-Quality, Best-In-Class Accessories
           </p>
         </div>

@@ -1,39 +1,59 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export default function Input({
   label,
-  name,
-  type = 'text',
-  value,
-  onChange,
   error,
-  placeholder,
-  isRequired = false,
+  prefix,
   isDisabled = false,
+  id,
+  isRequired = false,
+  className = '',
+  ...props
 }) {
+  const autoId = useId();
+  const inputId = id || (label ? autoId : undefined);
+
   return (
     <div className="flex flex-col gap-1">
-      {label ? (
-        <label htmlFor={name} className="text-[11px] font-semibold uppercase tracking-widest text-gray-700">
-          {label} {isRequired ? <span className="text-red-500">*</span> : null}
+      {label && (
+        <label
+          htmlFor={inputId}
+          className="text-xs font-semibold uppercase tracking-widest text-gray-700"
+        >
+          {label}
+          {isRequired && <span className="text-red-500 ml-0.5">*</span>}
         </label>
-      ) : null}
-      <input
-        id={name}
-        name={name}
-        type={type}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        disabled={isDisabled}
-        className={`
-          w-full h-[34px] px-3 bg-white text-[13px] text-gray-700 border rounded-lg
-          focus:outline-none focus:ring-1
-          ${error ? 'border-red-400 focus:ring-red-200 focus:border-red-400' : 'border-gray-200 focus:ring-[#185FA5] focus:border-[#185FA5]'}
-          disabled:bg-gray-100 disabled:cursor-not-allowed
-        `}
-      />
-      {error ? <span className="text-[12px] text-red-500">{error}</span> : null}
+      )}
+
+      <div className={prefix ? 'relative' : undefined}>
+        {prefix && (
+          <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400 pointer-events-none">
+            {prefix}
+          </span>
+        )}
+        <input
+          id={inputId}
+          disabled={isDisabled}
+          className={[
+            'w-full h-9 px-3 py-2 bg-white text-sm text-gray-700 border rounded-md',
+            'outline-none transition-colors',
+            'focus:ring-2 focus:ring-offset-1',
+            error
+              ? 'border-red-400 focus:ring-red-400'
+              : 'border-gray-200 focus:ring-brand-accent',
+            isDisabled ? 'bg-gray-50 cursor-not-allowed' : '',
+            prefix ? 'pl-9' : '',
+            className,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          {...props}
+        />
+      </div>
+
+      {error && (
+        <p className="text-xs text-red-600 mt-1">{error}</p>
+      )}
     </div>
   );
 }

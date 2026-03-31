@@ -376,8 +376,11 @@ FRONTEND_URL=http://localhost:5173
 
 ## Known Gaps (Non-Blocking Backlog)
 
-1. Phase 3: Advanced analytics + reporting dashboards (optional backlog)
-2. Phase 4: Mobile app extension (optional backlog)
+1. Mongoose error mapping — better client-facing error messages for DB errors (medium priority)
+2. Load testing — no formal load test results yet
+3. Startup warnings for missing LOG_LEVEL / COMPANY_EMAIL_DOMAIN — future improvement (nice-to-have)
+4. Phase 3: Advanced analytics + reporting dashboards (optional backlog)
+5. Phase 4: Mobile app extension (optional backlog)
 
 ---
 

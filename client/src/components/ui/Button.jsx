@@ -1,5 +1,39 @@
 import React from 'react';
 
+function SpinnerIcon() {
+  return (
+    <svg
+      className="animate-spin"
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Track circle */}
+      <circle
+        cx="8"
+        cy="8"
+        r="6"
+        stroke="currentColor"
+        strokeOpacity="0.25"
+        strokeWidth="2"
+      />
+      {/* Animated arc */}
+      <circle
+        cx="8"
+        cy="8"
+        r="6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray="37.7"
+        strokeDashoffset="28"
+      />
+    </svg>
+  );
+}
+
 export default function Button({
   children,
   onClick,
@@ -12,34 +46,39 @@ export default function Button({
   ...props
 }) {
   const variants = {
-    primary: 'bg-[#185FA5] text-white border border-[#185FA5] hover:bg-[#0C447C]',
+    primary:   'bg-brand-accent text-white border border-brand-accent hover:bg-brand-accent-dark',
     secondary: 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50',
-    danger: 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100',
-    ghost: 'bg-transparent text-gray-500 border border-transparent hover:bg-gray-50',
+    danger:    'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100',
+    ghost:     'bg-transparent text-gray-500 border border-transparent hover:bg-gray-50',
+    outline:   'bg-transparent text-brand-accent border border-brand-accent hover:bg-brand-accent/5',
   };
 
   const sizes = {
-    sm: 'h-[28px] px-3 text-[11px] font-semibold',
-    md: 'h-[34px] px-4 text-[13px] font-semibold',
-    lg: 'h-[40px] px-6 text-[14px] font-semibold',
+    sm: 'h-7 px-3 text-xs font-semibold',
+    md: 'h-[34px] px-4 text-sm font-semibold',
+    lg: 'h-10 px-6 text-base font-semibold',
   };
+
+  const disabledClasses = isDisabled
+    ? 'opacity-50 cursor-not-allowed pointer-events-none'
+    : '';
 
   return (
     <button
       type={type}
-      onClick={onClick}
+      onClick={isLoading ? undefined : onClick}
       disabled={isDisabled || isLoading}
       className={`
-        ${variants[variant]}
-        ${sizes[size]}
-        rounded-lg transition-colors
-        disabled:opacity-50 disabled:cursor-not-allowed
+        ${variants[variant] ?? variants.primary}
+        ${sizes[size] ?? sizes.md}
+        rounded-lg transition-all active:scale-[0.98]
         inline-flex items-center gap-2 leading-none
+        ${disabledClasses}
         ${className}
-      `}
+      `.trim()}
       {...props}
     >
-      {isLoading ? <span className="animate-spin">⏳</span> : null}
+      {isLoading ? <SpinnerIcon /> : null}
       {children}
     </button>
   );

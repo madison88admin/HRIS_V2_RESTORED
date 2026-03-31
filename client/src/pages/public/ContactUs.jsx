@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Button } from '../../components/ui';
+import { Button, Input } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -150,13 +150,12 @@ export default function ContactUs() {
                   <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
                     Full Name *
                   </label>
-                  <input
+                  <Input
                     type="text"
                     name="name"
                     value={form.name}
                     onChange={handleChange}
                     placeholder="Your full name"
-                    className="w-full px-4 py-3 text-sm font-light border border-gray-200 rounded-sm placeholder:text-gray-300 focus:outline-none focus:border-[#223B5B] transition-colors"
                     required
                   />
                 </div>
@@ -165,13 +164,12 @@ export default function ContactUs() {
                   <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
                     Email Address *
                   </label>
-                  <input
+                  <Input
                     type="email"
                     name="email"
                     value={form.email}
                     onChange={handleChange}
                     placeholder="your@email.com"
-                    className="w-full px-4 py-3 text-sm font-light border border-gray-200 rounded-sm placeholder:text-gray-300 focus:outline-none focus:border-[#223B5B] transition-colors"
                     required
                   />
                 </div>
@@ -181,13 +179,12 @@ export default function ContactUs() {
                 <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
                   Subject *
                 </label>
-                <input
+                <Input
                   type="text"
                   name="subject"
                   value={form.subject}
                   onChange={handleChange}
                   placeholder="What is your inquiry about?"
-                  className="w-full px-4 py-3 text-sm font-light border border-gray-200 rounded-sm placeholder:text-gray-300 focus:outline-none focus:border-[#223B5B] transition-colors"
                   required
                 />
               </div>

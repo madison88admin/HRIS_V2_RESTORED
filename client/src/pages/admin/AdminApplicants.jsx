@@ -3,7 +3,6 @@ import api from '../../lib/api';
 import {
   LoadingSpinner,
   Button,
-  Badge,
   Modal,
   Table,
   Toast,

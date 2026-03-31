@@ -1,0 +1,382 @@
+# Implementation Plan: UI/UX Redesign — Madison 88 HRIS
+
+## Overview
+
+Implement the design system and component library first, then apply portal layouts, then do the per-portal page consistency pass. Each task builds on the previous so no code is left orphaned.
+
+All implementation is frontend-only: React + Tailwind CSS (JavaScript/JSX).
+
+---
+
+## Tasks
+
+- [x] 0. Set up test infrastructure and shared utilities
+  - Create `client/src/test/setup.js` — import `@testing-library/jest-dom` for custom matchers
+  - Create or update `client/vite.config.js` to add a `test` block: `{ environment: 'jsdom', setupFiles: ['./src/test/setup.js'] }`
+  - Install dev dependencies: `fast-check`, `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`, `vitest`, `jsdom`
+  - Create `client/src/utils/toNumber.js` — export `toNumber(value)` (returns finite number or null) and `firstNumeric(values)` (returns first finite number from array or null); these are used by AdminDashboard and any page with numeric stat accessors
+  - _Requirements: (infrastructure — no direct requirement, enables all test tasks)_
+
+- [x] 1. Establish the design token system
+  - Update `client/tailwind.config.js` to add `brand.primary`, `brand.accent`, `brand.highlight`, and shade variants under `colors`
+  - Add `fontSize` scale (xs 11px → 3xl 30px), `borderRadius` scale (sm 6px → xl 16px), and `boxShadow` scale (card, dropdown, modal)
+  - Update `client/src/index.css` to import Inter from Google Fonts and set it as the global `font-family` on `body`
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6_
+
+- [ ] 2. Rebuild the Button component
+  - [x] 2.1 Rewrite `client/src/components/ui/Button.jsx`
+    - Add `outline` variant (transparent bg, brand-accent border and text)
+    - Replace emoji spinner with an SVG animated circle spinner when `isLoading` is true
+    - Apply `transition-all active:scale-[0.98]` to all variants
+    - Replace all raw hex values with design token classes (`bg-brand-accent`, etc.)
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6_
+  - [ ] 2.2 Write property test for Button variant and size classes
+    - **Property 1: Button variant and size classes are always applied**
+    - **Validates: Requirements 2.1, 2.2**
+    - File: `client/src/components/ui/__tests__/Button.test.jsx`
+    - Use `fc.constantFrom(...variants)` and `fc.constantFrom(...sizes)` with fast-check, 100 runs
+  - [ ] 2.3 Write unit tests for Button
+    - Test: `isLoading` renders SVG spinner (not emoji), click suppressed
+    - Test: `isDisabled` applies `opacity-50 cursor-not-allowed`
+    - Test: `outline` variant renders with correct border/text classes
+    - File: `client/src/components/ui/__tests__/Button.test.jsx`
+    - _Requirements: 2.3, 2.4_
+
+- [ ] 3. Rebuild Input and Select components
+  - [x] 3.1 Rewrite `client/src/components/ui/Input.jsx`
+    - Set height to 36px (`h-9`), `px-3 py-2`, `rounded-md`
+    - Add `focus:ring-2 focus:ring-brand-accent focus:ring-offset-1`
+    - Add `error` prop: red border + red focus ring + error message below field
+    - Add `prefix` slot: absolute-positioned icon, input gets `pl-9` when prefix present
+    - Add `isDisabled` prop: `bg-gray-50 cursor-not-allowed`
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.7_
+  - [x] 3.2 Rewrite `client/src/components/ui/Select.jsx`
+    - Mirror Input height, padding, border, focus ring, and error styles exactly
+    - Replace native browser arrow with custom SVG chevron-down icon (absolutely positioned right)
+    - Add `isDisabled` prop matching Input behavior
+    - _Requirements: 3.5, 3.6, 3.7_
+  - [ ]* 3.3 Write property test for Input label association
+    - **Property 3: Input label is always associated with its input element**
+    - **Validates: Requirements 3.1, 23.2**
+    - File: `client/src/components/ui/__tests__/Input.test.jsx`
+    - Use `fc.string()` for label text, assert `htmlFor === id`
+  - [ ]* 3.4 Write unit tests for Input and Select
+    - Test: `error` prop shows red border + message below field
+    - Test: `prefix` slot renders inside container
+    - Test: `isDisabled` applies `bg-gray-50 cursor-not-allowed`
+    - Test: Select custom chevron SVG is present
+    - File: `client/src/components/ui/__tests__/Input.test.jsx`
+    - _Requirements: 3.3, 3.4, 3.6, 3.7_
+
+- [ ] 4. Rebuild Card component
+  - [x] 4.1 Rewrite `client/src/components/ui/Card.jsx`
+    - Add `variant` prop: `default` (border + shadow-card), `flat` (border only), `elevated` (shadow-modal, no border)
+    - Add `padding` prop: `none` / `sm` (p-3) / `md` (p-4, default) / `lg` (p-6)
+    - When `onClick` provided: `cursor-pointer hover:shadow-dropdown hover:border-brand-accent transition-all`
+    - Use design token classes throughout
+    - _Requirements: 4.1, 4.2, 4.3, 4.4_
+  - [ ]* 4.2 Write property test for Card variant classes
+    - **Property 9: Card variant always produces distinct visual classes**
+    - **Validates: Requirements 4.1**
+    - File: `client/src/components/ui/__tests__/Card.test.jsx`
+    - Use `fc.constantFrom('default','flat','elevated')`, assert no two variants share identical shadow+border class output
+
+- [ ] 5. Rebuild StatusBadge component
+  - [x] 5.1 Rewrite `client/src/components/ui/StatusBadge.jsx` and delete `Badge.jsx`
+    - Consolidate all status mappings from `Badge.jsx` into `StatusBadge.jsx`
+    - Add `size` prop: `sm` (text-[10px] px-2 py-0.5) and `md` (text-[11px] px-2.5 py-0.5, default)
+    - Render a 4px colored dot (`w-1.5 h-1.5 rounded-full`) before the label
+    - Add visually hidden `<span className="sr-only">` with status text for screen readers
+    - Unknown key fallback: neutral gray pill with capitalized raw string
+    - Run a global find-and-replace across `client/src/` to update all `import { Badge }` → `import { StatusBadge }` and all `<Badge` → `<StatusBadge` usages
+    - Delete `client/src/components/ui/Badge.jsx` after all references are replaced
+    - Remove `Badge` from `client/src/components/ui/index.js` exports, add `StatusBadge` if not already present
+    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 23.4_
+  - [ ]* 5.2 Write property test for StatusBadge known keys
+    - **Property 2: StatusBadge covers all known status keys without fallback**
+    - **Validates: Requirements 5.1, 5.4**
+    - File: `client/src/components/ui/__tests__/StatusBadge.test.jsx`
+    - Use `fc.constantFrom(...knownStatusKeys)`, assert no neutral gray fallback class applied
+  - [ ]* 5.3 Write unit tests for StatusBadge
+    - Test: dot indicator present in rendered output
+    - Test: `sr-only` span present with status text
+    - Test: unknown key renders neutral gray pill with capitalized string
+    - File: `client/src/components/ui/__tests__/StatusBadge.test.jsx`
+    - _Requirements: 5.3, 5.5, 23.4_
+
+- [ ] 6. Rebuild Modal component
+  - [x] 6.1 Rewrite `client/src/components/ui/Modal.jsx`
+    - Add size prop with max-width map: sm→384px, md→448px, lg→560px, xl→672px, 2xl→800px, 3xl→1024px
+    - Entrance animation: backdrop opacity-0→100, panel scale-95 opacity-0 → scale-100 opacity-100 via Tailwind transition classes
+    - Replace text `✕` close button with SVG `×` icon
+    - Backdrop click → `onClose()`
+    - `useEffect` on `keydown` for Escape → `onClose()`
+    - Focus trap: `useEffect` queries focusable elements, cycles Tab/Shift+Tab within them
+    - `role="dialog" aria-modal="true"` on panel; move focus to first focusable element on open
+    - Title styled `text-lg font-semibold text-brand-primary` with divider below header
+    - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 23.3_
+  - [ ]* 6.2 Write unit tests for Modal
+    - Test: backdrop click calls `onClose`
+    - Test: Escape key calls `onClose`
+    - Test: `role="dialog"` and `aria-modal="true"` present on panel
+    - Test: size classes applied correctly for each size value
+    - File: `client/src/components/ui/__tests__/Modal.test.jsx`
+    - _Requirements: 6.4, 6.5, 6.6, 23.3_
+
+- [ ] 7. Rebuild Table component
+  - [x] 7.1 Rewrite `client/src/components/ui/Table.jsx`
+    - Add `striped` prop: odd rows `bg-white`, even rows `bg-gray-50`
+    - Add `stickyHeader` prop: `thead` gets `sticky top-0 bg-white z-10`
+    - `isLoading` state: render 3 skeleton rows with `animate-pulse bg-gray-100` cells
+    - Empty state: centered icon + `emptyMessage` text when `data` is empty and not loading
+    - `onRowClick` prop: `cursor-pointer hover:bg-blue-50/40` on rows
+    - Wrap table in `overflow-x-auto` container for responsive horizontal scroll
+    - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 22.5_
+  - [ ]* 7.2 Write unit tests for Table
+    - Test: skeleton rows render when `isLoading` is true
+    - Test: empty state message renders when `data` is empty
+    - Test: `onRowClick` adds `cursor-pointer` class to rows
+    - File: `client/src/components/ui/__tests__/Table.test.jsx`
+    - _Requirements: 7.3, 7.4, 7.5_
+
+- [ ] 8. Rebuild Toast component and useToast hook
+  - [x] 8.1 Rewrite `client/src/components/ui/Toast.jsx` and `useToast.js`
+    - Support types: `success` (green), `error` (red), `warning` (amber), `info` (blue) — each with left-border accent, icon, and background tint
+    - `role="status"` for success/info, `role="alert"` for error/warning
+    - Entrance: `translate-y-2 opacity-0 → translate-y-0 opacity-100`; exit: `opacity-100 → opacity-0`
+    - Auto-dismiss after 4000ms with a progress bar (`width` 100%→0% over 4s)
+    - Close button: SVG `×` icon
+    - Multiple toasts stack vertically with `gap-2`, newest on top
+    - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 23.6_
+  - [x] 8.2 Wire ToastProvider into app root
+    - Wrap the app in `client/src/main.jsx` with `<ToastProvider>` (or equivalent context provider exported from `Toast.jsx` / `useToast.js`) so `useToast()` is available in every portal page
+    - _Requirements: 8.1_
+  - [ ]* 8.2 Write property test for Toast role attribute
+    - **Property 8: Toast type always produces the correct semantic role**
+    - **Validates: Requirements 8.2, 23.6**
+    - File: `client/src/components/ui/__tests__/Toast.test.jsx`
+    - Use `fc.constantFrom('success','error','warning','info')`, assert correct `role` attribute
+  - [ ]* 8.3 Write unit tests for Toast
+    - Test: close button dismisses toast
+    - Test: progress bar element present
+    - Test: multiple toasts stack (render 3, assert 3 visible)
+    - File: `client/src/components/ui/__tests__/Toast.test.jsx`
+    - _Requirements: 8.3, 8.4, 8.5_
+
+- [x] 9. Rebuild PageHeader, FiltersBar, PaginationBar, LoadingSpinner, and NotificationBell
+  - [x] 9.1 Rewrite `client/src/components/ui/PageHeader.jsx`
+    - Breadcrumb trail: `text-xs text-gray-400` with `›` separators, last item `text-gray-600`
+    - Title: `text-xl font-semibold text-brand-primary` + right-aligned action slot
+    - Subtitle: `text-sm text-gray-500`
+    - Tab bar: pill-style tabs below title row when `tabs` prop provided
+    - Bottom border: `border-b border-gray-200 pb-4 mb-4`
+    - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5_
+  - [x] 9.2 Rewrite `client/src/components/ui/FiltersBar.jsx`
+    - "Filters" label + vertical divider + search Input with magnifying-glass prefix (when `onSearch` provided) + `filters` slot
+    - Active filter badge on "Filters" label when `count > 0`
+    - Reset button highlighted (amber outline) when `count > 0`
+    - _Requirements: 10.1, 10.2, 10.3, 10.4_
+  - [x] 9.3 Rewrite `client/src/components/ui/PaginationBar.jsx`
+    - Left: "Showing X–Y of Z records" (`text-sm text-gray-500`)
+    - Center: page number buttons, active page `bg-brand-accent text-white`; hidden when `totalPages === 1`
+    - Right: Prev/Next using `<Button variant="secondary" size="sm">`
+    - _Requirements: 11.1, 11.2, 11.3, 11.4_
+  - [x] 9.4 Rewrite `client/src/components/ui/LoadingSpinner.jsx`
+    - Size map: xs→16px, sm→20px, md→32px, lg→48px
+    - SVG circle: track `text-gray-200`, arc `text-brand-accent` with stroke-dasharray animation
+    - `isFullPage`: fixed overlay `inset-0 bg-white/80 flex items-center justify-center z-50`
+    - `label` prop: small text below spinner
+    - _Requirements: 12.1, 12.2, 12.3, 12.4_
+  - [x] 9.5 Rewrite `client/src/components/ui/NotificationBell.jsx`
+    - Badge: `bg-brand-accent text-white text-[10px]`; display `9+` when count > 9
+    - Dropdown: `shadow-dropdown rounded-lg border border-gray-200 bg-white`
+    - Keyboard: Enter/Space opens, Escape closes, ArrowUp/ArrowDown navigate items
+    - _Requirements: 13.1, 13.2, 13.3, 13.4_
+  - [ ]* 9.6 Write property test for PaginationBar record range
+    - **Property 4: PaginationBar record range is always mathematically correct**
+    - **Validates: Requirements 11.3**
+    - File: `client/src/components/ui/__tests__/PaginationBar.test.jsx`
+    - Use `fc.integer` for page/pageSize/totalRecords, assert X/Y/Z formula
+  - [ ]* 9.7 Write property test for NotificationBell 9+ cap
+    - **Property 5: NotificationBell badge caps at "9+"**
+    - **Validates: Requirements 13.2**
+    - File: `client/src/components/ui/__tests__/NotificationBell.test.jsx`
+    - Use `fc.integer({ min: 10, max: 999 })`, assert badge text is exactly `"9+"`
+  - [ ]* 9.8 Write property test for LoadingSpinner size
+    - **Property 10: LoadingSpinner size always produces the correct dimension class**
+    - **Validates: Requirements 12.1**
+    - File: `client/src/components/ui/__tests__/LoadingSpinner.test.jsx`
+    - Use `fc.constantFrom('xs','sm','md','lg')`, assert correct px dimension class
+
+- [x] 10. Checkpoint — Ensure all shared component tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 11. Rebuild Admin portal layout
+  - [x] 11.1 Rewrite `client/src/components/layout/AdminLayout.jsx`
+    - Define a `ROUTE_TITLE_MAP` constant at the top of the file covering every admin route:
+      `/admin/dashboard` → `Dashboard`, `/admin/employees` → `Employees`, `/admin/jobs` → `Job Postings`, `/admin/applicants` → `Applicants`, `/admin/ats` → `ATS Pipeline`, `/admin/interviews` → `Interviews`, `/admin/onboarding` → `Onboarding`, `/admin/offboarding` → `Offboarding`, `/admin/pre-employment` → `Pre-Employment`, `/admin/performance` → `Performance`, `/admin/pips` → `PIPs`, `/admin/regularization` → `Regularization`, `/admin/training` → `Training`, `/admin/requests` → `Requests`, `/admin/inquiries` → `Inquiries`, `/admin/announcements` → `Announcements`, `/admin/reports` → `Reports`, `/admin/settings` → `Settings`, `/admin/admins` → `Admin Users`, `/admin/activity-logs` → `Activity Logs`, `/admin/surveys` → `Onboarding Surveys`
+    - Sidebar header: replace text heading with `<img src="/darklogo.png" alt="Madison 88" className="h-10" />`
+    - Below logo: user name (`text-sm font-medium text-brand-primary`) + role (`text-xs text-gray-500`)
+    - Section group labels: add `border-t border-gray-100 pt-3 mt-1` above each group (Recruitment, Workforce, Admin)
+    - Active nav item: `bg-brand-accent text-white` + 3px left accent bar via `before:` pseudo-element classes
+    - Topbar: replace static "Madison 88 HRIS" with dynamic page title using `useLocation()` + `ROUTE_TITLE_MAP`
+    - Topbar: replace email text with initials avatar circle (`bg-brand-accent text-white rounded-full w-8 h-8`) + email
+    - Mobile sidebar: smooth slide transition on open/close
+    - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 22.1_
+  - [ ] 11.2 Write property test for active sidebar nav item
+    - **Property 6: Active sidebar nav item always has the correct active classes**
+    - **Validates: Requirements 14.3, 15.3, 16.3**
+    - File: `client/src/components/layout/__tests__/AdminLayout.test.jsx`
+    - Use `fc.constantFrom(...navPaths)`, assert `bg-brand-accent`, `text-white`, and left-bar class present on active item only
+  - [ ] 11.3 Write property test for Topbar page title
+    - **Property 7: Topbar page title matches the active route**
+    - **Validates: Requirements 14.5, 15.4**
+    - File: `client/src/components/layout/__tests__/AdminLayout.test.jsx`
+    - Use `fc.constantFrom(...routePaths)`, assert title matches route→title map entry, never "Madison 88 HRIS"
+  - [ ]* 11.4 Write unit tests for AdminLayout
+    - Test: logo image renders with `src="/darklogo.png"`
+    - Test: user name and role displayed in sidebar header
+    - Test: mobile sidebar toggle shows/hides sidebar
+    - File: `client/src/components/layout/__tests__/AdminLayout.test.jsx`
+    - _Requirements: 14.1, 14.4, 14.7_
+
+- [ ] 12. Rebuild Employee and Applicant portal layouts
+  - [x] 12.1 Rewrite `client/src/components/layout/EmployeeLayout.jsx`
+    - Apply same sidebar/topbar changes as AdminLayout (§11.1)
+    - Display employee's position/role below name in sidebar header
+    - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5, 22.2_
+  - [x] 12.2 Rewrite `client/src/pages/applicant/ApplicantLayout.jsx`
+    - Note: the file lives at `client/src/pages/applicant/ApplicantLayout.jsx` (not `client/src/components/layout/`)
+    - Apply logo image, user name + "Applicant" role label, active state with left accent bar, dynamic topbar title
+    - _Requirements: 16.1, 16.2, 16.3, 16.4_
+
+- [ ] 13. Polish public pages and auth pages
+  - [x] 13.1 Rewrite `client/src/components/layout/Navbar.jsx`
+    - Logo: `h-12`, remove `shadow-md`, add `border-b border-gray-200`
+    - `useEffect` scroll listener: when `scrollY > 60` add `backdrop-blur-sm shadow-dropdown`
+    - Mobile menu collapse below 768px
+    - _Requirements: 17.1, 17.2, 22.3_
+  - [x] 13.2 Update `client/src/components/layout/Footer.jsx`
+    - Brand primary color background, white text, organized link columns
+    - _Requirements: 17.6_    - [x] 13.3 Update `client/src/pages/public/Home.jsx`
+    - Apply design token typography classes to hero headline and subheadline
+    - _Requirements: 17.3_
+  - [x] 13.4 Update `client/src/pages/public/Careers.jsx` and `client/src/pages/public/JobBoard.jsx`
+    - Replace raw card markup with `<Card>` component for job listing cards
+    - _Requirements: 17.4_
+  - [x] 13.5 Update `client/src/pages/public/ContactUs.jsx`
+    - Replace raw `<input>` / `<select>` / `<button>` with shared Input, Select, Button components
+    - _Requirements: 17.5_
+  - [x] 13.6 Update `client/src/pages/auth/Login.jsx`
+    - Replace text-only heading with Madison 88 logo image
+    - Replace raw inputs/button with shared Input and Button components
+    - Render error/warning messages as styled alert (left-border accent, icon, colored bg tint)
+    - _Requirements: 18.1, 18.2, 18.3_
+  - [x] 13.7 Update `client/src/pages/auth/Signup.jsx`
+    - Multi-step progress bar using `brand.accent` color with smooth width transitions
+    - Replace raw `<input className="input">` with shared Input and Select components
+    - _Requirements: 18.4, 18.5_
+  - [x] 13.8 Update `client/src/pages/auth/PendingApproval.jsx`
+    - Centered card-based layout with status icon, descriptive message, and logout button
+    - _Requirements: 18.6_
+
+- [ ] 14. Rebuild Admin Dashboard
+  - [x] 14.1 Rewrite `client/src/pages/admin/AdminDashboard.jsx` — structure and PageHeader
+    - Add `<PageHeader breadcrumb={['Home','Dashboard']} title={...} subtitle={formattedDate} action={...} />`
+    - Compute `timeOfDay` (morning/afternoon/evening) from current hour
+    - _Requirements: 19.1_
+  - [x] 14.2 Add Urgent Alert Bar to AdminDashboard
+    - Compute alert level from live stats: red (missed/overdue/expired > 0), amber (pending > 10 or unread > 0), blue (all clear)
+    - Render styled alert bar with `border-l-4` and matching bg tint
+    - _Requirements: 19.1_
+  - [x] 14.3 Add Primary Stat Row (grid-cols-4) to AdminDashboard
+    - Cards: Total Employees (blue), Open Jobs (green + amber % badge), Applications (amber + green % badge), Upcoming Interviews (purple + red badge if missed > 0)
+    - Use `<Card>` and `<StatusBadge>` components
+    - _Requirements: 19.1, 19.5_
+  - [x] 14.4 Add Action-Required Row (grid-cols-4) to AdminDashboard
+    - Cards: Pending Requests, Unread Inquiries, Expired Trainings, Pre-Employment
+    - Apply urgency color rules: 0 → gray, > 0 → brand-accent amber badge, > threshold → red
+    - _Requirements: 19.1, 19.5_
+  - [x] 14.5 Add two-column main grid to AdminDashboard
+    - Left: ATS Pipeline card with stage rows (progress bar + count + conversion %), Recent Applications `<Table>` with `<StatusBadge>`
+    - Right: Pending Actions card (add offboarding overdue + performance pending self-rating items), Workforce Snapshot card (fix departments `—` bug with `stats.employees?.departmentCount` fallback)
+    - _Requirements: 19.1, 19.3, 19.5_
+  - [x] 14.6 Add three-column bottom grid to AdminDashboard
+    - Col 1: Open Positions (title + department + slot count + `<StatusBadge status="active" />`)
+    - Col 2: Onboarding Health widget (progress bar + 3-cell grid) + Training Compliance widget (2-cell grid + warning icon if expired > 0)
+    - Col 3: Upcoming Events — use `stats.employees?.birthdaysThisMonth`, `stats.employees?.anniversariesThisMonth`, `stats.training?.expiringSoon` (all already returned by `/reports/dashboard`); if any field is missing/null fall back to `0` — do NOT add new API calls. Announcements preview: latest 2 from `announcementStats.latest[]` if present, otherwise omit the section.
+    - _Requirements: 19.1, 19.5_
+  - [x] 14.7 Add error handling to AdminDashboard
+    - API fetch failure: styled error card (`bg-red-50 border-l-4 border-red-500`) with message + "Retry" button
+    - All stat accessors use optional chaining with `|| 0` fallback
+    - _Requirements: 19.1_
+  - [ ]* 14.8 Write unit tests for AdminDashboard
+    - Test: urgent alert bar shows red styling when `missed > 0`
+    - Test: action-required cards show correct urgency color classes
+    - Test: ATS conversion % computed correctly (`Math.round(next/current * 100)`)
+    - Test: error card renders on fetch failure with retry button
+    - File: `client/src/pages/admin/__tests__/AdminDashboard.test.jsx`
+    - _Requirements: 19.1_
+
+- [ ] 15. Admin portal pages — consistency pass
+  - [x] 15.1 Update all Admin portal pages to use PageHeader
+    - Add `<PageHeader>` to every page in `client/src/pages/admin/` that is missing it
+    - _Requirements: 19.1_
+  - [x] 15.2 Update Admin portal pages to use FiltersBar
+    - Replace inline search/filter markup with `<FiltersBar>` on pages that have filter controls
+    - _Requirements: 19.2_
+  - [x] 15.3 Update Admin portal pages to use Table and PaginationBar
+    - Replace inline table markup with `<Table>` and `<PaginationBar>` on all paginated data pages
+    - _Requirements: 19.3, 19.4_
+  - [x] 15.4 Update Admin portal pages to use StatusBadge and Modal
+    - Replace inline status styling with `<StatusBadge>` and inline modal implementations with `<Modal>`
+    - _Requirements: 19.5, 19.6_
+  - [x] 15.5 Wire Toast notifications to Admin portal create/update/delete actions
+    - Call `toast({ type: 'success'/'error', message })` on action completion/failure across all Admin pages
+    - _Requirements: 19.7_
+  - [ ]* 15.6 Write property test for Admin portal pages shared components
+    - **Property 11: Admin portal pages always include required shared components**
+    - **Validates: Requirements 19.1, 19.2, 19.3, 19.4, 19.5**
+    - File: `client/src/pages/admin/__tests__/AdminPages.test.jsx`
+    - Use `fc.constantFrom(...adminPageComponents)`, assert PageHeader/FiltersBar/Table/PaginationBar/StatusBadge present as required
+
+- [x] 16. Checkpoint — Ensure all Admin portal tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 17. Employee portal pages — consistency pass
+  - [ ] 17.1 Update Employee portal pages to use PageHeader and Card
+    - Add `<PageHeader>` to every page in `client/src/pages/employee/`
+    - Replace raw content containers with `<Card>` (profile sections, announcement cards, request cards)
+    - _Requirements: 20.1, 20.2_
+  - [ ] 17.2 Update Employee portal pages to use StatusBadge and Toast
+    - Replace inline status color logic (including `EmployeeDashboard`) with `<StatusBadge>`
+    - Wire `toast()` calls to all employee action handlers
+    - _Requirements: 20.3, 20.4, 20.5_
+
+- [ ] 18. Applicant portal pages — consistency pass
+  - [ ] 18.1 Update Applicant portal pages to use PageHeader and Card
+    - Add `<PageHeader>` to every page in `client/src/pages/applicant/`
+    - Replace raw content containers with `<Card>` (application cards, saved job cards, stat cards)
+    - _Requirements: 21.1, 21.2_
+  - [ ] 18.2 Update Applicant portal pages to use StatusBadge and Toast
+    - Replace inline `getStatusBadge` helper functions with `<StatusBadge>` — then delete the helper functions from each file
+    - Wire `toast()` calls to apply/save-job action handlers
+    - _Requirements: 21.3, 21.4_
+
+- [ ] 19. Final checkpoint — Ensure all tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+
+---
+
+## Notes
+
+- Tasks marked with `*` are optional and can be skipped for faster MVP
+- Each task references specific requirements for traceability
+- Checkpoints ensure incremental validation
+- Property tests use [fast-check](https://github.com/dubzzz/fast-check) with `{ numRuns: 100 }`; each test file includes a comment: `// Feature: ui-ux-redesign, Property N: ...`
+- Unit tests use Vitest + jsdom; run with `npx vitest --run` (no watch mode)
+- `Badge.jsx` is deprecated and deleted in task 5.1 — do not add new usages anywhere
+- `toNumber` / `firstNumeric` utilities live in `client/src/utils/toNumber.js` (created in task 0) — import from there in AdminDashboard and any page that needs safe numeric coercion
+- `ROUTE_TITLE_MAP` is defined as a constant inside `AdminLayout.jsx` (task 11.1) — the property test in task 11.3 imports it directly for assertions
+- `ApplicantLayout.jsx` lives at `client/src/pages/applicant/ApplicantLayout.jsx`, not under `components/layout/`
+- Section 6 "Upcoming Events" uses fields already on the `/reports/dashboard` response (`birthdaysThisMonth`, `anniversariesThisMonth`, `training.expiringSoon`) — no new API calls needed; guard all with `|| 0`
