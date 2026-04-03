@@ -1,5 +1,25 @@
 import React from 'react';
 
+const Spinner = () => (
+  <svg className="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24" fill="none">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/>
+  </svg>
+);
+
+const variants = {
+  primary:   'bg-brand-accent text-white border border-brand-accent hover:bg-brand-primary active:scale-[0.98]',
+  secondary: 'bg-white text-gray-800 border border-gray-300 hover:bg-gray-50 active:scale-[0.98]',
+  danger:    'bg-danger-solid text-white border border-danger-solid hover:brightness-95 active:scale-[0.98]',
+  ghost:     'bg-transparent text-gray-700 border border-transparent hover:bg-gray-100 active:scale-[0.98]',
+};
+
+const sizes = {
+  sm: 'h-7 px-3 text-xs font-semibold rounded-md',
+  md: 'h-9 px-4 text-sm font-semibold rounded-md',
+  lg: 'h-10 px-6 text-base font-semibold rounded-lg',
+};
+
 export default function Button({
   children,
   onClick,
@@ -8,39 +28,37 @@ export default function Button({
   size = 'md',
   isDisabled = false,
   isLoading = false,
+  leftIcon = null,
+  rightIcon = null,
   className = '',
   ...props
 }) {
-  const variants = {
-    primary: 'bg-[#185FA5] text-white border border-[#185FA5] hover:bg-[#0C447C]',
-    secondary: 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50',
-    danger: 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100',
-    ghost: 'bg-transparent text-gray-500 border border-transparent hover:bg-gray-50',
-  };
-
-  const sizes = {
-    sm: 'h-[28px] px-3 text-[11px] font-semibold',
-    md: 'h-[34px] px-4 text-[13px] font-semibold',
-    lg: 'h-[40px] px-6 text-[14px] font-semibold',
+  const handleClick = (e) => {
+    if (isLoading || isDisabled) return;
+    onClick?.(e);
   };
 
   return (
     <button
       type={type}
-      onClick={onClick}
+      onClick={handleClick}
       disabled={isDisabled || isLoading}
-      className={`
-        ${variants[variant]}
-        ${sizes[size]}
-        rounded-lg transition-colors
-        disabled:opacity-50 disabled:cursor-not-allowed
-        inline-flex items-center gap-2 leading-none
-        ${className}
-      `}
+      aria-disabled={isDisabled ? 'true' : undefined}
+      aria-busy={isLoading ? 'true' : undefined}
+      className={[
+        variants[variant] ?? variants.primary,
+        sizes[size] ?? sizes.md,
+        'inline-flex items-center justify-center gap-2 leading-none whitespace-nowrap transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1',
+        'shadow-sm',
+        (isDisabled || isLoading) ? 'cursor-not-allowed opacity-50 shadow-none' : '',
+        className,
+      ].join(' ')}
       {...props}
     >
-      {isLoading ? <span className="animate-spin">⏳</span> : null}
+      {isLoading ? <Spinner /> : leftIcon}
       {children}
+      {!isLoading && rightIcon}
     </button>
   );
 }

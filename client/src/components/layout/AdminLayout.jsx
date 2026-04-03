@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import NotificationBell from '../ui/NotificationBell';
@@ -24,13 +24,37 @@ import {
   TrendingUp,
   UserCheck,
 } from 'lucide-react';
-import { useState } from 'react';
+
+const ROUTE_TITLE_MAP = {
+  '/admin/dashboard': 'Dashboard',
+  '/admin/jobs': 'Jobs',
+  '/admin/applicants': 'Applicants',
+  '/admin/pre-employment': 'Pre-Employment',
+  '/admin/ats': 'ATS Pipeline',
+  '/admin/interviews': 'Interviews',
+  '/admin/employees': 'Employees',
+  '/admin/onboarding': 'Onboarding',
+  '/admin/training': 'Training',
+  '/admin/performance': 'Performance',
+  '/admin/onboarding-surveys': 'Onboarding Surveys',
+  '/admin/pips': 'Active PIPs',
+  '/admin/regularization': 'Regularization',
+  '/admin/admins': 'Admin List',
+  '/admin/requests': 'Requests',
+  '/admin/inquiries': 'Inquiries',
+  '/admin/offboarding': 'Offboarding',
+  '/admin/logs': 'Activity Logs',
+  '/admin/announcements': 'Announcements',
+  '/admin/reports': 'Reports',
+  '/admin/settings': 'Settings',
+};
 
 export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuthStore();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   // Role guard
   if (!user || (user.role !== 'admin' && user.role !== 'super-admin' && user.role !== 'hr')) {
@@ -41,6 +65,15 @@ export default function AdminLayout() {
     logout();
     navigate('/login', { replace: true });
   };
+
+  const pageTitle = ROUTE_TITLE_MAP[location.pathname] ?? 'Admin';
+
+  const initials = (() => {
+    const name = user?.name || user?.firstName || user?.email || '';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  })();
 
   const recruitmentItems = [
     { path: '/admin/jobs', label: 'Jobs', icon: Briefcase },
@@ -75,150 +108,116 @@ export default function AdminLayout() {
 
   const isActive = (path) => location.pathname === path;
 
+  const NavItem = ({ item }) => {
+    const Icon = item.icon;
+    const active = isActive(item.path);
+    return (
+      <button
+        key={item.path}
+        onClick={() => {
+          navigate(item.path);
+          setIsSidebarOpen(false);
+        }}
+        title={isCollapsed ? item.label : undefined}
+        className={`w-full flex items-center h-[36px] rounded-md text-[13px] transition-colors ${
+          isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
+        } ${
+          active
+            ? 'bg-brand-accent text-white font-medium'
+            : 'text-slate-200 hover:bg-slate-700 hover:text-white'
+        }`}
+      >
+        <Icon size={18} className="shrink-0" />
+        {!isCollapsed && <span>{item.label}</span>}
+      </button>
+    );
+  };
+
   return (
     <div className="flex h-screen bg-gray-50">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 transform transition-transform duration-300 lg:static lg:transform-none flex flex-col ${
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 bg-brand-primary transform transition-all duration-300 flex flex-col
+          ${isCollapsed ? 'lg:w-16' : 'lg:w-64'}
+          ${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0'}
+          lg:static lg:transform-none`}
       >
         {/* Sidebar Header */}
-        <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200">
-          <div>
-            <h2 className="text-[20px] font-semibold text-[#1a3a5c]">Madison 88</h2>
-            <p className="text-[13px] text-gray-500">Admin Console</p>
-          </div>
+        <div className={`flex items-center h-16 border-b border-slate-700 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-6'}`}>
+          {!isCollapsed && (
+            <img src="/darklogo.png" alt="Madison 88" className="h-8 w-auto" />
+          )}
           <button
             onClick={() => setIsSidebarOpen(false)}
-            className="lg:hidden text-gray-600 hover:text-gray-900"
+            className="lg:hidden text-slate-300 hover:text-white"
           >
             <X size={24} />
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 py-4 overflow-visible">
-          {/* Top Navigation */}
-          <div className="space-y-2 px-4 mb-3">
-            {topNavItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.path}
-                  onClick={() => {
-                    navigate(item.path);
-                    setIsSidebarOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                    isActive(item.path)
-                      ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                      : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
-                  }`}
-                >
-                  <Icon size={18} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+        <nav className="flex-1 py-4 overflow-y-auto overflow-x-hidden">
+          {/* Dashboard — no section label */}
+          <div className={`space-y-1 mb-3 ${isCollapsed ? 'px-2' : 'px-4'}`}>
+            {topNavItems.map((item) => (
+              <NavItem key={item.path} item={item} />
+            ))}
           </div>
 
           {/* Recruitment Section */}
           <div className="mb-3">
-            <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
-              Recruitment
-            </p>
-            <div className="space-y-2 px-4">
-              {recruitmentItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.path}
-                    onClick={() => {
-                      navigate(item.path);
-                      setIsSidebarOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                      isActive(item.path)
-                        ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                        : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
-                    }`}
-                  >
-                    <Icon size={18} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            {!isCollapsed && (
+              <p className="px-4 pb-1 text-slate-400 text-[10px] uppercase tracking-widest">
+                Recruitment
+              </p>
+            )}
+            <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-4'}`}>
+              {recruitmentItems.map((item) => (
+                <NavItem key={item.path} item={item} />
+              ))}
             </div>
           </div>
 
           {/* Workforce Section */}
           <div className="mb-3">
-            <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
-              Workforce
-            </p>
-            <div className="space-y-2 px-4">
-              {workforceItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.path}
-                    onClick={() => {
-                      navigate(item.path);
-                      setIsSidebarOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                      isActive(item.path)
-                        ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                        : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
-                    }`}
-                  >
-                    <Icon size={18} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            {!isCollapsed && (
+              <p className="px-4 pb-1 text-slate-400 text-[10px] uppercase tracking-widest">
+                Workforce
+              </p>
+            )}
+            <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-4'}`}>
+              {workforceItems.map((item) => (
+                <NavItem key={item.path} item={item} />
+              ))}
             </div>
           </div>
 
           {/* Admin Section */}
           <div className="mb-3">
-            <p className="px-4 pb-1 text-[11px] font-semibold tracking-widest uppercase text-gray-500">
-              Admin
-            </p>
-            <div className="space-y-2 px-4">
-              {adminItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.path}
-                    onClick={() => {
-                      navigate(item.path);
-                      setIsSidebarOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                      isActive(item.path)
-                        ? 'bg-[#185FA5] border border-[#185FA5] text-white font-medium'
-                        : 'text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] border border-transparent'
-                    }`}
-                  >
-                    <Icon size={18} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            {!isCollapsed && (
+              <p className="px-4 pb-1 text-slate-400 text-[10px] uppercase tracking-widest">
+                Admin
+              </p>
+            )}
+            <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-4'}`}>
+              {adminItems.map((item) => (
+                <NavItem key={item.path} item={item} />
+              ))}
             </div>
           </div>
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="p-4 border-t border-gray-200">
+        <div className={`p-4 border-t border-slate-700 ${isCollapsed ? 'flex justify-center' : ''}`}>
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 w-full h-[36px] px-4 rounded-md text-[13px] text-gray-500 hover:bg-gray-50 hover:text-[#1a3a5c] font-medium transition-colors"
+            title={isCollapsed ? 'Logout' : undefined}
+            className={`flex items-center h-[36px] rounded-md text-[13px] text-slate-200 hover:text-white hover:bg-slate-700 font-medium transition-colors ${
+              isCollapsed ? 'justify-center w-10 px-2' : 'gap-3 w-full px-4'
+            }`}
           >
-            <LogOut size={20} />
-            <span>Logout</span>
+            <LogOut size={20} className="shrink-0" />
+            {!isCollapsed && <span>Logout</span>}
           </button>
         </div>
       </aside>
@@ -226,31 +225,42 @@ export default function AdminLayout() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Navbar */}
-        <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-6 shadow-sm">
-          {/* Left: Hamburger Menu & Title */}
+        <header className="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-6">
+          {/* Left: Toggle & Page Title */}
           <div className="flex items-center gap-4">
             <button
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="lg:hidden text-gray-600 hover:text-gray-900"
+              onClick={() => {
+                // On mobile: toggle overlay; on lg+: toggle collapse
+                if (window.innerWidth < 1024) {
+                  setIsSidebarOpen(!isSidebarOpen);
+                } else {
+                  setIsCollapsed((c) => !c);
+                }
+              }}
+              className="text-gray-600 hover:text-gray-900"
+              aria-label="Toggle sidebar"
             >
               <Menu size={24} />
             </button>
-            <h1 className="hidden lg:block text-[20px] font-semibold text-[#1a3a5c]">
-              Madison 88 HRIS
+            <h1 className="text-[20px] font-semibold text-brand-primary">
+              {pageTitle}
             </h1>
           </div>
 
-          {/* Right: NotificationBell & Email */}
+          {/* Right: NotificationBell, Avatar & Email */}
           <div className="flex items-center gap-3">
             <NotificationBell />
-            <p className="text-[13px] text-gray-700">
+            <div className="w-8 h-8 rounded-full bg-brand-accent text-white text-xs flex items-center justify-center font-semibold">
+              {initials}
+            </div>
+            <p className="hidden sm:block text-[13px] text-gray-700">
               {user?.email}
             </p>
           </div>
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-auto p-6">
+        <main className="bg-gray-50 flex-1 overflow-auto p-6">
           <Outlet />
         </main>
       </div>

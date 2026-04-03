@@ -529,7 +529,7 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="bg-brand-accent text-white px-6 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit Meeting Request'}
               </button>
@@ -668,7 +668,7 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="bg-brand-accent text-white px-6 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit TARF Request'}
               </button>
@@ -851,7 +851,7 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="bg-brand-accent text-white px-6 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit OSHA Report'}
               </button>
@@ -1034,7 +1034,7 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="bg-brand-accent text-white px-6 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit Incident Report'}
               </button>

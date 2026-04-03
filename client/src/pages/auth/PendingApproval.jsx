@@ -26,8 +26,8 @@ const PendingApproval = () => {
         
         {/* Icon */}
         <div className="flex justify-center mb-6">
-          <div className="w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center">
-            <Clock className="w-8 h-8 text-yellow-500" />
+          <div className="w-16 h-16 bg-warning-bg rounded-full flex items-center justify-center">
+            <Clock className="w-8 h-8 text-warning-text" />
           </div>
         </div>
 
@@ -58,7 +58,7 @@ const PendingApproval = () => {
         <button
           onClick={handleLogout}
           disabled={isLoggingOut}
-          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-800 text-white text-sm font-semibold rounded-xl hover:bg-gray-700 disabled:opacity-50 transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-brand-primary text-white text-sm font-semibold rounded-xl hover:bg-brand-accent disabled:opacity-50 transition-colors"
         >
           <LogOut className="w-4 h-4" />
           {isLoggingOut ? 'Logging out...' : 'Logout'}
@@ -67,7 +67,7 @@ const PendingApproval = () => {
         {/* Footer Email */}
         <p className="text-xs text-gray-400 mt-6">
           Need help? Contact HR at{' '}
-          <a href="mailto:hr@madison88.com" className="text-blue-500 hover:underline">
+          <a href="mailto:hr@madison88.com" className="text-brand-accent hover:text-brand-primary">
             hr@madison88.com
           </a>
         </p>

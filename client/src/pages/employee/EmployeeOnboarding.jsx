@@ -260,21 +260,21 @@ export default function EmployeeOnboarding() {
             <button
               onClick={() => updateStatus('pending')}
               disabled={isSaving || status === 'pending'}
-              className="border border-gray-300 text-gray-700 text-[13px] px-3 py-2 rounded-md hover:bg-gray-50 disabled:opacity-50"
+              className="border border-gray-300 text-gray-700 text-[13px] px-3 py-2 rounded-md hover:bg-gray-50 disabled:opacity-70"
             >
               Set Pending
             </button>
             <button
               onClick={() => updateStatus('in-progress')}
               disabled={isSaving || status === 'in-progress'}
-              className="border border-[#185FA5] text-[#185FA5] text-[13px] px-3 py-2 rounded-md hover:bg-[#f4f9ff] disabled:opacity-50"
+              className="border border-brand-accent text-brand-accent text-[13px] px-3 py-2 rounded-md hover:bg-[#f4f9ff] disabled:opacity-70"
             >
               Mark In Progress
             </button>
             <button
               onClick={() => updateStatus('completed')}
               disabled={isSaving || status === 'completed'}
-              className="bg-[#185FA5] text-white text-[13px] px-3 py-2 rounded-md hover:bg-[#154e87] disabled:opacity-50"
+              className="bg-brand-accent text-white text-[13px] px-3 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70"
             >
               Mark Completed
             </button>
@@ -306,7 +306,7 @@ export default function EmployeeOnboarding() {
           <button
             onClick={handleDownloadNopa}
             disabled={!nopa?.issuedAt && !nopa?.regularizationDate && !nopa?.peId}
-            className="bg-[#185FA5] text-white text-[13px] px-3 py-2 rounded-md hover:bg-[#154e87] disabled:opacity-50"
+            className="bg-brand-accent text-white text-[13px] px-3 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70"
           >
             Download NOPA
           </button>

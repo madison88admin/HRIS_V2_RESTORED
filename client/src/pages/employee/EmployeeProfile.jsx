@@ -1519,7 +1519,7 @@ export default function EmployeeProfile() {
                   onChange={e => setPasswordForm(f => ({
                     ...f, currentPassword: e.target.value
                   }))}
-                  className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                   placeholder="Enter current password"
                 />
                 <button
@@ -1568,7 +1568,7 @@ export default function EmployeeProfile() {
                 onChange={e => setPasswordForm(f => ({
                   ...f, confirmPassword: e.target.value
                 }))}
-                className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 placeholder="Re-enter new password"
               />
             </div>
@@ -1576,7 +1576,7 @@ export default function EmployeeProfile() {
             <button
               onClick={handleChangePassword}
               disabled={passwordLoading}
-              className="h-[36px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] disabled:opacity-50 disabled:cursor-not-allowed self-start"
+              className="h-[36px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed self-start"
             >
               {passwordLoading
                 ? 'Changing...'

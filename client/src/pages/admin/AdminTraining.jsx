@@ -728,7 +728,7 @@ export default function AdminTraining() {
                       ...f,
                       completedAt: e.target.value
                     }))}
-                    className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                    className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                   />
                 </div>
                 <div>
@@ -758,7 +758,7 @@ export default function AdminTraining() {
                     ...f, certUrl: e.target.value
                   }))}
                   placeholder="https://..."
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 />
                 <div className="mt-2 flex items-center gap-2">
                   <input
@@ -771,7 +771,7 @@ export default function AdminTraining() {
                     type="button"
                     onClick={handleCertificateUpload}
                     disabled={certUploading || !certFile}
-                    className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-[#185FA5] bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="h-[30px] px-3 border border-gray-200 rounded-md text-[12px] text-brand-accent bg-white hover:bg-gray-50 disabled:opacity-70 disabled:cursor-not-allowed"
                   >
                     {certUploading ? 'Uploading...' : 'Upload'}
                   </button>
@@ -790,7 +790,7 @@ export default function AdminTraining() {
               <button
                 onClick={handleSave}
                 disabled={saving || (assignMode === 'individual' && (!Array.isArray(form.employeeIds) || form.employeeIds.length === 0))}
-                className="h-[36px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] disabled:opacity-50 disabled:cursor-not-allowed"
+                className="h-[36px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed"
               >
                 {saving
                   ? 'Saving...'

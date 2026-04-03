@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
+import Button from './Button'
+import Input from './Input'
 import LoadingSpinner from './LoadingSpinner'
 
 const extractErrorMessage = (error) => {
@@ -159,7 +161,7 @@ const AuthModal = ({ isOpen, onClose, onSuccess, redirectJobId }) => {
             disabled={isLoading}
             className={`pb-2 px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed ${
               activeTab === 'login'
-                ? 'border-b-2 border-blue-600 text-blue-600'
+                ? 'border-b-2 border-brand-accent text-brand-accent'
                 : 'text-gray-500 hover:text-gray-700 disabled:text-gray-400'
             }`}
           >
@@ -170,7 +172,7 @@ const AuthModal = ({ isOpen, onClose, onSuccess, redirectJobId }) => {
             disabled={isLoading}
             className={`pb-2 px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed ${
               activeTab === 'register'
-                ? 'border-b-2 border-blue-600 text-blue-600'
+                ? 'border-b-2 border-brand-accent text-brand-accent'
                 : 'text-gray-500 hover:text-gray-700 disabled:text-gray-400'
             }`}
           >
@@ -179,87 +181,87 @@ const AuthModal = ({ isOpen, onClose, onSuccess, redirectJobId }) => {
         </div>
 
         {error ? (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm mb-3">
+          <div className="bg-danger-bg border border-danger-border rounded-lg p-3 text-danger-text text-sm mb-3">
             {error}
           </div>
         ) : null}
 
         {activeTab === 'login' ? (
           <div className="space-y-3">
-            <input
-              name="email" type="email" required
-              placeholder="Email address"
+            <Input
+              label="Email address"
+              name="email"
+              type="email"
               value={loginForm.email}
               onChange={handleLoginChange}
-              disabled={isLoading}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              isDisabled={isLoading}
             />
-            <input
-              name="password" type="password" required
-              placeholder="Password"
+            <Input
+              label="Password"
+              name="password"
+              type="password"
               value={loginForm.password}
               onChange={handleLoginChange}
-              disabled={isLoading}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              isDisabled={isLoading}
             />
-            <button
+            <Button
               onClick={handleLogin}
               disabled={isLoading}
-              className="w-full bg-blue-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              className="w-full"
             >
               {isLoading ? <LoadingSpinner /> : 'Sign In'}
-            </button>
+            </Button>
             <p className="text-sm text-center text-gray-500">
               Don't have an account?{' '}
-              <button onClick={() => handleTabSwitch('register')} className="text-blue-600 hover:underline">
+              <button onClick={() => handleTabSwitch('register')} className="text-brand-accent hover:underline">
                 Create one
               </button>
             </p>
           </div>
         ) : (
           <div className="space-y-3">
-            <input
-              name="firstName" type="text" required
-              placeholder="First name"
+            <Input
+              label="First name"
+              name="firstName"
+              type="text"
               value={registerForm.firstName}
               onChange={handleRegisterChange}
-              disabled={isLoading}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              isDisabled={isLoading}
             />
-            <input
-              name="lastName" type="text" required
-              placeholder="Last name"
+            <Input
+              label="Last name"
+              name="lastName"
+              type="text"
               value={registerForm.lastName}
               onChange={handleRegisterChange}
-              disabled={isLoading}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              isDisabled={isLoading}
             />
-            <input
-              name="email" type="email" required
-              placeholder="Email address"
+            <Input
+              label="Email address"
+              name="email"
+              type="email"
               value={registerForm.email}
               onChange={handleRegisterChange}
-              disabled={isLoading}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              isDisabled={isLoading}
             />
-            <input
-              name="password" type="password" required
-              placeholder="Password (min 8 characters)"
+            <Input
+              label="Password"
+              name="password"
+              type="password"
               value={registerForm.password}
               onChange={handleRegisterChange}
-              disabled={isLoading}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              isDisabled={isLoading}
             />
-            <button
+            <Button
               onClick={handleRegister}
               disabled={isLoading}
-              className="w-full bg-blue-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              className="w-full"
             >
               {isLoading ? <LoadingSpinner /> : 'Create Account'}
-            </button>
+            </Button>
             <p className="text-sm text-center text-gray-500">
               Already have an account?{' '}
-              <button onClick={() => handleTabSwitch('login')} className="text-blue-600 hover:underline">
+              <button onClick={() => handleTabSwitch('login')} className="text-brand-accent hover:underline">
                 Sign in
               </button>
             </p>

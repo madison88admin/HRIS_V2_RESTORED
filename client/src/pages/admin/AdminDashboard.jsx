@@ -302,7 +302,7 @@ export default function Dashboard() {
     <div className="w-full px-6 py-5 flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[#223B5B]">
+          <h1 className="text-2xl font-bold text-brand-primary">
             Good {getTimeOfDay()}, {adminFirstName}
           </h1>
           <p className="text-sm text-gray-500 mt-1">
@@ -319,10 +319,10 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
-        <p className="text-sm font-medium text-amber-800">
+      <div className="bg-warning-bg border border-warning-border rounded-lg px-4 py-3">
+        <p className="text-sm font-medium text-warning-text">
           {urgentTotal} item{urgentTotal === 1 ? '' : 's'} needing your attention
-          {' '}<span className="text-amber-700">- review approvals and upcoming deadlines.</span>
+          {' '}<span className="text-warning-text">- review approvals and upcoming deadlines.</span>
         </p>
       </div>
 
@@ -340,7 +340,7 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            <p className="text-3xl font-bold text-[#1a3a5c] leading-none">{card.value}</p>
+            <p className="text-3xl font-bold text-brand-primary leading-none">{card.value}</p>
             <p className="text-xs text-gray-500 mt-2">{card.subLabel}</p>
             <p className="text-[11px] text-gray-400 mt-1">{card.deltaLabel}</p>
           </div>
@@ -372,7 +372,7 @@ export default function Dashboard() {
         <div className="xl:col-span-4 bg-white border border-gray-200 rounded-lg p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-gray-700">Pending Actions</h2>
-            <Link to="/admin/requests" className="text-xs text-[#185FA5] hover:underline">
+            <Link to="/admin/requests" className="text-xs text-brand-accent hover:underline">
               View all
             </Link>
           </div>
@@ -385,7 +385,7 @@ export default function Dashboard() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-sm text-gray-700 leading-5">{item.label}</p>
-                  <span className="text-xs font-semibold text-[#1a3a5c]">{item.count}</span>
+                  <span className="text-xs font-semibold text-brand-primary">{item.count}</span>
                 </div>
                 <p className="text-xs text-gray-400 mt-1">Due: {item.due}</p>
               </Link>
@@ -398,7 +398,7 @@ export default function Dashboard() {
         <div className="xl:col-span-4 bg-white border border-gray-200 rounded-lg p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-gray-700">Recent Applications</h2>
-            <Link to="/admin/applicants" className="text-xs text-[#185FA5] hover:underline">
+            <Link to="/admin/applicants" className="text-xs text-brand-accent hover:underline">
               View all
             </Link>
           </div>
@@ -435,7 +435,7 @@ export default function Dashboard() {
         <div className="xl:col-span-4 bg-white border border-gray-200 rounded-lg p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-gray-700">Open Positions</h2>
-            <Link to="/admin/jobs" className="text-xs text-[#185FA5] hover:underline">
+            <Link to="/admin/jobs" className="text-xs text-brand-accent hover:underline">
               View all
             </Link>
           </div>
@@ -468,7 +468,7 @@ export default function Dashboard() {
               {workforceSnapshot.map((item) => (
                 <div key={item.label} className="border border-gray-100 rounded-lg p-3">
                   <p className="text-[11px] uppercase tracking-wide text-gray-500">{item.label}</p>
-                  <p className="text-xl font-semibold text-[#1a3a5c] mt-1">{item.value}</p>
+                  <p className="text-xl font-semibold text-brand-primary mt-1">{item.value}</p>
                 </div>
               ))}
             </div>

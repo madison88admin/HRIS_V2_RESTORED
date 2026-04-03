@@ -613,7 +613,7 @@ export default function Employees() {
                   <button
                     onClick={() => handleStatusChange('inactive')}
                     disabled={statusLoading}
-                    className="w-full h-[30px] rounded-md text-[11px] font-medium bg-white/10 text-white hover:bg-white/20 transition-colors border border-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full h-[30px] rounded-md text-[11px] font-medium bg-white/15 text-white hover:bg-white/25 transition-colors border border-white/20 disabled:opacity-70 disabled:cursor-not-allowed"
                   >
                     {statusLoading ? 'Updating...' : selectedEmployee?.status === 'inactive' ? 'Reactivate' : 'Deactivate'}
                   </button>
@@ -631,7 +631,7 @@ export default function Employees() {
                   <button
                     onClick={() => handleStatusChange('active')}
                     disabled={statusLoading}
-                    className="w-full h-[30px] rounded-md text-[11px] font-medium bg-white/10 text-white hover:bg-white/20 transition-colors border border-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full h-[30px] rounded-md text-[11px] font-medium bg-white/15 text-white hover:bg-white/25 transition-colors border border-white/20 disabled:opacity-70 disabled:cursor-not-allowed"
                   >
                     {statusLoading ? 'Updating...' : 'Return from leave'}
                   </button>
@@ -650,7 +650,7 @@ export default function Employees() {
                 ) : null}
                 <button
                   onClick={() => setIsDetailOpen(false)}
-                  className="w-full h-[30px] rounded-md text-[11px] font-medium bg-white/10 text-white hover:bg-white/20 transition-colors border border-white/10"
+                  className="w-full h-[30px] rounded-md text-[11px] font-medium bg-white/15 text-white hover:bg-white/25 transition-colors border border-white/20"
                 >
                   Close
                 </button>
