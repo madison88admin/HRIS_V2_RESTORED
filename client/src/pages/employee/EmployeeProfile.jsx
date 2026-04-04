@@ -394,7 +394,7 @@ export default function EmployeeProfile() {
           {!isEditingPersonal ? (
             <button
               onClick={() => startEditSection('personal')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -409,14 +409,14 @@ export default function EmployeeProfile() {
                 placeholder="First Name"
                 value={personalForm.firstName}
                 onChange={(e) => setPersonalForm({ ...personalForm, firstName: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
               <input
                 type="text"
                 placeholder="Last Name"
                 value={personalForm.lastName}
                 onChange={(e) => setPersonalForm({ ...personalForm, lastName: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -425,14 +425,14 @@ export default function EmployeeProfile() {
                 placeholder="Middle Name"
                 value={personalForm.middleName}
                 onChange={(e) => setPersonalForm({ ...personalForm, middleName: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
               <input
                 type="text"
                 placeholder="Suffix"
                 value={personalForm.suffix}
                 onChange={(e) => setPersonalForm({ ...personalForm, suffix: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -440,12 +440,12 @@ export default function EmployeeProfile() {
                 type="date"
                 value={personalForm.birthdate}
                 onChange={(e) => setPersonalForm({ ...personalForm, birthdate: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
               <select
                 value={personalForm.gender}
                 onChange={(e) => setPersonalForm({ ...personalForm, gender: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               >
                 <option value="">Select Gender</option>
                 <option value="Male">Male</option>
@@ -457,7 +457,7 @@ export default function EmployeeProfile() {
               <select
                 value={personalForm.civilStatus}
                 onChange={(e) => setPersonalForm({ ...personalForm, civilStatus: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               >
                 <option value="">Select Civil Status</option>
                 <option value="Single">Single</option>
@@ -470,7 +470,7 @@ export default function EmployeeProfile() {
                 placeholder="Religion"
                 value={personalForm.religion}
                 onChange={(e) => setPersonalForm({ ...personalForm, religion: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
             </div>
             <div className="flex gap-2 pt-4">
@@ -490,7 +490,7 @@ export default function EmployeeProfile() {
                   })
                 }
                 disabled={isSavingSection === 'personal'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'personal' ? 'Saving...' : 'Save'}
               </button>
@@ -549,7 +549,7 @@ export default function EmployeeProfile() {
           {!isEditingContact ? (
             <button
               onClick={() => startEditSection('contact')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -563,7 +563,7 @@ export default function EmployeeProfile() {
               placeholder="Personal Email"
               value={contactForm.personalEmail}
               onChange={(e) => setContactForm({ ...contactForm, personalEmail: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <div className="grid grid-cols-2 gap-4">
               <input
@@ -571,14 +571,14 @@ export default function EmployeeProfile() {
                 placeholder="Main Phone"
                 value={contactForm.mainPhone}
                 onChange={(e) => setContactForm({ ...contactForm, mainPhone: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
               <input
                 type="tel"
                 placeholder="Alt Phone"
                 value={contactForm.altPhone}
                 onChange={(e) => setContactForm({ ...contactForm, altPhone: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
             </div>
             <textarea
@@ -586,7 +586,7 @@ export default function EmployeeProfile() {
               value={contactForm.addressLine}
               onChange={(e) => setContactForm({ ...contactForm, addressLine: e.target.value })}
               rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <div className="grid grid-cols-2 gap-4">
               <input
@@ -594,14 +594,14 @@ export default function EmployeeProfile() {
                 placeholder="City"
                 value={contactForm.city}
                 onChange={(e) => setContactForm({ ...contactForm, city: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
               <input
                 type="text"
                 placeholder="Province"
                 value={contactForm.province}
                 onChange={(e) => setContactForm({ ...contactForm, province: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -610,14 +610,14 @@ export default function EmployeeProfile() {
                 placeholder="ZIP Code"
                 value={contactForm.zipCode}
                 onChange={(e) => setContactForm({ ...contactForm, zipCode: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
               <input
                 type="text"
                 placeholder="Country"
                 value={contactForm.country}
                 onChange={(e) => setContactForm({ ...contactForm, country: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
             </div>
             <div className="flex gap-2 pt-4">
@@ -640,7 +640,7 @@ export default function EmployeeProfile() {
                   })
                 }
                 disabled={isSavingSection === 'contact'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'contact' ? 'Saving...' : 'Save'}
               </button>
@@ -687,7 +687,7 @@ export default function EmployeeProfile() {
           {!isEditingEducation ? (
             <button
               onClick={() => startEditSection('education')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -699,7 +699,7 @@ export default function EmployeeProfile() {
             <select
               value={educationForm.attainment}
               onChange={(e) => setEducationForm({ ...educationForm, attainment: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             >
               <option value="">Select Attainment</option>
               <option value="Elementary">Elementary</option>
@@ -713,14 +713,14 @@ export default function EmployeeProfile() {
               placeholder="School/University"
               value={educationForm.school}
               onChange={(e) => setEducationForm({ ...educationForm, school: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
               placeholder="Degree"
               value={educationForm.degree}
               onChange={(e) => setEducationForm({ ...educationForm, degree: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <div className="grid grid-cols-2 gap-4">
               <input
@@ -728,14 +728,14 @@ export default function EmployeeProfile() {
                 placeholder="Year Started"
                 value={educationForm.yearStarted}
                 onChange={(e) => setEducationForm({ ...educationForm, yearStarted: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
               <input
                 type="number"
                 placeholder="Year Ended"
                 value={educationForm.yearEnded}
                 onChange={(e) => setEducationForm({ ...educationForm, yearEnded: e.target.value })}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
               />
             </div>
             <div className="flex gap-2 pt-4">
@@ -751,7 +751,7 @@ export default function EmployeeProfile() {
                   })
                 }
                 disabled={isSavingSection === 'education'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'education' ? 'Saving...' : 'Save'}
               </button>
@@ -792,7 +792,7 @@ export default function EmployeeProfile() {
           {!isEditingLicense ? (
             <button
               onClick={() => startEditSection('license')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -812,7 +812,7 @@ export default function EmployeeProfile() {
                     newLicenses[idx].name = e.target.value;
                     setLicenseForm(newLicenses);
                   }}
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
                 <input
                   type="date"
@@ -822,7 +822,7 @@ export default function EmployeeProfile() {
                     newLicenses[idx].dateObtained = e.target.value;
                     setLicenseForm(newLicenses);
                   }}
-                  className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
                 <button
                   onClick={() => setLicenseForm(licenseForm.filter((_, i) => i !== idx))}
@@ -843,7 +843,7 @@ export default function EmployeeProfile() {
               <button
                 onClick={() => saveSection('license', { licenses: licenseForm })}
                 disabled={isSavingSection === 'license'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'license' ? 'Saving...' : 'Save'}
               </button>
@@ -882,7 +882,7 @@ export default function EmployeeProfile() {
           {!isEditingBloodType ? (
             <button
               onClick={() => startEditSection('bloodType')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -894,7 +894,7 @@ export default function EmployeeProfile() {
             <select
               value={bloodTypeForm.bloodType}
               onChange={(e) => setBloodTypeForm({ ...bloodTypeForm, bloodType: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             >
               <option value="">Select Blood Type</option>
               <option value="A+">A+</option>
@@ -911,7 +911,7 @@ export default function EmployeeProfile() {
                 type="checkbox"
                 checked={bloodTypeForm.bloodDonorConsent || false}
                 onChange={(e) => setBloodTypeForm({ ...bloodTypeForm, bloodDonorConsent: e.target.checked })}
-                className="w-4 h-4 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                className="w-4 h-4 border border-gray-300 rounded focus:ring-2 focus:ring-brand-accent"
               />
               <span className="text-gray-700">Blood Donor Consent</span>
             </label>
@@ -926,7 +926,7 @@ export default function EmployeeProfile() {
                   })
                 }
                 disabled={isSavingSection === 'bloodType'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'bloodType' ? 'Saving...' : 'Save'}
               </button>
@@ -959,7 +959,7 @@ export default function EmployeeProfile() {
           {!isEditingEmergency ? (
             <button
               onClick={() => startEditSection('emergency')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -975,7 +975,7 @@ export default function EmployeeProfile() {
               onChange={(e) =>
                 setEmergencyForm({ ...emergencyForm, emergencyContactName: e.target.value })
               }
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
@@ -984,7 +984,7 @@ export default function EmployeeProfile() {
               onChange={(e) =>
                 setEmergencyForm({ ...emergencyForm, emergencyContactRelationship: e.target.value })
               }
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="tel"
@@ -993,7 +993,7 @@ export default function EmployeeProfile() {
               onChange={(e) =>
                 setEmergencyForm({ ...emergencyForm, emergencyContactPhone: e.target.value })
               }
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <textarea
               placeholder="Address"
@@ -1002,7 +1002,7 @@ export default function EmployeeProfile() {
                 setEmergencyForm({ ...emergencyForm, emergencyContactAddress: e.target.value })
               }
               rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <div className="flex gap-2 pt-4">
               <button
@@ -1019,7 +1019,7 @@ export default function EmployeeProfile() {
                   })
                 }
                 disabled={isSavingSection === 'emergency'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'emergency' ? 'Saving...' : 'Save'}
               </button>
@@ -1060,7 +1060,7 @@ export default function EmployeeProfile() {
           {!isEditingHMO ? (
             <button
               onClick={() => startEditSection('hmo')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -1074,14 +1074,14 @@ export default function EmployeeProfile() {
               placeholder="Provider"
               value={hmoForm.hmoProvider}
               onChange={(e) => setHmoForm({ ...hmoForm, hmoProvider: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
               placeholder="Card Number"
               value={hmoForm.hmoCardNumber}
               onChange={(e) => setHmoForm({ ...hmoForm, hmoCardNumber: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <div>
               <h3 className="font-semibold text-gray-900 mb-2">Dependents</h3>
@@ -1096,7 +1096,7 @@ export default function EmployeeProfile() {
                       newDeps[idx].name = e.target.value;
                       setHmoForm({ ...hmoForm, hmoDependents: newDeps });
                     }}
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                   <input
                     type="text"
@@ -1107,7 +1107,7 @@ export default function EmployeeProfile() {
                       newDeps[idx].relationship = e.target.value;
                       setHmoForm({ ...hmoForm, hmoDependents: newDeps });
                     }}
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                   <button
                     onClick={() =>
@@ -1147,7 +1147,7 @@ export default function EmployeeProfile() {
                   })
                 }
                 disabled={isSavingSection === 'hmo'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'hmo' ? 'Saving...' : 'Save'}
               </button>
@@ -1194,7 +1194,7 @@ export default function EmployeeProfile() {
           {!isEditingGovIDs ? (
             <button
               onClick={() => startEditSection('govIDs')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -1208,35 +1208,35 @@ export default function EmployeeProfile() {
               placeholder="SSN"
               value={govIDsForm.ssn}
               onChange={(e) => setGovIDsForm({ ...govIDsForm, ssn: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
               placeholder="TIN"
               value={govIDsForm.tin}
               onChange={(e) => setGovIDsForm({ ...govIDsForm, tin: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
               placeholder="PhilHealth"
               value={govIDsForm.philHealth}
               onChange={(e) => setGovIDsForm({ ...govIDsForm, philHealth: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
               placeholder="SSS"
               value={govIDsForm.sss}
               onChange={(e) => setGovIDsForm({ ...govIDsForm, sss: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
               placeholder="HDMF"
               value={govIDsForm.hdmf}
               onChange={(e) => setGovIDsForm({ ...govIDsForm, hdmf: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <div className="flex gap-2 pt-4">
               <button
@@ -1252,7 +1252,7 @@ export default function EmployeeProfile() {
                   })
                 }
                 disabled={isSavingSection === 'govIDs'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'govIDs' ? 'Saving...' : 'Save'}
               </button>
@@ -1315,7 +1315,7 @@ export default function EmployeeProfile() {
             alt="Profile"
             className="w-32 h-32 rounded-full border-4 border-gray-200 object-cover"
           />
-          <label className="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 cursor-pointer">
+          <label className="mt-4 px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary cursor-pointer">
             {isUploadingProfilePic ? 'Uploading...' : 'Change Picture'}
             <input
               type="file"
@@ -1333,7 +1333,7 @@ export default function EmployeeProfile() {
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-xl font-bold text-gray-900">Documents</h2>
-          <label className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100 cursor-pointer flex items-center gap-2">
+          <label className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100 cursor-pointer flex items-center gap-2">
             <Upload size={16} />
             {isUploadingDocument ? 'Uploading...' : 'Upload'}
             <input
@@ -1376,7 +1376,7 @@ export default function EmployeeProfile() {
           {!isEditingBankDetails ? (
             <button
               onClick={() => startEditSection('bankDetails')}
-              className="px-3 py-1 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100"
+              className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100"
             >
               Edit
             </button>
@@ -1390,7 +1390,7 @@ export default function EmployeeProfile() {
               placeholder="Bank Name"
               value={bankDetailsForm.bankName}
               onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, bankName: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
@@ -1399,7 +1399,7 @@ export default function EmployeeProfile() {
               onChange={(e) =>
                 setBankDetailsForm({ ...bankDetailsForm, accountNumber: e.target.value })
               }
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <input
               type="text"
@@ -1408,12 +1408,12 @@ export default function EmployeeProfile() {
               onChange={(e) =>
                 setBankDetailsForm({ ...bankDetailsForm, accountName: e.target.value })
               }
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <select
               value={bankDetailsForm.accountType}
               onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, accountType: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             >
               <option value="">Select Account Type</option>
               <option value="Savings">Savings</option>
@@ -1424,7 +1424,7 @@ export default function EmployeeProfile() {
               placeholder="Bank Branch"
               value={bankDetailsForm.bankBranch}
               onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, bankBranch: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <div className="flex gap-2 pt-4">
               <button
@@ -1440,7 +1440,7 @@ export default function EmployeeProfile() {
                   })
                 }
                 disabled={isSavingSection === 'bankDetails'}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >
                 {isSavingSection === 'bankDetails' ? 'Saving...' : 'Save'}
               </button>

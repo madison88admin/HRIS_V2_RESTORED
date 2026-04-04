@@ -31,7 +31,7 @@ const typeStyles = {
   info:    { bg: 'bg-white border-l-4 border-info-solid',    icon: InfoIcon,  iconColor: 'text-info-solid' },
 };
 
-export default function Toast({ id, message, type = 'success', duration = 3000, onClose }) {
+export default function Toast({ id, message, type = 'success', duration = 3000, onClose, standalone = true }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export default function Toast({ id, message, type = 'success', duration = 3000, 
   return (
     <div
       role={role}
-      className={`${style.bg} rounded-lg shadow-dropdown p-4 flex items-start gap-3 min-w-[280px] max-w-sm ${animationClasses}`}
+      className={`${standalone ? 'fixed bottom-4 right-4 z-[9999]' : ''} ${style.bg} rounded-lg shadow-dropdown p-4 flex items-start gap-3 min-w-[280px] max-w-sm ${animationClasses}`}
     >
       <Icon className={`w-5 h-5 flex-shrink-0 mt-0.5 ${style.iconColor}`} />
       <p className="flex-1 text-sm text-gray-700">{message}</p>

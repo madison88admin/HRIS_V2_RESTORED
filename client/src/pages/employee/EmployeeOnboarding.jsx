@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, Toast } from '../../components/ui';
+import { Card, Toast, StepperProgress } from '../../components/ui';
 // Inline onboarding template for checklist merge
 const ONBOARDING_WORKFLOW_TEMPLATE = [
   { key: 'document-requirements', title: 'Document Requirements Checklist', ownerRole: 'hr', phase: 'pre-onboarding' },
@@ -185,14 +185,14 @@ export default function EmployeeOnboarding() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">Onboarding</h1>
+        <h1 className="text-[20px] font-semibold text-brand-primary">Onboarding</h1>
         <p className="text-[13px] text-gray-500 mt-1">
           Track your onboarding progress after hire.
         </p>
       </div>
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-red-700">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-danger-text">
           {error}
         </div>
       ) : (
@@ -207,16 +207,33 @@ export default function EmployeeOnboarding() {
         <Card className="border border-gray-200">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-[16px] font-semibold text-[#1a3a5c]">Current Status</h2>
+              <h2 className="text-[16px] font-semibold text-brand-primary">Current Status</h2>
               <p className="text-[13px] text-gray-500 mt-1">{STATUS_LABELS[status] || 'Pending'}</p>
               <p className="text-[12px] text-gray-400 mt-1">Phase: {phase}</p>
             </div>
-            <span className="text-[12px] font-medium px-3 py-1 rounded-full bg-[#e8f1fb] text-[#185FA5]">
+            <span className="text-[12px] font-medium px-3 py-1 rounded-full bg-[#e8f1fb] text-brand-accent">
               {STATUS_LABELS[status] || 'Pending'}
             </span>
           </div>
 
           <div className="mt-6 space-y-3">
+            {/* Onboarding Phase Stepper */}
+            {(() => {
+              const getPhaseStatus = (phaseKey, cl, currentPhase) => {
+                const items = cl.filter(i => i.phase === phaseKey);
+                const completed = items.filter(i => i.status === 'completed').length;
+                if (completed === items.length && items.length > 0) return 'completed';
+                if (phaseKey === currentPhase) return 'current';
+                return 'upcoming';
+              };
+              const phaseSteps = [
+                { key: 'pre-onboarding', label: 'Pre-Onboarding', status: getPhaseStatus('pre-onboarding', checklist, phase) },
+                { key: 'onboarding', label: 'Onboarding', status: getPhaseStatus('onboarding', checklist, phase) },
+                { key: 'post-onboarding', label: 'Post-Onboarding', status: getPhaseStatus('post-onboarding', checklist, phase) },
+              ];
+              return <StepperProgress steps={phaseSteps} orientation="horizontal" />;
+            })()}
+
             {checklist.length === 0 ? (
               <div className="border border-dashed border-gray-200 rounded-lg p-4 text-[13px] text-gray-500">
                 No onboarding checklist items found.
@@ -244,7 +261,7 @@ export default function EmployeeOnboarding() {
                         className={`text-[12px] font-medium px-3 py-1 rounded-full ${
                           isCompleted
                             ? 'bg-green-100 text-green-700'
-                            : 'bg-[#e8f1fb] text-[#185FA5]'
+                            : 'bg-[#e8f1fb] text-brand-accent'
                         }`}
                       >
                         {STATUS_LABELS[item.status] || item.status || 'Pending'}
@@ -283,13 +300,13 @@ export default function EmployeeOnboarding() {
       )}
 
       <Card className="border border-gray-200">
-        <h3 className="text-[15px] font-semibold text-[#1a3a5c]">Need Help?</h3>
+        <h3 className="text-[15px] font-semibold text-brand-primary">Need Help?</h3>
         <p className="text-[13px] text-gray-600 mt-2">
           If you are blocked on any onboarding requirement, contact HR so they can assist your next steps.
         </p>
         <a
           href="/employee/contact-hr"
-          className="inline-block mt-3 text-[13px] text-[#185FA5] hover:underline"
+          className="inline-block mt-3 text-[13px] text-brand-accent hover:underline"
         >
           Contact HR
         </a>
@@ -298,7 +315,7 @@ export default function EmployeeOnboarding() {
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-[15px] font-semibold text-[#1a3a5c]">NOPA</h3>
+            <h3 className="text-[15px] font-semibold text-brand-primary">NOPA</h3>
             <p className="text-[13px] text-gray-600 mt-2">
               View your regularization details and download a printable NOPA summary.
             </p>

@@ -223,7 +223,7 @@ export default function Announcements() {
         <div className="flex gap-2">
           <button
             onClick={() => openModal(row)}
-            className="text-blue-600 hover:text-blue-800 p-1"
+            className="text-brand-accent hover:text-brand-primary p-1"
             title="Edit"
           >
             <Edit2 size={18} />
@@ -259,7 +259,7 @@ export default function Announcements() {
 
       {/* Error */}
       {error ? (
-        <div className="p-4 bg-red-50 border border-red-200 rounded text-red-700">
+        <div className="p-4 bg-red-50 border border-red-200 rounded text-danger-text">
           {typeof error === 'string' ? error : error?.message || 'An error occurred'}
         </div>
       ) : null}
@@ -277,17 +277,17 @@ export default function Announcements() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{total}</div>
+          <div className="text-2xl font-bold text-brand-primary">{total}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Active</div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {announcements.filter((a) => a.isActive).length}
           </div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Urgent</div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {announcements.filter((a) => a.priority === 'urgent').length}
           </div>
         </div>
@@ -421,7 +421,7 @@ export default function Announcements() {
                 type="text"
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 placeholder="Announcement title"
               />
             </div>
@@ -435,7 +435,7 @@ export default function Announcements() {
                 value={formData.body}
                 onChange={(e) => setFormData({ ...formData, body: e.target.value })}
                 rows={4}
-                className="w-full px-3 py-2 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                className="w-full px-3 py-2 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 placeholder="Announcement content"
               />
             </div>
@@ -448,7 +448,7 @@ export default function Announcements() {
               <select
                 value={formData.priority}
                 onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
-                className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
               >
                 <option value="low">Low</option>
                 <option value="normal">Normal</option>
@@ -465,7 +465,7 @@ export default function Announcements() {
               <select
                 value={formData.targetAudience}
                 onChange={(e) => setFormData({ ...formData, targetAudience: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-accent"
               >
                 <option value="all">All</option>
                 <option value="employees">Employees Only</option>
@@ -480,7 +480,7 @@ export default function Announcements() {
                 id="isActive"
                 checked={formData.isActive}
                 onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                className="w-4 h-4 text-brand-accent border-gray-300 rounded focus:ring-2 focus:ring-brand-accent"
               />
               <label htmlFor="isActive" className="ml-2 text-sm text-gray-700">
                 Active

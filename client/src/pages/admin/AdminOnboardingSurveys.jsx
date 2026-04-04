@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import api from '../../lib/api'
 import Table from '../../components/ui/Table'
+import PageHeader from '../../components/ui/PageHeader'
 
 const SURVEY_TYPES = ['pre-joining', 'week-1', '30-day', '90-day', '120-day']
 const SURVEY_LABELS = {
@@ -65,7 +66,7 @@ export default function AdminOnboardingSurveys() {
       label: 'Employee',
       render: row => (
         <div>
-          <p className="text-[13px] font-medium text-[#1a3a5c]">{getEmpName(row)}</p>
+          <p className="text-[13px] font-medium text-brand-primary">{getEmpName(row)}</p>
           <p className="text-[11px] text-gray-400">{row.department ?? row.employeeId?.department ?? '—'}</p>
         </div>
       )
@@ -76,7 +77,7 @@ export default function AdminOnboardingSurveys() {
       render: row => (
         <div className="flex items-center gap-1 flex-wrap">
           {SURVEY_TYPES.map(type => (
-            <span key={type} className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${hasSurvey(row, type) ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'}`}>
+            <span key={type} className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${hasSurvey(row, type) ? 'bg-green-100 text-success-text' : 'bg-gray-100 text-gray-400'}`}>
               {SURVEY_LABELS[type]}
             </span>
           ))}
@@ -96,7 +97,7 @@ export default function AdminOnboardingSurveys() {
       key: 'actions',
       label: 'Actions',
       render: row => getSurveyCount(row) > 0 ? (
-        <button onClick={() => { setSelected(row); setShowModal(true) }} className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50">
+        <button onClick={() => { setSelected(row); setShowModal(true) }} className="text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50">
           View Responses
         </button>
       ) : (
@@ -107,10 +108,10 @@ export default function AdminOnboardingSurveys() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">Onboarding Surveys</h1>
-        <p className="text-[13px] text-gray-500 mt-0.5">View submitted onboarding survey responses from employees.</p>
-      </div>
+      <PageHeader
+        title="Onboarding Surveys"
+        subtitle="View submitted onboarding survey responses from employees."
+      />
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         {SURVEY_TYPES.map(type => {
@@ -118,7 +119,7 @@ export default function AdminOnboardingSurveys() {
           return (
             <div key={type} className="bg-white border border-gray-200 rounded-lg px-4 py-3">
               <p className="text-[11px] text-gray-500 font-medium uppercase tracking-widest">{SURVEY_LABELS[type]}</p>
-              <p className="text-[22px] font-bold text-[#1a3a5c] mt-1">{count}</p>
+              <p className="text-[22px] font-bold text-brand-primary mt-1">{count}</p>
               <p className="text-[11px] text-gray-400">submitted</p>
             </div>
           )
@@ -127,12 +128,12 @@ export default function AdminOnboardingSurveys() {
 
       <div className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex items-center gap-3 flex-wrap">
         <span className="text-[11px] font-semibold uppercase tracking-widest text-gray-500">Filters</span>
-        <input type="text" placeholder="Search employee..." value={search} onChange={e => setSearch(e.target.value)} className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] min-w-[200px]" />
-        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]">
+        <input type="text" placeholder="Search employee..." value={search} onChange={e => setSearch(e.target.value)} className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent min-w-[200px]" />
+        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent">
           <option value="">All Survey Types</option>
           {SURVEY_TYPES.map(t => <option key={t} value={t}>{SURVEY_LABELS[t]}</option>)}
         </select>
-        <button onClick={() => { setSearch(''); setTypeFilter('') }} className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[30px] bg-white hover:bg-gray-50">Reset</button>
+        <button onClick={() => { setSearch(''); setTypeFilter('') }} className="text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[30px] bg-white hover:bg-gray-50">Reset</button>
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
@@ -144,7 +145,7 @@ export default function AdminOnboardingSurveys() {
           <div className="bg-white rounded-xl w-full max-w-xl shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b border-gray-200 px-5 py-4 flex items-center justify-between">
               <div>
-                <h2 className="text-[15px] font-semibold text-[#1a3a5c]">Survey Responses — {getEmpName(selected)}</h2>
+                <h2 className="text-[15px] font-semibold text-brand-primary">Survey Responses — {getEmpName(selected)}</h2>
                 <p className="text-[11px] text-gray-400 mt-0.5">{getSurveyCount(selected)} of {SURVEY_TYPES.length} surveys submitted</p>
               </div>
               <button onClick={() => { setShowModal(false); setSelected(null) }} className="text-gray-400 hover:text-gray-600 text-[20px] leading-none">×</button>
@@ -157,8 +158,8 @@ export default function AdminOnboardingSurveys() {
                 return (
                   <div key={type} className="border border-gray-200 rounded-lg p-4">
                     <div className="flex items-center justify-between mb-2">
-                      <p className="text-[13px] font-semibold text-[#1a3a5c]">{SURVEY_LABELS[type]} Survey</p>
-                      <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${submitted ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'}`}>
+                      <p className="text-[13px] font-semibold text-brand-primary">{SURVEY_LABELS[type]} Survey</p>
+                      <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${submitted ? 'bg-green-100 text-success-text' : 'bg-gray-100 text-gray-400'}`}>
                         {submitted ? 'Submitted' : 'Not submitted'}
                       </span>
                     </div>

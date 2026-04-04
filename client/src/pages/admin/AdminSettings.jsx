@@ -153,7 +153,7 @@ export default function AdminSettings() {
               value={formData.siteName}
               onChange={handleChange}
               placeholder="Madison 88 HRIS"
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent"
             />
           </div>
 
@@ -168,7 +168,7 @@ export default function AdminSettings() {
               value={formData.contactEmail}
               onChange={handleChange}
               placeholder="support@madison88.com"
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent"
             />
           </div>
 
@@ -183,7 +183,7 @@ export default function AdminSettings() {
               onChange={handleChange}
               placeholder="Main office address"
               rows={3}
-              className="w-full px-3 py-2 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full px-3 py-2 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent"
             />
           </div>
 
@@ -198,7 +198,7 @@ export default function AdminSettings() {
               value={formData.officeHours}
               onChange={handleChange}
               placeholder="08:00 AM - 05:00 PM"
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent"
             />
           </div>
 
@@ -214,7 +214,7 @@ export default function AdminSettings() {
               onChange={handleChange}
               min="1"
               max="100"
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent"
             />
             <p className="text-[12px] text-gray-500 mt-1">Allowed range: 1-100 MB</p>
           </div>
@@ -227,7 +227,7 @@ export default function AdminSettings() {
               name="allowRegistration"
               checked={formData.allowRegistration}
               onChange={handleChange}
-              className="w-4 h-4 text-[#185FA5] border-gray-300 rounded focus:ring-2 focus:ring-[#185FA5]"
+              className="w-4 h-4 text-brand-accent border-gray-300 rounded focus:ring-2 focus:ring-brand-accent"
             />
             <label htmlFor="allowRegistration" className="text-[13px] text-gray-700">
               Allow New User Registration
@@ -248,7 +248,7 @@ export default function AdminSettings() {
       </div>
 
       <div className="bg-white rounded-lg border border-gray-200 p-6 mt-6 max-w-2xl">
-        <h2 className="text-[14px] font-semibold text-[#1a3a5c] mb-4">Change Password</h2>
+        <h2 className="text-[14px] font-semibold text-brand-primary mb-4">Change Password</h2>
 
         <div className="space-y-4">
           <div>
@@ -265,7 +265,7 @@ export default function AdminSettings() {
                     currentPassword: e.target.value,
                   }))
                 }
-                className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 placeholder="Enter current password"
               />
               <button
@@ -292,7 +292,7 @@ export default function AdminSettings() {
                     newPassword: e.target.value,
                   }))
                 }
-                className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 placeholder="Min 8 characters"
               />
               <button
@@ -318,7 +318,7 @@ export default function AdminSettings() {
                   confirmPassword: e.target.value,
                 }))
               }
-              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
               placeholder="Re-enter new password"
             />
           </div>

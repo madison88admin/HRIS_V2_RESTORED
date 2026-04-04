@@ -11,14 +11,15 @@ import {
   Select,
   FiltersBar,
   PaginationBar,
+  ConfirmDialog,
 } from '../../components/ui';
 
 const STATUS_STYLES = {
   'not-started': 'bg-gray-100 text-gray-700',
   'in-progress': 'bg-yellow-100 text-yellow-800',
   submitted: 'bg-blue-100 text-blue-700',
-  approved: 'bg-green-100 text-green-700',
-  rejected: 'bg-red-100 text-red-700',
+  approved: 'bg-green-100 text-success-text',
+  rejected: 'bg-red-100 text-danger-text',
 };
 
 const extractErrorMessage = (error, fallback) => {
@@ -54,6 +55,7 @@ export default function AdminPreEmployment() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const limit = 10;
+  const [confirmReject, setConfirmReject] = useState({ open: false, recordId: null, itemKey: null });
 
   const fetchRecords = useCallback(async () => {
     try {
@@ -191,7 +193,7 @@ export default function AdminPreEmployment() {
       />
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text text-sm">
           {error}
         </div>
       ) : null}
@@ -199,6 +201,20 @@ export default function AdminPreEmployment() {
       {toastMessage ? (
         <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage('')} />
       ) : null}
+
+      <ConfirmDialog
+        isOpen={confirmReject.open}
+        onClose={() => setConfirmReject({ open: false, recordId: null, itemKey: null })}
+        onConfirm={async () => {
+          await handleReview(confirmReject.recordId, confirmReject.itemKey, 'rejected');
+          setConfirmReject({ open: false, recordId: null, itemKey: null });
+        }}
+        title="Reject Document"
+        message="Are you sure you want to reject this document?"
+        variant="danger"
+        confirmLabel="Reject"
+        isLoading={isReviewing === `${confirmReject.recordId}:${confirmReject.itemKey}:rejected`}
+      />
 
       <FiltersBar
         onReset={() => {
@@ -246,7 +262,7 @@ export default function AdminPreEmployment() {
         <Card className="border border-gray-200">
           <div className="flex items-center justify-between gap-4 flex-wrap mb-4">
             <div>
-              <h2 className="text-[14px] font-medium text-[#1a3a5c]">{getApplicantName(selectedRecord.userId)}</h2>
+              <h2 className="text-[14px] font-medium text-brand-primary">{getApplicantName(selectedRecord.userId)}</h2>
               <p className="text-[13px] text-gray-700">{selectedRecord.userId?.email || '—'}</p>
               <p className="text-[13px] text-gray-700">Position: {selectedRecord.position || '—'}</p>
             </div>
@@ -261,7 +277,7 @@ export default function AdminPreEmployment() {
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-[14px] font-medium text-[#1a3a5c]">{item.label}</h3>
+                      <h3 className="text-[14px] font-medium text-brand-primary">{item.label}</h3>
                       <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[item.status] || STATUS_STYLES.pending}`}>
                         {item.status}
                       </span>
@@ -310,8 +326,8 @@ export default function AdminPreEmployment() {
                     <Button
                       size="sm"
                       variant="danger"
-                      onClick={() => handleReview(selectedRecord._id, item.key, 'rejected')}
-                      isLoading={isReviewing === `${selectedRecord._id}:${item.key}:rejected`}
+                      onClick={() => setConfirmReject({ open: true, recordId: selectedRecord._id, itemKey: item.key })}
+                      isDisabled={isReviewing.length > 0}
                     >
                       Reject
                     </Button>

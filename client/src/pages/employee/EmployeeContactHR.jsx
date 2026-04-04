@@ -384,7 +384,7 @@ export default function ContactHR() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2 px-6 py-4 font-medium border-b-2 transition-colors ${
                   activeTab === tab.id
-                    ? 'border-blue-600 text-blue-600'
+                    ? 'border-brand-accent text-brand-accent'
                     : 'border-transparent text-gray-600 hover:text-gray-900'
                 }`}
               >
@@ -410,7 +410,7 @@ export default function ContactHR() {
                     onChange={(e) =>
                       setMeetingForm({ ...meetingForm, type: e.target.value })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   >
                     {MEETING_TYPES.map((t) => (
                       <option key={t} value={t}>
@@ -432,7 +432,7 @@ export default function ContactHR() {
                         location: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   >
                     <option value="MS Teams">MS Teams</option>
                     <option value="In-person">In-person</option>
@@ -452,7 +452,7 @@ export default function ContactHR() {
                     setMeetingForm({ ...meetingForm, subject: e.target.value })
                   }
                   placeholder="What is the meeting about?"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   required
                 />
               </div>
@@ -471,7 +471,7 @@ export default function ContactHR() {
                         preferredDate: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
 
@@ -488,7 +488,7 @@ export default function ContactHR() {
                         preferredTime: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
               </div>
@@ -504,7 +504,7 @@ export default function ContactHR() {
                   }
                   placeholder="Describe what you want to discuss"
                   rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
               </div>
 
@@ -522,7 +522,7 @@ export default function ContactHR() {
                   }
                   placeholder="Any materials or information needed before the meeting?"
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
               </div>
 
@@ -551,7 +551,7 @@ export default function ContactHR() {
                       setTarfForm({ ...tarfForm, reportingTo: e.target.value })
                     }
                     placeholder="Manager name"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
 
@@ -566,7 +566,7 @@ export default function ContactHR() {
                       setTarfForm({ ...tarfForm, department: e.target.value })
                     }
                     placeholder="e.g., Engineering, Sales"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
               </div>
@@ -582,7 +582,7 @@ export default function ContactHR() {
                     setTarfForm({ ...tarfForm, positionTitle: e.target.value })
                   }
                   placeholder="Job title"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
               </div>
 
@@ -601,7 +601,7 @@ export default function ContactHR() {
                         headcountNeeded: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                     required
                   />
                 </div>
@@ -618,7 +618,7 @@ export default function ContactHR() {
                         employmentType: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   >
                     {TARF_EMPLOYMENT_TYPES.map((t) => (
                       <option key={t} value={t}>
@@ -643,7 +643,7 @@ export default function ContactHR() {
                   }
                   placeholder="Describe the role responsibilities and requirements"
                   rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   required
                 />
               </div>
@@ -661,7 +661,7 @@ export default function ContactHR() {
                       targetStartDate: e.target.value,
                     })
                   }
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
               </div>
 
@@ -688,7 +688,7 @@ export default function ContactHR() {
                     onChange={(e) =>
                       setOshaForm({ ...oshaForm, incidentType: e.target.value })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   >
                     <option value="injury">Equipment Injury</option>
                     <option value="near-miss">Near Miss</option>
@@ -707,7 +707,7 @@ export default function ContactHR() {
                     onChange={(e) =>
                       setOshaForm({ ...oshaForm, incidentDate: e.target.value })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
               </div>
@@ -723,7 +723,7 @@ export default function ContactHR() {
                     onChange={(e) =>
                       setOshaForm({ ...oshaForm, incidentTime: e.target.value })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
 
@@ -738,7 +738,7 @@ export default function ContactHR() {
                       setOshaForm({ ...oshaForm, location: e.target.value })
                     }
                     placeholder="Where did the incident occur?"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                     required
                   />
                 </div>
@@ -755,7 +755,7 @@ export default function ContactHR() {
                   }
                   placeholder="Describe what happened in detail..."
                   rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   required
                 />
               </div>
@@ -775,7 +775,7 @@ export default function ContactHR() {
                       })
                     }
                     placeholder="Names or employee IDs"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
 
@@ -790,7 +790,7 @@ export default function ContactHR() {
                       setOshaForm({ ...oshaForm, injuries: e.target.value })
                     }
                     placeholder="Describe injuries if any"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
               </div>
@@ -809,7 +809,7 @@ export default function ContactHR() {
                   }
                   placeholder="What was done to address the incident?"
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
               </div>
 
@@ -825,7 +825,7 @@ export default function ContactHR() {
                       setOshaForm({ ...oshaForm, reporterName: e.target.value })
                     }
                     placeholder="Manager or supervisor name"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
 
@@ -843,7 +843,7 @@ export default function ContactHR() {
                       })
                     }
                     placeholder="Phone or email"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
               </div>
@@ -874,7 +874,7 @@ export default function ContactHR() {
                         incidentType: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   >
                     <option value="injury">Workplace Violence</option>
                     <option value="near-miss">Harassment</option>
@@ -895,7 +895,7 @@ export default function ContactHR() {
                         severity: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   >
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
@@ -919,7 +919,7 @@ export default function ContactHR() {
                         incidentDate: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
 
@@ -936,7 +936,7 @@ export default function ContactHR() {
                         incidentTime: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
               </div>
@@ -952,7 +952,7 @@ export default function ContactHR() {
                     setIncidentForm({ ...incidentForm, location: e.target.value })
                   }
                   placeholder="Where did the incident occur?"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   required
                 />
               </div>
@@ -971,7 +971,7 @@ export default function ContactHR() {
                   }
                   placeholder="Describe what happened in detail..."
                   rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   required
                 />
               </div>
@@ -990,7 +990,7 @@ export default function ContactHR() {
                   }
                   placeholder="Names of witnesses"
                   rows={2}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
               </div>
 
@@ -1008,7 +1008,7 @@ export default function ContactHR() {
                   }
                   placeholder="What was done immediately?"
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   required
                 />
               </div>
@@ -1027,7 +1027,7 @@ export default function ContactHR() {
                     })
                   }
                   placeholder="Manager or HR contact"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                 />
               </div>
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Table, Badge } from '../../components/ui';
+import { Table, Badge, PageHeader, LoadingSpinner } from '../../components/ui';
 import api from '../../lib/api.js';
 
 const columns = [
@@ -72,9 +72,9 @@ export default function AdminRegularization() {
 
   return (
     <div className="p-8">
-      <h1 className="text-2xl font-bold mb-6">Regularization</h1>
+      <PageHeader title="Regularization" />
       {loading ? (
-        <div className="text-center py-8 text-gray-500">Loading...</div>
+        <LoadingSpinner />
       ) : error ? (
         <div className="text-center py-8 text-red-500">{error}</div>
       ) : (

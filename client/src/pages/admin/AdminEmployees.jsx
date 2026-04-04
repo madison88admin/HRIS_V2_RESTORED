@@ -307,19 +307,19 @@ export default function Employees() {
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
             Total Employees
           </div>
-          <div className="text-2xl font-bold text-[#223B5B]">{total}</div>
+          <div className="text-2xl font-bold text-brand-primary">{total}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
             Active
           </div>
-          <div className="text-2xl font-bold text-[#223B5B]">{activeCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{activeCount}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
             Inactive
           </div>
-          <div className="text-2xl font-bold text-[#223B5B]">{inactiveCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{inactiveCount}</div>
         </div>
       </div>
 
@@ -441,7 +441,7 @@ export default function Employees() {
             <tr className="bg-gray-50 border-b border-gray-200">
               <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">Employee</th>
               <th
-                className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-[#185FA5]"
+                className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-brand-accent"
                 onClick={() => toggleSort('department')}
               >
                 Department{sortBy === 'department' ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
@@ -449,13 +449,13 @@ export default function Employees() {
               <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">Position</th>
               <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">Type</th>
               <th
-                className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-[#185FA5]"
+                className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-brand-accent"
                 onClick={() => toggleSort('status')}
               >
                 Status{sortBy === 'status' ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
               </th>
               <th
-                className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-[#185FA5]"
+                className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-brand-accent"
                 onClick={() => toggleSort('dateOfEmployment')}
               >
                 Start date{sortBy === 'dateOfEmployment' ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
@@ -495,7 +495,7 @@ export default function Employees() {
                           </div>
                         )}
                         <div>
-                          <div className="text-[13px] font-medium text-[#1a3a5c]">{displayName || '—'}</div>
+                          <div className="text-[13px] font-medium text-brand-primary">{displayName || '—'}</div>
                           <div className="text-[11px] text-gray-400 mt-0.5">{emp.companyEmail || emp.email || '—'}</div>
                         </div>
                       </div>
@@ -560,7 +560,7 @@ export default function Employees() {
           <div className="flex h-[580px] overflow-hidden -mx-6 -mb-6 -mt-4">
 
             {/* LEFT SIDEBAR */}
-            <div className="w-60 flex-shrink-0 bg-[#1e3a5f] flex flex-col justify-between overflow-hidden rounded-bl-lg">
+            <div className="w-60 flex-shrink-0 bg-brand-primary flex flex-col justify-between overflow-hidden rounded-bl-lg">
 
               {/* Top content */}
               <div className="flex flex-col items-center pt-4 px-5">
@@ -570,7 +570,7 @@ export default function Employees() {
                   {selectedEmployee.profilePicUrl ? (
                     <img src={selectedEmployee.profilePicUrl} alt={getEmployeeName(selectedEmployee)} className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full bg-[#2596BE] flex items-center justify-center text-white text-2xl font-bold">
+                    <div className="w-full h-full bg-brand-highlight flex items-center justify-center text-white text-2xl font-bold">
                       {(selectedEmployee.personalInfo?.givenName || 'E').charAt(0).toUpperCase()}
                     </div>
                   )}
@@ -674,7 +674,7 @@ export default function Employees() {
                     onClick={() => setProfileTab(tab.key)}
                     className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap mr-1 ${
                       profileTab === tab.key
-                        ? 'border-[#1e3a5f] text-[#1e3a5f]'
+                        ? 'border-brand-primary text-brand-primary'
                         : 'border-transparent text-gray-400 hover:text-gray-700'
                     }`}
                   >
@@ -848,7 +848,7 @@ export default function Employees() {
                         <button
                           onClick={handleDocUpload}
                           disabled={uploadLoading || !docFile}
-                          className="h-[32px] px-4 bg-[#185FA5] text-white rounded-md text-[12px] font-medium hover:bg-[#0C447C] disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="h-[32px] px-4 bg-brand-accent text-white rounded-md text-[12px] font-medium hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {uploadLoading ? 'Uploading...' : 'Upload'}
                         </button>
@@ -874,7 +874,7 @@ export default function Employees() {
                                 className="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-3 py-2"
                               >
                                 <div className="flex flex-col">
-                                  <span className="text-[13px] font-medium text-[#1a3a5c]">{docLabel2}</span>
+                                  <span className="text-[13px] font-medium text-brand-primary">{docLabel2}</span>
                                   <span className="text-[11px] text-gray-400">{docFileName}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -882,7 +882,7 @@ export default function Employees() {
                                     href={docUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="text-[11px] text-[#185FA5] hover:underline"
+                                    className="text-[11px] text-brand-accent hover:underline"
                                   >
                                     View
                                   </a>

@@ -68,7 +68,7 @@ export default function EmployeeLayout() {
   })();
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-gray-50">
       {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 bg-brand-primary transform transition-all duration-300 flex flex-col
@@ -79,7 +79,7 @@ export default function EmployeeLayout() {
         {/* Sidebar Header */}
         <div className={`flex items-center h-16 border-b border-slate-700 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-6'}`}>
           {!isCollapsed && (
-            <img src="/darklogo.png" alt="Madison 88" className="h-8 w-auto" />
+            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-8 w-auto" />
           )}
           <button
             onClick={() => setIsSidebarOpen(false)}
@@ -133,7 +133,7 @@ export default function EmployeeLayout() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0">
         {/* Top Navbar */}
         <header className="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-6">
           {/* Left: Toggle & Page Title */}
@@ -176,8 +176,10 @@ export default function EmployeeLayout() {
         </header>
 
         {/* Page Content */}
-        <main className="bg-gray-50 flex-1 overflow-auto p-6">
-          <Outlet />
+        <main className="bg-gray-50 flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="p-6">
+            <Outlet />
+          </div>
         </main>
       </div>
 

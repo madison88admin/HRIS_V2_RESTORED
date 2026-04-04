@@ -68,7 +68,7 @@ const SavedJobs = () => {
       ) : null}
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-600 text-sm">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text text-sm">
           {error}
           <button onClick={fetchSavedJobs} className="ml-3 underline text-red-700 hover:text-red-900">
             Retry
@@ -81,7 +81,7 @@ const SavedJobs = () => {
           <p className="text-gray-500 mb-4">No saved jobs yet.</p>
           <button
             onClick={() => navigate('/applicant/browse-jobs')}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700"
+            className="bg-brand-accent text-white px-4 py-2 rounded-lg text-sm hover:bg-brand-primary"
           >
             Browse Jobs
           </button>
@@ -94,7 +94,7 @@ const SavedJobs = () => {
             <div key={job._id} className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-base font-bold text-gray-900 mb-1">{job.title}</h3>
               <div className="flex items-center gap-2 mb-2">
-                <span className="bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded-full">
+                <span className="bg-info-bg text-brand-accent text-xs px-2 py-0.5 rounded-full">
                   {job.department}
                 </span>
                 {job.employmentType ? (
@@ -121,7 +121,7 @@ const SavedJobs = () => {
                   onClick={() => { setSelectedJob(job); setApplyModalOpen(true) }}
                   className={appliedJobIds.includes(String(job._id))
                     ? 'flex-1 py-2 text-xs font-semibold bg-gray-100 text-gray-400 rounded-lg cursor-not-allowed'
-                    : 'flex-1 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors'}
+                    : 'flex-1 py-2 text-xs font-semibold bg-brand-accent text-white rounded-lg hover:bg-brand-primary transition-colors'}
                 >
                   {appliedJobIds.includes(String(job._id)) ? 'Already Applied' : 'Apply Now'}
                 </button>

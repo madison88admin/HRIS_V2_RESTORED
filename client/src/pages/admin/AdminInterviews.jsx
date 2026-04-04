@@ -515,7 +515,7 @@ function DetailSlideOver({ interview, onClose, onSchedule, onUpdateStatus }) {
                       href={interview.meetingLink}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-sm font-medium text-blue-600 underline"
+                      className="text-sm font-medium text-brand-accent underline"
                     >
                       Join Teams meeting
                     </a>
@@ -879,19 +879,19 @@ export default function Interviews() {
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <Card className="border border-gray-200">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">TOTAL ACTIVE</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{stats.active}</p>
+          <p className="text-2xl font-bold text-brand-primary">{stats.active}</p>
         </Card>
         <Card className="border border-gray-200">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">NEEDS SCHEDULING</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{stats.pending}</p>
+          <p className="text-2xl font-bold text-brand-primary">{stats.pending}</p>
         </Card>
         <Card className="border border-gray-200">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">SCHEDULED</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{stats.scheduled}</p>
+          <p className="text-2xl font-bold text-brand-primary">{stats.scheduled}</p>
         </Card>
         <Card className="border border-gray-200">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">COMPLETED</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{stats.completed}</p>
+          <p className="text-2xl font-bold text-brand-primary">{stats.completed}</p>
         </Card>
         <Card className="border border-red-200">
           <p className="text-xs font-medium text-red-400 uppercase tracking-wide mb-1">MISSED</p>
@@ -1130,7 +1130,7 @@ export default function Interviews() {
               type="datetime-local"
               value={scheduleDateTime}
               onChange={(e) => setScheduleDateTime(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
           </div>
           <div>
@@ -1144,7 +1144,7 @@ export default function Interviews() {
               id="timezone"
               value={scheduleTimezone}
               onChange={(e) => setScheduleTimezone(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
             >
               {TIMEZONE_OPTIONS.map((tz) => (
                 <option key={tz} value={tz}>
@@ -1166,7 +1166,7 @@ export default function Interviews() {
               value={scheduleMeetingLink}
               onChange={(e) => setScheduleMeetingLink(e.target.value)}
               placeholder="https://"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
           </div>
           <div className="flex gap-2 justify-end">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import NotificationBell from '../ui/NotificationBell';
@@ -23,6 +23,8 @@ import {
   ClipboardList,
   TrendingUp,
   UserCheck,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 
 const ROUTE_TITLE_MAP = {
@@ -55,6 +57,8 @@ export default function AdminLayout() {
   const { user, logout } = useAuthStore();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [isPerformanceOpen, setIsPerformanceOpen] = useState(false);
 
   // Role guard
   if (!user || (user.role !== 'admin' && user.role !== 'super-admin' && user.role !== 'hr')) {
@@ -68,6 +72,16 @@ export default function AdminLayout() {
 
   const pageTitle = ROUTE_TITLE_MAP[location.pathname] ?? 'Admin';
 
+  useEffect(() => {
+    if (location.pathname === '/admin/onboarding' || location.pathname === '/admin/onboarding-surveys') {
+      setIsOnboardingOpen(true);
+    }
+
+    if (location.pathname === '/admin/performance' || location.pathname === '/admin/pips') {
+      setIsPerformanceOpen(true);
+    }
+  }, [location.pathname]);
+
   const initials = (() => {
     const name = user?.name || user?.firstName || user?.email || '';
     const parts = name.trim().split(/\s+/);
@@ -75,36 +89,46 @@ export default function AdminLayout() {
     return name.slice(0, 2).toUpperCase();
   })();
 
-  const recruitmentItems = [
+  const atsItems = [
+    { path: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { path: '/admin/jobs', label: 'Jobs', icon: Briefcase },
     { path: '/admin/applicants', label: 'Applicants', icon: Users },
-    { path: '/admin/pre-employment', label: 'Pre-Employment', icon: FileCheck },
     { path: '/admin/ats', label: 'ATS Pipeline', icon: GitBranch },
     { path: '/admin/interviews', label: 'Interviews', icon: Calendar },
+    { path: '/admin/pre-employment', label: 'Pre-Employment', icon: FileCheck },
   ];
 
-  const workforceItems = [
+  const learningItems = [
     { path: '/admin/employees', label: 'Employees', icon: Users },
-    { path: '/admin/onboarding', label: 'Onboarding', icon: ClipboardCheck },
     { path: '/admin/training', label: 'Training', icon: BookOpen },
-    { path: '/admin/performance', label: 'Performance', icon: BarChart3 },
-    { path: '/admin/onboarding-surveys', label: 'Onboarding Surveys', icon: ClipboardList },
-    { path: '/admin/pips', label: 'Active PIPs', icon: TrendingUp },
     { path: '/admin/regularization', label: 'Regularization', icon: UserCheck },
   ];
 
-  const adminItems = [
-    { path: '/admin/admins', label: 'Admin List', icon: Shield },
+  const onboardingParentItem = { path: '/admin/onboarding', label: 'Onboarding', icon: ClipboardCheck };
+
+  const onboardingSubItems = [
+    { path: '/admin/onboarding-surveys', label: 'Onboarding Surveys', icon: ClipboardList },
+  ];
+
+  const performanceParentItem = { path: '/admin/performance', label: 'Performance', icon: TrendingUp };
+
+  const performanceSubItems = [
+    { path: '/admin/pips', label: 'Active PIPs', icon: BarChart3 },
+  ];
+
+  const workplaceSupportItems = [
+    { path: '/admin/announcements', label: 'Announcements', icon: Bell },
     { path: '/admin/requests', label: 'Requests', icon: MessageSquare },
     { path: '/admin/inquiries', label: 'Inquiries', icon: MessageSquare },
     { path: '/admin/offboarding', label: 'Offboarding', icon: LogOut },
-    { path: '/admin/logs', label: 'Activity Logs', icon: Activity },
-    { path: '/admin/announcements', label: 'Announcements', icon: Bell },
     { path: '/admin/reports', label: 'Reports', icon: BarChart3 },
-    { path: '/admin/settings', label: 'Settings', icon: Settings },
   ];
 
-  const topNavItems = [{ path: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard }];
+  const systemManagementItems = [
+    { path: '/admin/admins', label: 'Admin List', icon: Shield },
+    { path: '/admin/logs', label: 'Activity Logs', icon: Activity },
+    { path: '/admin/settings', label: 'Settings', icon: Settings },
+  ];
 
   const isActive = (path) => location.pathname === path;
 
@@ -119,7 +143,7 @@ export default function AdminLayout() {
           setIsSidebarOpen(false);
         }}
         title={isCollapsed ? item.label : undefined}
-        className={`w-full flex items-center h-[36px] rounded-md text-[13px] transition-colors ${
+        className={`w-full flex items-center h-8 rounded-md text-[13px] transition-colors ${
           isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
         } ${
           active
@@ -133,8 +157,108 @@ export default function AdminLayout() {
     );
   };
 
+  const SubNavItem = ({ item }) => {
+    const Icon = item.icon;
+    const active = isActive(item.path);
+    return (
+      <button
+        key={item.path}
+        onClick={() => {
+          navigate(item.path);
+          setIsSidebarOpen(false);
+        }}
+        className={`w-full flex items-center h-7 rounded-md text-[12px] transition-colors gap-2 pl-10 pr-3 ${
+          active
+            ? 'bg-brand-accent/20 text-white font-medium'
+            : 'text-slate-300 hover:bg-slate-700 hover:text-white'
+        }`}
+      >
+        <Icon size={14} className="shrink-0" />
+        <span>{item.label}</span>
+      </button>
+    );
+  };
+
+  const OnboardingNavItem = () => {
+    const Icon = onboardingParentItem.icon;
+    const active = isActive('/admin/onboarding') || isActive('/admin/onboarding-surveys');
+    return (
+      <div className={`w-full ${isCollapsed ? '' : 'relative'}`}>
+        <button
+          onClick={() => {
+            navigate('/admin/onboarding');
+            setIsSidebarOpen(false);
+          }}
+          title={isCollapsed ? onboardingParentItem.label : undefined}
+          className={`w-full flex items-center h-8 rounded-md text-[13px] transition-colors ${
+            isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
+          } ${
+            active
+              ? 'bg-brand-accent text-white font-medium'
+              : 'text-slate-200 hover:bg-slate-700 hover:text-white'
+          }`}
+        >
+          <Icon size={18} className="shrink-0" />
+          {!isCollapsed && <span className="flex-1 text-left">{onboardingParentItem.label}</span>}
+        </button>
+
+        {!isCollapsed && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsOnboardingOpen((prev) => !prev);
+            }}
+            aria-label={isOnboardingOpen ? 'Hide onboarding sub menu' : 'View onboarding sub menu'}
+            className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 inline-flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 rounded"
+          >
+            {isOnboardingOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const PerformanceNavItem = () => {
+    const Icon = performanceParentItem.icon;
+    const active = isActive('/admin/performance') || isActive('/admin/pips');
+    return (
+      <div className={`w-full ${isCollapsed ? '' : 'relative'}`}>
+        <button
+          onClick={() => {
+            navigate('/admin/performance');
+            setIsSidebarOpen(false);
+          }}
+          title={isCollapsed ? performanceParentItem.label : undefined}
+          className={`w-full flex items-center h-8 rounded-md text-[13px] transition-colors ${
+            isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
+          } ${
+            active
+              ? 'bg-brand-accent text-white font-medium'
+              : 'text-slate-200 hover:bg-slate-700 hover:text-white'
+          }`}
+        >
+          <Icon size={18} className="shrink-0" />
+          {!isCollapsed && <span className="flex-1 text-left">{performanceParentItem.label}</span>}
+        </button>
+
+        {!isCollapsed && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsPerformanceOpen((prev) => !prev);
+            }}
+            aria-label={isPerformanceOpen ? 'Hide performance sub menu' : 'View performance sub menu'}
+            className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 inline-flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 rounded"
+          >
+            {isPerformanceOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-gray-50">
       {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 bg-brand-primary transform transition-all duration-300 flex flex-col
@@ -143,9 +267,9 @@ export default function AdminLayout() {
           lg:static lg:transform-none`}
       >
         {/* Sidebar Header */}
-        <div className={`flex items-center h-16 border-b border-slate-700 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-6'}`}>
+        <div className={`flex items-center h-14 border-b border-slate-700 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-6'}`}>
           {!isCollapsed && (
-            <img src="/darklogo.png" alt="Madison 88" className="h-8 w-auto" />
+            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-8 w-auto" />
           )}
           <button
             onClick={() => setIsSidebarOpen(false)}
@@ -156,74 +280,104 @@ export default function AdminLayout() {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 py-4 overflow-y-auto overflow-x-hidden">
-          {/* Dashboard — no section label */}
-          <div className={`space-y-1 mb-3 ${isCollapsed ? 'px-2' : 'px-4'}`}>
-            {topNavItems.map((item) => (
-              <NavItem key={item.path} item={item} />
-            ))}
-          </div>
-
-          {/* Recruitment Section */}
-          <div className="mb-3">
+        <nav className="flex-1 py-2 overflow-x-hidden">
+          {/* ATS Section */}
+          <div className="mb-1">
             {!isCollapsed && (
-              <p className="px-4 pb-1 text-slate-400 text-[10px] uppercase tracking-widest">
-                Recruitment
+              <p className="px-4 pb-0.5 text-slate-400 text-[10px] uppercase tracking-widest">
+                ATS
               </p>
             )}
             <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-4'}`}>
-              {recruitmentItems.map((item) => (
+              {atsItems.map((item) => (
                 <NavItem key={item.path} item={item} />
               ))}
             </div>
           </div>
 
-          {/* Workforce Section */}
-          <div className="mb-3">
+          {/* Learning & Development Section */}
+          <div className="mb-1">
             {!isCollapsed && (
               <p className="px-4 pb-1 text-slate-400 text-[10px] uppercase tracking-widest">
-                Workforce
+                Learning & Development
               </p>
             )}
             <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-4'}`}>
-              {workforceItems.map((item) => (
+              {learningItems.map((item) => (
+                <NavItem key={item.path} item={item} />
+              ))}
+
+              <OnboardingNavItem />
+              {isCollapsed ? (
+                onboardingSubItems.map((item) => (
+                  <NavItem key={item.path} item={item} />
+                ))
+              ) : isOnboardingOpen ? (
+                <div className="pl-2 border-l border-slate-600 ml-4 mt-1 mb-1">
+                  {onboardingSubItems.map((item) => (
+                    <SubNavItem key={item.path} item={item} />
+                  ))}
+                </div>
+              ) : null}
+
+              <PerformanceNavItem />
+              {isCollapsed ? (
+                performanceSubItems.map((item) => (
+                  <NavItem key={item.path} item={item} />
+                ))
+              ) : isPerformanceOpen ? (
+                <div className="pl-2 border-l border-slate-600 ml-4 mt-1">
+                  {performanceSubItems.map((item) => (
+                    <SubNavItem key={item.path} item={item} />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Workplace & Support Section */}
+          <div className="mb-1">
+            {!isCollapsed && (
+              <p className="px-4 pb-1 text-slate-400 text-[10px] uppercase tracking-widest">
+                Workplace & Support
+              </p>
+            )}
+            <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-4'}`}>
+              {workplaceSupportItems.map((item) => (
                 <NavItem key={item.path} item={item} />
               ))}
             </div>
           </div>
 
-          {/* Admin Section */}
-          <div className="mb-3">
+          {/* System Management Section */}
+          <div className="mb-1 pt-2 border-t border-slate-700/80">
             {!isCollapsed && (
               <p className="px-4 pb-1 text-slate-400 text-[10px] uppercase tracking-widest">
-                Admin
+                System Management
               </p>
             )}
             <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-4'}`}>
-              {adminItems.map((item) => (
+              {systemManagementItems.map((item) => (
                 <NavItem key={item.path} item={item} />
               ))}
+
+              <button
+                onClick={handleLogout}
+                title={isCollapsed ? 'Logout' : undefined}
+                className={`w-full flex items-center h-8 rounded-md text-[13px] text-slate-200 hover:text-white hover:bg-slate-700 font-medium transition-colors ${
+                  isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
+                }`}
+              >
+                <LogOut size={18} className="shrink-0" />
+                {!isCollapsed && <span>Logout</span>}
+              </button>
             </div>
           </div>
         </nav>
-
-        {/* Sidebar Footer */}
-        <div className={`p-4 border-t border-slate-700 ${isCollapsed ? 'flex justify-center' : ''}`}>
-          <button
-            onClick={handleLogout}
-            title={isCollapsed ? 'Logout' : undefined}
-            className={`flex items-center h-[36px] rounded-md text-[13px] text-slate-200 hover:text-white hover:bg-slate-700 font-medium transition-colors ${
-              isCollapsed ? 'justify-center w-10 px-2' : 'gap-3 w-full px-4'
-            }`}
-          >
-            <LogOut size={20} className="shrink-0" />
-            {!isCollapsed && <span>Logout</span>}
-          </button>
-        </div>
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0 bg-gray-50">
         {/* Top Navbar */}
         <header className="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-6">
           {/* Left: Toggle & Page Title */}
@@ -260,7 +414,7 @@ export default function AdminLayout() {
         </header>
 
         {/* Page Content */}
-        <main className="bg-gray-50 flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-gray-50">
           <Outlet />
         </main>
       </div>
@@ -275,3 +429,5 @@ export default function AdminLayout() {
     </div>
   );
 }
+
+

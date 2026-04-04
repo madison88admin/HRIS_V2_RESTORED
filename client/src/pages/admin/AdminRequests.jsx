@@ -34,9 +34,9 @@ const STATUS_STYLES = {
 };
 
 const PRIORITY_STYLES = {
-  urgent: 'bg-red-100 text-red-700',
+  urgent: 'bg-red-100 text-danger-text',
   normal: 'bg-gray-100 text-gray-600',
-  low: 'bg-green-100 text-green-700',
+  low: 'bg-green-100 text-success-text',
 };
 
 export default function AdminRequests() {
@@ -102,7 +102,7 @@ export default function AdminRequests() {
         title="Requests"
         subtitle="Review and manage employee requests and approvals."
         action={pendingCount > 0 ? (
-          <span className="bg-red-100 text-red-700 text-xs font-semibold px-3 py-1 rounded-full">
+          <span className="bg-red-100 text-danger-text text-xs font-semibold px-3 py-1 rounded-full">
             {pendingCount} pending
           </span>
         ) : null}
@@ -116,7 +116,7 @@ export default function AdminRequests() {
               onClick={() => setActiveTab(key)}
               className={`flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                 activeTab === key
-                  ? 'border-blue-600 text-blue-600'
+                  ? 'border-brand-accent text-brand-accent'
                   : 'border-transparent text-gray-500 hover:text-gray-700'
               }`}
             >
@@ -130,19 +130,19 @@ export default function AdminRequests() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{requests.length}</div>
+          <div className="text-2xl font-bold text-brand-primary">{requests.length}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Pending</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{pendingCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{pendingCount}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Reviewed</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{reviewedCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{reviewedCount}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Resolved</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{resolvedCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{resolvedCount}</div>
         </div>
       </div>
 
@@ -167,7 +167,7 @@ export default function AdminRequests() {
       </FiltersBar>
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text text-sm">
           {error}
           <button onClick={fetchRequests} className="ml-3 underline">Retry</button>
         </div>
@@ -214,7 +214,7 @@ export default function AdminRequests() {
                       {req.priority}
                     </span>
                     <div>
-                      <p className="text-[14px] font-medium text-[#1a3a5c]">{req.subject}</p>
+                      <p className="text-[14px] font-medium text-brand-primary">{req.subject}</p>
                       <p className="text-xs text-gray-400">
                         {employeeName} - {req.type} - {new Date(req.createdAt).toLocaleDateString()}
                       </p>
@@ -235,7 +235,7 @@ export default function AdminRequests() {
 
                     {req.adminNote ? (
                       <div className="bg-blue-50 border border-blue-100 rounded-lg p-3">
-                        <p className="text-[14px] font-medium text-[#1a3a5c] mb-1">Previous HR Response</p>
+                        <p className="text-[14px] font-medium text-brand-primary mb-1">Previous HR Response</p>
                         <p className="text-[13px] text-gray-700">{req.adminNote}</p>
                       </div>
                     ) : null}
@@ -247,7 +247,7 @@ export default function AdminRequests() {
                           placeholder="Add a response note (optional)..."
                           value={adminNote[req._id] || ''}
                           onChange={(e) => setAdminNote((prev) => ({ ...prev, [req._id]: e.target.value }))}
-                          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent resize-none"
                         />
                         <div className="flex gap-2">
                           <Button

@@ -64,7 +64,7 @@ export default function ApplicantLayout() {
   })();
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-gray-50">
       {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-64 bg-brand-primary transform transition-transform duration-300 md:relative md:transform-none flex flex-col ${
@@ -73,7 +73,7 @@ export default function ApplicantLayout() {
       >
         {/* Sidebar Header */}
         <div className="flex items-center justify-between h-16 px-6 border-b border-slate-700">
-          <img src="/darklogo.png" alt="Madison 88" className="h-8 w-auto" />
+          <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-8 w-auto" />
           <button
             onClick={() => setIsSidebarOpen(false)}
             className="md:hidden text-slate-300 hover:text-white"
@@ -121,7 +121,7 @@ export default function ApplicantLayout() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0">
         {/* Top Navbar */}
         <header className="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-6">
           {/* Left: Hamburger (mobile only) */}
@@ -151,8 +151,10 @@ export default function ApplicantLayout() {
         </header>
 
         {/* Page Content */}
-        <main className="bg-gray-50 flex-1 overflow-auto p-6">
-          <Outlet />
+        <main className="bg-gray-50 flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="p-6">
+            <Outlet />
+          </div>
         </main>
       </div>
 

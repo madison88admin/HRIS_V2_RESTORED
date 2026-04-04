@@ -185,7 +185,7 @@ export default function AdminOffboarding() {
       label: 'Employee',
       render: row => (
         <div>
-          <p className="text-[13px] font-medium text-[#1a3a5c]">
+          <p className="text-[13px] font-medium text-brand-primary">
             {getEmpName(row.employeeId)}
           </p>
           <p className="text-[11px] text-gray-400">
@@ -226,7 +226,7 @@ export default function AdminOffboarding() {
           <div className="flex items-center gap-2">
             <div className="w-16 h-1.5 bg-gray-200 rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#185FA5] rounded-full"
+                className="h-full bg-brand-accent rounded-full"
                 style={{ width: `${pct}%` }}
               />
             </div>
@@ -284,19 +284,19 @@ export default function AdminOffboarding() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{offboardings.length}</div>
+          <div className="text-2xl font-bold text-brand-primary">{offboardings.length}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Initiated</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{initiatedCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{initiatedCount}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">In Progress</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{inProgressCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{inProgressCount}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completed</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{completedCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{completedCount}</div>
         </div>
       </div>
 
@@ -345,7 +345,7 @@ export default function AdminOffboarding() {
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl w-full max-w-md shadow-xl">
             <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-[#1a3a5c]">Initiate Offboarding</h2>
+              <h2 className="text-[15px] font-semibold text-brand-primary">Initiate Offboarding</h2>
               <button
                 onClick={() => setShowInitModal(false)}
                 className="text-gray-400 hover:text-gray-600 text-[20px] leading-none"
@@ -361,7 +361,7 @@ export default function AdminOffboarding() {
                 <select
                   value={initForm.employeeId}
                   onChange={e => setInitForm(f => ({ ...f, employeeId: e.target.value }))}
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 >
                   <option value="">Select employee</option>
                   {employees.map(emp => (
@@ -381,7 +381,7 @@ export default function AdminOffboarding() {
                 <select
                   value={initForm.reason}
                   onChange={e => setInitForm(f => ({ ...f, reason: e.target.value }))}
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 >
                   <option value="">Select reason</option>
                   <option value="resignation">Resignation</option>
@@ -402,7 +402,7 @@ export default function AdminOffboarding() {
                   type="date"
                   value={initForm.lastDay}
                   onChange={e => setInitForm(f => ({ ...f, lastDay: e.target.value }))}
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 />
               </div>
               {/* Notes */}
@@ -415,7 +415,7 @@ export default function AdminOffboarding() {
                   onChange={e => setInitForm(f => ({ ...f, notes: e.target.value }))}
                   rows={3}
                   placeholder="Additional notes..."
-                  className="w-full px-3 py-2 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] resize-none"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent resize-none"
                 />
               </div>
             </div>
@@ -429,7 +429,7 @@ export default function AdminOffboarding() {
               <button
                 onClick={handleInitiate}
                 disabled={saving}
-                className="h-[36px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] disabled:opacity-50 disabled:cursor-not-allowed"
+                className="h-[36px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {saving ? 'Initiating...' : 'Initiate'}
               </button>

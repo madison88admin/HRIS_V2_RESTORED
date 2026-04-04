@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Button, PageHeader, Table, Toast, LoadingSpinner, Input, Select, FiltersBar, PaginationBar } from '../../components/ui';
+import { Button, PageHeader, Table, Toast, Input, Select, FiltersBar, PaginationBar } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -31,41 +31,54 @@ export default function ActivityLogs() {
 
   const getActionBadge = (action) => {
     const map = {
-      LOGIN: { label: 'Login', class: 'bg-green-50 text-green-700 border border-green-200' },
-      LOGOUT: { label: 'Logout', class: 'bg-gray-100 text-gray-500 border border-gray-200' },
-      CREATE: { label: 'Create', class: 'bg-blue-50 text-blue-700 border border-blue-200' },
-      UPDATE: { label: 'Update', class: 'bg-amber-50 text-amber-700 border border-amber-200' },
-      DELETE: { label: 'Delete', class: 'bg-red-50 text-red-700 border border-red-200' },
-      ACTIVATE: { label: 'Activate', class: 'bg-green-50 text-green-700 border border-green-200' },
-      DEACTIVATE: { label: 'Deactivate', class: 'bg-orange-50 text-orange-700 border border-orange-200' },
-      TERMINATE: { label: 'Terminate', class: 'bg-red-50 text-red-700 border border-red-200' },
-      STATUS_CHANGE: { label: 'Status Change', class: 'bg-purple-50 text-purple-700 border border-purple-200' },
-      STAGE_CHANGE: { label: 'Stage Change', class: 'bg-indigo-50 text-indigo-700 border border-indigo-200' },
-      HIRE: { label: 'Hire', class: 'bg-teal-50 text-teal-700 border border-teal-200' },
-      NOTE_ADDED: { label: 'Note Added', class: 'bg-cyan-50 text-cyan-700 border border-cyan-200' },
-      UPLOAD: { label: 'Upload', class: 'bg-violet-50 text-violet-700 border border-violet-200' },
-      EXPORT: { label: 'Export', class: 'bg-slate-50 text-slate-700 border border-slate-200' },
-      GENERATE: { label: 'Generate', class: 'bg-pink-50 text-pink-700 border border-pink-200' },
+      LOGIN:         { label: 'Login',         bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
+      LOGOUT:        { label: 'Logout',        bg: '#f3f4f6', color: '#6b7280', border: '#e5e7eb' },
+      CREATE:        { label: 'Create',        bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+      UPDATE:        { label: 'Update',        bg: '#fffbeb', color: '#b45309', border: '#fde68a' },
+      DELETE:        { label: 'Delete',        bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' },
+      ACTIVATE:      { label: 'Activate',      bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
+      DEACTIVATE:    { label: 'Deactivate',    bg: '#fff7ed', color: '#c2410c', border: '#fed7aa' },
+      TERMINATE:     { label: 'Terminate',     bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' },
+      STATUS_CHANGE: { label: 'Status Change', bg: '#faf5ff', color: '#7e22ce', border: '#e9d5ff' },
+      STAGE_CHANGE:  { label: 'Stage Change',  bg: '#eef2ff', color: '#4338ca', border: '#c7d2fe' },
+      HIRE:          { label: 'Hire',          bg: '#f0fdfa', color: '#0f766e', border: '#99f6e4' },
+      NOTE_ADDED:    { label: 'Note Added',    bg: '#ecfeff', color: '#0e7490', border: '#a5f3fc' },
+      UPLOAD:        { label: 'Upload',        bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe' },
+      EXPORT:        { label: 'Export',        bg: '#f8fafc', color: '#475569', border: '#e2e8f0' },
+      GENERATE:      { label: 'Generate',      bg: '#fdf2f8', color: '#9d174d', border: '#fbcfe8' },
     };
-    return map[action] || { label: action, class: 'bg-gray-100 text-gray-500 border border-gray-200' };
+    return map[action] || { label: action, bg: '#f3f4f6', color: '#6b7280', border: '#e5e7eb' };
   };
 
   const getResourceBadge = (resource) => {
-    const colors = {
-      auth: 'bg-gray-100 text-gray-600 border-gray-200',
-      employee: 'bg-blue-50 text-blue-700 border-blue-200',
-      admin: 'bg-purple-50 text-purple-700 border-purple-200',
-      job: 'bg-teal-50 text-teal-700 border-teal-200',
-      applicant: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-      interview: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-      'pre-employment': 'bg-orange-50 text-orange-700 border-orange-200',
-      request: 'bg-yellow-50 text-yellow-700 border-yellow-200',
-      announcement: 'bg-pink-50 text-pink-700 border-pink-200',
-      training: 'bg-green-50 text-green-700 border-green-200',
-      performance: 'bg-violet-50 text-violet-700 border-violet-200',
-      report: 'bg-slate-50 text-slate-700 border-slate-200',
+    const map = {
+      // Auth
+      auth:             { bg: '#f3f4f6', color: '#374151', border: '#d1d5db' },
+      // People
+      employees:        { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+      employee:         { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+      admin:            { bg: '#faf5ff', color: '#7e22ce', border: '#e9d5ff' },
+      admins:           { bg: '#faf5ff', color: '#7e22ce', border: '#e9d5ff' },
+      applicant:        { bg: '#ecfeff', color: '#0e7490', border: '#a5f3fc' },
+      // Recruitment
+      job:              { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
+      interview:        { bg: '#eef2ff', color: '#4338ca', border: '#c7d2fe' },
+      'pre-employment': { bg: '#fff7ed', color: '#c2410c', border: '#fed7aa' },
+      // HR Ops
+      onboarding:       { bg: '#f0fdfa', color: '#0f766e', border: '#99f6e4' },
+      offboarding:      { bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' },
+      performance:      { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe' },
+      training:         { bg: '#fefce8', color: '#a16207', border: '#fde68a' },
+      request:          { bg: '#fffbeb', color: '#b45309', border: '#fde68a' },
+      announcement:     { bg: '#fdf2f8', color: '#9d174d', border: '#fbcfe8' },
+      inquiry:          { bg: '#fdf2f8', color: '#9d174d', border: '#fbcfe8' },
+      // System
+      report:           { bg: '#f8fafc', color: '#475569', border: '#e2e8f0' },
+      settings:         { bg: '#f3f4f6', color: '#374151', border: '#d1d5db' },
+      logs:             { bg: '#f3f4f6', color: '#374151', border: '#d1d5db' },
+      upload:           { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe' },
     };
-    return colors[resource] ?? 'bg-gray-100 text-gray-500 border-gray-200';
+    return map[resource] ?? { bg: '#f3f4f6', color: '#6b7280', border: '#e5e7eb' };
   };
 
   const formatDate = (dateStr) => {
@@ -163,26 +176,26 @@ export default function ActivityLogs() {
     {
       key: 'user',
       label: 'User',
-      render: (row) => (
-        <div>
-          <p className="text-[13px] font-medium text-[#1a3a5c]">{
-            row.userEmail ?? 'system'
-          }</p>
-          <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border mt-0.5 ${
-            row.userRole === 'super-admin'
-              ? 'bg-purple-50 text-purple-700 border-purple-200'
-              : row.userRole === 'admin'
-              ? 'bg-blue-50 text-blue-700 border-blue-200'
-              : row.userRole === 'hr'
-              ? 'bg-teal-50 text-teal-700 border-teal-200'
-              : row.userRole === 'employee'
-              ? 'bg-green-50 text-green-700 border-green-200'
-              : 'bg-gray-100 text-gray-500 border-gray-200'
-          }`}>
-            {row.userRole ?? 'system'}
-          </span>
-        </div>
-      ),
+      render: (row) => {
+        const roleColors = {
+          'super-admin': { bg: '#faf5ff', color: '#7e22ce', border: '#e9d5ff' },
+          admin:         { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+          hr:            { bg: '#f0fdfa', color: '#0f766e', border: '#99f6e4' },
+          employee:      { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
+        };
+        const rc = roleColors[row.userRole] ?? { bg: '#f3f4f6', color: '#6b7280', border: '#e5e7eb' };
+        return (
+          <div>
+            <p className="text-[13px] font-medium text-brand-primary">{row.userEmail ?? 'system'}</p>
+            <span
+              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border mt-0.5"
+              style={{ background: rc.bg, color: rc.color, borderColor: rc.border }}
+            >
+              {row.userRole ?? 'system'}
+            </span>
+          </div>
+        );
+      },
     },
     {
       key: 'action',
@@ -190,7 +203,10 @@ export default function ActivityLogs() {
       render: (row) => {
         const badge = getActionBadge(row.action);
         return (
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap ${badge.class}`}>
+          <span
+            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap"
+            style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}
+          >
             {badge.label}
           </span>
         );
@@ -200,9 +216,12 @@ export default function ActivityLogs() {
       key: 'resource',
       label: 'Resource',
       render: (row) => {
-        const style = getResourceBadge(row.resource);
+        const badge = getResourceBadge(row.resource);
         return (
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${style}`}>
+          <span
+            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border"
+            style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}
+          >
             {row.resource ?? '—'}
           </span>
         );
@@ -238,17 +257,17 @@ export default function ActivityLogs() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total Logs</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{total}</div>
+          <div className="text-2xl font-bold text-brand-primary">{total}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Creates</div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {logs.filter((l) => l.action === 'CREATE').length}
           </div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Updates</div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {logs.filter((l) => l.action === 'UPDATE').length}
           </div>
         </div>
@@ -256,7 +275,7 @@ export default function ActivityLogs() {
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
             Deletes + Terminates
           </div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {logs.filter((l) => l.action === 'DELETE' || l.action === 'TERMINATE').length}
           </div>
         </div>
@@ -306,19 +325,24 @@ export default function ActivityLogs() {
               setPage(1);
             }}
             options={[
-              { value: 'all', label: 'All Resources' },
-              { value: 'auth', label: 'Auth' },
-              { value: 'employee', label: 'Employee' },
-              { value: 'admin', label: 'Admin' },
-              { value: 'job', label: 'Job' },
-              { value: 'applicant', label: 'Applicant' },
-              { value: 'interview', label: 'Interview' },
-              { value: 'pre-employment', label: 'Pre-Employment' },
-              { value: 'request', label: 'Request' },
-              { value: 'announcement', label: 'Announcement' },
-              { value: 'training', label: 'Training' },
-              { value: 'performance', label: 'Performance' },
-              { value: 'report', label: 'Report' },
+              { value: 'all',             label: 'All Resources' },
+              { value: 'auth',            label: 'Auth' },
+              { value: 'employees',       label: 'Employees' },
+              { value: 'admin',           label: 'Admin' },
+              { value: 'applicant',       label: 'Applicant' },
+              { value: 'job',             label: 'Job' },
+              { value: 'interview',       label: 'Interview' },
+              { value: 'pre-employment',  label: 'Pre-Employment' },
+              { value: 'onboarding',      label: 'Onboarding' },
+              { value: 'offboarding',     label: 'Offboarding' },
+              { value: 'performance',     label: 'Performance' },
+              { value: 'training',        label: 'Training' },
+              { value: 'request',         label: 'Request' },
+              { value: 'announcement',    label: 'Announcement' },
+              { value: 'inquiry',         label: 'Inquiry' },
+              { value: 'report',          label: 'Report' },
+              { value: 'settings',        label: 'Settings' },
+              { value: 'upload',          label: 'Upload' },
             ]}
           />
         </div>
@@ -360,7 +384,7 @@ export default function ActivityLogs() {
             setDateFrom(e.target.value);
             setPage(1);
           }}
-          className="h-[34px] px-3 border border-gray-200 rounded-lg text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+          className="h-[34px] px-3 border border-gray-200 rounded-lg text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
         />
 
         <input
@@ -370,17 +394,11 @@ export default function ActivityLogs() {
             setDateTo(e.target.value);
             setPage(1);
           }}
-          className="h-[34px] px-3 border border-gray-200 rounded-lg text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+          className="h-[34px] px-3 border border-gray-200 rounded-lg text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
         />
       </FiltersBar>
 
       {error ? <p className="text-sm text-red-600 mb-3">{error}</p> : null}
-
-      {isLoading && logs.length === 0 ? (
-        <div className="mb-3">
-          <LoadingSpinner message="Loading activity logs..." />
-        </div>
-      ) : null}
 
       <Table data={logs} columns={columns} isLoading={isLoading} emptyMessage="No activity logs found." />
 

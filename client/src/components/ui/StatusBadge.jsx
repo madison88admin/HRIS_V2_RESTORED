@@ -17,7 +17,17 @@ const styles = {
   open:             'bg-success-bg text-success-text border-success-border',
   closed:           'bg-danger-bg text-danger-text border-danger-border',
   paused:           'bg-warning-bg text-warning-text border-warning-border',
+  // PE statuses
+  'self-rating':        'bg-warning-bg text-warning-text border-warning-border',
+  'supervisor-rating':  'bg-info-bg text-info-text border-info-border',
+  acknowledged:         'bg-purple-50 text-purple-700 border-purple-200',
+  // PE dispositions
+  fail:             'bg-danger-bg text-danger-text border-danger-border',
+  'next-pe':        'bg-warning-bg text-warning-text border-warning-border',
+  regularize:       'bg-success-bg text-success-text border-success-border',
+  'regularize-pending': 'bg-info-bg text-info-text border-info-border',
   // General
+  'in-progress':    'bg-info-bg text-info-text border-info-border',
   pending:          'bg-warning-bg text-warning-text border-warning-border',
   approved:         'bg-success-bg text-success-text border-success-border',
   completed:        'bg-success-bg text-success-text border-success-border',
@@ -28,6 +38,12 @@ const styles = {
   high:             'bg-orange-50 text-orange-700 border-orange-200',
   normal:           'bg-info-bg text-info-text border-info-border',
   low:              'bg-gray-100 text-gray-500 border-gray-200',
+  // Roles
+  admin:            'bg-purple-50 text-purple-700 border-purple-200',
+  'super-admin':    'bg-purple-100 text-purple-800 border-purple-300',
+  hr:               'bg-teal-50 text-teal-700 border-teal-200',
+  employee:         'bg-info-bg text-info-text border-info-border',
+  applicant:        'bg-gray-100 text-gray-600 border-gray-200',
 };
 
 const labels = {
@@ -51,10 +67,23 @@ const labels = {
   completed:        'Completed',
   cancelled:        'Cancelled',
   'not-started':    'Not Started',
+  'in-progress':    'In Progress',
+  'self-rating':    'Self Rating',
+  'supervisor-rating': 'Supervisor Rating',
+  acknowledged:     'Acknowledged',
+  fail:             'Fail',
+  'next-pe':        'Proceed to Next PE',
+  regularize:       'For Regularization',
+  'regularize-pending': 'Regularize Pending',
   urgent:           'Urgent',
   high:             'High',
   normal:           'Normal',
   low:              'Low',
+  admin:            'Admin',
+  'super-admin':    'Super Admin',
+  hr:               'HR',
+  employee:         'Employee',
+  applicant:        'Applicant',
 };
 
 const sizes = {

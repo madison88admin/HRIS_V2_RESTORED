@@ -3,7 +3,7 @@ import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
 import Table from '../../components/ui/Table'
 import StatusBadge from '../../components/ui/StatusBadge'
-import { Input, Select, FiltersBar, PaginationBar, PageHeader, Button } from '../../components/ui'
+import { Input, Select, FiltersBar, PaginationBar, PageHeader, Button, Toast } from '../../components/ui'
 
 const EMPTY_FORM = {
   employeeId: '', // legacy, for edit
@@ -294,7 +294,7 @@ export default function AdminTraining() {
       label: 'Employee',
       render: row => (
         <div>
-          <p className="text-[13px] font-medium text-[#1a3a5c]">
+          <p className="text-[13px] font-medium text-brand-primary">
             {getEmployeeName(row.employeeId)}
           </p>
           <p className="text-[11px] text-gray-400">
@@ -308,7 +308,7 @@ export default function AdminTraining() {
       label: 'Course',
       render: row => (
         <div>
-          <p className="text-[13px] font-medium text-[#1a3a5c]">
+          <p className="text-[13px] font-medium text-brand-primary">
             {row.courseName ?? '—'}
           </p>
           <p className="text-[11px] text-gray-400">
@@ -344,17 +344,30 @@ export default function AdminTraining() {
           (1000 * 60 * 60 * 24)
         )
         const isExpired = days < 0
-        const isSoon = days >= 0 && days <= 30
+        if (isExpired || days <= 1) {
+          return (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border bg-danger-bg text-danger-text border-danger-border">
+              {isExpired ? 'Expired' : 'Expires today'}
+            </span>
+          )
+        }
+        if (days <= 7) {
+          return (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border bg-warning-bg text-warning-text border-warning-border">
+              Expires in {days} days
+            </span>
+          )
+        }
+        if (days <= 14) {
+          return (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border bg-info-bg text-info-text border-info-border">
+              Expires in {days} days
+            </span>
+          )
+        }
         return (
-          <span className={
-            isExpired ? 'text-red-600 font-medium' :
-            isSoon    ? 'text-amber-600 font-medium' :
-            'text-gray-700'
-          }>
-            {new Date(row.expiresAt)
-              .toLocaleDateString('en-PH')}
-            {isSoon ? ' ⚠️' : ''}
-            {isExpired ? ' (Expired)' : ''}
+          <span className="text-gray-700">
+            {new Date(row.expiresAt).toLocaleDateString('en-PH')}
           </span>
         )
       }
@@ -363,7 +376,7 @@ export default function AdminTraining() {
       key: 'certUrl',
       label: 'Certificate',
       render: row => row.certUrl ? (
-        <a href={row.certUrl} target="_blank" rel="noreferrer" className="text-[12px] text-[#185FA5] hover:underline">View</a>
+        <a href={row.certUrl} target="_blank" rel="noreferrer" className="text-[12px] text-brand-accent hover:underline">View</a>
       ) : (
         <span className="text-gray-400 text-[12px]">
           —
@@ -377,7 +390,7 @@ export default function AdminTraining() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => openEdit(row)}
-            className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50"
+            className="text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50"
           >
             Edit
           </button>
@@ -418,19 +431,19 @@ export default function AdminTraining() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{totalRecords}</div>
+          <div className="text-2xl font-bold text-brand-primary">{totalRecords}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">In Progress</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{inProgressRecords}</div>
+          <div className="text-2xl font-bold text-brand-primary">{inProgressRecords}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completed</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{completedRecords}</div>
+          <div className="text-2xl font-bold text-brand-primary">{completedRecords}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Expiring</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{expiringCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{expiringCount}</div>
         </div>
       </div>
 
@@ -445,9 +458,7 @@ export default function AdminTraining() {
 
       {/* Toast */}
       {toast ? (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-[13px] text-blue-700">
-          {toast}
-        </div>
+        <Toast message={toast} type="info" onClose={() => setToast('')} />
       ) : null}
 
       {/* Filters */}
@@ -523,7 +534,7 @@ export default function AdminTraining() {
 
             {/* Modal header */}
             <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-[#1a3a5c]">
+              <h2 className="text-[15px] font-semibold text-brand-primary">
                 {editRecord
                   ? 'Edit Training Record'
                   : 'Add Training Record'}
@@ -551,7 +562,7 @@ export default function AdminTraining() {
                       setAssignMode('individual')
                       setForm(f => ({ ...f, department: '', employeeId: '' }))
                     }}
-                    className={`h-[30px] px-3 rounded-md text-[12px] font-medium border transition-colors ${assignMode === 'individual' ? 'bg-[#185FA5] text-white border-[#185FA5]' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
+                    className={`h-[30px] px-3 rounded-md text-[12px] font-medium border transition-colors ${assignMode === 'individual' ? 'bg-brand-accent text-white border-brand-accent' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
                   >
                     Specific Employee
                   </button>
@@ -561,7 +572,7 @@ export default function AdminTraining() {
                       setAssignMode('department')
                       setForm(f => ({ ...f, employeeId: '', department: '' }))
                     }}
-                    className={`h-[30px] px-3 rounded-md text-[12px] font-medium border transition-colors ${assignMode === 'department' ? 'bg-[#185FA5] text-white border-[#185FA5]' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
+                    className={`h-[30px] px-3 rounded-md text-[12px] font-medium border transition-colors ${assignMode === 'department' ? 'bg-brand-accent text-white border-brand-accent' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
                   >
                     By Department
                   </button>
@@ -574,11 +585,11 @@ export default function AdminTraining() {
                         placeholder="Search employees..."
                         value={form.employeeSearch || ''}
                         onChange={e => setForm(f => ({ ...f, employeeSearch: e.target.value }))}
-                        className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                        className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                       />
                       <button
                         type="button"
-                        className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-2 h-[30px] bg-white hover:bg-gray-50"
+                        className="text-[12px] text-brand-accent border border-gray-200 rounded-md px-2 h-[30px] bg-white hover:bg-gray-50"
                         onClick={() => {
                           // Select all filtered employees
                           const filtered = employees.filter(emp => {
@@ -631,7 +642,7 @@ export default function AdminTraining() {
                         <div className="text-[13px] text-gray-400 px-2 py-1">No employees found</div>
                       )}
                     </div>
-                    <div className="text-[11px] text-blue-600 bg-blue-50 px-3 py-1.5 rounded-md mt-2">
+                    <div className="text-[11px] text-brand-accent bg-blue-50 px-3 py-1.5 rounded-md mt-2">
                       {Array.isArray(form.employeeIds) && form.employeeIds.length > 0
                         ? `Selected ${form.employeeIds.length} employee${form.employeeIds.length > 1 ? 's' : ''}`
                         : 'No employees selected'}
@@ -644,7 +655,7 @@ export default function AdminTraining() {
                       onChange={e => setForm(f => ({
                         ...f, department: e.target.value
                       }))}
-                      className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                      className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                     >
                       <option value="">Select department</option>
                       {departments.map(dept => (
@@ -654,7 +665,7 @@ export default function AdminTraining() {
                       ))}
                     </select>
                     {form.department ? (
-                      <p className="text-[11px] text-blue-600 bg-blue-50 px-3 py-1.5 rounded-md">
+                      <p className="text-[11px] text-brand-accent bg-blue-50 px-3 py-1.5 rounded-md">
                         Will assign to all{' '}
                         <strong>{employees.filter(e => e.department === form.department).length}</strong>
                         {' '}employees in {form.department}
@@ -677,7 +688,7 @@ export default function AdminTraining() {
                     ...f, courseName: e.target.value
                   }))}
                   placeholder="e.g. First Aid Training"
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 />
               </div>
 
@@ -693,7 +704,7 @@ export default function AdminTraining() {
                     ...f, provider: e.target.value
                   }))}
                   placeholder="e.g. Red Cross Philippines"
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 />
               </div>
 
@@ -707,7 +718,7 @@ export default function AdminTraining() {
                   onChange={e => setForm(f => ({
                     ...f, status: e.target.value
                   }))}
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 >
                   <option value="in-progress">In Progress</option>
                   <option value="completed">Completed</option>
@@ -741,7 +752,7 @@ export default function AdminTraining() {
                     onChange={e => setForm(f => ({
                       ...f, expiresAt: e.target.value
                     }))}
-                    className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                    className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                   />
                 </div>
               </div>

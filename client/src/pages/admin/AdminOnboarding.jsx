@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import api from '../../lib/api';
-import { PageHeader, Card, LoadingSpinner, Toast, Input, Select, Button, FiltersBar, PaginationBar } from '../../components/ui';
+import { PageHeader, Card, LoadingSpinner, Toast, Input, Select, Button, FiltersBar, PaginationBar, StepperProgress } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const m = err?.response?.data?.error;
@@ -218,7 +218,7 @@ export default function AdminOnboarding() {
       />
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-red-700">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-danger-text">
           {error}
         </div>
       ) : (
@@ -229,23 +229,23 @@ export default function AdminOnboarding() {
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Total</p>
-            <p className="text-[22px] font-semibold text-[#1a3a5c]">{summary.total || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.total || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Pending</p>
-            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.pending || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.pending || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">In Progress</p>
-            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.inProgress || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.inProgress || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Completed</p>
-            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.completed || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.completed || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Completion Rate</p>
-            <p className="text-[22px] font-semibold text-[#1a3a5c]">{summary.completionRate || 0}%</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.completionRate || 0}%</p>
           </Card>
         </div>
       ) : (
@@ -278,7 +278,7 @@ export default function AdminOnboarding() {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-gray-600">
-          <span className="px-2 py-1 rounded border border-red-200 bg-red-50 text-red-700">Decision Gate</span>
+          <span className="px-2 py-1 rounded border border-red-200 bg-red-50 text-danger-text">Decision Gate</span>
           <span className="px-2 py-1 rounded border border-amber-200 bg-amber-50 text-amber-700">Document Requirement</span>
           <span className="px-2 py-1 rounded border border-cyan-200 bg-cyan-50 text-cyan-700">PE Trigger</span>
         </div>
@@ -354,7 +354,7 @@ export default function AdminOnboarding() {
                 {rows.map((row) => (
                   <tr key={row._id} className="border-b border-gray-100">
                     <td className="px-4 py-3">
-                      <p className="text-[13px] font-medium text-[#1a3a5c]">{row.fullName}</p>
+                      <p className="text-[13px] font-medium text-brand-primary">{row.fullName}</p>
                       <p className="text-[12px] text-gray-500">{row.email}</p>
                     </td>
                     <td className="px-4 py-3 text-[13px] text-gray-700">{row.department || '-'}</td>
@@ -393,7 +393,7 @@ export default function AdminOnboarding() {
                               {progressCompleted}/{progressTotal} ({progressPercent}%)
                             </p>
                             <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                              <div className={`bg-[#185FA5] h-2 ${getProgressClass(progressPercent || 0)}`} />
+                              <div className={`bg-brand-accent h-2 ${getProgressClass(progressPercent || 0)}`} />
                             </div>
                           </>
                         );
@@ -402,7 +402,7 @@ export default function AdminOnboarding() {
                     <td className="px-4 py-3">
                       <button
                         onClick={() => openChecklist(row)}
-                        className="text-[12px] text-[#185FA5] hover:underline"
+                        className="text-[12px] text-brand-accent hover:underline"
                       >
                         View Checklist
                       </button>
@@ -435,7 +435,7 @@ export default function AdminOnboarding() {
           <div className="bg-white rounded-lg w-full max-w-2xl border border-gray-200">
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
               <div>
-                <h3 className="text-[16px] font-semibold text-[#1a3a5c]">{selectedEmployee.fullName}</h3>
+                <h3 className="text-[16px] font-semibold text-brand-primary">{selectedEmployee.fullName}</h3>
                 <p className="text-[12px] text-gray-500">Onboarding checklist details</p>
               </div>
               <div className="flex items-center gap-2">
@@ -450,6 +450,23 @@ export default function AdminOnboarding() {
               </div>
             </div>
             <div className="p-5 space-y-3 max-h-[65vh] overflow-auto">
+              {/* Onboarding Phase Stepper */}
+              {Array.isArray(selectedEmployee.checklist) && (() => {
+                const getPhaseStatus = (phaseKey, checklist, currentPhase) => {
+                  const items = checklist.filter(i => i.phase === phaseKey);
+                  const completed = items.filter(i => i.status === 'completed').length;
+                  if (completed === items.length && items.length > 0) return 'completed';
+                  if (phaseKey === currentPhase) return 'current';
+                  return 'upcoming';
+                };
+                const phaseSteps = [
+                  { key: 'pre-onboarding', label: 'Pre-Onboarding', status: getPhaseStatus('pre-onboarding', selectedEmployee.checklist, selectedEmployee.onboardingPhase) },
+                  { key: 'onboarding', label: 'Onboarding', status: getPhaseStatus('onboarding', selectedEmployee.checklist, selectedEmployee.onboardingPhase) },
+                  { key: 'post-onboarding', label: 'Post-Onboarding', status: getPhaseStatus('post-onboarding', selectedEmployee.checklist, selectedEmployee.onboardingPhase) },
+                ];
+                return <StepperProgress steps={phaseSteps} orientation="horizontal" />;
+              })()}
+
               {Array.isArray(selectedEmployee.checklist) && selectedEmployee.checklist.length > 0 ? (
                 PHASE_ORDER.map((phaseKey) => {
                   const phaseItems = selectedEmployee.checklist.filter((item) => item.phase === phaseKey);
