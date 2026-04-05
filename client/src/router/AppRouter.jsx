@@ -120,11 +120,7 @@ export default function AppRouter() {
     <BrowserRouter>
       <Routes>
         {/* Public Routes */}
-        <Route element={
-          <PublicOnlyRoute>
-            <PublicLayout />
-          </PublicOnlyRoute>
-        }>
+        <Route element={<PublicLayout />}>
           <Route path="/" element={<Home />} />
           <Route path="/jobs" element={<JobBoard />} />
           <Route path="/careers" element={<Careers />} />

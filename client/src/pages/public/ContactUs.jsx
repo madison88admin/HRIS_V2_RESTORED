@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { Button } from '../../components/ui';
+import { useAuthStore } from '../../store/authStore';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -23,6 +24,7 @@ const FALLBACK_SETTINGS = {
 };
 
 export default function ContactUs() {
+  const { user } = useAuthStore();
   const [form, setForm] = useState(INITIAL_FORM);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +33,11 @@ export default function ContactUs() {
   const [isSettingsLoading, setIsSettingsLoading] = useState(true);
 
   useEffect(() => {
+    if (!user) {
+      setIsSettingsLoading(false);
+      return;
+    }
+
     const fetchSettings = async () => {
       try {
         const response = await api.get('/settings');
@@ -50,7 +57,7 @@ export default function ContactUs() {
     };
 
     fetchSettings();
-  }, []);
+  }, [user]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
