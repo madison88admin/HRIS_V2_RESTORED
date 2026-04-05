@@ -3,6 +3,7 @@ import { createNotification } from '../notifications/notification.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import { logger } from '../../utils/logger.js';
 import User from '../auth/user.model.js';
+import { getCache, setCache } from '../../utils/cache.js';
 
 export const createRequestController = async (req, res, next) => {
   try {
@@ -72,9 +73,15 @@ export const getMyRequestsController = async (req, res, next) => {
 
 export const getAllRequestsController = async (req, res, next) => {
   try {
+    const cacheKey = `requests:list:${JSON.stringify(req.query)}`;
+    const cached = getCache(cacheKey);
+    if (cached) return res.status(200).json(cached);
+
     const { type, status } = req.query;
     const requests = await requestService.getAllRequests({ type, status });
-    res.status(200).json({ success: true, data: requests });
+    const responseData = { success: true, data: requests };
+    setCache(cacheKey, responseData, 60);
+    res.status(200).json(responseData);
   } catch (error) {
     next(error);
   }

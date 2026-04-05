@@ -1,6 +1,29 @@
 import { OshaReport, IncidentReport } from './reports.model.js';
 import { logger } from '../../utils/logger.js';
 import { logActivity } from '../../middleware/activityLogger.js';
+import { getCache, setCache } from '../../utils/cache.js';
+import { getDashboardStats } from './reports.service.js';
+
+export const getDashboardStatsController = async (req, res, next) => {
+  try {
+    const CACHE_KEY = 'dashboard:stats';
+    const cached = getCache(CACHE_KEY);
+    if (cached) {
+      return res.status(200).json(cached);
+    }
+
+    const stats = await getDashboardStats();
+    const responseData = {
+      success: true,
+      data: stats,
+    };
+
+    setCache(CACHE_KEY, responseData, 60);
+    return res.status(200).json(responseData);
+  } catch (error) {
+    return next(error);
+  }
+};
 
 export const createOshaReport = async (req, res, next) => {
   try {

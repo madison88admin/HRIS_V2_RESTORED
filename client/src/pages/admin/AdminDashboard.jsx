@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../lib/api';
 import { LoadingSpinner, StatusBadge, Card, NotificationBell } from '../../components/ui';
@@ -75,9 +75,12 @@ export default function AdminDashboard() {
   const [offboardingData, setOffboardingData] = useState([]);
   const [atsPeriodMode, setAtsPeriodMode] = useState('monthly');
   const [atsPeriodValue, setAtsPeriodValue] = useState(getMonthKey(new Date()));
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadingPrimary, setLoadingPrimary] = useState(true);
+  const [loadingSecondary, setLoadingSecondary] = useState(true);
   const [error, setError] = useState('');
+  const isLoading = loadingPrimary;
   const { user } = useAuthStore();
+  const cancelledRef = useRef(false);
 
   const adminFirstName =
     user?.name?.given_name ||
@@ -86,24 +89,21 @@ export default function AdminDashboard() {
     'Admin';
 
   useEffect(() => {
-    const fetchAll = async () => {
+    cancelledRef.current = false;
+
+    const fetchPrimary = async () => {
       try {
-        setIsLoading(true);
+        setLoadingPrimary(true);
         setError('');
-        const [dashRes, appsRes, onboardingOverviewRes, trainingRes, perfRes, onboardingSummaryRes, preEmpRes, requestsRes, inquiriesRes, announcementsRes, offboardingRes] =
+
+        const [dashRes, appsRes, onboardingSummaryRes] =
           await Promise.allSettled([
             api.get('/reports/dashboard'),
-            api.get('/applications/admin/all', { params: { limit: 1000 } }),
-            api.get('/onboarding', { params: { limit: 1000 } }),
-            api.get('/training', { params: { limit: 200 } }),
-            api.get('/performance', { params: { limit: 1000 } }),
+            api.get('/applications/admin/all', { params: { limit: 200 } }),
             api.get('/onboarding/summary'),
-            api.get('/pre-employment'),
-            api.get('/requests', { params: { limit: 100 } }),
-            api.get('/inquiries', { params: { limit: 100 } }),
-            api.get('/announcements', { params: { limit: 100 } }),
-            api.get('/offboarding', { params: { limit: 100 } }),
           ]);
+
+        if (cancelledRef.current) return;
 
         if (dashRes.status === 'fulfilled') {
           setStats(dashRes.value?.data?.data || dashRes.value?.data || null);
@@ -119,6 +119,36 @@ export default function AdminDashboard() {
             [];
           setApplicationsData(Array.isArray(raw) ? raw : []);
         }
+
+        if (onboardingSummaryRes.status === 'fulfilled') {
+          setOnboardingSummary(onboardingSummaryRes.value?.data?.data || onboardingSummaryRes.value?.data || null);
+        }
+      } catch (err) {
+        if (!cancelledRef.current) {
+          setError(err.response?.data?.error || 'Failed to load dashboard data.');
+        }
+      } finally {
+        if (!cancelledRef.current) {
+          setLoadingPrimary(false);
+        }
+      }
+    };
+
+    const fetchSecondary = async () => {
+      try {
+        const [onboardingOverviewRes, trainingRes, perfRes, preEmpRes, requestsRes, inquiriesRes, announcementsRes, offboardingRes] =
+          await Promise.allSettled([
+            api.get('/onboarding', { params: { limit: 1000 } }),
+            api.get('/training', { params: { limit: 200 } }),
+            api.get('/performance', { params: { limit: 1000 } }),
+            api.get('/pre-employment'),
+            api.get('/requests', { params: { limit: 100 } }),
+            api.get('/inquiries', { params: { limit: 100 } }),
+            api.get('/announcements', { params: { limit: 100 } }),
+            api.get('/offboarding', { params: { limit: 100 } }),
+          ]);
+
+        if (cancelledRef.current) return;
 
         if (onboardingOverviewRes.status === 'fulfilled') {
           const raw = onboardingOverviewRes.value?.data?.data || onboardingOverviewRes.value?.data || [];
@@ -143,10 +173,6 @@ export default function AdminDashboard() {
             perfRes.value?.data ||
             [];
           setPerfData(Array.isArray(raw) ? raw : []);
-        }
-
-        if (onboardingSummaryRes.status === 'fulfilled') {
-          setOnboardingSummary(onboardingSummaryRes.value?.data?.data || onboardingSummaryRes.value?.data || null);
         }
 
         if (preEmpRes.status === 'fulfilled') {
@@ -181,14 +207,22 @@ export default function AdminDashboard() {
             [];
           setOffboardingData(Array.isArray(raw) ? raw : []);
         }
-      } catch (err) {
-        setError(err.response?.data?.error || 'Failed to load dashboard data.');
       } finally {
-        setIsLoading(false);
+        if (!cancelledRef.current) {
+          setLoadingSecondary(false);
+        }
       }
     };
 
-    fetchAll();
+    fetchPrimary().then(() => {
+      if (!cancelledRef.current) {
+        fetchSecondary();
+      }
+    });
+
+    return () => {
+      cancelledRef.current = true;
+    };
   }, []);
 
   const now = new Date();
@@ -198,7 +232,7 @@ export default function AdminDashboard() {
   const totalApplications = statsSafe.applications?.total || 0;
   const totalJobs = (statsSafe.jobs?.active || 0) + (statsSafe.jobs?.draft || 0) + (statsSafe.jobs?.closed || 0);
 
-  const normalTraining = trainingData.map((r) => ({
+  const normalTraining = useMemo(() => trainingData.map((r) => ({
     ...r,
     _expiresAt: r.expiresAt || r.expiryDate || r.expirationDate || r.expiry || null,
     _course: r.courseName || r.trainingName || r.title || r.name || 'Training',
@@ -213,9 +247,9 @@ export default function AdminDashboard() {
       r.department ||
       r.employeeId?.personalInfo?.department ||
       '-',
-  }));
+  })), [trainingData]);
 
-  const normalPerf = perfData.map((r) => ({
+  const normalPerf = useMemo(() => perfData.map((r) => ({
     ...r,
     _type: String(r.evaluationType || r.type || r.peType || r.performanceType || '').toLowerCase(),
     _status: String(r.status || '').toLowerCase(),
@@ -228,20 +262,20 @@ export default function AdminDashboard() {
       'Employee',
     _dept: r.employeeId?.department || r.employeeId?.personalInfo?.department || '-',
     _due: r.dueDate || r.periodEnd || r.periodTo || r.period?.to || null,
-  }));
+  })), [perfData]);
 
-  const normalPreEmp = preEmpData.map((r) => ({
+  const normalPreEmp = useMemo(() => preEmpData.map((r) => ({
     ...r,
     _overallStatus: String(r.overallStatus || r.status || '').toLowerCase(),
     _due: r.dueDate || r.periodTo || r.periodEnd || null,
-  }));
+  })), [preEmpData]);
 
-  const normalRequests = requestsData.map((r) => ({
+  const normalRequests = useMemo(() => requestsData.map((r) => ({
     ...r,
     _status: String(r.status || r.requestStatus || '').toLowerCase(),
-  }));
+  })), [requestsData]);
 
-  const normalOnboardingSummary = {
+  const normalOnboardingSummary = useMemo(() => ({
     total: firstNumeric([onboardingSummary?.total]) || 0,
     pending: firstNumeric([onboardingSummary?.pending]) || 0,
     inProgress: firstNumeric([onboardingSummary?.inProgress]) || 0,
@@ -253,9 +287,9 @@ export default function AdminDashboard() {
       onboardingSummary?.overdueSurveys,
     ]) || 0,
     byPhase: onboardingSummary?.byPhase || null,
-  };
+  }), [onboardingSummary]);
 
-  const normalOnboarding = onboardingOverview.map((e) => ({
+  const normalOnboarding = useMemo(() => onboardingOverview.map((e) => ({
     ...e,
     _name:
       e?.fullName ||
@@ -274,7 +308,7 @@ export default function AdminDashboard() {
     _pipActive: e?.pip?.active === true || e?.user?.pip?.active === true,
     _pipTriggeredAt: e?.pip?.triggeredAt || e?.pip?.createdAt || e?.user?.pip?.triggeredAt || e?.user?.pip?.createdAt || null,
     _checklist: Array.isArray(e?.checklist) ? e.checklist : Array.isArray(e?.onboardingChecklist) ? e.onboardingChecklist : [],
-  }));
+  })), [onboardingOverview]);
 
   const expired = normalTraining.filter((r) => r._expiresAt && new Date(r._expiresAt) < now).length;
   const expiring1d = normalTraining.filter((r) => { const d = daysUntil(r._expiresAt); return d !== null && d >= 0 && d <= 1; }).length;
@@ -337,7 +371,7 @@ export default function AdminDashboard() {
     return ['initiated', 'in-progress'].includes(status);
   }).length;
 
-  const urgentItems = [
+  const urgentItems = useMemo(() => [
     { label: 'request approvals', count: requestsPending },
     { label: 'draft jobs', count: draftJobsCount },
     { label: 'pre-employment pending', count: preEmpPending },
@@ -348,10 +382,21 @@ export default function AdminDashboard() {
     { label: 'inquiries pending', count: inquiriesPendingCount },
     { label: 'urgent announcements', count: urgentAnnouncementsCount },
     { label: 'active offboarding', count: offboardingActiveCount },
-  ].filter((item) => item.count > 0);
+  ].filter((item) => item.count > 0), [
+    requestsPending,
+    draftJobsCount,
+    preEmpPending,
+    trainingExpiringSoon,
+    peDueThisWeek,
+    pipDueCount,
+    surveyOverdueCount,
+    inquiriesPendingCount,
+    urgentAnnouncementsCount,
+    offboardingActiveCount,
+  ]);
   const urgentTotal = urgentItems.reduce((sum, item) => sum + item.count, 0);
 
-  const kpiRow1 = [
+  const kpiRow1 = useMemo(() => [
     {
       label: 'Total Employees',
       value: statsSafe.employees?.total || 0,
@@ -380,9 +425,9 @@ export default function AdminDashboard() {
       delta: firstNumeric([statsSafe.interviews?.deltaPct, statsSafe.interviews?.delta]) ??
         toPercent(statsSafe.interviews?.upcoming || 0, (statsSafe.interviews?.upcoming || 0) + (statsSafe.interviews?.completed || 0)),
     },
-  ];
+  ], [statsSafe, totalApplications, totalJobs]);
 
-  const kpiRow2 = [
+  const kpiRow2 = useMemo(() => [
     {
       label: 'Active PIPs',
       value: activePIPs,
@@ -415,7 +460,7 @@ export default function AdminDashboard() {
       tone: 'warning',
       href: '/admin/pre-employment',
     },
-  ];
+  ], [activePIPs, pipDueCount, peDueThisWeek, trainingExpiringSoon, expiring1d, expiring7d, expiring14d, preEmpPending]);
 
   const normalizedApplications = applicationsData.map((app) => {
     return {
@@ -461,18 +506,18 @@ export default function AdminDashboard() {
       || (ATS_FLOW_RANK[currentStage] >= ATS_FLOW_RANK[stage] && matchesSelectedPeriod(app._createdAt));
   };
 
-  const stageCounts = {
+  const stageCounts = useMemo(() => ({
     applied: normalizedApplications.filter((app) => hasReachedStage(app, 'applied')).length,
     screening: normalizedApplications.filter((app) => hasReachedStage(app, 'screening')).length,
     interview: normalizedApplications.filter((app) => hasReachedStage(app, 'interview')).length,
     offer: normalizedApplications.filter((app) => hasReachedStage(app, 'offer')).length,
     hired: normalizedApplications.filter((app) => hasReachedStage(app, 'hired')).length,
     rejected: normalizedApplications.filter((app) => hasReachedStage(app, 'rejected')).length,
-  };
+  }), [normalizedApplications, atsPeriodMode, selectedPeriodValue]);
   const atsPipelineValue = stageCounts.applied;
   const stageMax = Math.max(1, ...Object.values(stageCounts));
 
-  const pendingActions = [
+  const pendingActions = useMemo(() => [
     {
       title: 'Leave Request',
       subtitle: `${requestsPending} pending approvals`,
@@ -521,7 +566,7 @@ export default function AdminDashboard() {
       urgent: surveyOverdueCount > 0,
       urgentTone: 'warning',
     },
-  ];
+  ], [requestsPending, statsSafe.jobs?.draft, pipDueCount, preEmpPending, surveyOverdueCount]);
 
   const recentApps = statsSafe.recentApplications || [];
   const onboardingPhases = [
@@ -534,7 +579,7 @@ export default function AdminDashboard() {
     { key: 'onboarding', label: 'Onboarding', color: 'bg-brand-accent' },
     { key: 'post-onboarding', label: 'Post-Onboarding', color: 'bg-white/70' },
   ];
-  const onboardingPhaseRows = onboardingPhaseDefs.map((phase) => {
+  const onboardingPhaseRows = useMemo(() => onboardingPhaseDefs.map((phase) => {
     const phaseEmployees = normalOnboarding.filter((emp) => emp._currentPhase === phase.key);
     const total = phaseEmployees.reduce((sum, emp) => sum + (emp._phaseTotal || 0), 0);
     const completed = phaseEmployees.reduce((sum, emp) => sum + (emp._phaseCompleted || 0), 0);
@@ -549,7 +594,7 @@ export default function AdminDashboard() {
       count: phaseEmployees.length,
       color: phase.color,
     };
-  });
+  }), [normalOnboarding]);
 
   const passCount = normalPerf.filter((p) => {
     if (['acknowledged', 'completed', 'regularized', 'pass', 'next-pe'].includes(p._status)) return true;
@@ -600,10 +645,10 @@ export default function AdminDashboard() {
     })
     .filter(Boolean);
 
-  const regularizationRows = [...regularizationFromPE, ...regularizationFromOnboarding, ...regularizationFromStats]
+  const regularizationRows = useMemo(() => [...regularizationFromPE, ...regularizationFromOnboarding, ...regularizationFromStats]
     .filter((row) => row.days !== null)
     .sort((a, b) => a.days - b.days)
-    .slice(0, 4);
+    .slice(0, 4), [regularizationFromPE, regularizationFromOnboarding, regularizationFromStats]);
 
   const femaleRatio = firstNumeric([
     statsSafe.employees?.femaleRatio,
@@ -623,7 +668,7 @@ export default function AdminDashboard() {
   const failPct = Math.max(0, 100 - passPct - pendingPct);
   const trainingScrollClass = 'max-h-[228px] overflow-y-auto pr-1';
 
-  const trainingRows = normalTraining
+  const trainingRows = useMemo(() => normalTraining
     .map((item) => {
       const days = daysUntil(item._expiresAt);
       const urgency = days < 0 ? 'expired' : days <= 7 ? '7d' : days <= 14 ? '14d' : 'safe';
@@ -639,7 +684,7 @@ export default function AdminDashboard() {
     })
     .filter((item) => item.course)
     .sort((a, b) => a.days - b.days)
-    .slice(0, 20);
+    .slice(0, 20), [normalTraining]);
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">

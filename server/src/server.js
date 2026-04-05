@@ -80,7 +80,9 @@ app.use(cors({
 
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
-app.use(morgan('combined', { stream: { write: (msg) => logger.info(msg) } }));
+app.use(morgan('dev', {
+  skip: (req, res) => res.statusCode === 304,
+}));
 app.use(apiLimiter);
 
 // Health check

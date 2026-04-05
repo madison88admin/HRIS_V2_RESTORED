@@ -167,11 +167,26 @@ export const getApplications = async (filters = {}, pagination = {}) => {
     }
 
     const total = await Applicant.countDocuments(query);
-    const data = await Applicant.find(query)
-      .populate('jobId', 'title department')
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit);
+    const data = await Applicant.aggregate([
+      { $match: query },
+      { $sort: { createdAt: -1 } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      {
+        $lookup: {
+          from: 'jobs',
+          localField: 'jobId',
+          foreignField: '_id',
+          as: 'jobId',
+          pipeline: [{ $project: { title: 1, department: 1 } }],
+        },
+      },
+      {
+        $addFields: {
+          jobId: { $arrayElemAt: ['$jobId', 0] },
+        },
+      },
+    ]);
 
     return {
       data,

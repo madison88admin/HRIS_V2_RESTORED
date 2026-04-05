@@ -10,6 +10,7 @@ import {
 } from './performance.service.js'
 import { logger } from '../../utils/logger.js'
 import { logActivity } from '../../middleware/activityLogger.js'
+import { getCache, setCache } from '../../utils/cache.js'
 
 export const createPEController =
   async (req, res, next) => {
@@ -34,7 +35,6 @@ export const createPEController =
 
       logActivity(
         req,
-        `Performance evaluation created for employee: ` +
         `${employeeId} — ${evaluationType}`,
         'performance',
         pe._id
@@ -147,10 +147,16 @@ export const updateDispositionController =
 export const listPEController =
   async (req, res, next) => {
     try {
+      const cacheKey = `performance:list:${JSON.stringify(req.query)}`
+      const cached = getCache(cacheKey)
+      if (cached) return res.status(200).json(cached)
+
       const result = await listPerformanceEvaluations(
         req.query
       )
-      res.status(200).json({ success: true, ...result })
+      const responseData = { success: true, ...result }
+      setCache(cacheKey, responseData, 60)
+      res.status(200).json(responseData)
     } catch (error) {
       next(error)
     }

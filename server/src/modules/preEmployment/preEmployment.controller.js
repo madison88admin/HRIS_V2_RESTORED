@@ -1,4 +1,5 @@
 import { logActivity } from '../../middleware/activityLogger.js';
+import { getCache, setCache } from '../../utils/cache.js';
 import {
   getMyChecklist,
   submitChecklistItem,
@@ -34,8 +35,13 @@ export const submitPreEmploymentItemController = async (req, res, next) => {
 
 export const getAllPreEmploymentController = async (req, res, next) => {
   try {
+    const cached = getCache('pre-employment:list');
+    if (cached) return res.status(200).json(cached);
+
     const records = await getAllChecklists();
-    res.status(200).json({ success: true, data: records });
+    const responseData = { success: true, data: records };
+    setCache('pre-employment:list', responseData, 60);
+    res.status(200).json(responseData);
   } catch (error) {
     next(error);
   }

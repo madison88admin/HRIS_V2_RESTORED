@@ -22,6 +22,7 @@ import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
 import { sendEmail } from '../../utils/email.js';
 import { logger } from '../../utils/logger.js';
+import { getCache, setCache } from '../../utils/cache.js';
 
 export const getMyOnboardingController = async (req, res, next) => {
   try {
@@ -55,17 +56,24 @@ export const getMyNopaController = async (req, res, next) => {
  */
 export const getOnboardingOverviewController = async (req, res, next) => {
   try {
+    const cacheKey = `onboarding:overview:${JSON.stringify(req.query)}`;
+    const cached = getCache(cacheKey);
+    if (cached) return res.status(200).json(cached);
+
     const result = await getOnboardingOverview(req.query);
 
     logActivity(req, 'Viewed onboarding overview', 'onboarding', null);
 
-    return res.status(200).json({
+    const responseData = {
       success: true,
       data: result.employees,
       total: result.total,
       page: result.page,
       totalPages: result.totalPages,
-    });
+    };
+
+    setCache(cacheKey, responseData, 60);
+    return res.status(200).json(responseData);
   } catch (error) {
     return next(error);
   }
@@ -77,14 +85,23 @@ export const getOnboardingOverviewController = async (req, res, next) => {
  */
 export const getOnboardingSummaryController = async (req, res, next) => {
   try {
+    const CACHE_KEY = 'onboarding:summary';
+    const cached = getCache(CACHE_KEY);
+    if (cached) {
+      return res.status(200).json(cached);
+    }
+
     const summary = await getOnboardingSummary(req.query);
 
     logActivity(req, 'Viewed onboarding summary', 'onboarding', null);
 
-    return res.status(200).json({
+    const responseData = {
       success: true,
       data: summary,
-    });
+    };
+
+    setCache(CACHE_KEY, responseData, 60);
+    return res.status(200).json(responseData);
   } catch (error) {
     return next(error);
   }

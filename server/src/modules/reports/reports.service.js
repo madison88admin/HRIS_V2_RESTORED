@@ -99,9 +99,17 @@ export const getDashboardStats = async (filters = {}) => {
       employeeBaseFilter.department = filters.department;
     }
 
-    const employeeTotalQuery = User.countDocuments(employeeBaseFilter);
-    const employeeActiveQuery = User.countDocuments({ ...employeeBaseFilter, isActive: true });
-    const employeeInactiveQuery = User.countDocuments({ ...employeeBaseFilter, isActive: false });
+    const employeeCountsQuery = User.aggregate([
+      { $match: employeeBaseFilter },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          active: { $sum: { $cond: ['$isActive', 1, 0] } },
+          inactive: { $sum: { $cond: ['$isActive', 0, 1] } },
+        },
+      },
+    ]);
 
     const byDepartmentQuery = User.aggregate([
       { $match: employeeBaseFilter },
@@ -139,8 +147,7 @@ export const getDashboardStats = async (filters = {}) => {
     });
 
     const recentApplicationsQuery = Applicant.find({})
-      .select('_id fullName email stage createdAt jobId')
-      .populate('jobId', 'title department')
+      .select('_id fullName email stage createdAt')
       .sort({ createdAt: -1 })
       .limit(5)
       .lean();
@@ -152,9 +159,7 @@ export const getDashboardStats = async (filters = {}) => {
       .lean();
 
     const [
-      employeeTotal,
-      employeeActive,
-      employeeInactive,
+      employeeCounts,
       byDepartment,
       jobsTotal,
       jobsActive,
@@ -163,9 +168,7 @@ export const getDashboardStats = async (filters = {}) => {
       applicationsTotal,
       ...rest
     ] = await Promise.all([
-      employeeTotalQuery,
-      employeeActiveQuery,
-      employeeInactiveQuery,
+      employeeCountsQuery,
       byDepartmentQuery,
       jobsTotalQuery,
       jobsActiveQuery,
@@ -178,6 +181,10 @@ export const getDashboardStats = async (filters = {}) => {
       openJobsQuery,
       getHiringTrend(filters),
     ]);
+
+    const employeeTotal = employeeCounts?.[0]?.total || 0;
+    const employeeActive = employeeCounts?.[0]?.active || 0;
+    const employeeInactive = employeeCounts?.[0]?.inactive || 0;
 
     const stageCounts = rest.slice(0, STAGES.length);
     const upcomingInterviews = rest[STAGES.length];
