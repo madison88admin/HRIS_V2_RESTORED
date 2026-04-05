@@ -6,7 +6,7 @@ import { getDashboardStats } from './reports.service.js';
 
 export const getDashboardStatsController = async (req, res, next) => {
   try {
-    const CACHE_KEY = 'dashboard:stats';
+    const CACHE_KEY = `dashboard:stats:${JSON.stringify(req.query)}`;
     const cached = getCache(CACHE_KEY);
     if (cached) {
       return res.status(200).json(cached);

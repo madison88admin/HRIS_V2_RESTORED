@@ -307,7 +307,12 @@ export default function EmployeeProfile() {
     try {
       setEmployee((prev) => ({
         ...prev,
-        documents: prev.documents?.filter((doc) => doc !== docUrl) || [],
+        documents: prev.documents?.filter((doc) => {
+          const currentUrl = typeof doc === 'string'
+            ? doc
+            : (doc?.documentUrl || doc?.url || doc?.fileUrl || '');
+          return currentUrl !== docUrl && doc !== docUrl;
+        }) || [],
       }));
       setToastType('success');
       setToastMessage('Document removed');
@@ -1348,20 +1353,31 @@ export default function EmployeeProfile() {
         <div className="space-y-2">
           {employee?.documents && employee.documents.length > 0 ? (
             employee.documents.map((doc, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between p-3 bg-gray-50 rounded border border-gray-200"
-              >
-                <p className="text-gray-700 truncate">{doc.split('/').pop()}</p>
+              (() => {
+                const docUrl = typeof doc === 'string'
+                  ? doc
+                  : (doc?.documentUrl || doc?.url || doc?.fileUrl || '');
+                const docName = typeof doc === 'string'
+                  ? (doc.split('/').pop() || 'Document')
+                  : (doc?.name || doc?.fileName || doc?.filename || docUrl.split('/').pop() || 'Document');
+
+                return (
+                  <div
+                    key={docUrl || idx}
+                    className="flex items-center justify-between p-3 bg-gray-50 rounded border border-gray-200"
+                  >
+                    <p className="text-gray-700 truncate">{docName}</p>
                 {isAdmin ? (
                   <button
-                    onClick={() => deleteDocument(doc)}
+                    onClick={() => deleteDocument(docUrl || doc)}
                     className="p-1 text-red-600 hover:bg-red-50 rounded"
                   >
                     <Trash2 size={18} />
                   </button>
                 ) : null}
-              </div>
+                  </div>
+                );
+              })()
             ))
           ) : (
             <p className="text-gray-500">No documents uploaded</p>

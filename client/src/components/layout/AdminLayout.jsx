@@ -82,6 +82,13 @@ export default function AdminLayout() {
     }
   }, [location.pathname]);
 
+  useEffect(() => {
+    document.body.classList.add('admin-no-scroll');
+    return () => {
+      document.body.classList.remove('admin-no-scroll');
+    };
+  }, []);
+
   const initials = (() => {
     const name = user?.name || user?.firstName || user?.email || '';
     const parts = name.trim().split(/\s+/);

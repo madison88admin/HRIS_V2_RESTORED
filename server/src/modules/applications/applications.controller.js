@@ -87,7 +87,7 @@ export const createApplicationController = async (req, res) => {
       if (adminIds.length > 0) {
         await createBulkNotifications(
           adminIds,
-          'new_application',
+          'application_received',
           'New Application Received',
           `${application.fullName} applied for ${application.jobId?.title || 'a position'}`,
           '/admin/applicants'

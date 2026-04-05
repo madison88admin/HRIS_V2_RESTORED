@@ -85,7 +85,7 @@ export const getOnboardingOverviewController = async (req, res, next) => {
  */
 export const getOnboardingSummaryController = async (req, res, next) => {
   try {
-    const CACHE_KEY = 'onboarding:summary';
+    const CACHE_KEY = `onboarding:summary:${JSON.stringify(req.query)}`;
     const cached = getCache(CACHE_KEY);
     if (cached) {
       return res.status(200).json(cached);

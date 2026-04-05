@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../lib/api';
 import { LoadingSpinner, StatusBadge, Card, NotificationBell } from '../../components/ui';
 import { useAuthStore } from '../../store/authStore';
+import { ICON_PATHS, ActionItemRow, PendingActionsCard } from '../../components/ui/PendingActionsWidget';
 
 // Constants 
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
@@ -70,6 +71,7 @@ export default function AdminDashboard() {
   const [onboardingSummary, setOnboardingSummary] = useState(null);
   const [preEmpData, setPreEmpData] = useState([]);
   const [requestsData, setRequestsData] = useState([]);
+  const [interviewsData, setInterviewsData] = useState([]);
   const [inquiriesData, setInquiriesData] = useState([]);
   const [announcementsData, setAnnouncementsData] = useState([]);
   const [offboardingData, setOffboardingData] = useState([]);
@@ -91,16 +93,22 @@ export default function AdminDashboard() {
   useEffect(() => {
     cancelledRef.current = false;
 
-    const fetchPrimary = async () => {
+    let refreshInFlight = false;
+
+    const fetchPrimary = async ({ silent = false, fresh = false } = {}) => {
       try {
-        setLoadingPrimary(true);
-        setError('');
+        const refreshToken = fresh ? Date.now() : undefined;
+
+        if (!silent) {
+          setLoadingPrimary(true);
+          setError('');
+        }
 
         const [dashRes, appsRes, onboardingSummaryRes] =
           await Promise.allSettled([
-            api.get('/reports/dashboard'),
-            api.get('/applications/admin/all', { params: { limit: 200 } }),
-            api.get('/onboarding/summary'),
+            api.get('/reports/dashboard', { params: refreshToken ? { _t: refreshToken } : undefined }),
+            api.get('/applications/admin/all', { params: { limit: 200, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/onboarding/summary', { params: refreshToken ? { _t: refreshToken } : undefined }),
           ]);
 
         if (cancelledRef.current) return;
@@ -128,24 +136,31 @@ export default function AdminDashboard() {
           setError(err.response?.data?.error || 'Failed to load dashboard data.');
         }
       } finally {
-        if (!cancelledRef.current) {
+        if (!cancelledRef.current && !silent) {
           setLoadingPrimary(false);
         }
       }
     };
 
-    const fetchSecondary = async () => {
+    const fetchSecondary = async ({ silent = false, fresh = false } = {}) => {
       try {
-        const [onboardingOverviewRes, trainingRes, perfRes, preEmpRes, requestsRes, inquiriesRes, announcementsRes, offboardingRes] =
+        const refreshToken = fresh ? Date.now() : undefined;
+
+        if (!silent) {
+          setLoadingSecondary(true);
+        }
+
+        const [onboardingOverviewRes, trainingRes, perfRes, preEmpRes, requestsRes, interviewsRes, inquiriesRes, announcementsRes, offboardingRes] =
           await Promise.allSettled([
-            api.get('/onboarding', { params: { limit: 1000 } }),
-            api.get('/training', { params: { limit: 200 } }),
-            api.get('/performance', { params: { limit: 1000 } }),
-            api.get('/pre-employment'),
-            api.get('/requests', { params: { limit: 100 } }),
-            api.get('/inquiries', { params: { limit: 100 } }),
-            api.get('/announcements', { params: { limit: 100 } }),
-            api.get('/offboarding', { params: { limit: 100 } }),
+            api.get('/onboarding', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/training', { params: { limit: 200, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/performance', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/pre-employment', { params: refreshToken ? { _t: refreshToken } : undefined }),
+            api.get('/requests', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/interviews', { params: refreshToken ? { _t: refreshToken } : undefined }),
+            api.get('/inquiries', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/announcements', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/offboarding', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
           ]);
 
         if (cancelledRef.current) return;
@@ -185,6 +200,14 @@ export default function AdminDashboard() {
           setRequestsData(Array.isArray(raw) ? raw : []);
         }
 
+        if (interviewsRes.status === 'fulfilled') {
+          const raw =
+            interviewsRes.value?.data?.data ||
+            interviewsRes.value?.data ||
+            [];
+          setInterviewsData(Array.isArray(raw) ? raw : []);
+        }
+
         if (inquiriesRes.status === 'fulfilled') {
           const raw = inquiriesRes.value?.data?.data || inquiriesRes.value?.data || [];
           setInquiriesData(Array.isArray(raw) ? raw : []);
@@ -208,20 +231,34 @@ export default function AdminDashboard() {
           setOffboardingData(Array.isArray(raw) ? raw : []);
         }
       } finally {
-        if (!cancelledRef.current) {
+        if (!cancelledRef.current && !silent) {
           setLoadingSecondary(false);
         }
       }
     };
 
-    fetchPrimary().then(() => {
+    fetchPrimary({ fresh: true }).then(() => {
       if (!cancelledRef.current) {
-        fetchSecondary();
+        fetchSecondary({ fresh: true });
       }
     });
 
+    const refreshTimer = setInterval(async () => {
+      if (refreshInFlight || cancelledRef.current) return;
+      refreshInFlight = true;
+      try {
+        await fetchPrimary({ silent: true, fresh: true });
+        if (!cancelledRef.current) {
+          await fetchSecondary({ silent: true, fresh: true });
+        }
+      } finally {
+        refreshInFlight = false;
+      }
+    }, 15000);
+
     return () => {
       cancelledRef.current = true;
+      clearInterval(refreshTimer);
     };
   }, []);
 
@@ -273,6 +310,7 @@ export default function AdminDashboard() {
   const normalRequests = useMemo(() => requestsData.map((r) => ({
     ...r,
     _status: String(r.status || r.requestStatus || '').toLowerCase(),
+    _type: String(r.type || r.requestType || '').toLowerCase(),
   })), [requestsData]);
 
   const normalOnboardingSummary = useMemo(() => ({
@@ -354,13 +392,36 @@ export default function AdminDashboard() {
     derivedSurveyOverdue,
   ]) || 0;
 
-  const requestPendingCount = normalRequests.filter((r) => ['pending', 'for-approval', 'for approval'].includes(r._status)).length;
-  const requestsPending = firstNumeric([statsSafe.requests?.pending, requestPendingCount]) || 0;
+  const requestPendingCount = normalRequests.filter((r) => ['pending', 'reviewed'].includes(r._status)).length;
+  const requestsPending = requestPendingCount > 0
+    ? requestPendingCount
+    : firstNumeric([statsSafe.requests?.pending]) || 0;
+  const pendingRequestTypes = useMemo(() => {
+    const pendingRows = normalRequests.filter((r) => ['pending', 'reviewed'].includes(r._status));
+    return Array.from(new Set(
+      pendingRows
+        .map((r) => r._type)
+        .filter(Boolean),
+    ));
+  }, [normalRequests]);
   const draftJobsCount = firstNumeric([statsSafe.jobs?.draft]) || 0;
   const inquiriesPendingCount = inquiriesData.filter((item) => {
     const status = String(item?.status || item?.inquiryStatus || '').toLowerCase();
     return ['new', 'pending', 'open', 'unread'].includes(status);
   }).length;
+  const missedInterviewsRows = useMemo(() => {
+    const current = new Date();
+    return interviewsData
+      .filter((item) => {
+        if (!item?.scheduledAt) return false;
+        const scheduled = new Date(item.scheduledAt);
+        if (Number.isNaN(scheduled.getTime())) return false;
+        const status = String(item?.status || '').toLowerCase();
+        return scheduled < current && status !== 'completed' && status !== 'cancelled';
+      })
+      .sort((a, b) => new Date(b.scheduledAt) - new Date(a.scheduledAt));
+  }, [interviewsData]);
+  const missedInterviewsDerivedCount = missedInterviewsRows.length;
   const urgentAnnouncementsCount = announcementsData.filter((item) => {
     const priority = String(item?.priority || '').toLowerCase();
     const isActive = item?.isActive !== false;
@@ -372,21 +433,23 @@ export default function AdminDashboard() {
   }).length;
 
   const urgentItems = useMemo(() => [
-    { label: 'request approvals', count: requestsPending },
-    { label: 'draft jobs', count: draftJobsCount },
-    { label: 'pre-employment pending', count: preEmpPending },
-    { label: 'training expiring soon', count: trainingExpiringSoon },
-    { label: 'PE due this week', count: peDueThisWeek },
-    { label: 'PIP due', count: pipDueCount },
-    { label: 'survey overdue', count: surveyOverdueCount },
-    { label: 'inquiries pending', count: inquiriesPendingCount },
-    { label: 'urgent announcements', count: urgentAnnouncementsCount },
-    { label: 'active offboarding', count: offboardingActiveCount },
+    { singular: 'request approval', plural: 'request approvals', count: requestsPending },
+    { singular: 'draft job', plural: 'draft jobs', count: draftJobsCount },
+    { singular: 'pre-employment pending', plural: 'pre-employment pending', count: preEmpPending },
+    { singular: 'training expiring soon', plural: 'training expiring soon', count: trainingExpiringSoon },
+    { singular: 'missed interview', plural: 'missed interviews', count: missedInterviewsDerivedCount },
+    { singular: 'PE due this week', plural: 'PE due this week', count: peDueThisWeek },
+    { singular: 'PIP due', plural: 'PIP due', count: pipDueCount },
+    { singular: 'survey overdue', plural: 'surveys overdue', count: surveyOverdueCount },
+    { singular: 'inquiry pending', plural: 'inquiries pending', count: inquiriesPendingCount },
+    { singular: 'urgent announcement', plural: 'urgent announcements', count: urgentAnnouncementsCount },
+    { singular: 'active offboarding', plural: 'active offboarding', count: offboardingActiveCount },
   ].filter((item) => item.count > 0), [
     requestsPending,
     draftJobsCount,
     preEmpPending,
     trainingExpiringSoon,
+    missedInterviewsDerivedCount,
     peDueThisWeek,
     pipDueCount,
     surveyOverdueCount,
@@ -517,56 +580,104 @@ export default function AdminDashboard() {
   const atsPipelineValue = stageCounts.applied;
   const stageMax = Math.max(1, ...Object.values(stageCounts));
 
-  const pendingActions = useMemo(() => [
-    {
-      title: 'Leave Request',
-      subtitle: `${requestsPending} pending approvals`,
-      count: requestsPending,
-      href: '/admin/requests',
-      icon: '🧾',
-      iconBg: 'bg-danger-bg',
-      urgent: false,
-    },
-    {
-      title: 'Draft Job Review',
-      subtitle: `${statsSafe.jobs?.draft || 0} draft openings`,
-      count: statsSafe.jobs?.draft || 0,
-      href: '/admin/jobs',
-      icon: '📋',
-      iconBg: 'bg-warning-bg',
-      urgent: false,
-    },
-    {
-      title: 'PIP Resolution Due',
-      subtitle: `${pipDueCount} due this week`,
-      count: pipDueCount,
-      href: '/admin/onboarding',
-      icon: '⚠️',
-      iconBg: 'bg-danger-bg',
-      urgent: true,
-      urgentTone: 'danger',
-    },
-    {
-      title: 'Pre-Emp Doc Approval',
-      subtitle: `${preEmpPending} pending document approvals`,
-      count: preEmpPending,
-      href: '/admin/pre-employment',
-      icon: '📄',
-      iconBg: 'bg-warning-bg',
-      urgent: true,
-      urgentTone: 'warning',
-    },
-    {
-      title: 'Survey Overdue',
-      subtitle: `${surveyOverdueCount} overdue survey items`,
-      count: surveyOverdueCount,
-      href: '/admin/onboarding',
-      icon: '📝',
-      iconBg: 'bg-warning-bg',
-      urgent: surveyOverdueCount > 0,
-      urgentTone: 'warning',
-    },
-  ], [requestsPending, statsSafe.jobs?.draft, pipDueCount, preEmpPending, surveyOverdueCount]);
+  const pendingActionsData = useMemo(() => {
+    // --- Tier 1 counts ---
+    // Use local derived count directly — statsSafe.requests?.pending may be 0 from API
+    const pendingRequestsCount = requestsPending;
+    // Use local derived count — expired trainings from normalTraining
+    const expiredTrainingsCount = expired;
+    const missedInterviewsCandidates = [
+      toNumber(statsSafe?.interviews?.missed),
+      toNumber(statsSafe?.interviews?.missedCount),
+      toNumber(statsSafe?.missedInterviews),
+      toNumber(statsSafe?.interviews?.missedCandidates?.length),
+      toNumber(missedInterviewsDerivedCount),
+    ].filter((value) => value !== null);
+    const missedInterviewsCount = missedInterviewsCandidates.length > 0
+      ? Math.max(...missedInterviewsCandidates)
+      : 0;
+
+    // --- Tier 2 counts ---
+    // Use local derived count — inquiries filtered by status
+    const unreadInquiriesCount = inquiriesPendingCount;
+    // Derive overdue offboarding: non-completed with exitInterview.lastDay in the past
+    const overdueOffboardingCount = offboardingData.filter((item) => {
+      const status = String(item?.status || '').toLowerCase();
+      if (status === 'completed') return false;
+      const lastDay = item?.exitInterview?.lastDay
+        || item?.lastDay
+        || item?.lastWorkingDay
+        || item?.endDate;
+      if (!lastDay) return false;
+      return new Date(lastDay) < now;
+    }).length;
+    const normalPreEmpInProgress = normalPreEmp.filter(
+      (r) => r._overallStatus === 'in-progress' || r._overallStatus === 'in_progress',
+    ).length;
+    const normalPreEmpNotStarted = normalPreEmp.filter(
+      (r) => r._overallStatus === 'not-started' || r._overallStatus === 'not_started' || r._overallStatus === 'pending',
+    ).length;
+    const preEmploymentCount = Math.max(
+      normalPreEmpInProgress + normalPreEmpNotStarted,
+      preEmpPending,
+    );
+
+    // --- Tier 3 counts ---
+    // TODO: wire statsSafe?.pendingLeaves when API exposes it
+    const leaveRequestsCount = statsSafe?.pendingLeaves ?? 0;
+    // draftJobsCount, activePIPs, surveyOverdueCount already computed above
+
+    // --- Subtitles ---
+    const urgentReqCount = statsSafe?.urgentRequests;
+    const pendingRequestsSubtitle = urgentReqCount != null
+      ? `Includes ${urgentReqCount} urgent reports`
+      : pendingRequestTypes.length === 1
+        ? `${pendingRequestTypes[0].charAt(0).toUpperCase()}${pendingRequestTypes[0].slice(1)} request awaiting approval`
+        : pendingRequestTypes.length > 1
+          ? 'Multiple request types awaiting approval'
+          : 'Pending request awaiting approval';
+
+    const missedCandidateName =
+      statsSafe?.interviews?.missedCandidates?.[0]?.name ||
+      missedInterviewsRows?.[0]?.applicantId?.fullName ||
+      missedInterviewsRows?.[0]?.applicantId?.email;
+    const missedInterviewsSubtitle = missedCandidateName
+      ? `Last: ${missedCandidateName}`
+      : 'Needs immediate rescheduling';
+
+    const preEmpSubtitle = normalPreEmpInProgress > 0 && normalPreEmpNotStarted > 0
+      ? `${normalPreEmpInProgress} in progress, ${normalPreEmpNotStarted} not started`
+      : normalPreEmpInProgress > 0
+        ? `${normalPreEmpInProgress} in progress`
+        : normalPreEmpNotStarted > 0
+          ? `${normalPreEmpNotStarted} not started`
+          : `${preEmpPending} pending review`;
+
+    return {
+      pendingRequestsCount,
+      expiredTrainingsCount,
+      missedInterviewsCount,
+      unreadInquiriesCount,
+      overdueOffboardingCount,
+      preEmploymentCount,
+      leaveRequestsCount,
+      draftJobsCount,
+      activePipsCount: activePIPs,
+      surveysOverdueCount: surveyOverdueCount,
+      subtitles: {
+        pendingRequests: pendingRequestsSubtitle,
+        expiredTrainings: 'Certifications past expiry date',
+        missedInterviews: missedInterviewsSubtitle,
+        unreadInquiries: 'From public contact form',
+        overdueOffboarding: 'Clearance checklists stalled',
+        preEmployment: preEmpSubtitle,
+      },
+    };
+  }, [
+    statsSafe, requestsPending, pendingRequestTypes, expired, inquiriesPendingCount,
+    offboardingData, normalPreEmp, preEmpPending, activePIPs, surveyOverdueCount, draftJobsCount,
+    missedInterviewsDerivedCount, missedInterviewsRows,
+  ]);
 
   const recentApps = statsSafe.recentApplications || [];
   const onboardingPhases = [
@@ -687,7 +798,7 @@ export default function AdminDashboard() {
     .slice(0, 20), [normalTraining]);
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="min-h-full w-full px-6 py-5 flex flex-col gap-4 bg-gray-50">
       {error ? (
         <div className="bg-danger-bg border border-danger-border text-danger-text rounded-lg px-4 py-2 text-xs">
           {error}
@@ -710,7 +821,7 @@ export default function AdminDashboard() {
       {urgentTotal > 0 ? (
         <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 text-[11px] text-warning-text">
           <span className="font-semibold">{urgentTotal} items need your attention</span>
-          <span className="ml-1">- {urgentItems.map((item) => `${item.count} ${item.label}`).join(' · ')}</span>
+          <span className="ml-1">- {urgentItems.map((item) => `${item.count} ${item.count === 1 ? item.singular : item.plural}`).join(' · ')}</span>
         </div>
       ) : null}
 
@@ -853,35 +964,16 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <Card elevation="sm" className="rounded-xl xl:col-span-4">
           <div className="flex items-center gap-2 mb-3">
-            <span className="text-[13px]">⚡</span>
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#185FA5" strokeWidth="2">
+              <path d="M8 1v6l4 2" strokeLinecap="round" />
+              <circle cx="8" cy="8" r="7" />
+            </svg>
             <p className="text-[11px] font-bold uppercase tracking-wider text-brand-primary">Pending Actions</p>
           </div>
           {isLoading ? (
             <div className="h-32 flex items-center justify-center"><LoadingSpinner size="sm" /></div>
           ) : (
-            <div className="space-y-2">
-              {pendingActions.map((a) => {
-                const urgentClass = a.urgent
-                  ? a.urgentTone === 'danger'
-                    ? 'border-danger-border'
-                    : 'border-warning-border'
-                  : 'border-gray-100';
-                return (
-                  <Link
-                    key={a.title}
-                    to={a.href}
-                    className={`flex items-center gap-3 rounded-lg border bg-gray-50 px-3 py-2 ${urgentClass}`}
-                  >
-                    <span className={`w-7 h-7 rounded-md inline-flex items-center justify-center ${a.iconBg}`}>{a.icon}</span>
-                    <span className="flex-1 min-w-0">
-                      <p className="text-[12px] font-medium text-brand-primary truncate">{a.title}</p>
-                      <p className="text-[10px] text-gray-500 truncate">{a.subtitle}</p>
-                    </span>
-                    <span className="text-gray-400">›</span>
-                  </Link>
-                );
-              })}
-            </div>
+            <PendingActionsCard data={pendingActionsData} isLoading={isLoading} />
           )}
         </Card>
 
