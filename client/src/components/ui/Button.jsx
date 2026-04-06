@@ -1,38 +1,24 @@
 import React from 'react';
 
-function SpinnerIcon() {
-  return (
-    <svg
-      className="animate-spin"
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-    >
-      {/* Track circle */}
-      <circle
-        cx="8"
-        cy="8"
-        r="6"
-        stroke="currentColor"
-        strokeOpacity="0.25"
-        strokeWidth="2"
-      />
-      {/* Animated arc */}
-      <circle
-        cx="8"
-        cy="8"
-        r="6"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeDasharray="37.7"
-        strokeDashoffset="28"
-      />
-    </svg>
-  );
-}
+const Spinner = () => (
+  <svg className="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24" fill="none">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/>
+  </svg>
+);
+
+const variants = {
+  primary:   'bg-brand-accent text-white border border-brand-accent hover:bg-brand-primary active:scale-[0.98]',
+  secondary: 'bg-white text-gray-800 border border-gray-300 hover:bg-gray-50 active:scale-[0.98]',
+  danger:    'bg-danger-solid text-white border border-danger-solid hover:brightness-95 active:scale-[0.98]',
+  ghost:     'bg-transparent text-gray-700 border border-transparent hover:bg-gray-100 active:scale-[0.98]',
+};
+
+const sizes = {
+  sm: 'h-7 px-3 text-xs font-semibold rounded-md',
+  md: 'h-9 px-4 text-sm font-semibold rounded-md',
+  lg: 'h-10 px-6 text-base font-semibold rounded-lg',
+};
 
 export default function Button({
   children,
@@ -42,44 +28,37 @@ export default function Button({
   size = 'md',
   isDisabled = false,
   isLoading = false,
+  leftIcon = null,
+  rightIcon = null,
   className = '',
   ...props
 }) {
-  const variants = {
-    primary:   'bg-brand-accent text-white border border-brand-accent hover:bg-brand-accent-dark',
-    secondary: 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50',
-    danger:    'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100',
-    ghost:     'bg-transparent text-gray-500 border border-transparent hover:bg-gray-50',
-    outline:   'bg-transparent text-brand-accent border border-brand-accent hover:bg-brand-accent/5',
+  const handleClick = (e) => {
+    if (isLoading || isDisabled) return;
+    onClick?.(e);
   };
-
-  const sizes = {
-    sm: 'h-7 px-3 text-xs font-semibold',
-    md: 'h-[34px] px-4 text-sm font-semibold',
-    lg: 'h-10 px-6 text-base font-semibold',
-  };
-
-  const disabledClasses = isDisabled
-    ? 'opacity-50 cursor-not-allowed pointer-events-none'
-    : '';
 
   return (
     <button
       type={type}
-      onClick={isLoading ? undefined : onClick}
+      onClick={handleClick}
       disabled={isDisabled || isLoading}
-      className={`
-        ${variants[variant] ?? variants.primary}
-        ${sizes[size] ?? sizes.md}
-        rounded-lg transition-all active:scale-[0.98]
-        inline-flex items-center gap-2 leading-none
-        ${disabledClasses}
-        ${className}
-      `.trim()}
+      aria-disabled={isDisabled ? 'true' : undefined}
+      aria-busy={isLoading ? 'true' : undefined}
+      className={[
+        variants[variant] ?? variants.primary,
+        sizes[size] ?? sizes.md,
+        'inline-flex items-center justify-center gap-2 leading-none whitespace-nowrap transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1',
+        'shadow-sm',
+        (isDisabled || isLoading) ? 'cursor-not-allowed opacity-50 shadow-none' : '',
+        className,
+      ].join(' ')}
       {...props}
     >
-      {isLoading ? <SpinnerIcon /> : null}
+      {isLoading ? <Spinner /> : leftIcon}
       {children}
+      {!isLoading && rightIcon}
     </button>
   );
 }

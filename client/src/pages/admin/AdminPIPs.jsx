@@ -1,5 +1,5 @@
 import React from 'react';
-import { Table, StatusBadge, PageHeader, LoadingSpinner } from '../../components/ui';
+import { Table, Badge, PageHeader, LoadingSpinner } from '../../components/ui';
 import api from '../../lib/api.js';
 
 const columns = [
@@ -29,8 +29,8 @@ const columns = [
     label: 'Status',
     render: row => (
       row.pip?.active
-        ? <StatusBadge status="active" label="Active" />
-        : <StatusBadge status="pending" label="—" />
+        ? <Badge status="active" label="Active" />
+        : <Badge status="pending" label="—" />
     ),
   },
   {
@@ -63,8 +63,8 @@ export default function AdminPIPs() {
   }, []);
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <PageHeader title="Active PIPs" subtitle="Employees currently on a Performance Improvement Plan." />
+    <div className="p-8">
+      <PageHeader title="Active PIPs" />
       {loading ? (
         <LoadingSpinner />
       ) : error ? (

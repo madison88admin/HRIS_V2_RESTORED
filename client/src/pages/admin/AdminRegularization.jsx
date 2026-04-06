@@ -1,5 +1,5 @@
 import React from 'react';
-import { Table, StatusBadge, PageHeader, LoadingSpinner } from '../../components/ui';
+import { Table, Badge, PageHeader, LoadingSpinner } from '../../components/ui';
 import api from '../../lib/api.js';
 
 const columns = [
@@ -42,8 +42,8 @@ const columns = [
     label: 'Status',
     render: row => (
       row.employmentStatus === 'regular'
-        ? <StatusBadge status="active" label="Regularized" />
-        : <StatusBadge status="pending" label="Pending" />
+        ? <Badge status="active" label="Regularized" />
+        : <Badge status="pending" label="Pending" />
     ),
   },
 ];
@@ -71,8 +71,8 @@ export default function AdminRegularization() {
   }, []);
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <PageHeader title="Regularization" subtitle="Track employees pending or completed regularization." />
+    <div className="p-8">
+      <PageHeader title="Regularization" />
       {loading ? (
         <LoadingSpinner />
       ) : error ? (

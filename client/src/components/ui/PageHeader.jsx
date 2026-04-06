@@ -1,68 +1,28 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 
-export default function PageHeader({
-  title,
-  subtitle,
-  breadcrumb,
-  tabs,
-  activeTab,
-  onTabChange,
-  action,
-}) {
+export default function PageHeader({ title, subtitle, action = null, breadcrumb = null }) {
   return (
-    <div className="border-b border-gray-200 pb-4 mb-4">
-      {/* Breadcrumb */}
-      {breadcrumb && breadcrumb.length > 0 && (
-        <nav className="flex items-center gap-1 mb-1.5">
-          {breadcrumb.map((crumb, idx) => (
-            <React.Fragment key={idx}>
-              {idx > 0 && (
-                <span className="text-xs text-gray-400 select-none">›</span>
-              )}
-              <span
-                className={`text-xs ${
-                  idx === breadcrumb.length - 1
-                    ? 'text-gray-600'
-                    : 'text-gray-400'
-                }`}
-              >
-                {crumb}
-              </span>
+    <div className="mb-6 pb-4 border-b border-gray-100">
+      {breadcrumb && (
+        <nav className="flex items-center gap-1 text-xs text-gray-400 mb-1">
+          {breadcrumb.map((crumb, i) => (
+            <React.Fragment key={i}>
+              {i > 0 && <span>/</span>}
+              {crumb.href
+                ? <Link to={crumb.href} className="hover:text-brand-accent">{crumb.label}</Link>
+                : <span className="text-gray-600">{crumb.label}</span>}
             </React.Fragment>
           ))}
         </nav>
       )}
-
-      {/* Title row */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-brand-primary">{title}</h1>
-          {subtitle && (
-            <p className="text-sm text-gray-500 mt-0.5">{subtitle}</p>
-          )}
+          <h1 className="text-2xl font-bold text-brand-primary">{title}</h1>
+          {subtitle && <p className="text-sm text-gray-500 mt-1">{subtitle}</p>}
         </div>
-        {action && <div className="flex-shrink-0">{action}</div>}
+        {action && <div className="flex items-center gap-2">{action}</div>}
       </div>
-
-      {/* Tab bar */}
-      {tabs && tabs.length > 0 && (
-        <div className="flex items-center gap-1 mt-3">
-          {tabs.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => onTabChange?.(tab.value)}
-              className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${
-                activeTab === tab.value
-                  ? 'bg-brand-accent text-white'
-                  : 'text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

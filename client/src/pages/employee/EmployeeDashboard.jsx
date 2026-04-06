@@ -89,7 +89,7 @@ export default function EmployeeDashboard() {
       <PageHeader title="Dashboard" subtitle="Here's your workspace overview" />
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text">
           {error}
         </div>
       ) : null}
@@ -122,36 +122,36 @@ export default function EmployeeDashboard() {
         <div className="lg:col-span-2 grid grid-cols-2 gap-4">
           <button
             onClick={() => navigate('/employee/profile')}
-            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-blue-500 hover:shadow-md transition-all text-left"
+            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-brand-accent hover:shadow-md transition-all text-left"
           >
-            <User className="text-blue-600 mb-2" size={24} />
+            <User className="text-brand-accent mb-2" size={24} />
             <h3 className="font-semibold text-gray-900">Edit Profile</h3>
             <p className="text-sm text-gray-500 mt-1">Update your information</p>
           </button>
 
           <button
             onClick={() => navigate('/employee/contact-hr')}
-            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-blue-500 hover:shadow-md transition-all text-left"
+            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-brand-accent hover:shadow-md transition-all text-left"
           >
-            <Briefcase className="text-blue-600 mb-2" size={24} />
+            <Briefcase className="text-brand-accent mb-2" size={24} />
             <h3 className="font-semibold text-gray-900">Submit Request</h3>
             <p className="text-sm text-gray-500 mt-1">Meeting or talent request</p>
           </button>
 
           <button
             onClick={() => navigate('/')}
-            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-blue-500 hover:shadow-md transition-all text-left"
+            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-brand-accent hover:shadow-md transition-all text-left"
           >
-            <Briefcase className="text-blue-600 mb-2" size={24} />
+            <Briefcase className="text-brand-accent mb-2" size={24} />
             <h3 className="font-semibold text-gray-900">Browse Jobs</h3>
             <p className="text-sm text-gray-500 mt-1">View open positions</p>
           </button>
 
           <button
             onClick={() => navigate('/employee/contact-hr')}
-            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-blue-500 hover:shadow-md transition-all text-left"
+            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-brand-accent hover:shadow-md transition-all text-left"
           >
-            <Clock className="text-blue-600 mb-2" size={24} />
+            <Clock className="text-brand-accent mb-2" size={24} />
             <h3 className="font-semibold text-gray-900">Contact HR</h3>
             <p className="text-sm text-gray-500 mt-1">Get HR support</p>
           </button>

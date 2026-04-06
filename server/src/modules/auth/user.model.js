@@ -315,5 +315,9 @@ userSchema.methods.comparePassword = async function comparePassword(plainPasswor
   return bcryptjs.compare(plainPassword, this.password);
 };
 
+userSchema.index({ role: 1, onboardingStatus: 1 });
+userSchema.index({ role: 1, department: 1 });
+userSchema.index({ role: 1, createdAt: -1 });
+
 export default mongoose.model('User', userSchema);
        

@@ -442,36 +442,80 @@ export const getOnboardingOverview = async (query = {}) => {
     const filter = buildOnboardingFilter({ status, department, search });
     const { skip, limit: pageLimit, page: currentPage } = paginate(page, limit);
 
-    const [rows, total] = await Promise.all([
-      User.find(filter)
-        .select(
-          '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName email department positionTitle onboardingStatus onboardingChecklist dateOfEmployment createdAt'
-        )
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(pageLimit)
-        .lean(),
+    const [aggregateRows, total] = await Promise.all([
+      User.aggregate([
+        { $match: filter },
+        { $sort: { createdAt: -1 } },
+        { $skip: skip },
+        { $limit: pageLimit },
+        {
+          $lookup: {
+            from: 'preemployments',
+            localField: '_id',
+            foreignField: 'userId',
+            as: 'preEmp',
+            pipeline: [{ $project: { overallStatus: 1 } }],
+          },
+        },
+        {
+          $addFields: {
+            preEmploymentStatus: {
+              $ifNull: [{ $arrayElemAt: ['$preEmp.overallStatus', 0] }, 'not-started'],
+            },
+            checklistTotal: { $size: { $ifNull: ['$onboardingChecklist', []] } },
+            checklistCompleted: {
+              $size: {
+                $filter: {
+                  input: { $ifNull: ['$onboardingChecklist', []] },
+                  as: 'item',
+                  cond: { $eq: ['$$item.status', 'completed'] },
+                },
+              },
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 1,
+            'personalInfo.firstName': 1,
+            'personalInfo.lastName': 1,
+            'personalInfo.fullName': 1,
+            email: 1,
+            department: 1,
+            positionTitle: 1,
+            onboardingStatus: 1,
+            onboardingPhase: 1,
+            dateOfEmployment: 1,
+            createdAt: 1,
+            onboardingChecklist: 1,
+            preEmploymentStatus: 1,
+            checklistTotal: 1,
+            checklistCompleted: 1,
+          },
+        },
+      ]),
       User.countDocuments(filter),
     ]);
 
-    // Fetch pre-employment statuses in one query to avoid N+1 database lookups
-    const preEmploymentRows = await PreEmployment.find({
-      userId: { $in: rows.map((row) => row._id) },
-    })
-      .select('userId overallStatus')
-      .lean();
-
-    const preEmploymentMap = new Map(
-      preEmploymentRows.map((item) => [item.userId.toString(), item.overallStatus])
-    );
+    const rows = aggregateRows;
 
     const employees = rows.map((row) => {
-      const preEmploymentStatus = preEmploymentMap.get(row._id.toString()) || 'not-started';
+      const preEmploymentStatus = row.preEmploymentStatus || 'not-started';
       const preEmploymentApproved = preEmploymentStatus === 'approved';
       const checklist = Array.isArray(row.onboardingChecklist) ? row.onboardingChecklist : [];
       const startDate = resolveEmploymentStartDate(row);
       const now = Date.now();
       const checklistWithDueMeta = checklist.map((item) => {
+        if (item?.status === 'completed') {
+          return {
+            ...item,
+            dueDate: null,
+            dueInDaysRemaining: null,
+            dueLabel: 'Completed',
+            isTenureBlocked: false,
+          };
+        }
+
         const dueDays = Number.isFinite(item?.dueInDays) ? item.dueInDays : 0;
         let dueDate = null;
         let dueInDaysRemaining = null;
@@ -504,8 +548,8 @@ export const getOnboardingOverview = async (query = {}) => {
       });
 
       const currentPhase = deriveCurrentPhase(checklist);
-      const totalChecklistItems = checklist.length;
-      const completedChecklistItems = checklist.filter((item) => item.status === 'completed').length;
+      const totalChecklistItems = row.checklistTotal ?? checklist.length;
+      const completedChecklistItems = row.checklistCompleted ?? checklist.filter((item) => item.status === 'completed').length;
       const completionPercent = totalChecklistItems > 0
         ? Math.round((completedChecklistItems / totalChecklistItems) * 100)
         : 0;

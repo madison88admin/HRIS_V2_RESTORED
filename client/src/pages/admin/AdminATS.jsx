@@ -342,6 +342,24 @@ export default function ATS() {
         <PageHeader
           title="ATS Dashboard"
           subtitle="Manage applicants, track pipeline health, and drive hiring decisions"
+          action={
+            <div className="flex items-center gap-2">
+              <div className="flex border border-gray-200 rounded-lg overflow-hidden">
+                <button
+                  onClick={() => setViewMode('pipeline')}
+                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${viewMode === 'pipeline' ? 'bg-brand-accent text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                >
+                  Board
+                </button>
+                <button
+                  onClick={() => setViewMode('table')}
+                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${viewMode === 'table' ? 'bg-brand-accent text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                >
+                  Table
+                </button>
+              </div>
+            </div>
+          }
         />
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 overflow-hidden">
@@ -354,7 +372,7 @@ export default function ATS() {
           ].map((stat) => (
             <div key={stat.label} className="bg-white border border-gray-200 rounded-lg p-4">
               <p className="text-[11px] uppercase tracking-wide text-slate-500 mb-1">{stat.label}</p>
-              <p className="text-[#223B5B] font-bold text-2xl">{stat.value}</p>
+              <p className="text-brand-primary font-bold text-2xl">{stat.value}</p>
             </div>
           ))}
         </div>
@@ -412,7 +430,7 @@ export default function ATS() {
 
         {errorMessage ? (
           <Card className="border border-red-200 bg-red-50">
-            <p className="text-red-700 text-sm">{errorMessage}</p>
+            <p className="text-danger-text text-sm">{errorMessage}</p>
           </Card>
         ) : null}
 
@@ -456,7 +474,7 @@ export default function ATS() {
                             ].join(' ')}
                           >
                             <div className="flex items-center gap-2 mb-2">
-                              <div className="w-7 h-7 rounded-full bg-[#223B5B] text-white flex items-center justify-center text-[10px] font-bold flex-shrink-0">
+                              <div className="w-7 h-7 rounded-full bg-brand-primary text-white flex items-center justify-center text-[10px] font-bold flex-shrink-0">
                                 {initials}
                               </div>
                               <div className="min-w-0">
@@ -464,7 +482,7 @@ export default function ATS() {
                                 <p className="text-[10px] text-slate-400 truncate">{email}</p>
                               </div>
                             </div>
-                            <p className="inline-flex max-w-full items-center rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-[#223B5B] truncate mb-2 border border-slate-200">{getJobTitle(app.jobId)}</p>
+                            <p className="inline-flex max-w-full items-center rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-brand-primary truncate mb-2 border border-slate-200">{getJobTitle(app.jobId)}</p>
                             <p className="text-[10px] text-slate-400">
                               {app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'N/A'}
                             </p>
@@ -540,7 +558,7 @@ export default function ATS() {
                         </div>
                         <div className="col-span-2 flex items-center gap-2">
                           {app.resumeUrl ? (
-                            <a href={app.resumeUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-xs text-blue-600 hover:underline">View</a>
+                            <a href={app.resumeUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-xs text-brand-accent hover:underline">View</a>
                           ) : (
                             <span className="text-xs text-slate-400">None</span>
                           )}
@@ -580,7 +598,7 @@ export default function ATS() {
 
             {sidebarOpen && selectedApp ? (
               <div className="w-72 flex-shrink-0 bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-3 bg-[#223B5B] text-white">
+                <div className="flex items-center justify-between px-4 py-3 bg-brand-primary text-white">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold truncate">{selectedApp.fullName || 'Unknown'}</p>
                     <p className="text-xs text-white/60 truncate">{selectedApp.email}</p>
@@ -668,7 +686,7 @@ export default function ATS() {
             {STAGES.map((stage) => (
               <Card key={stage} className="border border-slate-200 shadow-sm">
                 <p className="text-[11px] uppercase tracking-wide text-slate-500">{stage}</p>
-                <p className="text-3xl font-bold text-[#223B5B] mt-1">{stageCounts[stage] || 0}</p>
+                <p className="text-3xl font-bold text-brand-primary mt-1">{stageCounts[stage] || 0}</p>
                 <div className="mt-3">
                   <StatusBadge
                     status={getStageBadgeStatus(stage)}
@@ -706,7 +724,7 @@ export default function ATS() {
                         href={selectedApp.resumeUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-xs text-blue-600 underline"
+                        className="text-xs text-brand-accent underline"
                       >
                         View Resume
                       </a>

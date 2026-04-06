@@ -8,6 +8,7 @@ import {
   createNotification,
   createBulkNotifications,
 } from '../notifications/notification.service.js';
+import { getCache, setCache } from '../../utils/cache.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -86,7 +87,7 @@ export const createApplicationController = async (req, res) => {
       if (adminIds.length > 0) {
         await createBulkNotifications(
           adminIds,
-          'new_application',
+          'application_received',
           'New Application Received',
           `${application.fullName} applied for ${application.jobId?.title || 'a position'}`,
           '/admin/applicants'
@@ -205,6 +206,10 @@ export const submitApplicationController = async (req, res, next) => {
 // GET /api/applications — Get all applications (admin only)
 export const getApplicationsController = async (req, res, next) => {
   try {
+    const cacheKey = `applications:admin:all:${JSON.stringify(req.query)}`;
+    const cached = getCache(cacheKey);
+    if (cached) return res.status(200).json(cached);
+
     const { jobId, stage, search, email, page = 1, limit = 20 } = req.query;
 
     const filters = {};
@@ -218,11 +223,14 @@ export const getApplicationsController = async (req, res, next) => {
       limit: parseInt(limit),
     });
 
-    res.status(200).json({
+    const responseData = {
       success: true,
       count: result.data.length,
       ...result,
-    });
+    };
+
+    setCache(cacheKey, responseData, 60);
+    res.status(200).json(responseData);
   } catch (error) {
     next(error);
   }

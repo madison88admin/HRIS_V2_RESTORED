@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Download } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
@@ -224,13 +224,22 @@ export default function AdminPerformance() {
     }
   };
 
+  const getStepStatus = (currentStatus, stepKey) => {
+    const order = ['self-rating', 'supervisor-rating', 'completed', 'acknowledged'];
+    const currentIdx = order.indexOf(currentStatus);
+    const stepIdx = order.indexOf(stepKey === 'acknowledged' ? 'acknowledged' : stepKey);
+    if (currentStatus === stepKey) return 'current';
+    if (currentIdx > stepIdx) return 'completed';
+    return 'upcoming';
+  };
+
   const columns = [
     {
       key: 'employee',
       label: 'Employee',
       render: (row) => (
         <div>
-          <div className="text-[13px] font-medium text-[#1a3a5c]">
+          <div className="text-[13px] font-medium text-brand-primary">
             {row.employeeId?.personalInfo?.fullName ??
               row.employeeId?.email ??
               '—'}
@@ -256,7 +265,7 @@ export default function AdminPerformance() {
       label: 'Score',
       render: (row) =>
         row.totalScore != null ? (
-          <span className="font-medium text-[#1a3a5c]">
+          <span className="font-medium text-brand-primary">
             {row.totalScore}
             <span className="text-[11px] text-gray-400 font-normal ml-1">
               ({row.overallRating})
@@ -440,7 +449,7 @@ export default function AdminPerformance() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, employeeId: e.target.value })
               }
-              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               <option value="">Select employee</option>
               {employees.map((emp) => (
@@ -460,7 +469,7 @@ export default function AdminPerformance() {
               onChange={e => setCreateForm(f => ({
                 ...f, evaluatorId: e.target.value
               }))}
-              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             >
               <option value="">Select evaluator</option>
               {evaluators.map(ev => {
@@ -487,7 +496,7 @@ export default function AdminPerformance() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, evaluationType: e.target.value })
               }
-              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               <option value="1st-month">1st Month</option>
               <option value="3rd-month">3rd Month</option>
@@ -507,7 +516,7 @@ export default function AdminPerformance() {
                 onChange={(e) =>
                   setCreateForm({ ...createForm, periodFrom: e.target.value })
                 }
-                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
               />
             </div>
 
@@ -521,7 +530,7 @@ export default function AdminPerformance() {
                 onChange={(e) =>
                   setCreateForm({ ...createForm, periodTo: e.target.value })
                 }
-                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
               />
             </div>
           </div>
@@ -557,6 +566,16 @@ export default function AdminPerformance() {
       >
         {selectedPE ? (
           <div className="space-y-5">
+            {/* PE Workflow Stepper */}
+            {(() => {
+              const peSteps = [
+                { key: 'self-rating', label: 'Self Rating', status: getStepStatus(selectedPE?.status, 'self-rating') },
+                { key: 'supervisor-rating', label: 'Supervisor Rating', status: getStepStatus(selectedPE?.status, 'supervisor-rating') },
+                { key: 'acknowledged', label: 'Acknowledged', status: getStepStatus(selectedPE?.status, 'acknowledged') },
+              ];
+              return <StepperProgress steps={peSteps} orientation="horizontal" />;
+            })()}
+
             {/* PE Info */}
             <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
               <div>
@@ -581,7 +600,7 @@ export default function AdminPerformance() {
             {selectedPE.status === 'supervisor-rating' ? (
               <div className="space-y-4">
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section A — Supervisor Rating
                   </h4>
 
@@ -593,7 +612,7 @@ export default function AdminPerformance() {
                         <div key={key}
                           className="border border-gray-200 rounded-lg overflow-hidden">
                           {/* Factor header */}
-                          <div className="bg-[#1a3a5c] px-4 py-2 flex items-center justify-between">
+                          <div className="bg-brand-primary px-4 py-2 flex items-center justify-between">
                             <div>
                               <p className="text-[12px] font-semibold text-white">
                                 {factor.label}
@@ -640,7 +659,7 @@ export default function AdminPerformance() {
                                         ...f, [key]: opt.score
                                       }))
                                     }
-                                    className="mt-0.5 flex-shrink-0 accent-[#185FA5]"
+                                    className="mt-0.5 flex-shrink-0 accent-brand-accent"
                                   />
                                   <div className="flex items-start gap-2 flex-1 min-w-0">
                                     <span
@@ -657,7 +676,7 @@ export default function AdminPerformance() {
                                       {opt.score} pts
                                     </span>
                                     <span className={`text-[12px] leading-snug ${
-                                      isSelected ? 'text-[#185FA5] font-medium' : 'text-gray-700'
+                                      isSelected ? 'text-brand-accent font-medium' : 'text-gray-700'
                                     }`}>
                                       {opt.text}
                                     </span>
@@ -671,7 +690,7 @@ export default function AdminPerformance() {
                     })}
 
                     {/* Live total */}
-                    <div className="bg-[#1a3a5c] rounded-lg px-4 py-3 flex items-center justify-between">
+                    <div className="bg-brand-primary rounded-lg px-4 py-3 flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-white">
                         Total Score
                       </span>
@@ -718,7 +737,7 @@ export default function AdminPerformance() {
 
                 {/* Sections B, C, D, E */}
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section B — Strengths & Superior Performance
                   </h4>
                   <textarea
@@ -727,12 +746,12 @@ export default function AdminPerformance() {
                       setSections({ ...sections, strengths: e.target.value })
                     }
                     placeholder="Describe strengths and superior performance..."
-                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                   />
                 </div>
 
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section C — Progress Achieved
                   </h4>
                   <textarea
@@ -741,12 +760,12 @@ export default function AdminPerformance() {
                       setSections({ ...sections, progress: e.target.value })
                     }
                     placeholder="Describe progress achieved..."
-                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                   />
                 </div>
 
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section D — Mistakes/Inefficiencies
                   </h4>
                   <textarea
@@ -755,12 +774,12 @@ export default function AdminPerformance() {
                       setSections({ ...sections, mistakes: e.target.value })
                     }
                     placeholder="Describe mistakes and inefficiencies..."
-                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                   />
                 </div>
 
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section E — Corrections/Goals
                   </h4>
                   <textarea
@@ -769,7 +788,7 @@ export default function AdminPerformance() {
                       setSections({ ...sections, corrections: e.target.value })
                     }
                     placeholder="Describe corrections and goals for next period..."
-                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                   />
                 </div>
 
@@ -795,14 +814,14 @@ export default function AdminPerformance() {
             {['completed', 'acknowledged'].includes(selectedPE.status) ? (
               <div className="space-y-4">
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Disposition
                   </h4>
                   <select
                     value={selectedPE.disposition ?? ''}
                     onChange={(e) => handleUpdateDisposition(e.target.value)}
                     disabled={updatingDisposition}
-                    className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5] disabled:opacity-50"
+                    className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent disabled:opacity-50"
                   >
                     <option value="">No disposition set</option>
                     <option value="fail">Fail</option>
@@ -813,7 +832,7 @@ export default function AdminPerformance() {
 
                 {/* Read-only Scores */}
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Evaluation Scores
                   </h4>
                   <div className="space-y-2 bg-gray-50 rounded-lg p-3">
@@ -827,7 +846,7 @@ export default function AdminPerformance() {
                           <span className="text-[13px] text-gray-700">
                             {f.label}
                           </span>
-                          <div className="text-[13px] font-medium text-[#1a3a5c]">
+                          <div className="text-[13px] font-medium text-brand-primary">
                             {s?.self ?? '—'} / {s?.supervisor ?? '—'}{' '}
                             <span className="text-[11px] text-gray-500 font-normal">
                               (max {f.max})
@@ -843,7 +862,7 @@ export default function AdminPerformance() {
                       <span className="text-[13px] font-medium text-green-800">
                         Total Score
                       </span>
-                      <span className="text-[16px] font-bold text-green-700">
+                      <span className="text-[16px] font-bold text-success-text">
                         {selectedPE.totalScore ?? '—'}{' '}
                         <span className="text-[13px]">
                           ({selectedPE.overallRating ?? '—'})
@@ -856,7 +875,7 @@ export default function AdminPerformance() {
                 {/* Sections display */}
                 {selectedPE.strengths ? (
                   <div>
-                    <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-2">
+                    <h4 className="text-[13px] font-semibold text-brand-primary mb-2">
                       Section B — Strengths
                     </h4>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap">
@@ -891,11 +910,11 @@ export default function AdminPerformance() {
             <div className="sticky top-0 bg-white border-b border-gray-200 px-5 py-4 flex items-center justify-between z-10">
               <div className="flex items-start gap-3">
                 {/* Avatar initial */}
-                <div className="w-9 h-9 rounded-full bg-[#1a3a5c] flex items-center justify-center flex-shrink-0 text-white text-[14px] font-bold">
+                <div className="w-9 h-9 rounded-full bg-brand-primary flex items-center justify-center flex-shrink-0 text-white text-[14px] font-bold">
                   {((selectedPE.employeeId?.personalInfo?.fullName ?? selectedPE.employeeId?.email ?? 'E').charAt(0)).toUpperCase()}
                 </div>
                 <div>
-                  <h2 className="text-[15px] font-semibold text-[#1a3a5c]">
+                  <h2 className="text-[15px] font-semibold text-brand-primary">
                     Employee Self-Rating
                   </h2>
                   <div className="flex items-center gap-2 mt-0.5">
@@ -903,7 +922,7 @@ export default function AdminPerformance() {
                       {selectedPE.employeeId?.personalInfo?.fullName ?? selectedPE.employeeId?.email ?? '—'}
                     </p>
                     <span className="text-gray-300">·</span>
-                    <span className="text-[11px] font-medium text-[#185FA5] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                    <span className="text-[11px] font-medium text-brand-accent bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
                       {selectedPE.evaluationType}
                     </span>
                     <span className="text-gray-300">·</span>
@@ -948,7 +967,7 @@ export default function AdminPerformance() {
                           }}
                         >
                           <div>
-                            <p className="text-[13px] font-semibold text-[#1a3a5c]">
+                            <p className="text-[13px] font-semibold text-brand-primary">
                               {factor.label}
                             </p>
                             <p className="text-[11px] text-gray-500 mt-0.5">
@@ -1018,7 +1037,7 @@ export default function AdminPerformance() {
                   {/* Overall employee comment */}
                   {selectedPE.employeeComment ? (
                     <div className="rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-                      <div className="bg-[#1a3a5c] px-4 py-3">
+                      <div className="bg-brand-primary px-4 py-3">
                         <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-200">
                           Overall Employee Comment
                         </p>

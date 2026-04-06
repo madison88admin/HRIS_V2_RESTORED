@@ -1,73 +1,109 @@
-export default function StatusBadge({ status, label: labelProp, size = 'md' }) {
-  const styles = {
-    // Employee statuses
-    active:         { pill: 'bg-green-50 text-green-700 border-green-200',   dot: 'bg-green-500' },
-    inactive:       { pill: 'bg-red-50 text-red-700 border-red-200',         dot: 'bg-red-500' },
-    'on-leave':     { pill: 'bg-amber-50 text-amber-700 border-amber-200',   dot: 'bg-amber-500' },
-    terminated:     { pill: 'bg-gray-100 text-gray-500 border-gray-200',     dot: 'bg-gray-400' },
-    // ATS stages
-    applied:        { pill: 'bg-blue-50 text-blue-700 border-blue-200',      dot: 'bg-blue-500' },
-    screening:      { pill: 'bg-amber-50 text-amber-700 border-amber-200',   dot: 'bg-amber-500' },
-    interview:      { pill: 'bg-purple-50 text-purple-700 border-purple-200',dot: 'bg-purple-500' },
-    offer:          { pill: 'bg-green-50 text-green-700 border-green-200',   dot: 'bg-green-500' },
-    hired:          { pill: 'bg-green-100 text-green-800 border-green-300 ring-1 ring-green-300', dot: 'bg-green-500' },
-    rejected:       { pill: 'bg-red-100 text-red-700 border-red-300 ring-1 ring-red-300',         dot: 'bg-red-500' },
-    // Job & Draft statuses
-    draft:          { pill: 'bg-gray-100 text-gray-500 border-gray-200',     dot: 'bg-gray-400' },
-    open:           { pill: 'bg-green-50 text-green-700 border-green-200',   dot: 'bg-green-500' },
-    closed:         { pill: 'bg-red-50 text-red-700 border-red-200',         dot: 'bg-red-500' },
-    paused:         { pill: 'bg-amber-50 text-amber-700 border-amber-200',   dot: 'bg-amber-500' },
-    // Performance Evaluation statuses
-    'self-rating':        { pill: 'bg-amber-50 text-amber-700 border-amber-200',   dot: 'bg-amber-500' },
-    'supervisor-rating':  { pill: 'bg-blue-50 text-blue-700 border-blue-200',      dot: 'bg-blue-500' },
-    acknowledged:         { pill: 'bg-purple-50 text-purple-700 border-purple-200',dot: 'bg-purple-500' },
-    // Performance Evaluation dispositions
-    fail:           { pill: 'bg-red-50 text-red-700 border-red-200',         dot: 'bg-red-500' },
-    'next-pe':      { pill: 'bg-amber-50 text-amber-700 border-amber-200',   dot: 'bg-amber-500' },
-    regularize:     { pill: 'bg-green-50 text-green-700 border-green-200',   dot: 'bg-green-500' },
-    // General
-    pending:        { pill: 'bg-amber-50 text-amber-700 border-amber-200',   dot: 'bg-amber-500' },
-    approved:       { pill: 'bg-green-50 text-green-700 border-green-200',   dot: 'bg-green-500' },
-    completed:      { pill: 'bg-green-50 text-green-700 border-green-200',   dot: 'bg-green-500' },
-    cancelled:      { pill: 'bg-red-50 text-red-700 border-red-200',         dot: 'bg-red-500' },
-    'not-started':  { pill: 'bg-gray-100 text-gray-500 border-gray-200',     dot: 'bg-gray-400' },
-    // Priority
-    urgent:         { pill: 'bg-red-50 text-red-700 border-red-200',         dot: 'bg-red-500' },
-    high:           { pill: 'bg-orange-50 text-orange-700 border-orange-200',dot: 'bg-orange-500' },
-    normal:         { pill: 'bg-blue-50 text-blue-700 border-blue-200',      dot: 'bg-blue-500' },
-    low:            { pill: 'bg-gray-100 text-gray-500 border-gray-200',     dot: 'bg-gray-400' },
-    // Misc
-    overdue:        { pill: 'bg-red-50 text-red-700 border-red-200',         dot: 'bg-red-500' },
-    quiet:          { pill: 'bg-gray-100 text-gray-500 border-gray-200',     dot: 'bg-gray-400' },
-  };
+const styles = {
+  // Employee
+  active:           'bg-success-bg text-success-text border-success-border',
+  inactive:         'bg-danger-bg text-danger-text border-danger-border',
+  'on-leave':       'bg-warning-bg text-warning-text border-warning-border',
+  terminated:       'bg-gray-100 text-gray-500 border-gray-200',
+  // ATS
+  applied:          'bg-info-bg text-info-text border-info-border',
+  screening:        'bg-warning-bg text-warning-text border-warning-border',
+  interview:        'bg-purple-50 text-purple-700 border-purple-200',
+  'pre-employment': 'bg-info-bg text-info-text border-info-border',
+  offer:            'bg-success-bg text-success-text border-success-border',
+  hired:            'bg-green-100 text-green-800 border-green-300',
+  rejected:         'bg-danger-bg text-danger-text border-danger-border',
+  // Job
+  draft:            'bg-gray-100 text-gray-500 border-gray-200',
+  open:             'bg-success-bg text-success-text border-success-border',
+  closed:           'bg-danger-bg text-danger-text border-danger-border',
+  paused:           'bg-warning-bg text-warning-text border-warning-border',
+  // PE statuses
+  'self-rating':        'bg-warning-bg text-warning-text border-warning-border',
+  'supervisor-rating':  'bg-info-bg text-info-text border-info-border',
+  acknowledged:         'bg-purple-50 text-purple-700 border-purple-200',
+  // PE dispositions
+  fail:             'bg-danger-bg text-danger-text border-danger-border',
+  'next-pe':        'bg-warning-bg text-warning-text border-warning-border',
+  regularize:       'bg-success-bg text-success-text border-success-border',
+  'regularize-pending': 'bg-info-bg text-info-text border-info-border',
+  // General
+  'in-progress':    'bg-info-bg text-info-text border-info-border',
+  pending:          'bg-warning-bg text-warning-text border-warning-border',
+  approved:         'bg-success-bg text-success-text border-success-border',
+  completed:        'bg-success-bg text-success-text border-success-border',
+  cancelled:        'bg-danger-bg text-danger-text border-danger-border',
+  'not-started':    'bg-gray-100 text-gray-500 border-gray-200',
+  // Priority
+  urgent:           'bg-danger-bg text-danger-text border-danger-border',
+  high:             'bg-orange-50 text-orange-700 border-orange-200',
+  normal:           'bg-info-bg text-info-text border-info-border',
+  low:              'bg-gray-100 text-gray-500 border-gray-200',
+  // Roles
+  admin:            'bg-purple-50 text-purple-700 border-purple-200',
+  'super-admin':    'bg-purple-100 text-purple-800 border-purple-300',
+  hr:               'bg-teal-50 text-teal-700 border-teal-200',
+  employee:         'bg-info-bg text-info-text border-info-border',
+  applicant:        'bg-gray-100 text-gray-600 border-gray-200',
+};
 
-  const labelMap = {
-    'on-leave':           'On leave',
-    'not-started':        'Not started',
-    'self-rating':        'Self rating',
-    'supervisor-rating':  'Supervisor rating',
-    'next-pe':            'Proceed to next PE',
-    regularize:           'For Regularization',
-    hired:                'Hired',
-    rejected:             'Rejected',
-  };
+const labels = {
+  active:           'Active',
+  inactive:         'Inactive',
+  'on-leave':       'On Leave',
+  terminated:       'Terminated',
+  applied:          'Applied',
+  screening:        'Screening',
+  interview:        'Interview',
+  'pre-employment': 'Pre-Employment',
+  offer:            'Offer',
+  hired:            'Hired',
+  rejected:         'Rejected',
+  draft:            'Draft',
+  open:             'Open',
+  closed:           'Closed',
+  paused:           'Paused',
+  pending:          'Pending',
+  approved:         'Approved',
+  completed:        'Completed',
+  cancelled:        'Cancelled',
+  'not-started':    'Not Started',
+  'in-progress':    'In Progress',
+  'self-rating':    'Self Rating',
+  'supervisor-rating': 'Supervisor Rating',
+  acknowledged:     'Acknowledged',
+  fail:             'Fail',
+  'next-pe':        'Proceed to Next PE',
+  regularize:       'For Regularization',
+  'regularize-pending': 'Regularize Pending',
+  urgent:           'Urgent',
+  high:             'High',
+  normal:           'Normal',
+  low:              'Low',
+  admin:            'Admin',
+  'super-admin':    'Super Admin',
+  hr:               'HR',
+  employee:         'Employee',
+  applicant:        'Applicant',
+};
 
+const sizes = {
+  sm: 'px-2 py-0.5 text-[10px]',
+  md: 'px-2.5 py-0.5 text-xs',
+};
+
+export default function StatusBadge({ status, dot = false, size = 'md' }) {
   const key = status?.toLowerCase?.() ?? '';
-  const config = styles[key];
-  const styleClass = config ? config.pill : 'bg-gray-100 text-gray-500 border-gray-200';
-  const dotClass   = config ? config.dot  : 'bg-gray-400';
-
-  const label = labelProp
-    ?? labelMap[key]
-    ?? (status ? status.charAt(0).toUpperCase() + status.slice(1) : '—');
-
-  const sizeClass = size === 'sm'
-    ? 'text-[10px] px-2 py-0.5'
-    : 'text-[11px] px-2.5 py-0.5';
+  const colorClass = styles[key] ?? 'bg-gray-100 text-gray-500 border-gray-200';
+  const sizeClass = sizes[size] ?? sizes.md;
+  const label = labels[key] ?? (status ? status.charAt(0).toUpperCase() + status.slice(1) : '—');
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${sizeClass} ${styleClass}`}>
-      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dotClass}`} aria-hidden="true" />
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${sizeClass} ${colorClass}`}
+    >
+      {dot && (
+        <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
+      )}
       <span className="sr-only">{label}</span>
       {label}
     </span>

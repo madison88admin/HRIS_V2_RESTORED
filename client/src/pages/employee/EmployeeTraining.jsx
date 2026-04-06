@@ -1,7 +1,12 @@
 import { useState, useEffect } from 'react'
 import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
-import { PageHeader, Card, StatusBadge } from '../../components/ui'
+
+const STATUS_STYLES = {
+  completed: 'bg-green-50 text-green-700 border-green-200',
+  'in-progress': 'bg-amber-50 text-amber-700 border-amber-200',
+  expired: 'bg-red-50 text-red-700 border-red-200',
+}
 
 const STATUS_LABELS = {
   completed: 'Completed',
@@ -48,7 +53,14 @@ export default function EmployeeTraining() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <PageHeader title="Training" subtitle="View your training history and certifications." />
+      <div>
+        <h1 className="text-[20px] font-semibold text-brand-primary">
+          My Training Records
+        </h1>
+        <p className="text-[13px] text-gray-500 mt-0.5">
+          View your training history and certifications.
+        </p>
+      </div>
 
       {/* Expiry alerts */}
       {records.some(r => isExpiringSoon(r.expiresAt)) ? (
@@ -62,13 +74,13 @@ export default function EmployeeTraining() {
           Loading training records...
         </div>
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-[13px] text-red-600">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-[13px] text-danger-text">
           {error}
         </div>
       ) : records.length === 0 ? (
         <div className="bg-white border border-gray-200 rounded-lg p-12 flex flex-col items-center justify-center text-center gap-3">
           <div className="text-[32px]">TRN</div>
-          <p className="text-[14px] font-medium text-[#1a3a5c]">
+          <p className="text-[14px] font-medium text-brand-primary">
             No training records yet
           </p>
           <p className="text-[13px] text-gray-500 max-w-sm">
@@ -76,7 +88,7 @@ export default function EmployeeTraining() {
           </p>
         </div>
       ) : (
-        <Card className="border border-gray-200 overflow-hidden p-0">
+        <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-200">
@@ -106,14 +118,18 @@ export default function EmployeeTraining() {
                   key={idx}
                   className="border-b border-gray-100 hover:bg-gray-50 transition-colors last:border-b-0"
                 >
-                  <td className="px-4 py-3 text-[13px] font-medium text-[#1a3a5c]">
+                  <td className="px-4 py-3 text-[13px] font-medium text-brand-primary">
                     {record.courseName ?? '—'}
                   </td>
                   <td className="px-4 py-3 text-[13px] text-gray-700">
                     {record.provider ?? '—'}
                   </td>
                   <td className="px-4 py-3">
-                    <StatusBadge status={record.status ?? 'in-progress'} />
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLES[record.status]
+                      ?? STATUS_STYLES['in-progress']}`}>
+                      {STATUS_LABELS[record.status]
+                        ?? record.status ?? '—'}
+                    </span>
                   </td>
                   <td className="px-4 py-3 text-[13px] text-gray-700">
                     {record.completedAt
@@ -125,7 +141,7 @@ export default function EmployeeTraining() {
                     {record.expiresAt ? (
                       <span className={
                         isExpired(record.expiresAt)
-                          ? 'text-red-600 font-medium'
+                          ? 'text-danger-text font-medium'
                           : isExpiringSoon(record.expiresAt)
                           ? 'text-amber-600 font-medium'
                           : 'text-gray-700'
@@ -149,7 +165,7 @@ export default function EmployeeTraining() {
                         href={decodeURIComponent(record.certUrl)}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[12px] text-[#185FA5] hover:underline"
+                        className="text-[12px] text-brand-accent hover:underline"
                       >
                         View
                       </a>
@@ -163,7 +179,7 @@ export default function EmployeeTraining() {
               ))}
             </tbody>
           </table>
-        </Card>
+        </div>
       )}
     </div>
   )

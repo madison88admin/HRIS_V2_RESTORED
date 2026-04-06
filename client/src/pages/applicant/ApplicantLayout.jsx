@@ -16,20 +16,6 @@ import {
 import { useState, useEffect } from 'react';
 import api from '../../lib/api';
 
-const ROUTE_TITLE_MAP = {
-  '/applicant/dashboard': 'Dashboard',
-  '/applicant/applications': 'My Applications',
-  '/applicant/interview': 'Interviews',
-  '/applicant/pre-employment': 'Pre-Employment',
-  '/applicant/saved-jobs': 'Saved Jobs',
-  '/applicant/browse-jobs': 'Browse Jobs',
-};
-
-const activeClass =
-  'bg-brand-accent text-white relative overflow-hidden font-medium before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[3px] before:bg-brand-highlight before:rounded-r-sm';
-const inactiveClass =
-  'text-gray-500 hover:bg-gray-50 hover:text-brand-primary border border-transparent';
-
 export default function ApplicantLayout() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
@@ -70,37 +56,27 @@ export default function ApplicantLayout() {
     navigate('/login', { replace: true });
   };
 
-  const pageTitle = ROUTE_TITLE_MAP[location.pathname] || 'Dashboard';
-
-  const initials =
-    user?.firstName && user?.lastName
-      ? `${user.firstName[0]}${user.lastName[0]}`
-      : user?.personalInfo?.givenName?.[0]?.toUpperCase() ||
-        user?.email?.[0]?.toUpperCase() ||
-        '?';
+  const initials = (() => {
+    const name = user?.personalInfo?.givenName || user?.name || user?.email || '';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  })();
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-gray-50">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 transform transition-transform duration-300 lg:relative lg:transform-none flex flex-col ${
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-brand-primary transform transition-transform duration-300 md:relative md:transform-none flex flex-col ${
+          isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
         {/* Sidebar Header */}
-        <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200">
-          <div>
-            <img src="/darklogo.png" alt="Madison 88" className="h-10" />
-            <p className="text-sm font-medium text-brand-primary">
-              {user?.personalInfo?.givenName
-                ? `${user.personalInfo.givenName} ${user.personalInfo?.lastName || ''}`.trim()
-                : user?.name || user?.email || 'Applicant'}
-            </p>
-            <p className="text-xs text-gray-500">Applicant</p>
-          </div>
+        <div className="flex items-center justify-between h-16 px-6 border-b border-slate-700">
+          <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-8 w-auto" />
           <button
             onClick={() => setIsSidebarOpen(false)}
-            className="lg:hidden text-gray-600 hover:text-gray-900"
+            className="md:hidden text-slate-300 hover:text-white"
           >
             <X size={24} />
           </button>
@@ -108,7 +84,7 @@ export default function ApplicantLayout() {
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto py-4">
-          <div className="space-y-2 px-4">
+          <div className="space-y-1 px-4">
             {navigationItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
@@ -119,7 +95,9 @@ export default function ApplicantLayout() {
                   to={item.path}
                   onClick={() => setIsSidebarOpen(false)}
                   className={`flex items-center gap-3 h-[36px] px-4 rounded-md text-[13px] transition-colors ${
-                    isActive ? activeClass : inactiveClass
+                    isActive
+                      ? 'bg-brand-accent text-white font-medium'
+                      : 'text-slate-300 hover:bg-slate-700 hover:text-white'
                   }`}
                 >
                   <Icon size={18} />
@@ -131,10 +109,10 @@ export default function ApplicantLayout() {
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="p-4 border-t border-gray-200">
+        <div className="p-4 border-t border-slate-700">
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 w-full h-[36px] px-4 rounded-md text-[13px] text-gray-500 hover:bg-gray-50 hover:text-brand-primary font-medium transition-colors"
+            className="flex items-center gap-3 w-full h-[36px] px-4 rounded-md text-[13px] text-slate-300 hover:text-white hover:bg-slate-700 font-medium transition-colors"
           >
             <LogOut size={20} />
             <span>Logout</span>
@@ -143,44 +121,47 @@ export default function ApplicantLayout() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0">
         {/* Top Navbar */}
-        <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-6 shadow-sm">
-          {/* Left: Hamburger Menu & Page Title */}
+        <header className="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-6">
+          {/* Left: Hamburger (mobile only) */}
           <div className="flex items-center gap-4">
             <button
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="lg:hidden text-gray-600 hover:text-gray-900"
+              className="md:hidden text-gray-600 hover:text-gray-900"
+              aria-label="Toggle sidebar"
             >
               <Menu size={24} />
             </button>
-            <h1 className="hidden lg:block text-[20px] font-semibold text-brand-primary">
-              {pageTitle}
+            <h1 className="text-[20px] font-semibold text-brand-primary">
+              Madison 88 HRIS
             </h1>
           </div>
 
           {/* Right: NotificationBell, Avatar & Email */}
           <div className="flex items-center gap-3">
             <NotificationBell />
-            <div className="flex items-center gap-2">
-              <div className="bg-brand-accent text-white rounded-full w-8 h-8 flex items-center justify-center text-xs font-semibold">
-                {initials}
-              </div>
-              <p className="text-[13px] text-gray-700">{user?.email}</p>
+            <div className="w-8 h-8 rounded-full bg-brand-accent text-white text-xs flex items-center justify-center font-semibold">
+              {initials}
             </div>
+            <p className="hidden sm:block text-[13px] text-gray-700">
+              {user?.email}
+            </p>
           </div>
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-auto p-6">
-          <Outlet />
+        <main className="bg-gray-50 flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="p-6">
+            <Outlet />
+          </div>
         </main>
       </div>
 
       {/* Mobile Sidebar Overlay */}
       {isSidebarOpen && (
         <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
+          className="fixed inset-0 bg-black bg-opacity-50 z-40 md:hidden"
           onClick={() => setIsSidebarOpen(false)}
         />
       )}

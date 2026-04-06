@@ -76,6 +76,15 @@ applicantSchema.index(
   { expireAfterSeconds: 0, partialFilterExpression: { isEmployee: false } }
 );
 
+// Dashboard: stage counts + pipeline queries
+applicantSchema.index({ stage: 1, createdAt: -1 });
+
+// Recent applications query (.sort createdAt -1 .limit 5)
+applicantSchema.index({ createdAt: -1 });
+
+// Hiring trend aggregate (stage + createdAt range)
+applicantSchema.index({ stage: 1, createdAt: 1 });
+
 // When promoting to employee, unset deletedAt and set isEmployee: true
 // Example: await Applicant.findByIdAndUpdate(id, { isEmployee: true, $unset: { deletedAt: '' } });
 

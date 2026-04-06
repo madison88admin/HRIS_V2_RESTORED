@@ -1,48 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { PageHeader, Card } from '../../components/ui';
-import { useToast } from '../../hooks/useToast';
+import { Toast, FileUpload, Card, LoadingSpinner } from '../../components/ui';
 
-const DOC_TYPE_LABELS = {
-  contract: 'Employment Contract',
-  'government-id': 'Government ID',
-  nbi: 'NBI Clearance',
-  medical: 'Medical Certificate',
-  clearance: 'Clearance',
-  other: 'Other',
+const maskValue = (value) => {
+  if (!value) return '—';
+  const strVal = String(value);
+  return strVal.length > 4 ? `****-${strVal.slice(-4)}` : '****';
 };
 
 const extractErrorMessage = (error) => {
-  if (typeof error?.response?.data?.error === 'string') {
-    return error.response.data.error;
-  }
-  if (typeof error?.response?.data?.message === 'string') {
-    return error.response.data.message;
-  }
-  return 'Failed to load employee data.';
+  if (typeof error?.response?.data?.error === 'string') return error.response.data.error;
+  if (typeof error?.response?.data?.message === 'string') return error.response.data.message;
+  return 'An error occurred';
 };
 
-
-const maskValue = (value) => {
-  if (!value) return '****-****';
-  const strVal = String(value);
-  return strVal.length > 4 ? `****-${strVal.slice(-4)}` : '****-****';
-};
+// Document slots — each employee can upload one of each type
+const DOC_SLOTS = [
+  { key: 'government-id',  label: 'Government ID',        note: 'Passport, driver\'s license, or national ID' },
+  { key: 'nbi',            label: 'NBI Clearance',         note: 'Must be within 6 months validity' },
+  { key: 'medical',        label: 'Medical Certificate',   note: 'Pre-employment medical exam result' },
+  { key: 'clearance',      label: 'Clearance',             note: 'Police or barangay clearance' },
+  { key: 'contract',       label: 'Employment Contract',   note: 'Signed copy of your employment contract' },
+  { key: 'other',          label: 'Other Documents',       note: 'Any other supporting documents' },
+];
 
 export default function EmployeeDocuments() {
   const { user } = useAuthStore();
-  const { toast } = useToast();
   const [employee, setEmployee] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const [uploadForm, setUploadForm] = useState({
-    file: null,
-    docType: 'government-id',
-    label: '',
-  });
+  const [toast, setToast] = useState(null);
+  const [uploadingKey, setUploadingKey] = useState('');
 
   const fetchDocs = async () => {
     try {
@@ -52,36 +42,25 @@ export default function EmployeeDocuments() {
       const data = res.data?.data || {};
       setEmployee(data);
 
-      const rawDocuments =
-        (Array.isArray(data.documents) ? data.documents : []) || [];
-
-      const normalizedDocuments = rawDocuments.map((doc, idx) => {
+      const raw = Array.isArray(data.documents) ? data.documents : [];
+      const normalized = raw.map((doc, idx) => {
         if (typeof doc === 'string') {
-          return {
-            id: `doc-${idx}`,
-            url: doc,
-            fileName: doc.split('/').pop() || `Document ${idx + 1}`,
-            mimeType: '',
-            docType: 'other',
-          };
+          return { id: `doc-${idx}`, url: doc, fileName: doc.split('/').pop() || `Document ${idx + 1}`, mimeType: '', docType: 'other', label: null, uploadedAt: null };
         }
-
         return {
           id: doc._id || `doc-${idx}`,
           url: doc.url || doc.filePath || '',
           fileName: doc.fileName || doc.originalName || doc.url?.split('/').pop() || `Document ${idx + 1}`,
           mimeType: doc.mimeType || doc.contentType || '',
           docType: doc.docType || 'other',
-          label: doc.label,
-          uploadedAt: doc.uploadedAt || doc.createdAt,
+          label: doc.label || null,
+          uploadedAt: doc.uploadedAt || doc.createdAt || null,
         };
-      }).filter((doc) => Boolean(doc.url));
+      }).filter(d => Boolean(d.url));
 
-      setDocuments(normalizedDocuments);
+      setDocuments(normalized);
     } catch (err) {
       setError(extractErrorMessage(err));
-      setDocuments([]);
-      setEmployee(null);
     } finally {
       setLoading(false);
     }
@@ -91,231 +70,148 @@ export default function EmployeeDocuments() {
     if (user?.id) fetchDocs();
   }, [user?.id]);
 
-  const handleUpload = async () => {
-    if (!uploadForm.file) {
-      toast({ type: 'error', message: 'Please select a file to upload.' });
-      return;
-    }
-
+  const handleUpload = async (docType, file) => {
+    if (!file) return;
     try {
-      setUploading(true);
-
+      setUploadingKey(docType);
       const formData = new FormData();
-      formData.append('file', uploadForm.file);
-      formData.append('docType', uploadForm.docType);
-      if (uploadForm.label.trim()) {
-        formData.append('label', uploadForm.label.trim());
-      }
+      formData.append('file', file);
+      formData.append('docType', docType);
 
       await api.post('/employees/me/documents', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      toast({ type: 'success', message: 'Document uploaded successfully.' });
-      setUploadForm({
-        file: null,
-        docType: 'government-id',
-        label: '',
-      });
+      setToast({ message: 'Document uploaded successfully.', type: 'success' });
       await fetchDocs();
     } catch (err) {
-      toast({ type: 'error', message: extractErrorMessage(err) });
+      setToast({ message: extractErrorMessage(err), type: 'error' });
     } finally {
-      setUploading(false);
+      setUploadingKey('');
     }
   };
 
+  // Get the most recent uploaded doc for a given type
+  const getDocForType = (key) =>
+    documents.filter(d => d.docType === key).sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt))[0] || null;
+
+  if (loading) return <LoadingSpinner />;
+
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <PageHeader title="Documents" subtitle="View and download your employment documents and payroll details." />
+    <div className="w-full px-6 py-5 flex flex-col gap-6">
+      <div>
+        <h1 className="text-[20px] font-semibold text-brand-primary">My Documents</h1>
+        <p className="text-[13px] text-gray-500 mt-0.5">View and upload your employment documents.</p>
+      </div>
 
-      <Card className="border border-gray-200 overflow-hidden p-0">
+      {error ? (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-[13px] text-danger-text">{error}</div>
+      ) : null}
+
+      {toast ? <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} /> : null}
+
+      {/* Payroll Information */}
+      <Card className="border border-gray-200 p-0 overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold text-[#1a3a5c]">
-            Payroll Information
-          </h2>
-          <span className="text-[11px] text-gray-400 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-full">
-            View only
-          </span>
+          <h2 className="text-[14px] font-semibold text-brand-primary">Payroll Information</h2>
+          <span className="text-[11px] text-gray-400 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-full">View only</span>
         </div>
         <div className="px-5 py-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Bank name
-            </p>
-            <p className="text-[13px] text-gray-700">
-              {employee?.payrollInfo?.bankName || '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Account name
-            </p>
-            <p className="text-[13px] text-gray-700">
-              {employee?.payrollInfo?.accountName || '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Account number
-            </p>
-            <p className="text-[13px] text-gray-700 font-mono">
-              {employee?.payrollInfo?.accountNumber
-                ? maskValue(employee.payrollInfo.accountNumber)
-                : '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Basic salary
-            </p>
-            <p className="text-[13px] text-gray-400 italic">
-              Contact HR to view salary information
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      <Card className="border border-gray-200 overflow-hidden p-0">
-        <div className="px-5 py-4 border-b border-gray-100">
-          <h2 className="text-[14px] font-semibold text-[#1a3a5c]">
-            Upload Document
-          </h2>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Submit supporting documents for HR review.
-          </p>
-        </div>
-        <div className="px-5 py-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="md:col-span-2">
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              File
-            </p>
-            <input
-              type="file"
-              onChange={(e) =>
-                setUploadForm((prev) => ({
-                  ...prev,
-                  file: e.target.files?.[0] || null,
-                }))
-              }
-              className="w-full text-[13px] text-gray-700 file:mr-3 file:px-3 file:py-2 file:border-0 file:bg-blue-50 file:text-[#185FA5] file:rounded-md"
-            />
-          </div>
-
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Document Type
-            </p>
-            <select
-              value={uploadForm.docType}
-              onChange={(e) =>
-                setUploadForm((prev) => ({
-                  ...prev,
-                  docType: e.target.value,
-                }))
-              }
-              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
-            >
-              <option value="government-id">Government ID</option>
-              <option value="nbi">NBI Clearance</option>
-              <option value="medical">Medical Certificate</option>
-              <option value="clearance">Clearance</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-              Label
-            </p>
-            <input
-              type="text"
-              value={uploadForm.label}
-              onChange={(e) =>
-                setUploadForm((prev) => ({
-                  ...prev,
-                  label: e.target.value,
-                }))
-              }
-              placeholder="Optional label"
-              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 outline-none focus:border-[#185FA5]"
-            />
-          </div>
-        </div>
-        <div className="px-5 py-4 border-t border-gray-100 flex justify-end">
-          <button
-            onClick={handleUpload}
-            disabled={uploading}
-            className="h-[36px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {uploading ? 'Uploading...' : 'Upload Document'}
-          </button>
-        </div>
-      </Card>
-
-      {loading ? (
-        <div className="bg-white border border-gray-200 rounded-lg p-10 text-center text-[13px] text-gray-400">
-          Loading documents...
-        </div>
-      ) : error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-[13px] text-red-600">
-          {error}
-        </div>
-      ) : documents.length === 0 ? (
-        <div className="bg-white border border-gray-200 rounded-lg p-12 flex flex-col items-center justify-center text-center gap-3">
-          <div className="text-[32px]">DOC</div>
-          <p className="text-[14px] font-medium text-[#1a3a5c]">
-            No documents yet
-          </p>
-          <p className="text-[13px] text-gray-500 max-w-sm">
-            Your HR team will upload your employment documents here. Check back after onboarding.
-          </p>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {documents.map((doc, idx) => (
-            <Card
-              key={doc.id || idx}
-              className="border border-gray-200 px-4 py-3 flex items-center justify-between gap-4"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0 text-[11px] text-[#185FA5] font-semibold">
-                  {doc.mimeType?.includes('pdf') ? 'PDF'
-                    : doc.mimeType?.includes('image') ? 'IMG'
-                    : 'FILE'}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-[#1a3a5c] truncate">
-                    {doc.label
-                      ?? DOC_TYPE_LABELS[doc.docType]
-                      ?? doc.docType
-                      ?? 'Document'}
-                  </p>
-                  <p className="text-[11px] text-gray-400 mt-0.5 truncate">
-                    {doc.fileName ?? ''}
-                    {doc.uploadedAt ? ` · ${
-                      new Date(doc.uploadedAt)
-                        .toLocaleDateString('en-PH')
-                    }` : ''}
-                  </p>
-                </div>
-              </div>
-
-              <a
-                href={doc.url}
-                target="_blank"
-                rel="noreferrer"
-                download={doc.fileName}
-                className="flex-shrink-0 h-[30px] px-3 border border-gray-200 rounded-md text-[12px] font-medium text-[#185FA5] bg-white hover:bg-gray-50 inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                Download
-              </a>
-            </Card>
+          {[
+            { label: 'Bank Name', value: employee?.payrollInfo?.bankName || '—' },
+            { label: 'Account Name', value: employee?.payrollInfo?.accountName || '—' },
+            { label: 'Account Number', value: employee?.payrollInfo?.accountNumber ? maskValue(employee.payrollInfo.accountNumber) : '—', mono: true },
+            { label: 'Basic Salary', value: null },
+          ].map(({ label, value, mono }) => (
+            <div key={label}>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">{label}</p>
+              {value !== null ? (
+                <p className={`text-[13px] text-gray-700 ${mono ? 'font-mono' : ''}`}>{value}</p>
+              ) : (
+                <p className="text-[13px] text-gray-400 italic">Contact HR to view salary information</p>
+              )}
+            </div>
           ))}
         </div>
-      )}
+      </Card>
+
+      {/* Document slots */}
+      <div>
+        <h2 className="text-[15px] font-semibold text-brand-primary mb-1">Employment Documents</h2>
+        <p className="text-[13px] text-gray-500 mb-4">Upload each required document. HR will review and confirm receipt.</p>
+
+        <div className="grid gap-4">
+          {DOC_SLOTS.map((slot) => {
+            const existing = getDocForType(slot.key);
+            const isUploading = uploadingKey === slot.key;
+
+            return (
+              <Card key={slot.key} className="border border-gray-200">
+                {/* Header */}
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">{slot.label}</h3>
+                    <p className="text-xs text-gray-400 mt-0.5">{slot.note}</p>
+                  </div>
+                  {existing ? (
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-success-bg text-success-text border border-success-border flex-shrink-0">
+                      Uploaded
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 border border-gray-200 flex-shrink-0">
+                      Not uploaded
+                    </span>
+                  )}
+                </div>
+
+                {/* Existing file info + view link */}
+                {existing ? (
+                  <div className="flex items-center gap-3 mb-3 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg">
+                    <div className="w-8 h-8 rounded-md bg-info-bg flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-brand-accent">
+                      {existing.mimeType?.includes('pdf') ? 'PDF' : existing.mimeType?.includes('image') ? 'IMG' : 'FILE'}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[13px] font-medium text-gray-800 truncate">{existing.fileName}</p>
+                      {existing.uploadedAt ? (
+                        <p className="text-[11px] text-gray-400">Uploaded {new Date(existing.uploadedAt).toLocaleDateString('en-PH')}</p>
+                      ) : null}
+                    </div>
+                    <a
+                      href={existing.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-shrink-0 h-[28px] px-3 border border-gray-200 rounded-md text-[12px] font-medium text-brand-accent bg-white hover:bg-gray-50 inline-flex items-center gap-1"
+                    >
+                      View
+                    </a>
+                    <a
+                      href={existing.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      download={existing.fileName}
+                      className="flex-shrink-0 h-[28px] px-3 border border-gray-200 rounded-md text-[12px] font-medium text-gray-600 bg-white hover:bg-gray-50 inline-flex items-center gap-1"
+                    >
+                      Download
+                    </a>
+                  </div>
+                ) : null}
+
+                {/* Upload area */}
+                <FileUpload
+                  name={slot.key}
+                  status={isUploading ? 'uploading' : existing ? 'uploaded' : 'idle'}
+                  fileName={existing?.fileName}
+                  onUpload={(file) => handleUpload(slot.key, file)}
+                  onRemove={existing ? undefined : undefined}
+                />
+                {existing ? (
+                  <p className="text-[11px] text-gray-400 mt-2">You can replace this document by uploading a new file above.</p>
+                ) : null}
+              </Card>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

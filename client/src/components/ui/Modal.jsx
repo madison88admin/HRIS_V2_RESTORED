@@ -1,40 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 
-const SIZE_MAP = {
-  sm:  'max-w-sm',   // 384px
-  md:  'max-w-md',   // 448px
-  lg:  'max-w-lg',   // 560px
-  xl:  'max-w-xl',   // 672px
-  '2xl': 'max-w-2xl', // 800px (tailwind max-w-2xl = 42rem = 672px, use max-w-3xl for 768 or custom)
-  '3xl': 'max-w-4xl', // 1024px (tailwind max-w-4xl = 56rem = 896px; closest to 1024 is max-w-5xl=64rem, use max-w-4xl per spec)
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+const sizes = {
+  sm:   'max-w-sm',
+  md:   'max-w-md',
+  lg:   'max-w-lg',
+  xl:   'max-w-2xl',
+  '2xl':'max-w-4xl',
+  '3xl':'max-w-6xl',
 };
 
-// Selectors for focusable elements
-const FOCUSABLE = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
+export default function Modal({ isOpen, onClose, title, children, footer = null, size = 'md' }) {
+  const dialogRef = useRef(null);
+  const triggerRef = useRef(null);
 
-export default function Modal({ isOpen, onClose, title, children, size = 'md' }) {
-  const [visible, setVisible] = useState(false);
-  const panelRef = useRef(null);
-
-  // Trigger entrance animation after mount
+  // Store trigger element on open
   useEffect(() => {
     if (isOpen) {
-      // Small delay so the initial opacity-0/scale-95 classes are painted first
-      const id = setTimeout(() => setVisible(true), 10);
-      return () => clearTimeout(id);
-    } else {
-      setVisible(false);
+      triggerRef.current = document.activeElement;
     }
   }, [isOpen]);
 
-  // Escape key → onClose
+  // Escape key listener
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
@@ -44,91 +32,92 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Focus trap + move focus to first focusable element on open
+  // Body scroll lock
   useEffect(() => {
-    if (!isOpen || !panelRef.current) return;
-
-    const focusable = Array.from(panelRef.current.querySelectorAll(FOCUSABLE));
-    if (focusable.length > 0) focusable[0].focus();
-
-    const handleTab = (e) => {
-      if (e.key !== 'Tab' || !panelRef.current) return;
-      const els = Array.from(panelRef.current.querySelectorAll(FOCUSABLE));
-      if (els.length === 0) return;
-      const first = els[0];
-      const last = els[els.length - 1];
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else {
-        if (document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
+    if (!isOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
     };
-
-    document.addEventListener('keydown', handleTab);
-    return () => document.removeEventListener('keydown', handleTab);
   }, [isOpen]);
+
+  // Focus first focusable element on open; restore on close
+  useEffect(() => {
+    if (isOpen) {
+      const frame = requestAnimationFrame(() => {
+        const el = dialogRef.current?.querySelector(FOCUSABLE);
+        el?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
+    } else {
+      triggerRef.current?.focus();
+    }
+  }, [isOpen]);
+
+  // Focus trap — Tab / Shift+Tab cycle within modal
+  const handleKeyDown = (e) => {
+    if (e.key !== 'Tab') return;
+    const focusable = Array.from(dialogRef.current?.querySelectorAll(FOCUSABLE) ?? []);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else {
+      if (document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  };
 
   if (!isOpen) return null;
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center transition-opacity duration-200 ${
-        visible ? 'opacity-100' : 'opacity-0'
-      } bg-black/50`}
+      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
       onClick={onClose}
     >
       <div
-        ref={panelRef}
+        ref={dialogRef}
+        className={`bg-white rounded-xl shadow-modal ${sizes[size]} w-full max-h-[90vh] flex flex-col`}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={handleKeyDown}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={title ? 'modal-title' : undefined}
-        className={`bg-white rounded-lg shadow-modal w-full mx-4 ${SIZE_MAP[size] ?? SIZE_MAP.md} max-h-[90vh] overflow-y-auto transition-all duration-200 ${
-          visible ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
-        }`}
-        onClick={(e) => e.stopPropagation()}
+        aria-labelledby="modal-title"
       >
         {/* Header */}
-        <div className="flex justify-between items-center px-6 pt-5 pb-3 border-b border-gray-200 mb-4">
-          {title && (
-            <h2
-              id="modal-title"
-              className="text-lg font-semibold text-brand-primary"
-            >
-              {title}
-            </h2>
-          )}
+        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-gray-100">
+          <h2 id="modal-title" className="text-lg font-semibold text-brand-primary">
+            {title}
+          </h2>
           <button
             onClick={onClose}
-            className="ml-auto text-gray-400 hover:text-gray-600 transition-colors"
+            className="text-gray-400 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent rounded"
             aria-label="Close"
           >
-            {/* SVG × icon */}
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-5"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                fillRule="evenodd"
-                d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                clipRule="evenodd"
-              />
+            <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
             </svg>
           </button>
         </div>
 
         {/* Body */}
-        <div className="px-6 pb-6">
+        <div className="flex-1 overflow-y-auto px-6 py-4">
           {children}
         </div>
+
+        {/* Footer */}
+        {footer && (
+          <div className="px-6 pb-5 pt-4 border-t border-gray-100 flex justify-end gap-2">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );

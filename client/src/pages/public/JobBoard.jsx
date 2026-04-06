@@ -129,12 +129,12 @@ export default function JobBoard() {
               placeholder="Search by title or keywords..."
               value={filters.search}
               onChange={handleSearchChange}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <select
               value={filters.department}
               onChange={handleDepartmentChange}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-accent"
             >
               <option value="">All Departments</option>
               <option value="General">General</option>
@@ -177,7 +177,7 @@ export default function JobBoard() {
                   padding="none"
                   className={`cursor-pointer transition ${
                     selectedJob?._id === job._id
-                      ? 'border-blue-500 shadow-md'
+                      ? 'border-brand-accent shadow-md'
                       : 'border-transparent hover:shadow-md'
                   }`}
                 >
@@ -187,7 +187,7 @@ export default function JobBoard() {
                         <h3 className="text-xl font-semibold text-gray-900">{job.title}</h3>
                         <p className="text-sm text-gray-600">{job.department}</p>
                       </div>
-                      <span className="inline-block bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
+                      <span className="inline-block bg-info-bg text-info-text px-3 py-1 rounded-full text-sm font-medium">
                         {job.status}
                       </span>
                     </div>
@@ -239,7 +239,7 @@ export default function JobBoard() {
 
                   <div>
                     <p className="text-sm text-gray-600 font-semibold">Status</p>
-                    <span className="inline-block bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
+                    <span className="inline-block bg-info-bg text-info-text px-3 py-1 rounded-full text-sm font-medium">
                       {selectedJob.status}
                     </span>
                   </div>
@@ -277,7 +277,7 @@ export default function JobBoard() {
                         </button>
                       : <button
                           onClick={() => handleApply(selectedJob)}
-                          className="w-full py-3 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                          className="w-full py-3 text-sm font-semibold bg-brand-accent text-white rounded-lg hover:bg-brand-primary transition-colors">
                           Apply Now
                         </button>
                 }

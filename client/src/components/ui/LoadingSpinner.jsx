@@ -1,73 +1,45 @@
 import React from 'react';
 
-const SIZE_CLASSES = {
-  xs: 'w-4 h-4',   // 16px
-  sm: 'w-5 h-5',   // 20px
-  md: 'w-8 h-8',   // 32px
-  lg: 'w-12 h-12', // 48px
+const sizeClasses = {
+  xs: 'h-3 w-3',
+  sm: 'h-4 w-4',
+  md: 'h-8 w-8',
+  lg: 'h-12 w-12',
 };
 
-// Circumference for r=45: 2π×45 ≈ 282.7
-const CIRCUMFERENCE = 282.7;
-const DASH_OFFSET = CIRCUMFERENCE * 0.75; // 75% hidden → 25% arc visible
-
-function SpinnerSVG({ size = 'md' }) {
-  const sizeClass = SIZE_CLASSES[size] ?? SIZE_CLASSES.md;
-
-  return (
+export default function LoadingSpinner({ size = 'md', isFullPage = false, label }) {
+  const spinner = (
     <svg
-      className={`${sizeClass} origin-center`}
-      viewBox="0 0 100 100"
+      className={`animate-spin text-brand-accent ${sizeClasses[size] || sizeClasses.md}`}
+      viewBox="0 0 24 24"
       fill="none"
-      aria-hidden="true"
+      aria-label={label || 'Loading'}
+      role="status"
     >
-      {/* Track */}
       <circle
-        cx="50"
-        cy="50"
-        r="45"
-        strokeWidth="8"
+        className="opacity-20"
+        cx="12"
+        cy="12"
+        r="10"
         stroke="currentColor"
-        className="text-gray-200"
+        strokeWidth="3"
       />
-      {/* Arc */}
-      <circle
-        cx="50"
-        cy="50"
-        r="45"
-        strokeWidth="8"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeDasharray={CIRCUMFERENCE}
-        strokeDashoffset={DASH_OFFSET}
-        className="text-brand-accent animate-spin origin-center"
-        style={{ transformOrigin: '50px 50px' }}
+      <path
+        className="opacity-80"
+        fill="currentColor"
+        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
       />
     </svg>
-  );
-}
-
-export default function LoadingSpinner({
-  size = 'md',
-  isFullPage = false,
-  label,
-}) {
-  const content = (
-    <div className="flex flex-col items-center">
-      <SpinnerSVG size={size} />
-      {label && (
-        <p className="text-sm text-gray-500 mt-2">{label}</p>
-      )}
-    </div>
   );
 
   if (isFullPage) {
     return (
-      <div className="fixed inset-0 bg-white/80 flex items-center justify-center z-50">
-        {content}
+      <div className="flex items-center justify-center w-full h-full min-h-[200px]">
+        {spinner}
+        {label && <span className="ml-2 text-sm text-gray-500">{label}</span>}
       </div>
     );
   }
 
-  return content;
+  return spinner;
 }

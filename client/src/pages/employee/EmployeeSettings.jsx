@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, PageHeader } from '../../components/ui';
-import { useToast } from '../../hooks/useToast';
+import { Card, Toast } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const m = err?.response?.data?.error;
@@ -18,11 +17,11 @@ const DEFAULT_PREFS = {
 
 export default function EmployeeSettings() {
   const { user } = useAuthStore();
-  const { toast } = useToast();
   const [preferences, setPreferences] = useState(DEFAULT_PREFS);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState({ message: '', type: 'success' });
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -70,10 +69,16 @@ export default function EmployeeSettings() {
         notificationPreferences: preferences,
       });
 
-      toast({ type: 'success', message: 'Settings saved successfully' });
+      setToast({
+        message: 'Settings saved successfully',
+        type: 'success',
+      });
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to save settings'));
-      toast({ type: 'error', message: extractErrorMessage(err, 'Failed to save settings') });
+      setToast({
+        message: extractErrorMessage(err, 'Failed to save settings'),
+        type: 'error',
+      });
     } finally {
       setIsSaving(false);
     }
@@ -81,7 +86,12 @@ export default function EmployeeSettings() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" subtitle="Manage your personal notification preferences." />
+      <div>
+        <h1 className="text-[20px] font-semibold text-brand-primary">Settings</h1>
+        <p className="text-[13px] text-gray-500 mt-1">
+          Manage your personal notification preferences.
+        </p>
+      </div>
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-red-700">
@@ -97,7 +107,7 @@ export default function EmployeeSettings() {
         </Card>
       ) : (
         <Card className="border border-gray-200">
-          <h2 className="text-[16px] font-semibold text-[#1a3a5c] mb-4">Notification Preferences</h2>
+          <h2 className="text-[16px] font-semibold text-brand-primary mb-4">Notification Preferences</h2>
 
           <div className="space-y-4">
             <label className="flex items-start justify-between gap-4 p-3 border border-gray-100 rounded-lg">
@@ -143,13 +153,19 @@ export default function EmployeeSettings() {
           <div className="mt-5">
             <button
               onClick={saveSettings}
-              className="bg-[#185FA5] text-white text-[13px] font-medium px-4 py-2 rounded-md hover:bg-[#154e87] disabled:opacity-60"
+              className="bg-brand-accent text-white text-[13px] font-medium px-4 py-2 rounded-md hover:bg-brand-primary disabled:opacity-60"
               disabled={isSaving}
             >
               {isSaving ? 'Saving...' : 'Save Settings'}
             </button>
           </div>
         </Card>
+      )}
+
+      {toast.message ? (
+        <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: '', type: 'success' })} />
+      ) : (
+        <div />
       )}
     </div>
   );

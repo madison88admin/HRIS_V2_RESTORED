@@ -297,7 +297,7 @@ export default function Jobs() {
             <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
               {stat.label}
             </div>
-            <div className="text-2xl font-bold text-[#223B5B]">
+            <div className="text-2xl font-bold text-brand-primary">
               {stat.value}
             </div>
           </div>
@@ -428,7 +428,7 @@ export default function Jobs() {
               }
               rows={3}
               placeholder="Describe the role and responsibilities..."
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-200 text-sm resize-none"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-brand-accent text-sm resize-none"
             />
           </div>
 

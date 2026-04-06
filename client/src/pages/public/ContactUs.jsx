@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Button, Input } from '../../components/ui';
+import { Button } from '../../components/ui';
+import { useAuthStore } from '../../store/authStore';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -23,6 +24,7 @@ const FALLBACK_SETTINGS = {
 };
 
 export default function ContactUs() {
+  const { user } = useAuthStore();
   const [form, setForm] = useState(INITIAL_FORM);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +33,11 @@ export default function ContactUs() {
   const [isSettingsLoading, setIsSettingsLoading] = useState(true);
 
   useEffect(() => {
+    if (!user) {
+      setIsSettingsLoading(false);
+      return;
+    }
+
     const fetchSettings = async () => {
       try {
         const response = await api.get('/settings');
@@ -50,7 +57,7 @@ export default function ContactUs() {
     };
 
     fetchSettings();
-  }, []);
+  }, [user]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -91,12 +98,12 @@ export default function ContactUs() {
         <div className="lg:col-span-2">
           <div className="bg-white border border-gray-200 rounded-sm p-8">
             <div className="flex items-center gap-2 mb-4">
-              <span className="w-5 h-px bg-[#2596BE]" />
-              <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#2596BE]">
+              <span className="w-5 h-px bg-brand-highlight" />
+              <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-brand-highlight">
                 Contact {settings.siteName}
               </span>
             </div>
-            <h1 className="font-serif text-3xl md:text-4xl font-semibold text-[#223B5B] tracking-tight mb-3">
+            <h1 className="font-serif text-3xl md:text-4xl font-semibold text-brand-primary tracking-tight mb-3">
               Send an Inquiry
             </h1>
             <p className="text-sm text-gray-500 font-light leading-relaxed mb-8">
@@ -126,8 +133,8 @@ export default function ContactUs() {
         <div className="lg:col-span-3">
           <div className="bg-white border border-gray-200 rounded-sm p-8">
             <div className="flex items-center gap-2 mb-4">
-              <span className="w-5 h-px bg-[#2596BE]" />
-              <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#2596BE]">
+              <span className="w-5 h-px bg-brand-highlight" />
+              <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-brand-highlight">
                 Contact Form
               </span>
             </div>
@@ -150,12 +157,13 @@ export default function ContactUs() {
                   <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
                     Full Name *
                   </label>
-                  <Input
+                  <input
                     type="text"
                     name="name"
                     value={form.name}
                     onChange={handleChange}
                     placeholder="Your full name"
+                    className="w-full px-4 py-3 text-sm font-light border border-gray-200 rounded-sm placeholder:text-gray-300 focus:outline-none focus:border-brand-primary transition-colors"
                     required
                   />
                 </div>
@@ -164,12 +172,13 @@ export default function ContactUs() {
                   <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
                     Email Address *
                   </label>
-                  <Input
+                  <input
                     type="email"
                     name="email"
                     value={form.email}
                     onChange={handleChange}
                     placeholder="your@email.com"
+                    className="w-full px-4 py-3 text-sm font-light border border-gray-200 rounded-sm placeholder:text-gray-300 focus:outline-none focus:border-brand-primary transition-colors"
                     required
                   />
                 </div>
@@ -179,12 +188,13 @@ export default function ContactUs() {
                 <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
                   Subject *
                 </label>
-                <Input
+                <input
                   type="text"
                   name="subject"
                   value={form.subject}
                   onChange={handleChange}
                   placeholder="What is your inquiry about?"
+                  className="w-full px-4 py-3 text-sm font-light border border-gray-200 rounded-sm placeholder:text-gray-300 focus:outline-none focus:border-brand-primary transition-colors"
                   required
                 />
               </div>
@@ -199,7 +209,7 @@ export default function ContactUs() {
                   onChange={handleChange}
                   placeholder="Write your message here"
                   rows={7}
-                  className="w-full px-4 py-3 text-sm font-light border border-gray-200 rounded-sm placeholder:text-gray-300 focus:outline-none focus:border-[#223B5B] transition-colors resize-none"
+                  className="w-full px-4 py-3 text-sm font-light border border-gray-200 rounded-sm placeholder:text-gray-300 focus:outline-none focus:border-brand-primary transition-colors resize-none"
                   required
                 />
               </div>

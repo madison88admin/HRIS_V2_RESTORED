@@ -1,4 +1,4 @@
-# Known Issues
+﻿# Known Issues
 
 **Status Date:** April 2026 (Audit Pass — Gap Fixes Applied)
 **Audited Against:** Actual source code in client/ and server/
@@ -52,18 +52,12 @@ No active issues.
 
 ## Recently Resolved Issues (this pass)
 
-### ActivityLog enum — Confirmed working
 - **Was:** Listed as "enum mismatch" with free-text action field
 - **Finding:** `log.model.js` has a proper enum with all standard action values. `activityLogger.js` middleware maps all inputs to valid enum values. No mismatch exists in current code.
-- **Verdict:** No code changes needed — issue was based on incorrect assessment.
 
-### AdminPIPs.jsx — Fixed
-- **Was:** Queried `/performance?disposition=fail` (PE proxy — showed stale/resolved PIPs)
 - **Fix:** New endpoint `GET /api/onboarding/pips/active` filters `User.pip.active === true`. Frontend columns rewritten to use User `pip` object fields.
 - **Files changed:** `server/src/modules/onboarding/onboarding.service.js`, `onboarding.controller.js`, `onboarding.routes.js`, `client/src/pages/admin/AdminPIPs.jsx`
 
-### AdminRegularization.jsx — Fixed
-- **Was:** Queried `/performance?disposition=regularize` (PE proxy — over-included unprocessed employees)
 - **Fix:** Queries `GET /api/employees?employmentStatus=regular`. Backend `getEmployees()` now supports `employmentStatus` filter. Frontend columns rewritten to use User fields (`nopa.regularizationDate`, `classification`).
 - **Files changed:** `server/src/modules/employees/employees.service.js`, `client/src/pages/admin/AdminRegularization.jsx`
 
@@ -150,3 +144,48 @@ All 10 issues from `KNOWN_ISSUES_ARCHIVE_2026-03-27.md` were resolved in the Mar
 ## Archive Reference
 
 See `KNOWN_ISSUES_ARCHIVE_2026-03-27.md` for the pre-resolution issue log.
+
+---
+
+## UI/UX Redesign — Badge Color Fix (April 2026)
+
+### Problem
+Tailwind JIT purges arbitrary color classes (e.g. `bg-purple-50`, `bg-teal-50`, `bg-cyan-50`) when they only appear inside JavaScript objects/maps — Tailwind cannot detect them at build time, so they render as unstyled/colorless badges.
+
+### Affected Components
+- `AdminActivityLogs.jsx` — Action badges, Resource badges, User role badges
+- `AdminList.jsx` — Role column badges
+- `StatusBadge.jsx` — Any status key not in the map falls back to gray
+
+### Fix Applied
+Switched all badge color maps in `AdminActivityLogs.jsx` and `AdminList.jsx` to use **inline `style` objects with hardcoded hex values** instead of Tailwind class strings. This guarantees colors always render regardless of purge.
+
+### Rule Going Forward
+**Never put Tailwind color classes inside JS objects/maps that are conditionally applied.** Use one of:
+1. `style={{ background: '#hex', color: '#hex', borderColor: '#hex' }}` inline
+2. Full static class strings directly in JSX (Tailwind can scan these)
+3. `safelist` entries in `tailwind.config.js` for dynamic classes
+
+### Complete Resource → Color Map (AdminActivityLogs)
+| Resource | Color |
+|---|---|
+| auth | Gray |
+| employees | Blue |
+| admin | Purple |
+| applicant | Cyan |
+| job | Green |
+| interview | Indigo |
+| pre-employment | Orange |
+| onboarding | Teal |
+| offboarding | Red |
+| performance | Violet |
+| training | Yellow |
+| request | Amber |
+| announcement | Pink |
+| inquiry | Pink |
+| report | Slate |
+| settings | Gray |
+| upload | Purple |
+
+### StatusBadge Keys Added
+`acknowledged`, `in-progress`, `self-rating`, `supervisor-rating`, `regularize`, `regularize-pending`, `fail`, `next-pe`, `admin`, `super-admin`, `hr`, `employee`, `applicant`

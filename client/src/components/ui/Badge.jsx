@@ -1,0 +1,55 @@
+import React from 'react';
+
+const styles = {
+  // Employee
+  active:           'bg-success-bg text-success-text border-success-border',
+  inactive:         'bg-danger-bg text-danger-text border-danger-border',
+  'on-leave':       'bg-warning-bg text-warning-text border-warning-border',
+  terminated:       'bg-gray-100 text-gray-500 border-gray-200',
+  // ATS
+  applied:          'bg-info-bg text-info-text border-info-border',
+  screening:        'bg-warning-bg text-warning-text border-warning-border',
+  interview:        'bg-purple-50 text-purple-700 border-purple-200',
+  'pre-employment': 'bg-info-bg text-info-text border-info-border',
+  offer:            'bg-success-bg text-success-text border-success-border',
+  hired:            'bg-green-100 text-green-800 border-green-300',
+  rejected:         'bg-danger-bg text-danger-text border-danger-border',
+  // Job
+  draft:            'bg-gray-100 text-gray-500 border-gray-200',
+  open:             'bg-success-bg text-success-text border-success-border',
+  closed:           'bg-danger-bg text-danger-text border-danger-border',
+  paused:           'bg-warning-bg text-warning-text border-warning-border',
+  // General
+  pending:          'bg-warning-bg text-warning-text border-warning-border',
+  approved:         'bg-success-bg text-success-text border-success-border',
+  completed:        'bg-success-bg text-success-text border-success-border',
+  cancelled:        'bg-danger-bg text-danger-text border-danger-border',
+  'not-started':    'bg-gray-100 text-gray-500 border-gray-200',
+  // Priority
+  urgent:           'bg-danger-bg text-danger-text border-danger-border',
+  high:             'bg-orange-50 text-orange-700 border-orange-200',
+  normal:           'bg-info-bg text-info-text border-info-border',
+  low:              'bg-gray-100 text-gray-500 border-gray-200',
+};
+
+const sizes = {
+  sm: 'px-2 py-0.5 text-[10px]',
+  md: 'px-2.5 py-0.5 text-xs',
+};
+
+export default function Badge({ status, dot = false, size = 'md', className = '', children }) {
+  const key = status?.toLowerCase?.() ?? '';
+  const colorClass = styles[key] ?? 'bg-gray-100 text-gray-500 border-gray-200';
+  const sizeClass = sizes[size] ?? sizes.md;
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${sizeClass} ${colorClass} ${className}`}
+    >
+      {dot && (
+        <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
+      )}
+      {children}
+    </span>
+  );
+}

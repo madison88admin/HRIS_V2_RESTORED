@@ -3,6 +3,7 @@ import { X, CheckCircle } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
+import Button from './Button'
 import LoadingSpinner from './LoadingSpinner'
 
 const extractErrorMessage = (error) => {
@@ -63,29 +64,31 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
           </button>
 
           <div className="text-center py-6">
-            <div className="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-4">
-              <CheckCircle size={32} className="text-blue-600" />
+            <div className="w-16 h-16 rounded-full bg-info-bg flex items-center justify-center mx-auto mb-4">
+              <CheckCircle size={32} className="text-info-solid" />
             </div>
             <h3 className="text-lg font-bold text-gray-800 mb-2">Already Applied</h3>
             <p className="text-sm text-gray-500 mb-6">
               You have already submitted an application for {job?.title}. Track your status in your dashboard.
             </p>
             <div className="flex gap-3">
-              <button
+              <Button
                 onClick={onClose}
-                className="flex-1 px-6 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+                variant="primary"
+                className="flex-1"
               >
                 Close
-              </button>
-              <button
+              </Button>
+              <Button
                 onClick={() => {
                   onClose()
                   navigate('/applicant/dashboard')
                 }}
-                className="flex-1 px-6 py-2 border border-blue-600 text-blue-600 text-sm font-semibold rounded-lg hover:bg-blue-50 transition-colors"
+                variant="secondary"
+                className="flex-1"
               >
                 View My Applications
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -182,13 +185,13 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
         <p className="text-sm text-gray-500 mb-4">{job.department} · {job.location}</p>
 
         {submitted ? (
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-green-700 text-sm text-center my-3">
+          <div className="bg-success-bg border border-success-border rounded-lg p-4 text-success-text text-sm text-center my-3">
             Application submitted successfully! Redirecting…
           </div>
         ) : null}
 
         {error ? (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm my-3">
+          <div className="bg-danger-bg border border-danger-border rounded-lg p-3 text-danger-text text-sm my-3">
             {error}
           </div>
         ) : null}
@@ -205,7 +208,7 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
               value={coverLetter}
               onChange={(e) => { setError(''); setCoverLetter(e.target.value) }}
               disabled={isSubmitting}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent resize-none"
             />
             <p className="text-xs text-gray-400 mt-1">
               {coverLetter.length} characters{' '}
@@ -225,7 +228,7 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               disabled={isSubmitting}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
           </div>
 
@@ -238,32 +241,34 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
               accept=".pdf"
               onChange={handleFileChange}
               disabled={isSubmitting}
-              className="w-full text-sm text-gray-500 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-blue-50 file:text-blue-600"
+              className="w-full text-sm text-gray-500 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-info-bg file:text-info-solid"
             />
             {resumeFile ? (
-              <p className="text-sm text-green-600 mt-1">✓ {resumeFile.name}</p>
+              <p className="text-sm text-success-solid mt-1">✓ {resumeFile.name}</p>
             ) : null}
             {resumeError ? (
-              <p className="text-sm text-red-600 mt-1">{resumeError}</p>
+              <p className="text-sm text-danger-text mt-1">{resumeError}</p>
             ) : null}
           </div>
         </div>
 
         <div className="flex gap-3 mt-6">
-          <button
+          <Button
             onClick={onClose}
             disabled={isSubmitting}
-            className="flex-1 border border-gray-300 text-gray-700 py-2 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50"
+            variant="secondary"
+            className="flex-1"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={handleSubmit}
             disabled={isSubmitting}
-            className="flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+            variant="primary"
+            className="flex-1"
           >
             {isSubmitting ? <LoadingSpinner /> : 'Submit Application'}
-          </button>
+          </Button>
         </div>
 
       </div>

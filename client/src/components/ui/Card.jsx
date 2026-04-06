@@ -1,12 +1,12 @@
 import React from 'react';
 
-const variantClasses = {
-  default:  'bg-white border border-gray-200 shadow-card rounded-lg',
-  flat:     'bg-white border border-gray-200 rounded-lg',
-  elevated: 'bg-white shadow-modal rounded-lg',
+const elevations = {
+  flat: 'shadow-none border border-gray-200',
+  sm:   'shadow-card border border-gray-200',
+  md:   'shadow-md border border-gray-200',
 };
 
-const paddingClasses = {
+const paddings = {
   none: 'p-0',
   sm:   'p-3',
   md:   'p-4',
@@ -15,20 +15,44 @@ const paddingClasses = {
 
 export default function Card({
   children,
-  variant = 'default',
+  elevation = 'sm',
   padding = 'md',
   onClick,
   className = '',
 }) {
-  const interactive = onClick
-    ? 'cursor-pointer hover:shadow-dropdown hover:border-brand-accent transition-all'
+  const base = 'bg-white rounded-lg';
+  const elevationClass = elevations[elevation] ?? elevations.sm;
+  const paddingClass = paddings[padding] ?? paddings.md;
+
+  const interactiveClasses = onClick
+    ? 'cursor-pointer hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1'
     : '';
 
+  const classes = [base, elevationClass, paddingClass, interactiveClasses, className]
+    .filter(Boolean)
+    .join(' ');
+
+  if (onClick) {
+    return (
+      <div
+        className={classes}
+        role="button"
+        tabIndex={0}
+        onClick={onClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick(e);
+          }
+        }}
+      >
+        {children}
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={`${variantClasses[variant]} ${paddingClasses[padding]} ${interactive} ${className}`.trim()}
-      onClick={onClick}
-    >
+    <div className={classes}>
       {children}
     </div>
   );
