@@ -36,6 +36,18 @@ const checklistItemSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    approvedBy: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    approvedAt: Date,
+    rejectedBy: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    rejectedAt: Date,
     uploadedAt: Date,
     reviewedAt: Date,
   },

@@ -8,6 +8,7 @@ import Button from '../../components/ui/Button'
 import Select from '../../components/ui/Select'
 import FiltersBar from '../../components/ui/FiltersBar'
 import PaginationBar from '../../components/ui/PaginationBar'
+import Toast from '../../components/ui/Toast'
 
 export default function AdminOffboarding() {
   const { user } = useAuthStore()
@@ -20,7 +21,7 @@ export default function AdminOffboarding() {
   const [showInitModal, setShowInitModal] = useState(false)
   const [showDetailModal, setShowDetailModal] = useState(false)
   const [selected, setSelected]         = useState(null)
-  const [toast, setToast]               = useState('')
+  const [toast, setToast]               = useState(null)
   const [saving, setSaving]             = useState(false)
 
   // Initiate form
@@ -79,20 +80,20 @@ export default function AdminOffboarding() {
   const handleInitiate = async () => {
     try {
       if (!initForm.employeeId) {
-        setToast('Please select an employee')
+        setToast({ message: 'Please select an employee', type: 'warning' })
         return
       }
       if (!initForm.reason) {
-        setToast('Please select a reason')
+        setToast({ message: 'Please select a reason', type: 'warning' })
         return
       }
       if (!initForm.lastDay) {
-        setToast('Please set the last day')
+        setToast({ message: 'Please set the last day', type: 'warning' })
         return
       }
       setSaving(true)
       await api.post('/offboarding', initForm)
-      setToast('Offboarding initiated successfully')
+      setToast({ message: 'Offboarding initiated successfully', type: 'success' })
       setShowInitModal(false)
       setInitForm({
         employeeId: '', reason: '',
@@ -104,7 +105,7 @@ export default function AdminOffboarding() {
       if (typeof msg === 'object') {
         msg = msg.message || msg.status || JSON.stringify(msg);
       }
-      setToast(msg);
+      setToast({ message: msg, type: 'error' });
     } finally { setSaving(false) }
   }
 
@@ -119,7 +120,7 @@ export default function AdminOffboarding() {
       setSelected(res.data.data)
       fetchOffboardings()
     } catch {
-      setToast('Failed to update asset')
+      setToast({ message: 'Failed to update asset', type: 'error' })
     }
   }
 
@@ -134,7 +135,7 @@ export default function AdminOffboarding() {
       setSelected(res.data.data)
       fetchOffboardings()
     } catch {
-      setToast('Failed to update clearance')
+      setToast({ message: 'Failed to update clearance', type: 'error' })
     }
   }
 
@@ -149,7 +150,7 @@ export default function AdminOffboarding() {
       setSelected(res.data.data)
       fetchOffboardings()
     } catch {
-      setToast('Failed to update system access')
+      setToast({ message: 'Failed to update system access', type: 'error' })
     }
   }
 
@@ -157,12 +158,38 @@ export default function AdminOffboarding() {
     if (!window.confirm(
       'Delete this offboarding record?'
     )) return
+
+    const previousOffboardings = offboardings
+    const previousPagination = pagination
+
+    // Optimistic UI: remove row immediately for faster feedback.
+    setOffboardings((prev) => prev.filter((row) => row._id !== id))
+    setPagination((prev) => {
+      if (!prev) return prev
+      const nextTotal = Math.max(0, (prev.total ?? 0) - 1)
+      const safeLimit = prev.limit || 20
+      return {
+        ...prev,
+        total: nextTotal,
+        totalPages: Math.max(1, Math.ceil(nextTotal / safeLimit)),
+      }
+    })
+
+    if (selected?._id === id) {
+      setShowDetailModal(false)
+      setSelected(null)
+    }
+
     try {
       await api.delete(`/offboarding/${id}`)
-      setToast('Offboarding record deleted')
+      setToast({ message: 'Offboarding record deleted', type: 'success' })
+      // Silent sync in background to ensure server/client consistency.
       fetchOffboardings()
     } catch {
-      setToast('Failed to delete')
+      // Roll back optimistic update on failure.
+      setOffboardings(previousOffboardings)
+      setPagination(previousPagination)
+      setToast({ message: 'Failed to delete', type: 'error' })
     }
   }
 
@@ -302,9 +329,11 @@ export default function AdminOffboarding() {
 
       {/* Toast */}
       {toast ? (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-[13px] text-blue-700">
-          {toast}
-        </div>
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
       ) : null}
 
       {/* Filters */}

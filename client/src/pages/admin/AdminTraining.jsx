@@ -281,11 +281,12 @@ export default function AdminTraining() {
   const getEmployeeName = (emp) => {
     if (!emp) return '—'
     if (typeof emp === 'string') return emp
-    const fullName = emp.personalInfo?.fullName
-    const firstName = emp.personalInfo?.firstName ?? ''
-    const lastName = emp.personalInfo?.lastName ?? ''
-    const combined = `${firstName} ${lastName}`.trim()
-    return fullName || combined || emp.email || '—'
+    return emp?.personalInfo?.givenName
+      ? `${emp.personalInfo.givenName} ${emp.personalInfo.lastName || ''}`.trim()
+      : emp?.personalInfo?.fullName
+        || emp?.name
+        || emp?.email
+        || '—'
   }
 
   const columns = [
@@ -416,6 +417,11 @@ export default function AdminTraining() {
   const totalRecords = records.length
   const completedRecords = records.filter((row) => row.status === 'completed').length
   const inProgressRecords = records.filter((row) => row.status === 'in-progress').length
+  const expiredCount = records.filter((row) => {
+    if (!row.expiresAt) return false
+    const days = Math.floor((new Date(row.expiresAt) - new Date()) / (1000 * 60 * 60 * 24))
+    return days < 0
+  }).length
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
@@ -427,6 +433,19 @@ export default function AdminTraining() {
           <Button variant="primary" onClick={openCreate}>+ Add Training</Button>
         }
       />
+       {/* Expiry alert */}
+     {expiringCount > 0 ? (
+        <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 text-[11px] text-warning-text">
+          <span className="font-semibold">
+            {expiringCount} certification{expiringCount === 1 ? '' : 's'} expiring within 30 days
+          </span>
+          {expiredCount > 0 && (
+            <span className="ml-1">
+              · {expiredCount} already expired
+            </span>
+          )}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
@@ -447,14 +466,7 @@ export default function AdminTraining() {
         </div>
       </div>
 
-      {/* Expiry alert */}
-      {expiringCount > 0 ? (
-        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-[13px] text-amber-700">
-          ⚠️ {expiringCount} certification
-          {expiringCount === 1 ? '' : 's'} expiring
-          within 30 days.
-        </div>
-      ) : null}
+     
 
       {/* Toast */}
       {toast ? (

@@ -54,6 +54,7 @@ export const buildDefaultOnboardingChecklist = ({ autoCompleteKeys = [], complet
       dueInDays: item.dueInDays,
       completedAt: isCompleted ? now : null,
       completedBy: isCompleted ? completedBy : null,
+      completionNote: '',
     };
   });
 };

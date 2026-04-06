@@ -10,6 +10,8 @@ import {
   myPEController,
   getPEController,
   exportPEPdfController,
+  remindPEController,
+  updateRemarksController,
 } from './performance.controller.js'
 
 const router = express.Router()
@@ -56,6 +58,20 @@ router.get(
   '/:id',
   verifyToken,
   getPEController
+)
+
+router.post(
+  '/:id/remind',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  remindPEController
+)
+
+router.patch(
+  '/:id/remarks',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  updateRemarksController
 )
 
 router.patch(

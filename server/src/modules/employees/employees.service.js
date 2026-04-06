@@ -164,7 +164,7 @@ export const getEmployees = async (query = {}) => {
         .select(
           '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName personalInfo.givenName ' +
           'email contactInfo.companyEmail companyEmail department positionTitle employmentType classification ' +
-          'status isActive isVerified profilePicUrl avatarUrl dateOfEmployment createdAt terminatedAt'
+          'status isActive isVerified profilePicUrl avatarUrl dateOfEmployment employmentInfo createdAt terminatedAt'
         )
         // Never select password, govIds, or payroll in list view
         .sort({ [safeSortBy]: safeSortOrder })

@@ -7,10 +7,12 @@ import {
   listPerformanceEvaluations,
   getMyPerformanceEvaluations,
   getPerformanceEvaluationById,
+  sendReminder,
 } from './performance.service.js'
+import PerformanceEvaluation from './performanceEvaluation.model.js'
 import { logger } from '../../utils/logger.js'
 import { logActivity } from '../../middleware/activityLogger.js'
-import { getCache, setCache } from '../../utils/cache.js'
+import { getCache, setCache, clearCache } from '../../utils/cache.js'
 
 export const createPEController =
   async (req, res, next) => {
@@ -40,6 +42,8 @@ export const createPEController =
         pe._id
       )
 
+      clearCache()
+
       res.status(201).json({ success: true, data: pe })
     } catch (error) {
       next(error)
@@ -63,6 +67,8 @@ export const selfRatingController =
         'performance',
         id
       )
+
+      clearCache()
 
       res.status(200).json({ success: true, data: pe })
     } catch (error) {
@@ -89,6 +95,8 @@ export const supervisorRatingController =
         pe._id
       )
 
+      clearCache()
+
       res.status(200).json({ success: true, data: pe })
     } catch (error) {
       next(error)
@@ -108,6 +116,8 @@ export const acknowledgePEController =
         'performance',
         id
       )
+
+      clearCache()
 
       res.status(200).json({ success: true, data: pe })
     } catch (error) {
@@ -137,6 +147,37 @@ export const updateDispositionController =
         'performance',
         pe._id
       )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const updateRemarksController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { remarks } = req.body
+
+      const pe = await PerformanceEvaluation.findById(id)
+      if (!pe) {
+        return res.status(404).json({ error: 'Performance evaluation not found' })
+      }
+
+      pe.remarks = typeof remarks === 'string' ? remarks : ''
+      await pe.save()
+
+      logActivity(
+        req,
+        `PE remarks updated for evaluation: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
 
       res.status(200).json({ success: true, data: pe })
     } catch (error) {
@@ -801,6 +842,45 @@ export const exportPEPdfController =
 
       doc.end()
     } catch (error) {
+      next(error)
+    }
+  }
+
+export const remindPEController =
+  async (req, res, next) => {
+    console.log('=== REMIND HIT ===', { 
+      params: req.params, 
+      body: req.body, 
+      user: req.user 
+    });
+
+    try {
+      const { id } = req.params
+      const { target } = req.body
+
+      if (!target) {
+        return res.status(400).json({ error: 'target is required' })
+      }
+
+      try {
+        const result = await sendReminder(id, target)
+        
+        logActivity(
+          req,
+          `Performance reminder sent (${target}) for PE: ${id}`,
+          'performance',
+          id
+        )
+
+        res.status(200).json({ success: true, data: result })
+      } catch (err) {
+        console.error('=== REMIND FAILED ===', err.message, err.stack);
+        res.status(err.status || 400).json({ message: err.message });
+      }
+    } catch (error) {
+      logger.error(
+        `remindPEController error: ${error.message} | evaluationId=${req.params?.id} | target=${req.body?.target} | status=${error?.status || 500} | stack=${error?.stack || 'n/a'}`
+      )
       next(error)
     }
   }

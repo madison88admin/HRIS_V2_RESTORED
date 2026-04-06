@@ -13,6 +13,7 @@ import {
   PaginationBar,
   ConfirmDialog,
 } from '../../components/ui';
+import { Check, X } from 'lucide-react';
 
 const STATUS_STYLES = {
   'not-started': 'bg-gray-100 text-gray-700',
@@ -43,6 +44,24 @@ const getApplicantName = (user) => {
   return fullName || user?.email || 'Unknown Applicant';
 };
 
+const formatReviewDateTime = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const datePart = date.toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+
+  const timePart = date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+  return `${datePart} at ${timePart}`;
+};
+
 export default function AdminPreEmployment() {
   const [records, setRecords] = useState([]);
   const [selectedRecord, setSelectedRecord] = useState(null);
@@ -55,7 +74,7 @@ export default function AdminPreEmployment() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const limit = 10;
-  const [confirmReject, setConfirmReject] = useState({ open: false, recordId: null, itemKey: null });
+  const [pendingReviewAction, setPendingReviewAction] = useState(null);
 
   const fetchRecords = useCallback(async () => {
     try {
@@ -64,15 +83,13 @@ export default function AdminPreEmployment() {
       const response = await api.get('/pre-employment');
       const list = response.data?.data || [];
       setRecords(list);
-      if (list.length > 0 && !selectedRecord) {
-        setSelectedRecord(list[0]);
-      }
+      setSelectedRecord((prev) => prev ?? list[0] ?? null);
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load pre-employment records'));
     } finally {
       setIsLoading(false);
     }
-  }, [selectedRecord]);
+  }, []);
 
   useEffect(() => {
     fetchRecords();
@@ -85,6 +102,9 @@ export default function AdminPreEmployment() {
         status,
       });
       const updated = response.data?.data;
+      if (!updated?._id) {
+        throw new Error('Unexpected review response');
+      }
       setRecords((prev) =>
         prev.map((record) =>
           record._id === updated._id
@@ -105,6 +125,21 @@ export default function AdminPreEmployment() {
     } finally {
       setIsReviewing('');
     }
+  };
+
+  const openReviewConfirmation = (recordId, itemKey, status) => {
+    setPendingReviewAction({ recordId, itemKey, status });
+  };
+
+  const closeReviewConfirmation = () => {
+    setPendingReviewAction(null);
+  };
+
+  const confirmReviewAction = async () => {
+    if (!pendingReviewAction) return;
+    const { recordId, itemKey, status } = pendingReviewAction;
+    setPendingReviewAction(null);
+    await handleReview(recordId, itemKey, status);
   };
 
   const columns = useMemo(
@@ -203,17 +238,24 @@ export default function AdminPreEmployment() {
       ) : null}
 
       <ConfirmDialog
-        isOpen={confirmReject.open}
-        onClose={() => setConfirmReject({ open: false, recordId: null, itemKey: null })}
-        onConfirm={async () => {
-          await handleReview(confirmReject.recordId, confirmReject.itemKey, 'rejected');
-          setConfirmReject({ open: false, recordId: null, itemKey: null });
-        }}
-        title="Reject Document"
-        message="Are you sure you want to reject this document?"
-        variant="danger"
-        confirmLabel="Reject"
-        isLoading={isReviewing === `${confirmReject.recordId}:${confirmReject.itemKey}:rejected`}
+        isOpen={Boolean(pendingReviewAction)}
+        onClose={closeReviewConfirmation}
+        onConfirm={confirmReviewAction}
+        title={pendingReviewAction?.status === 'approved' ? 'Approve Document?' : 'Reject Document?'}
+        message={pendingReviewAction?.status === 'approved'
+          ? "You're about to approve this document."
+          : "You're about to reject this document."}
+        messageSecondary={pendingReviewAction?.status === 'approved'
+          ? 'Your name and timestamp will be recorded. This can be reversed by rejecting it later.'
+          : 'Your name and timestamp will be recorded. The employee will need to resubmit.'}
+        variant={pendingReviewAction?.status === 'approved' ? 'primary' : 'danger'}
+        tone={pendingReviewAction?.status === 'approved' ? 'success' : 'danger'}
+        confirmLabel={pendingReviewAction?.status === 'approved' ? 'Yes, Approve' : 'Yes, Reject'}
+        cancelLabel="Cancel"
+        confirmLeftIcon={pendingReviewAction?.status === 'approved' ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+        isLoading={pendingReviewAction
+          ? isReviewing === `${pendingReviewAction.recordId}:${pendingReviewAction.itemKey}:${pendingReviewAction.status}`
+          : false}
       />
 
       <FiltersBar
@@ -287,6 +329,15 @@ export default function AdminPreEmployment() {
                     ) : (
                       <p className="text-[13px] text-gray-700 mt-1">No file uploaded</p>
                     )}
+                    {item.status === 'approved' && item.approvedBy && item.approvedAt ? (
+                      <p className="text-[11px] text-green-700 mt-1">
+                        Approved by {item.approvedBy} on {formatReviewDateTime(item.approvedAt)}
+                      </p>
+                    ) : item.status === 'rejected' && item.rejectedBy && item.rejectedAt ? (
+                      <p className="text-[11px] text-red-700 mt-1">
+                        Rejected by {item.rejectedBy} on {formatReviewDateTime(item.rejectedAt)}
+                      </p>
+                    ) : null}
                     {REQUIREMENT_NOTES[item.key] ? (
                       <p className="text-xs text-gray-500 mt-2">{REQUIREMENT_NOTES[item.key]}</p>
                     ) : null}
@@ -316,7 +367,7 @@ export default function AdminPreEmployment() {
                     <Button
                       size="sm"
                       variant="primary"
-                      onClick={() => handleReview(selectedRecord._id, item.key, 'approved')}
+                      onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'approved')}
                       isLoading={isReviewing === `${selectedRecord._id}:${item.key}:approved`}
                       isDisabled={!item.documentUrl}
                       title={!item.documentUrl ? 'Upload required before approval' : ''}
@@ -326,7 +377,7 @@ export default function AdminPreEmployment() {
                     <Button
                       size="sm"
                       variant="danger"
-                      onClick={() => setConfirmReject({ open: true, recordId: selectedRecord._id, itemKey: item.key })}
+                      onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'rejected')}
                       isDisabled={isReviewing.length > 0}
                     >
                       Reject

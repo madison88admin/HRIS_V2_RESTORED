@@ -77,6 +77,10 @@ const mergeWithCurrentTemplate = (existingItems = []) => {
       documentUrl: existing.documentUrl || '',
       originalName: existing.originalName || '',
       adminNote: existing.adminNote || '',
+      approvedBy: existing.approvedBy || '',
+      approvedAt: existing.approvedAt,
+      rejectedBy: existing.rejectedBy || '',
+      rejectedAt: existing.rejectedAt,
       uploadedAt: existing.uploadedAt,
       reviewedAt: existing.reviewedAt,
     };
@@ -207,6 +211,10 @@ export const submitChecklistItem = async (userId, itemKey, { documentUrl, origin
     item.uploadedAt = new Date();
     item.reviewedAt = undefined;
     item.adminNote = '';
+    item.approvedBy = '';
+    item.approvedAt = undefined;
+    item.rejectedBy = '';
+    item.rejectedAt = undefined;
     record.overallStatus = calculateOverallStatus(record.items);
 
     await record.save();
@@ -265,7 +273,7 @@ export const getAllChecklists = async () => {
   }
 };
 
-export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote }) => {
+export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote, reviewer }) => {
   try {
     if (!['approved', 'rejected'].includes(status)) {
       throw createError(400, 'status must be approved or rejected');
@@ -291,10 +299,25 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
     }
 
     const prevOverallStatus = record.overallStatus;
+    const reviewedAt = new Date();
+    const reviewerEmail = reviewer?.email || reviewer?.id || '';
 
     item.status = status;
     item.adminNote = adminNote?.trim() || '';
-    item.reviewedAt = new Date();
+    item.reviewedAt = reviewedAt;
+
+    if (status === 'approved') {
+      item.approvedBy = reviewerEmail;
+      item.approvedAt = reviewedAt;
+      item.rejectedBy = '';
+      item.rejectedAt = undefined;
+    } else {
+      item.rejectedBy = reviewerEmail;
+      item.rejectedAt = reviewedAt;
+      item.approvedBy = '';
+      item.approvedAt = undefined;
+    }
+
     record.overallStatus = calculateOverallStatus(record.items);
 
     await record.save();

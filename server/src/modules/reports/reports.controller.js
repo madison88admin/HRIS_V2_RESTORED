@@ -1,7 +1,7 @@
 import { OshaReport, IncidentReport } from './reports.model.js';
 import { logger } from '../../utils/logger.js';
 import { logActivity } from '../../middleware/activityLogger.js';
-import { getCache, setCache } from '../../utils/cache.js';
+import { getCache, setCache, clearCache } from '../../utils/cache.js';
 import { getDashboardStats } from './reports.service.js';
 
 export const getDashboardStatsController = async (req, res, next) => {
@@ -59,6 +59,7 @@ export const createOshaReport = async (req, res, next) => {
     });
 
     logger.info(`OSHA report created by user ${req.user.id}: ${oshaReport._id}`);
+    clearCache();
 
     res.status(201).json({
       success: true,
@@ -98,6 +99,7 @@ export const createIncidentReport = async (req, res, next) => {
     });
 
     logger.info(`Incident report created by user ${req.user.id}: ${incidentReport._id}`);
+    clearCache();
 
     res.status(201).json({
       success: true,

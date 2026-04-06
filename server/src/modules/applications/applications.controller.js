@@ -8,7 +8,7 @@ import {
   createNotification,
   createBulkNotifications,
 } from '../notifications/notification.service.js';
-import { getCache, setCache } from '../../utils/cache.js';
+import { getCache, setCache, clearCache } from '../../utils/cache.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -73,6 +73,7 @@ export const createApplicationController = async (req, res) => {
     })
 
     logger.info(`Application created: ${userId} applied to ${jobId}`)
+    clearCache()
 
     // Notify all admin/hr users of new application (silent fail)
     try {
@@ -168,6 +169,8 @@ export const submitApplicationController = async (req, res, next) => {
         resumeUrl || null
       );
 
+      clearCache()
+
       return res.status(201).json({
         success: true,
         message: 'Application submitted successfully',
@@ -192,6 +195,8 @@ export const submitApplicationController = async (req, res, next) => {
       { fullName, email, phone },
       null  // resume upload not yet supported in public form
     );
+
+    clearCache()
 
     return res.status(201).json({
       success: true,
@@ -379,6 +384,8 @@ export const updateStageController = async (req, res, next) => {
       logger.error('Notification error:', notifErr);
     }
 
+    clearCache()
+
     res.status(200).json({
       success: true,
       message: `Application moved to ${newStage}`,
@@ -416,6 +423,8 @@ export const addNoteController = async (req, res, next) => {
       id
     );
 
+    clearCache()
+
     res.status(200).json({
       success: true,
       message: 'Note added successfully',
@@ -442,6 +451,8 @@ export const deleteApplicationController = async (req, res, next) => {
       'applicant',
       id
     );
+
+    clearCache()
 
     res.status(200).json({
       success: true,
@@ -503,6 +514,7 @@ export const hireApplicantController = async (req, res, next) => {
     } catch (logErr) {
       // Never allow logging to break the request
     }
+    clearCache()
     res.status(200).json({
       success: true,
       message: 'Applicant successfully hired',

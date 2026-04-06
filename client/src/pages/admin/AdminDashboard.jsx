@@ -348,13 +348,25 @@ export default function AdminDashboard() {
     _checklist: Array.isArray(e?.checklist) ? e.checklist : Array.isArray(e?.onboardingChecklist) ? e.onboardingChecklist : [],
   })), [onboardingOverview]);
 
+  const onboardingAttentionCount = normalOnboarding.reduce((count, emp) => {
+    const dueSoonItems = emp._checklist.filter((item) => {
+      const status = String(item?.status || '').toLowerCase();
+      const dueDate = item?.dueDate || item?.deadline || null;
+      if (!dueDate || status === 'completed') return false;
+      const d = Math.ceil((new Date(dueDate) - now) / (1000 * 60 * 60 * 24));
+      return d >= 0 && d <= 3;
+    });
+    return count + dueSoonItems.length;
+  }, 0);
+
   const expired = normalTraining.filter((r) => r._expiresAt && new Date(r._expiresAt) < now).length;
   const expiring1d = normalTraining.filter((r) => { const d = daysUntil(r._expiresAt); return d !== null && d >= 0 && d <= 1; }).length;
   const expiring7d = normalTraining.filter((r) => { const d = daysUntil(r._expiresAt); return d !== null && d > 1 && d <= 7; }).length;
   const expiring14d = normalTraining.filter((r) => { const d = daysUntil(r._expiresAt); return d !== null && d > 7 && d <= 14; }).length;
+  const expiring30d = normalTraining.filter((r) => { const d = daysUntil(r._expiresAt); return d !== null && d > 14 && d <= 30; }).length;
   const trainingExpiringSoon = normalTraining.filter((r) => {
     const d = daysUntil(r._expiresAt);
-    return d !== null && d >= 0 && d <= 14;
+    return d !== null && d >= 0 && d <= 30;
   }).length;
 
   const preEmpPending = normalPreEmp.filter((r) => r._overallStatus !== 'approved').length;
@@ -444,6 +456,21 @@ export default function AdminDashboard() {
     { singular: 'inquiry pending', plural: 'inquiries pending', count: inquiriesPendingCount },
     { singular: 'urgent announcement', plural: 'urgent announcements', count: urgentAnnouncementsCount },
     { singular: 'active offboarding', plural: 'active offboarding', count: offboardingActiveCount },
+    {
+      singular: 'probationary PE pending',
+      plural: 'probationary PEs pending',
+      count: normalPerf.filter((p) => {
+        const peType = p._type || '';
+        const isMonthType = ['1st-month', '3rd-month', '5th-month'].includes(peType);
+        const isActiveStatus = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
+        return isMonthType && isActiveStatus;
+      }).length,
+    },
+    {
+      singular: 'onboarding checklist item due soon',
+      plural: 'onboarding checklist items due soon',
+      count: onboardingAttentionCount,
+    },
   ].filter((item) => item.count > 0), [
     requestsPending,
     draftJobsCount,
@@ -456,6 +483,8 @@ export default function AdminDashboard() {
     inquiriesPendingCount,
     urgentAnnouncementsCount,
     offboardingActiveCount,
+    normalPerf,
+    onboardingAttentionCount,
   ]);
   const urgentTotal = urgentItems.reduce((sum, item) => sum + item.count, 0);
 
@@ -500,19 +529,19 @@ export default function AdminDashboard() {
       href: '/admin/onboarding',
     },
     {
-      label: 'PE Due This Week',
-      value: peDueThisWeek,
-      subLabel: '1st / 3rd / 5th month active',
-      deltaLabel: 'Due',
+      label: 'PERFORMANCE EVALUATIONS',
+      value: normalPerf.filter((p) => ['1st-month', '3rd-month', '5th-month'].includes(p._type) && !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status)).length,
+      subLabel: `${normalPerf.filter((p) => ['1st-month', '3rd-month', '5th-month'].includes(p._type) && !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status)).length} probationary active · ${peDueThisWeek} due this week`,
+      deltaLabel: 'PE',
       tone: 'warning',
       href: '/admin/performance',
     },
     {
-      label: 'Training Expiring Soon',
-      value: trainingExpiringSoon,
-      subLabel: `${expiring1d} today, ${expiring7d} in 7d, ${expiring14d} in 14d`,
-      deltaLabel: 'Soon',
-      tone: 'warning',
+      label: 'TRAINING',
+      value: expired + trainingExpiringSoon,
+      subLabel: `${expired} expired · ${trainingExpiringSoon} expiring in 30d`,
+      deltaLabel: 'Alert',
+      tone: expired > 0 ? 'danger' : trainingExpiringSoon > 0 ? 'warning' : 'info',
       href: '/admin/training',
     },
     {
@@ -523,7 +552,7 @@ export default function AdminDashboard() {
       tone: 'warning',
       href: '/admin/pre-employment',
     },
-  ], [activePIPs, pipDueCount, peDueThisWeek, trainingExpiringSoon, expiring1d, expiring7d, expiring14d, preEmpPending]);
+  ], [activePIPs, pipDueCount, peDueThisWeek, trainingExpiringSoon, preEmpPending, normalPerf, expired]);
 
   const normalizedApplications = applicationsData.map((app) => {
     return {
@@ -621,6 +650,11 @@ export default function AdminDashboard() {
       normalPreEmpInProgress + normalPreEmpNotStarted,
       preEmpPending,
     );
+    const pendingPECount = normalPerf.filter((p) => {
+      const isMonthType = ['1st-month', '3rd-month', '5th-month'].includes(p._type);
+      const isActive = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
+      return isMonthType && isActive;
+    }).length;
 
     // --- Tier 3 counts ---
     // TODO: wire statsSafe?.pendingLeaves when API exposes it
@@ -660,6 +694,8 @@ export default function AdminDashboard() {
       unreadInquiriesCount,
       overdueOffboardingCount,
       preEmploymentCount,
+      pendingPECount,
+      onboardingAttentionCount,
       leaveRequestsCount,
       draftJobsCount,
       activePipsCount: activePIPs,
@@ -671,12 +707,14 @@ export default function AdminDashboard() {
         unreadInquiries: 'From public contact form',
         overdueOffboarding: 'Clearance checklists stalled',
         preEmployment: preEmpSubtitle,
+        performanceEvaluations: `${pendingPECount} probationary evaluation${pendingPECount === 1 ? '' : 's'} pending`,
+        onboardingChecklists: 'Checklist items due soon across all employees',
       },
     };
   }, [
     statsSafe, requestsPending, pendingRequestTypes, expired, inquiriesPendingCount,
     offboardingData, normalPreEmp, preEmpPending, activePIPs, surveyOverdueCount, draftJobsCount,
-    missedInterviewsDerivedCount, missedInterviewsRows,
+    missedInterviewsDerivedCount, missedInterviewsRows, normalPerf, normalOnboarding, onboardingAttentionCount,
   ]);
 
   const recentApps = statsSafe.recentApplications || [];

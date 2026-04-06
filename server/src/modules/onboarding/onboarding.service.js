@@ -168,10 +168,13 @@ export const getMyOnboarding = async (employeeId) => {
       throw err;
     }
 
+    const onboardingChecklist = Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : [];
+    const onboardingStatus = user.onboardingStatus || getOnboardingStatusFromChecklist(onboardingChecklist);
+
     return {
-      onboardingChecklist: Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : [],
-      onboardingStatus: user.onboardingStatus || 'pending',
-      onboardingPhase: user.onboardingPhase || deriveCurrentPhase(user.onboardingChecklist || []),
+      onboardingChecklist,
+      onboardingStatus,
+      onboardingPhase: user.onboardingPhase || deriveCurrentPhase(onboardingChecklist),
       dateOfEmployment: user.dateOfEmployment || null,
       createdAt: user.createdAt || null,
     };
@@ -246,10 +249,16 @@ export async function markStepComplete(employeeId, stepKey, completedBy) {
     await assertChecklistCompletionAllowed({ employeeId, stepKey, employee: user });
 
     step.status = 'completed';
-    step.completedAt = new Date();
-    step.completedBy = completedBy;
+      const completedAt = new Date();
+      const actorEmail = completedBy?.email || '';
+      const actorLabel = actorEmail || completedBy?.name || completedBy?.id || 'Unknown user';
+      const completionNote = `Completed by ${actorLabel} on ${completedAt.toLocaleDateString('en-US')} at ${completedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+      step.completedAt = completedAt;
+      step.completedBy = completedBy?.id || null;
+      step.completionNote = completionNote;
 
-    const completedCount = user.onboardingChecklist.filter((entry) => entry.status === 'completed').length;
+    const effectiveChecklist = await getEffectiveChecklist({ employeeId, checklist: user.onboardingChecklist });
+    const completedCount = effectiveChecklist.filter((entry) => entry.status === 'completed').length;
     if (completedCount === 0) {
       user.onboardingStatus = 'pending';
     } else if (completedCount === user.onboardingChecklist.length) {
@@ -572,7 +581,7 @@ export const getOnboardingOverview = async (query = {}) => {
         department: row.department || '',
         positionTitle: row.positionTitle || '',
         currentPhase,
-        onboardingStatus: row.onboardingStatus || 'pending',
+        onboardingStatus: row.onboardingStatus || getOnboardingStatusFromChecklist(checklist),
         preEmploymentStatus,
         preEmploymentApproved,
         checklist: checklistWithDueMeta,
@@ -629,7 +638,7 @@ export const getOnboardingSummary = async (query = {}) => {
   }
 };
 
-export const updateOnboardingChecklistItem = async ({ employeeId, key, status, actorId }) => {
+export const updateOnboardingChecklistItem = async ({ employeeId, key, status, actor }) => {
   try {
     const allowedStatuses = ['pending', 'completed'];
     if (!allowedStatuses.includes(status)) {
@@ -660,11 +669,16 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
 
     item.status = status;
     if (status === 'completed') {
-      item.completedAt = new Date();
-      item.completedBy = actorId || null;
+      const completedAt = new Date();
+      const actorEmail = actor?.email || '';
+      const actorLabel = actorEmail || actor?.name || actor?.id || 'Unknown user';
+      item.completedAt = completedAt;
+      item.completedBy = actor?.id || null;
+      item.completionNote = `Completed by ${actorLabel} on ${completedAt.toLocaleDateString('en-US')} at ${completedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
     } else {
       item.completedAt = null;
       item.completedBy = null;
+      item.completionNote = '';
     }
 
     const completedCount = checklist.filter((entry) => entry.status === 'completed').length;
@@ -704,6 +718,7 @@ const mergeChecklistWithTemplate = (existingChecklist = []) => {
       status: existing.status || 'pending',
       completedAt: existing.completedAt || null,
       completedBy: existing.completedBy || null,
+      completionNote: existing.completionNote || '',
       dueInDays: Number.isFinite(existing.dueInDays) ? existing.dueInDays : templateItem.dueInDays,
     };
   });

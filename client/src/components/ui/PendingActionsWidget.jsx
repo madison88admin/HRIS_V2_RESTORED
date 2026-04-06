@@ -39,6 +39,13 @@ export const ICON_PATHS = {
       <path d="M6 2h4v2H6zM6 8h4M6 11h2" />
     </>
   ),
+  onboarding: (
+    <>
+      <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" />
+      <path d="M5.5 6.5h5M5.5 9h3" />
+      <path d="M10.5 4.5l1 1 2-2" />
+    </>
+  ),
 };
 
 export function ActionItemRow({ item, tier }) {
@@ -90,7 +97,10 @@ export function PendingActionsCard({ data, isLoading }) {
   const hasTier2Items =
     data.unreadInquiriesCount > 0 ||
     data.overdueOffboardingCount > 0 ||
-    data.preEmploymentCount > 0;
+    data.preEmploymentCount > 0 ||
+    data.onboardingAttentionCount > 0 ||
+    data.pendingPECount > 0 ||
+    data.onboardingChecklistCount > 0;
 
   const tier3Items = [
     { key: 'leaveRequests', label: 'Leave Requests', count: data.leaveRequestsCount },
@@ -170,6 +180,36 @@ export function PendingActionsCard({ data, isLoading }) {
       iconBg: 'bg-blue-50',
       iconStroke: '#185FA5',
       icon: 'preEmployment',
+    },
+    {
+      key: 'onboardingChecklist',
+      label: 'Onboarding Checklist',
+      subtitle: data.subtitles.onboardingChecklist,
+      count: data.onboardingChecklistCount,
+      href: '/admin/onboarding',
+      iconBg: 'bg-amber-50',
+      iconStroke: '#854f0b',
+      icon: 'onboarding',
+    },
+    {
+      key: 'onboardingChecklists',
+      label: 'Onboarding Checklists',
+      subtitle: 'Checklist items due soon',
+      count: data.onboardingAttentionCount,
+      href: '/admin/onboarding',
+      iconBg: 'bg-amber-50',
+      iconStroke: '#854f0b',
+      icon: 'onboarding',
+    },
+    {
+      key: 'performanceEvaluations',
+      label: 'Performance Evaluations',
+      subtitle: 'Probationary evaluation pending',
+      count: data.pendingPECount,
+      href: '/admin/performance',
+      iconBg: 'bg-amber-50',
+      iconStroke: '#854f0b',
+      icon: 'training',
     },
   ];
 

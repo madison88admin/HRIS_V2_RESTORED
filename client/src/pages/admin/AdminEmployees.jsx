@@ -491,8 +491,8 @@ export default function Employees() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.department || '—'}</td>
-                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.positionTitle || emp.position || '—'}</td>
+                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.department || emp.employmentInfo?.department || '—'}</td>
+                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.positionTitle || emp.employmentInfo?.position || '—'}</td>
                     <td className="px-4 py-3 text-[13px] text-gray-700">{emp.employmentType || emp.classification || '—'}</td>
                     <td className="px-4 py-3">
                       <StatusBadge status={emp.status || (emp.isActive ? 'active' : 'inactive')} />

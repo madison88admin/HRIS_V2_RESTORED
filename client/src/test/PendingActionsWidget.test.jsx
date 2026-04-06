@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect } from 'vitest';
-import { PendingActionsCard, ActionItemRow } from './components/ui/PendingActionsWidget';
+import { PendingActionsCard, ActionItemRow } from '../components/ui/PendingActionsWidget';
 
 // Helper: build a zero-count data object
 const zeroData = {

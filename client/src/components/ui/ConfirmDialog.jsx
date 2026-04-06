@@ -1,23 +1,22 @@
 import React from 'react';
 import Modal from './Modal';
 import Button from './Button';
+import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 
-const WarnIcon = ({ variant }) => (
-  <svg
-    className={`w-10 h-10 ${variant === 'danger' ? 'text-danger-text' : 'text-warning-text'}`}
-    viewBox="0 0 24 24"
-    fill="none"
-  >
-    <path
-      d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <line x1="12" y1="9" x2="12" y2="13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <line x1="12" y1="17" x2="12.01" y2="17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-  </svg>
+const ToneIcon = ({ tone }) => (
+  tone === 'success' ? (
+    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-green-600 shadow-sm ring-1 ring-green-100">
+      <CheckCircle2 className="h-6 w-6" />
+    </div>
+  ) : tone === 'danger' ? (
+    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-red-600 shadow-sm ring-1 ring-red-100">
+      <XCircle className="h-6 w-6" />
+    </div>
+  ) : (
+    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-warning-text shadow-sm ring-1 ring-amber-100">
+      <AlertTriangle className="h-6 w-6" />
+    </div>
+  )
 );
 
 export default function ConfirmDialog({
@@ -30,7 +29,16 @@ export default function ConfirmDialog({
   cancelLabel = 'Cancel',
   variant = 'danger',
   isLoading = false,
+  tone = 'warning',
+  messageSecondary = '',
+  confirmLeftIcon = null,
 }) {
+  const bannerClasses = tone === 'success'
+    ? 'rounded-xl border border-green-200 bg-green-50 px-4 py-4 text-left'
+    : tone === 'danger'
+      ? 'rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-left'
+    : 'rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-left';
+
   return (
     <Modal
       isOpen={isOpen}
@@ -47,15 +55,32 @@ export default function ConfirmDialog({
             onClick={onConfirm}
             isLoading={isLoading}
             isDisabled={isLoading}
+            leftIcon={confirmLeftIcon}
           >
             {confirmLabel}
           </Button>
         </div>
       }
     >
-      <div className="flex flex-col items-center gap-4 py-2 text-center">
-        <WarnIcon variant={variant} />
-        {message && <p className="text-sm text-gray-600 leading-relaxed">{message}</p>}
+      <div className={bannerClasses}>
+        <div className="flex items-start gap-3">
+          <ToneIcon tone={tone} />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-brand-primary leading-5">
+              {title}
+            </p>
+            {message ? (
+              <p className="mt-2 text-sm text-gray-700 leading-6">
+                {message}
+              </p>
+            ) : null}
+            {messageSecondary ? (
+              <p className="mt-1 text-xs leading-5 text-gray-500">
+                {messageSecondary}
+              </p>
+            ) : null}
+          </div>
+        </div>
       </div>
     </Modal>
   );

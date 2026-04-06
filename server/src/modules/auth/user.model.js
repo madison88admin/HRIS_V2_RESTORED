@@ -261,6 +261,7 @@ const userSchema = new mongoose.Schema(
         dueInDays: { type: Number, default: 0 },
         completedAt: { type: Date, default: null },
         completedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        completionNote: { type: String, default: '' },
       },
     ],
 

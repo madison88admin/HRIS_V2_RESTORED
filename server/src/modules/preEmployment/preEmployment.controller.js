@@ -1,5 +1,5 @@
 import { logActivity } from '../../middleware/activityLogger.js';
-import { getCache, setCache } from '../../utils/cache.js';
+import { getCache, setCache, clearCache } from '../../utils/cache.js';
 import {
   getMyChecklist,
   submitChecklistItem,
@@ -24,6 +24,8 @@ export const submitPreEmploymentItemController = async (req, res, next) => {
       documentUrl,
       originalName,
     });
+
+    clearCache('pre-employment:list');
 
     logActivity(req, `Pre-employment document submitted: ${itemKey} - ${originalName}`, 'pre-employment', req.user.id);
 
@@ -51,7 +53,8 @@ export const reviewPreEmploymentItemController = async (req, res, next) => {
   try {
     const { id, itemKey } = req.params;
     const { status, adminNote } = req.body;
-    const record = await reviewChecklistItem(id, itemKey, { status, adminNote });
+    const record = await reviewChecklistItem(id, itemKey, { status, adminNote, reviewer: req.user });
+    clearCache('pre-employment:list');
     logActivity(req, `Pre-employment document reviewed: ${itemKey} - ${status}`, 'pre-employment', id);
 
     if (record.overallStatus === 'approved') {

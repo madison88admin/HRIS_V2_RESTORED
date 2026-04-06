@@ -10,7 +10,6 @@ import {
 } from './offboarding.service.js'
 import { logActivity } from '../../middleware/activityLogger.js'
 import { logger } from '../../utils/logger.js'
-import { getCache, setCache } from '../../utils/cache.js'
 
 export const initiateOffboardingController =
   async (req, res, next) => {
@@ -39,14 +38,8 @@ export const initiateOffboardingController =
 export const getAllOffboardingsController =
   async (req, res, next) => {
     try {
-    const cacheKey = `offboarding:list:${JSON.stringify(req.query)}`;
-    const cached = getCache(cacheKey);
-      if (cached) return res.status(200).json(cached)
-
       const result = await getAllOffboardings(req.query)
-      const responseData = { success: true, ...result }
-      setCache(cacheKey, responseData, 60)
-      res.status(200).json(responseData)
+      res.status(200).json({ success: true, ...result })
     } catch (error) {
       const msg = typeof error === 'object' && error !== null
         ? (error.message || error.status || 'Unknown error')

@@ -475,6 +475,9 @@ export const updateStage = async (
           // Set employment info from job
           const job = await Job.findById(applicant.jobId).select('title department');
           if (job) {
+            // Set both root-level and nested paths for compatibility
+            updates.department = job.department;
+            updates.positionTitle = job.title;
             updates['employmentInfo.position'] = job.title;
             updates['employmentInfo.department'] = job.department;
           }
@@ -517,6 +520,7 @@ export const updateStage = async (
 
           // Stamp lifecycle values on hire without overwriting existing classification.
           updates.employmentStatus = 'probationary';
+          updates.dateOfEmployment = new Date();
           if (!hiredUser.classification) {
             updates.classification = 'Probationary';
           }

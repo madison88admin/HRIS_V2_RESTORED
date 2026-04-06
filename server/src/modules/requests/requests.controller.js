@@ -3,7 +3,7 @@ import { createNotification } from '../notifications/notification.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import { logger } from '../../utils/logger.js';
 import User from '../auth/user.model.js';
-import { getCache, setCache } from '../../utils/cache.js';
+import { getCache, setCache, clearCache } from '../../utils/cache.js';
 
 export const createRequestController = async (req, res, next) => {
   try {
@@ -30,6 +30,7 @@ export const createRequestController = async (req, res, next) => {
     }
 
     logActivity(req, `Request submitted: ${request.type ?? request.subject ?? request._id}`, 'request', request._id);
+    clearCache()
 
     // Notify all admins and HR when employee submits request
     User.find({
@@ -110,6 +111,7 @@ export const updateRequestStatusController = async (req, res, next) => {
     }
 
     logActivity(req, `Request ${status}: ${updated.type ?? updated._id}`, 'request', id);
+    clearCache()
 
     res.status(200).json({ success: true, data: updated });
   } catch (error) {
