@@ -354,6 +354,7 @@ export const updateStage = async (
       // SINGLE HIRE PATH — only triggered here when stage === 'hired'
       // Do not add employee activation logic anywhere else.
       // Pre-employment gate — mirrors hireApplicant() validation
+        applicant.hiredAt = new Date();
       const linkedUser = applicant.userId
         ? await User.findById(applicant.userId)
         : await User.findOne({ email: applicant.email });
@@ -585,47 +586,39 @@ export const updateStage = async (
       }
 
       // ════════════════════════════════════════
-      // STEP 4 — Decrement job slots after successful hire
+      // STEP 4 — Sync job slotsFilled and auto-close when capacity is reached
       // ════════════════════════════════════════
       try {
         if (applicant.jobId) {
-          let decrementedJob = await Job.findOneAndUpdate(
-            { _id: applicant.jobId, availableSlots: { $gt: 0 } },
-            { $inc: { availableSlots: -1 } },
-            { new: true }
-          );
+          const persistedHiredCount = await Applicant.countDocuments({
+            jobId: applicant.jobId,
+            $or: [{ stage: 'hired' }, { status: 'hired' }],
+          });
+          const hiredCount = persistedHiredCount + 1;
 
-          let slotField = 'availableSlots';
-
-          if (!decrementedJob) {
-            decrementedJob = await Job.findOneAndUpdate(
-              { _id: applicant.jobId, slots: { $gt: 0 } },
-              { $inc: { slots: -1 } },
-              { new: true }
-            );
-            slotField = 'slots';
-          }
-
-          if (decrementedJob) {
-            const remainingSlots = Number.isFinite(decrementedJob[slotField])
-              ? decrementedJob[slotField]
-              : 0;
-
-            if (remainingSlots === 0 && decrementedJob.status !== 'closed') {
-              await Job.findByIdAndUpdate(
-                applicant.jobId,
-                { status: 'closed' },
-                { new: false }
-              );
-            }
+          const job = await Job.findById(applicant.jobId).select('slots status').lean();
+          if (!job) {
+            logger.warn(`Job not found for slot sync: ${applicant.jobId}`);
           } else {
-            logger.warn(
-              `Job slot decrement skipped for applicant ${applicant._id}: no slots available`
+            const totalSlots = Number(job.slots) || 0;
+            const shouldClose = hiredCount >= totalSlots && totalSlots > 0;
+
+            logger.info(
+              `[STEP4] Job slot sync reached for applicant ${applicant._id}: hiredCount=${hiredCount}, totalSlots=${totalSlots}, shouldClose=${shouldClose}`
+            );
+
+            await Job.findByIdAndUpdate(
+              applicant.jobId,
+              {
+                slotsFilled: hiredCount,
+                ...(shouldClose ? { status: 'closed', closedAt: new Date() } : {}),
+              },
+              { new: false }
             );
           }
         }
       } catch (slotErr) {
-        logger.error(`Job slot decrement failed for applicant ${applicant._id}: ${slotErr.message}`);
+        logger.error(`Job slot sync failed for applicant ${applicant._id}: ${slotErr.message}`);
         // Non-blocking by design: do not fail or rollback hire.
       }
     }

@@ -42,6 +42,10 @@ const applicantSchema = new mongoose.Schema(
       enum: ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'],
       default: 'applied',
     },
+    hiredAt: {
+      type: Date,
+      default: null,
+    },
     stageHistory: [
       {
         stage: String,

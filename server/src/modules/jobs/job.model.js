@@ -14,6 +14,10 @@ const jobSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+    slotsFilled: {
+      type: Number,
+      default: 0,
+    },
     status: {
       type: String,
       enum: ['draft', 'active', 'paused', 'closed'],
@@ -24,6 +28,10 @@ const jobSchema = new mongoose.Schema(
     country: {
       type: String,
       default: 'PH',
+    },
+    closingDate: {
+      type: Date,
+      default: null,
     },
     postedBy: {
       type: mongoose.Schema.Types.ObjectId,

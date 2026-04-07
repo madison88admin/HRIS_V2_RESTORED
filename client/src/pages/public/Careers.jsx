@@ -92,10 +92,15 @@ export default function Careers() {
       setError('');
       const response = await api.get('/jobs?status=active');
       const jobList = response.data?.data || [];
-      setJobs(jobList);
+      const visibleJobs = jobList.filter((job) => {
+        const totalSlots = Number(job?.slots) || 0;
+        const filledSlots = Number(job?.slotsFilled) || 0;
+        return totalSlots > 0 && filledSlots < totalSlots;
+      });
+      setJobs(visibleJobs);
 
-      const uniqueDepartments = [...new Set(jobList.map((job) => job.department).filter(Boolean))];
-      const uniqueLocations = [...new Set(jobList.map((job) => job.country).filter(Boolean))];
+      const uniqueDepartments = [...new Set(visibleJobs.map((job) => job.department).filter(Boolean))];
+      const uniqueLocations = [...new Set(visibleJobs.map((job) => job.country).filter(Boolean))];
       setDepartments(uniqueDepartments);
       setLocations(uniqueLocations);
     } catch (err) {
