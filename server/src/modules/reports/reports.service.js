@@ -87,6 +87,122 @@ const buildMonthBuckets = (rangeStart, rangeEnd) => {
   return buckets;
 };
 
+/**
+ * Get hiring velocity metrics: avg time to hire, hired this month, trends
+ */
+export const getHiringVelocityMetrics = async () => {
+  try {
+    const now = new Date();
+    const currentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    
+    // Boundaries
+    const lastMonthEnd = new Date(currentMonth); // exclusive upper bound for previous month
+
+    // Calculate average time to hire (current month only) with fallback hiredAt -> updatedAt
+    const currentMonthHired = await Applicant.aggregate([
+      {
+        $match: {
+          $or: [{ stage: 'hired' }, { status: 'hired' }],
+          createdAt: { $exists: true },
+        },
+      },
+      {
+        $addFields: {
+          effectiveHiredAt: { $ifNull: ['$hiredAt', '$updatedAt'] },
+        },
+      },
+      {
+        $match: {
+          effectiveHiredAt: { $gte: currentMonth, $lt: nextMonthStart },
+        },
+      },
+      {
+        $project: {
+          daysToHire: {
+            $divide: [
+              { $subtract: ['$effectiveHiredAt', '$createdAt'] },
+              1000 * 60 * 60 * 24, // convert ms to days
+            ],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          avgDays: { $avg: '$daysToHire' },
+        },
+      },
+    ]);
+    
+    // Calculate average time to hire (last month) with fallback hiredAt -> updatedAt
+    const lastMonthHired = await Applicant.aggregate([
+      {
+        $match: {
+          $or: [{ stage: 'hired' }, { status: 'hired' }],
+          createdAt: { $exists: true },
+        },
+      },
+      {
+        $addFields: {
+          effectiveHiredAt: { $ifNull: ['$hiredAt', '$updatedAt'] },
+        },
+      },
+      {
+        $match: {
+          effectiveHiredAt: { $gte: lastMonth, $lt: lastMonthEnd },
+        },
+      },
+      {
+        $project: {
+          daysToHire: {
+            $divide: [
+              { $subtract: ['$effectiveHiredAt', '$createdAt'] },
+              1000 * 60 * 60 * 24,
+            ],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          avgDays: { $avg: '$daysToHire' },
+        },
+      },
+    ]);
+    
+    const hiredThisMonth = currentMonthHired?.[0]?.count || 0;
+    const hiredLastMonth = lastMonthHired?.[0]?.count || 0;
+
+    const avgDaysThisMonthRaw = Math.round(currentMonthHired[0]?.avgDays || 0);
+    const avgDaysThisMonth = avgDaysThisMonthRaw >= 1 ? avgDaysThisMonthRaw : null;
+    const avgDaysLastMonth = Math.round(lastMonthHired[0]?.avgDays || 0);
+    const avgTrendDays = avgDaysThisMonth === null ? 0 : (avgDaysThisMonth - avgDaysLastMonth);
+    
+    const hireTrend = hiredLastMonth > 0 ? Math.round(((hiredThisMonth - hiredLastMonth) / hiredLastMonth) * 100) : 0;
+    
+    return {
+      avgTimeToHire: avgDaysThisMonth,
+      avgTimeToHireTrend: avgTrendDays,
+      hiredThisMonth,
+      hiredLastMonth,
+      hireTrendPercent: hireTrend,
+    };
+  } catch (error) {
+    logger.error(`Get hiring velocity metrics error: ${error.message}`);
+    return {
+      avgTimeToHire: null,
+      avgTimeToHireTrend: 0,
+      hiredThisMonth: 0,
+      hiredLastMonth: 0,
+      hireTrendPercent: 0,
+    };
+  }
+};
+
 export const getDashboardStats = async (filters = {}) => {
   try {
     const now = new Date();
