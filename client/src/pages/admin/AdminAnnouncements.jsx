@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Edit2, Trash2, X } from 'lucide-react';
+import { Bell, X } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
 import { LoadingSpinner, Button, Modal, Table, Toast, StatusBadge, Input, Select, FiltersBar, PaginationBar, PageHeader } from '../../components/ui';
@@ -221,21 +221,13 @@ export default function Announcements() {
       label: 'Actions',
       render: (row) => (
         <div className="flex gap-2">
-          <button
-            onClick={() => openModal(row)}
-            className="text-brand-accent hover:text-brand-primary p-1"
-            title="Edit"
-          >
-            <Edit2 size={18} />
-          </button>
+          <Button size="sm" variant="ghost" onClick={() => openModal(row)}>
+            Edit
+          </Button>
           {user?.role === 'super-admin' ? (
-            <button
-              onClick={() => openDeleteModal(row)}
-              className="text-red-600 hover:text-red-800 p-1"
-              title="Delete"
-            >
-              <Trash2 size={18} />
-            </button>
+            <Button size="sm" variant="danger-outline" onClick={() => openDeleteModal(row)}>
+              Delete
+            </Button>
           ) : null}
         </div>
       ),

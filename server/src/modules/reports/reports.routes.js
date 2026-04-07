@@ -21,6 +21,7 @@ import {
   exportCSV,
   exportPDF,
   getDashboardStatsController,
+  getHiringVelocityMetricsController,
 } from './reports.controller.js';
 
 const router = express.Router();
@@ -38,6 +39,14 @@ router.get(
     }
   }
 );
+// Hiring velocity metrics
+router.get(
+  '/hiring-velocity',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  getHiringVelocityMetricsController
+);
+
 
 // Dashboard stats (existing)
 router.get(

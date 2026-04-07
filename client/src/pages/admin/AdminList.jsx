@@ -328,7 +328,7 @@ export default function AdminList() {
               </Button>
               <Button
                 size="sm"
-                variant="secondary"
+                variant={row.isActive ? 'danger-outline' : 'action-blue'}
                 onClick={() => openStatusModal(row)}
               >
                 {row.isActive ? 'Deactivate' : 'Activate'}

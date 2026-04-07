@@ -389,26 +389,17 @@ export default function AdminTraining() {
       label: 'Actions',
       render: row => (
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => openEdit(row)}
-            className="text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50"
-          >
+          <Button size="sm" variant="ghost" onClick={() => openEdit(row)}>
             Edit
-          </button>
+          </Button>
           {row.status !== 'completed' ? (
-            <button
-              onClick={() => handleMarkComplete(row._id)}
-              className="text-[12px] text-green-600 border border-green-200 rounded-md px-3 h-[28px] bg-white hover:bg-green-50"
-            >
+            <Button size="sm" variant="action-blue" onClick={() => handleMarkComplete(row._id)}>
               Complete
-            </button>
+            </Button>
           ) : null}
-          <button
-            onClick={() => handleDelete(row._id)}
-            className="text-[12px] text-red-500 border border-red-200 rounded-md px-3 h-[28px] bg-white hover:bg-red-50"
-          >
+          <Button size="sm" variant="danger-outline" onClick={() => handleDelete(row._id)}>
             Delete
-          </button>
+          </Button>
         </div>
       )
     },

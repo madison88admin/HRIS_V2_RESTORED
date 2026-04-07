@@ -27,6 +27,14 @@ router.get(
   jobController.getAllJobsController
 );
 
+// GET /api/jobs/overview — Metrics for AdminJobs hiring velocity card (admin/hr only)
+router.get(
+  '/overview',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  jobController.getJobsOverviewController
+);
+
 // PUBLIC ROUTES
 // GET /api/jobs/public/active — Get active jobs for job board (no auth required)
 router.get('/public/active', jobController.getPublicJobsController);

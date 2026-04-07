@@ -99,12 +99,12 @@ export default function StatusBadge({ status, dot = false, size = 'md' }) {
 
   return (
     <span
+      aria-label={label}
       className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${sizeClass} ${colorClass}`}
     >
       {dot && (
         <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
       )}
-      <span className="sr-only">{label}</span>
       {label}
     </span>
   );

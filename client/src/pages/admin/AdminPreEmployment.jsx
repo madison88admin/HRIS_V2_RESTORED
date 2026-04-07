@@ -180,7 +180,7 @@ export default function AdminPreEmployment() {
         key: 'action',
         label: 'Action',
         render: (row) => (
-          <Button size="sm" variant="secondary" onClick={() => setSelectedRecord(row)}>
+          <Button size="sm" variant="action-blue" onClick={() => setSelectedRecord(row)}>
             Open
           </Button>
         ),
@@ -352,13 +352,13 @@ export default function AdminPreEmployment() {
                         href={item.documentUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50"
+                        className="h-7 px-3 text-xs font-semibold rounded-md border border-gray-300 inline-flex items-center justify-center text-gray-700 bg-white hover:bg-gray-50"
                       >
                         View File
                       </a>
                     ) : (
                       <span
-                        className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed"
+                        className="h-7 px-3 text-xs font-semibold rounded-md border border-gray-300 inline-flex items-center justify-center bg-white text-gray-400 cursor-not-allowed"
                         aria-disabled="true"
                       >
                         No File
@@ -376,7 +376,7 @@ export default function AdminPreEmployment() {
                     </Button>
                     <Button
                       size="sm"
-                      variant="danger"
+                      variant="danger-outline"
                       onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'rejected')}
                       isDisabled={isReviewing.length > 0}
                     >

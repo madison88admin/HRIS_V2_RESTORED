@@ -9,9 +9,14 @@ const Spinner = () => (
 
 const variants = {
   primary:   'bg-brand-accent text-white border border-brand-accent hover:bg-brand-primary active:scale-[0.98]',
-  secondary: 'bg-white text-gray-800 border border-gray-300 hover:bg-gray-50 active:scale-[0.98]',
-  danger:    'bg-danger-solid text-white border border-danger-solid hover:brightness-95 active:scale-[0.98]',
-  ghost:     'bg-transparent text-gray-700 border border-transparent hover:bg-gray-100 active:scale-[0.98]',
+  ghost:     'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 active:scale-[0.98]',
+  secondary: 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200 active:scale-[0.98]',
+  'danger-outline': 'bg-red-50 text-red-600 border border-red-300 hover:bg-red-100 active:scale-[0.98]',
+  danger:    'bg-red-600 text-white border border-red-600 hover:bg-red-700 active:scale-[0.98]',
+  'action-blue': 'bg-blue-50 text-blue-700 border border-blue-300 hover:bg-blue-100 active:scale-[0.98]',
+  'action-amber': 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 active:scale-[0.98]',
+  'action-orange': 'bg-orange-50 text-orange-700 border border-orange-300 hover:bg-orange-100 active:scale-[0.98]',
+  pdf: 'bg-red-600 text-white border border-red-600 hover:bg-red-700 active:scale-[0.98]',
 };
 
 const sizes = {
