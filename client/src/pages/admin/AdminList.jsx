@@ -51,6 +51,7 @@ export default function AdminList() {
     lastName: '',
     role: 'admin',
     department: '',
+    positionTitle: '',
   });
   const [formError, setFormError] = useState('');
 
@@ -60,6 +61,7 @@ export default function AdminList() {
   const [isEditSubmitting, setIsEditSubmitting] = useState(false);
   const [editRole, setEditRole] = useState('');
   const [editDept, setEditDept] = useState('');
+  const [editPositionTitle, setEditPositionTitle] = useState('');
 
   // Status Modal
   const [isStatusOpen, setIsStatusOpen] = useState(false);
@@ -96,6 +98,7 @@ export default function AdminList() {
       lastName: '',
       role: 'admin',
       department: '',
+      positionTitle: '',
     });
     setFormError('');
   };
@@ -177,6 +180,7 @@ export default function AdminList() {
         password: createForm.password,
         role: createForm.role,
         department: createForm.department,
+        positionTitle: createForm.positionTitle,
         personalInfo: {
           givenName: createForm.givenName,
           lastName: createForm.lastName,
@@ -198,6 +202,7 @@ export default function AdminList() {
     setEditAdmin(admin);
     setEditRole(admin.role);
     setEditDept(admin.department || '');
+    setEditPositionTitle(admin.positionTitle || '');
     setIsEditOpen(true);
   };
 
@@ -207,6 +212,7 @@ export default function AdminList() {
       await api.patch(`/admins/${editAdmin._id}`, {
         role: editRole,
         department: editDept,
+        positionTitle: editPositionTitle,
       });
       setIsEditOpen(false);
       await fetchAdmins();
@@ -265,13 +271,35 @@ export default function AdminList() {
     {
       key: 'role',
       label: 'Role',
-      render: (row) => <StatusBadge status={row.role} />,
+      render: (row) => {
+        const roleColors = {
+          'super-admin': { bg: '#faf5ff', color: '#7e22ce', border: '#e9d5ff', label: 'Super Admin' },
+          admin:         { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Admin' },
+          hr:            { bg: '#f0fdfa', color: '#0f766e', border: '#99f6e4', label: 'HR' },
+        };
+        const rc = roleColors[row.role] ?? { bg: '#f3f4f6', color: '#6b7280', border: '#e5e7eb', label: row.role };
+        return (
+          <span
+            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border"
+            style={{ background: rc.bg, color: rc.color, borderColor: rc.border }}
+          >
+            {rc.label}
+          </span>
+        );
+      },
     },
     {
       key: 'department',
       label: 'Department',
       render: (row) => (
         <span className="text-sm text-gray-700">{row.department || '-'}</span>
+      ),
+    },
+    {
+      key: 'positionTitle',
+      label: 'Position',
+      render: (row) => (
+        <span className="text-sm text-gray-700">{row.positionTitle || '-'}</span>
       ),
     },
     {
@@ -300,7 +328,7 @@ export default function AdminList() {
               </Button>
               <Button
                 size="sm"
-                variant="secondary"
+                variant={row.isActive ? 'danger-outline' : 'action-blue'}
                 onClick={() => openStatusModal(row)}
               >
                 {row.isActive ? 'Deactivate' : 'Activate'}
@@ -332,13 +360,13 @@ export default function AdminList() {
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
             Total Admins
           </div>
-          <div className="text-2xl font-bold text-[#223B5B]">{total}</div>
+          <div className="text-2xl font-bold text-brand-primary">{total}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
             Admins
           </div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {admins.filter((a) => a.role === 'admin').length}
           </div>
         </div>
@@ -346,7 +374,7 @@ export default function AdminList() {
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
             HR Users
           </div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {admins.filter((a) => a.role === 'hr').length}
           </div>
         </div>
@@ -433,7 +461,7 @@ export default function AdminList() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, givenName: e.target.value })
               }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             />
             <input
               placeholder="Last name *"
@@ -441,7 +469,7 @@ export default function AdminList() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, lastName: e.target.value })
               }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             />
           </div>
 
@@ -452,7 +480,7 @@ export default function AdminList() {
             onChange={(e) =>
               setCreateForm({ ...createForm, email: e.target.value })
             }
-            className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+            className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
           />
 
           <div className="grid grid-cols-2 gap-3">
@@ -461,7 +489,7 @@ export default function AdminList() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, role: e.target.value })
               }
-              className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             >
               <option value="admin">Admin</option>
               <option value="hr">HR</option>
@@ -472,9 +500,18 @@ export default function AdminList() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, department: e.target.value })
               }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             />
           </div>
+
+          <input
+            placeholder="Position Title (optional)"
+            value={createForm.positionTitle}
+            onChange={(e) =>
+              setCreateForm({ ...createForm, positionTitle: e.target.value })
+            }
+            className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+          />
 
           <div className="grid grid-cols-2 gap-3">
             <input
@@ -484,7 +521,7 @@ export default function AdminList() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, password: e.target.value })
               }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             />
             <input
               type="password"
@@ -496,7 +533,7 @@ export default function AdminList() {
                   confirmPassword: e.target.value,
                 })
               }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             />
           </div>
 
@@ -505,7 +542,7 @@ export default function AdminList() {
           ) : null}
 
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-            <p className="text-xs text-blue-700">
+            <p className="text-xs text-brand-accent">
               This account will have immediate access to the Admin Console.
               Share credentials securely.
             </p>
@@ -555,7 +592,7 @@ export default function AdminList() {
                 <select
                   value={editRole}
                   onChange={(e) => setEditRole(e.target.value)}
-                  className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 >
                   <option value="admin">Admin</option>
                   <option value="hr">HR</option>
@@ -569,7 +606,18 @@ export default function AdminList() {
                   value={editDept}
                   onChange={(e) => setEditDept(e.target.value)}
                   placeholder="Department"
-                  className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 uppercase tracking-wide mb-1 block">
+                  Position Title
+                </label>
+                <input
+                  value={editPositionTitle}
+                  onChange={(e) => setEditPositionTitle(e.target.value)}
+                  placeholder="Position Title"
+                  className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 />
               </div>
             </div>

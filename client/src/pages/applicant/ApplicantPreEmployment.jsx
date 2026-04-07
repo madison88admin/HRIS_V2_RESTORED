@@ -1,13 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Card, LoadingSpinner, Toast } from '../../components/ui';
-
-const STATUS_STYLES = {
-  pending: 'bg-gray-100 text-gray-700',
-  submitted: 'bg-blue-100 text-blue-700',
-  approved: 'bg-green-100 text-green-700',
-  rejected: 'bg-red-100 text-red-700',
-};
+import { Card, LoadingSpinner, Toast, FileUpload, StatusBadge } from '../../components/ui';
 
 const extractErrorMessage = (error, fallback) => {
   if (typeof error?.response?.data?.error === 'string') return error.response.data.error;
@@ -22,7 +15,6 @@ const REQUIREMENT_NOTES = {
   'pag-ibig-id': 'Required when Unified ID is not provided.',
   'philhealth-id': 'Required when Unified ID is not provided.',
 };
-
 
 export default function ApplicantPreEmployment() {
   const [record, setRecord] = useState(null);
@@ -51,7 +43,6 @@ export default function ApplicantPreEmployment() {
 
   const handleUpload = async (itemKey, file) => {
     if (!file) return;
-
     try {
       setUploadingKey(itemKey);
       const formData = new FormData();
@@ -63,10 +54,7 @@ export default function ApplicantPreEmployment() {
       });
 
       const documentUrl = uploadResponse.data?.data?.documentUrl;
-
-      if (!documentUrl) {
-        throw new Error('Upload succeeded but no document URL was returned');
-      }
+      if (!documentUrl) throw new Error('Upload succeeded but no document URL was returned');
 
       const response = await api.patch(`/pre-employment/my/items/${itemKey}`, {
         documentUrl,
@@ -86,84 +74,95 @@ export default function ApplicantPreEmployment() {
 
   if (isLoading) return <LoadingSpinner />;
 
+  const approvedCount = (record?.items || []).filter(i => i.status === 'approved').length;
+  const totalCount = (record?.items || []).length;
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-gray-900">Pre-Employment</h1>
-        <p className="text-gray-600 mt-2">Upload and track your pre-employment requirements.</p>
+        <h1 className="text-2xl font-bold text-brand-primary">Pre-Employment</h1>
+        <p className="text-gray-500 mt-1 text-sm">Upload and track your pre-employment requirements.</p>
       </div>
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
-          {error}
-        </div>
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text text-sm">{error}</div>
       ) : null}
 
       {toastMessage ? (
         <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage('')} />
       ) : null}
 
+      {/* Summary card */}
       <Card className="border border-gray-200">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm text-gray-500">Overall Status</p>
-            <p className="text-lg font-semibold text-gray-900 capitalize">{record?.overallStatus || 'not-started'}</p>
+            <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Overall Status</p>
+            <StatusBadge status={record?.overallStatus || 'not-started'} />
           </div>
-          <div className="text-sm text-gray-500">
-            {(record?.items || []).filter((item) => item.status === 'approved').length} of {(record?.items || []).length} approved
+          <div className="text-right">
+            <p className="text-2xl font-bold text-brand-primary">{approvedCount}<span className="text-sm font-normal text-gray-400"> / {totalCount}</span></p>
+            <p className="text-xs text-gray-500">documents approved</p>
           </div>
         </div>
       </Card>
 
+      {/* Document items */}
       <div className="grid gap-4">
         {(record?.items || []).map((item) => (
           <Card key={item.key} className="border border-gray-200">
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg font-semibold text-gray-900">{item.label}</h2>
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[item.status] || STATUS_STYLES.pending}`}>
-                    {item.status}
-                  </span>
-                </div>
-                {item.originalName ? (
-                  <p className="text-sm text-gray-500 mt-1">Latest upload: {item.originalName}</p>
-                ) : (
-                  <p className="text-sm text-gray-500 mt-1">No file uploaded yet</p>
-                )}
+            {/* Item header */}
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <div className="flex-1 min-w-0">
+                <h2 className="text-sm font-semibold text-gray-900">{item.label}</h2>
                 {REQUIREMENT_NOTES[item.key] ? (
-                  <p className="text-xs text-gray-500 mt-2">{REQUIREMENT_NOTES[item.key]}</p>
-                ) : null}
-                {item.adminNote ? (
-                  <div className="mt-3 bg-blue-50 border border-blue-100 rounded-lg p-3">
-                    <p className="text-xs font-semibold text-blue-700 mb-1">Admin Note</p>
-                    <p className="text-sm text-blue-800">{item.adminNote}</p>
-                  </div>
+                  <p className="text-xs text-gray-400 mt-0.5">{REQUIREMENT_NOTES[item.key]}</p>
                 ) : null}
               </div>
-
-              <div className="flex gap-2 items-center flex-wrap">
-                {item.documentUrl ? (
-                  <a
-                    href={item.documentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50"
-                  >
-                    View File
-                  </a>
-                ) : null}
-                <label className="px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer">
-                  {uploadingKey === item.key ? 'Uploading...' : 'Upload'}
-                  <input
-                    type="file"
-                    onChange={(event) => handleUpload(item.key, event.target.files?.[0])}
-                    className="hidden"
-                    disabled={uploadingKey === item.key}
-                  />
-                </label>
-              </div>
+              <StatusBadge status={item.status || 'pending'} size="sm" />
             </div>
+
+            {/* Admin note */}
+            {item.adminNote && item.status !== 'rejected' ? (
+              <div className="mb-3 bg-info-bg border border-info-border rounded-lg px-3 py-2">
+                <p className="text-xs font-semibold text-brand-accent mb-0.5">Admin Note</p>
+                <p className="text-sm text-brand-primary">{item.adminNote}</p>
+              </div>
+            ) : null}
+
+            {/* View current file */}
+            {item.documentUrl ? (
+              <a
+                href={item.documentUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-brand-accent hover:underline mb-3"
+              >
+                View current file →
+              </a>
+            ) : null}
+
+            {/* Upload — hidden when approved */}
+            {item.status !== 'approved' ? (
+              <FileUpload
+                name={item.key}
+                status={
+                  uploadingKey === item.key ? 'uploading' :
+                  item.status === 'submitted' ? 'uploaded' :
+                  item.status === 'rejected' ? 'error' :
+                  'idle'
+                }
+                fileName={item.originalName}
+                error={item.status === 'rejected' ? (item.adminNote || 'Document was rejected. Please re-upload.') : undefined}
+                onUpload={(file) => handleUpload(item.key, file)}
+              />
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-success-text bg-success-bg border border-success-border rounded-lg px-3 py-2">
+                <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                </svg>
+                Document approved — no further action needed
+              </div>
+            )}
           </Card>
         ))}
       </div>

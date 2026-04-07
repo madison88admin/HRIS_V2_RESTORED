@@ -16,11 +16,15 @@ import {
   submit90DaySurvey,
   submit120DaySurvey,
   resolvePIP,
+  getActivePIPs,
 } from './onboarding.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
 import { sendEmail } from '../../utils/email.js';
 import { logger } from '../../utils/logger.js';
+import { getCache, setCache, clearCache } from '../../utils/cache.js';
+
+const invalidateOnboardingCache = () => clearCache();
 
 export const getMyOnboardingController = async (req, res, next) => {
   try {
@@ -54,17 +58,24 @@ export const getMyNopaController = async (req, res, next) => {
  */
 export const getOnboardingOverviewController = async (req, res, next) => {
   try {
+    const cacheKey = `onboarding:overview:${JSON.stringify(req.query)}`;
+    const cached = getCache(cacheKey);
+    if (cached) return res.status(200).json(cached);
+
     const result = await getOnboardingOverview(req.query);
 
     logActivity(req, 'Viewed onboarding overview', 'onboarding', null);
 
-    return res.status(200).json({
+    const responseData = {
       success: true,
       data: result.employees,
       total: result.total,
       page: result.page,
       totalPages: result.totalPages,
-    });
+    };
+
+    setCache(cacheKey, responseData, 60);
+    return res.status(200).json(responseData);
   } catch (error) {
     return next(error);
   }
@@ -76,14 +87,23 @@ export const getOnboardingOverviewController = async (req, res, next) => {
  */
 export const getOnboardingSummaryController = async (req, res, next) => {
   try {
+    const CACHE_KEY = `onboarding:summary:${JSON.stringify(req.query)}`;
+    const cached = getCache(CACHE_KEY);
+    if (cached) {
+      return res.status(200).json(cached);
+    }
+
     const summary = await getOnboardingSummary(req.query);
 
     logActivity(req, 'Viewed onboarding summary', 'onboarding', null);
 
-    return res.status(200).json({
+    const responseData = {
       success: true,
       data: summary,
-    });
+    };
+
+    setCache(CACHE_KEY, responseData, 60);
+    return res.status(200).json(responseData);
   } catch (error) {
     return next(error);
   }
@@ -106,7 +126,7 @@ export const updateOnboardingChecklistItemController = async (req, res, next) =>
       employeeId,
       key,
       status,
-      actorId: req.user?.id,
+      actor: req.user,
     });
 
     logActivity(
@@ -115,6 +135,8 @@ export const updateOnboardingChecklistItemController = async (req, res, next) =>
       'onboarding',
       employeeId
     );
+
+    invalidateOnboardingCache();
 
     return res.status(200).json({
       success: true,
@@ -135,6 +157,8 @@ export const backfillOnboardingChecklistTemplateController = async (req, res, ne
 
     logActivity(req, 'Backfilled onboarding checklist template', 'onboarding', null);
 
+    invalidateOnboardingCache();
+
     return res.status(200).json({
       success: true,
       data: result,
@@ -154,6 +178,8 @@ export const markStepCompleteController = async (req, res, next) => {
     const updated = await markStepComplete(employeeId, key, req.user.id);
 
     logActivity(req, `Marked onboarding step '${key}' complete`, 'onboarding', employeeId);
+
+    invalidateOnboardingCache();
 
     return res.status(200).json({
       success: true,
@@ -185,6 +211,8 @@ export const confirmAttendanceController = async (req, res, next) => {
     const updated = await markStepComplete(employeeId, 'attendance-confirmation', req.user.id);
 
     logActivity(req, 'Confirmed attendance', 'onboarding', employeeId);
+
+    invalidateOnboardingCache();
 
     return res.status(200).json({
       success: true,
@@ -226,6 +254,8 @@ export const sendOrientationEmailController = async (req, res, next) => {
 
     logActivity(req, 'Sent orientation email', 'onboarding', employeeId);
 
+    invalidateOnboardingCache();
+
     return res.status(200).json({
       success: true,
       data: updated,
@@ -250,6 +280,8 @@ export const submitPreJoiningSurveyController = async (req, res, next) => {
 
     logActivity(req, 'Submitted pre-joining survey', 'onboarding', req.user.id);
 
+    invalidateOnboardingCache();
+
     return res.status(200).json({
       success: true,
       data: survey,
@@ -273,6 +305,8 @@ export const submitWeek1SurveyController = async (req, res, next) => {
     });
 
     logActivity(req, 'Submitted week-1 survey', 'onboarding', req.user.id);
+
+    invalidateOnboardingCache();
 
     return res.status(200).json({
       success: true,
@@ -300,6 +334,8 @@ export const recordWeeklyCheckinController = async (req, res, next) => {
     });
 
     logActivity(req, `Recorded onboarding check-in week ${week}`, 'onboarding', employeeId);
+
+    invalidateOnboardingCache();
 
     return res.status(200).json({
       success: true,
@@ -332,6 +368,8 @@ export const createDepartmentalTrainingController = async (req, res, next) => {
 
     logActivity(req, 'Created departmental training record', 'onboarding', employeeId);
 
+    invalidateOnboardingCache();
+
     return res.status(200).json({
       success: true,
       data: record,
@@ -355,6 +393,8 @@ export const recordAtmApplicationController = async (req, res, next) => {
     });
 
     logActivity(req, 'Recorded ATM application', 'onboarding', employeeId);
+
+    invalidateOnboardingCache();
 
     return res.status(200).json({
       success: true,
@@ -386,6 +426,8 @@ export const completeHROrientationSubItemController = async (req, res, next) => 
 
     logActivity(req, `Completed HR orientation sub-item: ${item}`, 'onboarding', employeeId);
 
+    invalidateOnboardingCache();
+
     return res.status(200).json({
       success: true,
       data: result,
@@ -406,6 +448,8 @@ export const submit30DaySurveyController = async (req, res, next) => {
     const survey = await submit30DaySurvey(req.user.id, responses);
 
     logActivity(req, 'Submitted 30-day survey', 'onboarding', req.user.id);
+
+    invalidateOnboardingCache();
 
     return res.status(200).json({
       success: true,
@@ -428,6 +472,8 @@ export const submit90DaySurveyController = async (req, res, next) => {
 
     logActivity(req, 'Submitted 90-day survey', 'onboarding', req.user.id);
 
+    invalidateOnboardingCache();
+
     return res.status(200).json({
       success: true,
       data: survey,
@@ -448,6 +494,8 @@ export const submit120DaySurveyController = async (req, res, next) => {
     const survey = await submit120DaySurvey(req.user.id, responses);
 
     logActivity(req, 'Submitted 120-day survey', 'onboarding', req.user.id);
+
+    invalidateOnboardingCache();
 
     return res.status(200).json({
       success: true,
@@ -475,9 +523,27 @@ export const resolvePIPController = async (req, res, next) => {
 
     logActivity(req, `PIP resolved (${outcome}) for ${employeeId}`, 'onboarding', employeeId);
 
+    invalidateOnboardingCache();
+
     return res.status(200).json({
       success: true,
       data: updated,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @route GET /api/onboarding/pips/active
+ * @desc Admin/HR list all employees with an active PIP (pip.active === true)
+ */
+export const getActivePIPsController = async (req, res, next) => {
+  try {
+    const pips = await getActivePIPs();
+    return res.status(200).json({
+      success: true,
+      data: pips,
     });
   } catch (error) {
     return next(error);

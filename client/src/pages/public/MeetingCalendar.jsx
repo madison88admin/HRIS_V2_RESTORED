@@ -325,8 +325,8 @@ export default function MeetingCalendar() {
                 </div>
               </div>
 
-              {loadingSlots && <p className="text-gray-600">Loading available slots...</p>}
-              {slotsError && <p className="text-red-600">{slotsError}</p>}
+              {loadingSlots ? <p className="text-gray-600">Loading available slots...</p> : null}
+              {slotsError ? <p className="text-red-600">{slotsError}</p> : null}
 
               {!loadingSlots && !slotsError && (
                 <div className="space-y-4">
@@ -409,7 +409,7 @@ export default function MeetingCalendar() {
                 {bookingLoading ? 'Confirming...' : 'Confirm Booking'}
               </button>
 
-              {bookingError && <p className="text-red-600 text-sm">{bookingError}</p>}
+              {bookingError ? <p className="text-red-600 text-sm">{bookingError}</p> : null}
 
               {bookingSuccess && (
                 <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-green-800 text-sm space-y-1">
@@ -419,7 +419,7 @@ export default function MeetingCalendar() {
                   <p>Date: {bookingSuccess.date}</p>
                   <p>Time: {bookingSuccess.time}</p>
                   <p>Timezone: {bookingSuccess.timezone}</p>
-                  {bookingSuccess.bookingId && <p>Reference: {bookingSuccess.bookingId}</p>}
+                  {bookingSuccess.bookingId ? <p>Reference: {bookingSuccess.bookingId}</p> : null}
                 </div>
               )}
             </div>

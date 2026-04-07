@@ -1,6 +1,50 @@
 import { OshaReport, IncidentReport } from './reports.model.js';
 import { logger } from '../../utils/logger.js';
 import { logActivity } from '../../middleware/activityLogger.js';
+import { getCache, setCache, clearCache } from '../../utils/cache.js';
+import { getDashboardStats, getHiringVelocityMetrics } from './reports.service.js';
+
+export const getHiringVelocityMetricsController = async (req, res, next) => {
+  try {
+    const CACHE_KEY = 'hiring:velocity:metrics';
+    const cached = getCache(CACHE_KEY);
+    if (cached) {
+      return res.status(200).json(cached);
+    }
+
+    const metrics = await getHiringVelocityMetrics();
+    const responseData = {
+      success: true,
+      data: metrics,
+    };
+
+    setCache(CACHE_KEY, responseData, 300); // Cache for 5 minutes
+    return res.status(200).json(responseData);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getDashboardStatsController = async (req, res, next) => {
+  try {
+    const CACHE_KEY = `dashboard:stats:${JSON.stringify(req.query)}`;
+    const cached = getCache(CACHE_KEY);
+    if (cached) {
+      return res.status(200).json(cached);
+    }
+
+    const stats = await getDashboardStats();
+    const responseData = {
+      success: true,
+      data: stats,
+    };
+
+    setCache(CACHE_KEY, responseData, 60);
+    return res.status(200).json(responseData);
+  } catch (error) {
+    return next(error);
+  }
+};
 
 export const createOshaReport = async (req, res, next) => {
   try {
@@ -36,6 +80,7 @@ export const createOshaReport = async (req, res, next) => {
     });
 
     logger.info(`OSHA report created by user ${req.user.id}: ${oshaReport._id}`);
+    clearCache();
 
     res.status(201).json({
       success: true,
@@ -75,6 +120,7 @@ export const createIncidentReport = async (req, res, next) => {
     });
 
     logger.info(`Incident report created by user ${req.user.id}: ${incidentReport._id}`);
+    clearCache();
 
     res.status(201).json({
       success: true,

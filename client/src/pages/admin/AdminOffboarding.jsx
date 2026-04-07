@@ -8,6 +8,7 @@ import Button from '../../components/ui/Button'
 import Select from '../../components/ui/Select'
 import FiltersBar from '../../components/ui/FiltersBar'
 import PaginationBar from '../../components/ui/PaginationBar'
+import Toast from '../../components/ui/Toast'
 
 export default function AdminOffboarding() {
   const { user } = useAuthStore()
@@ -20,7 +21,7 @@ export default function AdminOffboarding() {
   const [showInitModal, setShowInitModal] = useState(false)
   const [showDetailModal, setShowDetailModal] = useState(false)
   const [selected, setSelected]         = useState(null)
-  const [toast, setToast]               = useState('')
+  const [toast, setToast]               = useState(null)
   const [saving, setSaving]             = useState(false)
 
   // Initiate form
@@ -79,20 +80,20 @@ export default function AdminOffboarding() {
   const handleInitiate = async () => {
     try {
       if (!initForm.employeeId) {
-        setToast('Please select an employee')
+        setToast({ message: 'Please select an employee', type: 'warning' })
         return
       }
       if (!initForm.reason) {
-        setToast('Please select a reason')
+        setToast({ message: 'Please select a reason', type: 'warning' })
         return
       }
       if (!initForm.lastDay) {
-        setToast('Please set the last day')
+        setToast({ message: 'Please set the last day', type: 'warning' })
         return
       }
       setSaving(true)
       await api.post('/offboarding', initForm)
-      setToast('Offboarding initiated successfully')
+      setToast({ message: 'Offboarding initiated successfully', type: 'success' })
       setShowInitModal(false)
       setInitForm({
         employeeId: '', reason: '',
@@ -104,7 +105,7 @@ export default function AdminOffboarding() {
       if (typeof msg === 'object') {
         msg = msg.message || msg.status || JSON.stringify(msg);
       }
-      setToast(msg);
+      setToast({ message: msg, type: 'error' });
     } finally { setSaving(false) }
   }
 
@@ -119,7 +120,7 @@ export default function AdminOffboarding() {
       setSelected(res.data.data)
       fetchOffboardings()
     } catch {
-      setToast('Failed to update asset')
+      setToast({ message: 'Failed to update asset', type: 'error' })
     }
   }
 
@@ -134,7 +135,7 @@ export default function AdminOffboarding() {
       setSelected(res.data.data)
       fetchOffboardings()
     } catch {
-      setToast('Failed to update clearance')
+      setToast({ message: 'Failed to update clearance', type: 'error' })
     }
   }
 
@@ -149,7 +150,7 @@ export default function AdminOffboarding() {
       setSelected(res.data.data)
       fetchOffboardings()
     } catch {
-      setToast('Failed to update system access')
+      setToast({ message: 'Failed to update system access', type: 'error' })
     }
   }
 
@@ -157,12 +158,38 @@ export default function AdminOffboarding() {
     if (!window.confirm(
       'Delete this offboarding record?'
     )) return
+
+    const previousOffboardings = offboardings
+    const previousPagination = pagination
+
+    // Optimistic UI: remove row immediately for faster feedback.
+    setOffboardings((prev) => prev.filter((row) => row._id !== id))
+    setPagination((prev) => {
+      if (!prev) return prev
+      const nextTotal = Math.max(0, (prev.total ?? 0) - 1)
+      const safeLimit = prev.limit || 20
+      return {
+        ...prev,
+        total: nextTotal,
+        totalPages: Math.max(1, Math.ceil(nextTotal / safeLimit)),
+      }
+    })
+
+    if (selected?._id === id) {
+      setShowDetailModal(false)
+      setSelected(null)
+    }
+
     try {
       await api.delete(`/offboarding/${id}`)
-      setToast('Offboarding record deleted')
+      setToast({ message: 'Offboarding record deleted', type: 'success' })
+      // Silent sync in background to ensure server/client consistency.
       fetchOffboardings()
     } catch {
-      setToast('Failed to delete')
+      // Roll back optimistic update on failure.
+      setOffboardings(previousOffboardings)
+      setPagination(previousPagination)
+      setToast({ message: 'Failed to delete', type: 'error' })
     }
   }
 
@@ -185,7 +212,7 @@ export default function AdminOffboarding() {
       label: 'Employee',
       render: row => (
         <div>
-          <p className="text-[13px] font-medium text-[#1a3a5c]">
+          <p className="text-[13px] font-medium text-brand-primary">
             {getEmpName(row.employeeId)}
           </p>
           <p className="text-[11px] text-gray-400">
@@ -226,7 +253,7 @@ export default function AdminOffboarding() {
           <div className="flex items-center gap-2">
             <div className="w-16 h-1.5 bg-gray-200 rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#185FA5] rounded-full"
+                className="h-full bg-brand-accent rounded-full"
                 style={{ width: `${pct}%` }}
               />
             </div>
@@ -244,7 +271,7 @@ export default function AdminOffboarding() {
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            variant="secondary"
+            variant="action-blue"
             onClick={() => {
               setSelected(row)
               setShowDetailModal(true)
@@ -254,7 +281,7 @@ export default function AdminOffboarding() {
           </Button>
           <Button
             size="sm"
-            variant="danger"
+            variant="danger-outline"
             onClick={() => handleDelete(row._id)}
           >
             Delete
@@ -284,27 +311,29 @@ export default function AdminOffboarding() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{offboardings.length}</div>
+          <div className="text-2xl font-bold text-brand-primary">{offboardings.length}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Initiated</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{initiatedCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{initiatedCount}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">In Progress</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{inProgressCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{inProgressCount}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completed</div>
-          <div className="text-2xl font-bold text-[#223B5B]">{completedCount}</div>
+          <div className="text-2xl font-bold text-brand-primary">{completedCount}</div>
         </div>
       </div>
 
       {/* Toast */}
       {toast ? (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-[13px] text-blue-700">
-          {toast}
-        </div>
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
       ) : null}
 
       {/* Filters */}
@@ -345,7 +374,7 @@ export default function AdminOffboarding() {
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl w-full max-w-md shadow-xl">
             <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-[#1a3a5c]">Initiate Offboarding</h2>
+              <h2 className="text-[15px] font-semibold text-brand-primary">Initiate Offboarding</h2>
               <button
                 onClick={() => setShowInitModal(false)}
                 className="text-gray-400 hover:text-gray-600 text-[20px] leading-none"
@@ -361,7 +390,7 @@ export default function AdminOffboarding() {
                 <select
                   value={initForm.employeeId}
                   onChange={e => setInitForm(f => ({ ...f, employeeId: e.target.value }))}
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 >
                   <option value="">Select employee</option>
                   {employees.map(emp => (
@@ -381,7 +410,7 @@ export default function AdminOffboarding() {
                 <select
                   value={initForm.reason}
                   onChange={e => setInitForm(f => ({ ...f, reason: e.target.value }))}
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 >
                   <option value="">Select reason</option>
                   <option value="resignation">Resignation</option>
@@ -402,7 +431,7 @@ export default function AdminOffboarding() {
                   type="date"
                   value={initForm.lastDay}
                   onChange={e => setInitForm(f => ({ ...f, lastDay: e.target.value }))}
-                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+                  className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 />
               </div>
               {/* Notes */}
@@ -415,7 +444,7 @@ export default function AdminOffboarding() {
                   onChange={e => setInitForm(f => ({ ...f, notes: e.target.value }))}
                   rows={3}
                   placeholder="Additional notes..."
-                  className="w-full px-3 py-2 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] resize-none"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent resize-none"
                 />
               </div>
             </div>
@@ -429,7 +458,7 @@ export default function AdminOffboarding() {
               <button
                 onClick={handleInitiate}
                 disabled={saving}
-                className="h-[36px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] disabled:opacity-50 disabled:cursor-not-allowed"
+                className="h-[36px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {saving ? 'Initiating...' : 'Initiate'}
               </button>

@@ -105,7 +105,7 @@ export default function AdminInquiries() {
       ) : null}
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text text-sm">
           {error}
         </div>
       ) : null}
@@ -113,19 +113,19 @@ export default function AdminInquiries() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-2">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Unread</div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {inquiries.filter((x) => x.status === 'unread').length}
           </div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Read</div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {inquiries.filter((x) => x.status === 'read').length}
           </div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Archived</div>
-          <div className="text-2xl font-bold text-[#223B5B]">
+          <div className="text-2xl font-bold text-brand-primary">
             {inquiries.filter((x) => x.status === 'archived').length}
           </div>
         </div>
@@ -187,7 +187,7 @@ export default function AdminInquiries() {
                       {new Date(item.createdAt).toLocaleDateString()} {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
-                  <h3 className="text-[15px] font-semibold text-[#1a3a5c] break-words">{item.subject}</h3>
+                  <h3 className="text-[15px] font-semibold text-brand-primary break-words">{item.subject}</h3>
                   <p className="text-[13px] text-gray-600 mt-0.5 break-words">
                     {item.name} · {item.email}
                   </p>

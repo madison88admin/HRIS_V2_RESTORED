@@ -33,12 +33,12 @@ const KpiCard = ({ label, value, delta, deltaClassName = '', isLoading = false }
     {isLoading ? (
       <div className="h-7 w-16 bg-gray-100 rounded animate-pulse mb-1" />
     ) : (
-      <p className="text-[28px] font-bold text-[#1a3a5c] mb-1">{value}</p>
+      <p className="text-[28px] font-bold text-brand-primary mb-1">{value}</p>
     )}
     {isLoading ? (
       <div className="h-4 w-28 bg-gray-100 rounded animate-pulse" />
     ) : delta ? (
-      <p className={`text-[12px] ${deltaClassName || (delta?.trim().startsWith('▼') ? 'text-red-600' : 'text-green-700')}`}>{delta}</p>
+      <p className={`text-[12px] ${deltaClassName || (delta?.trim().startsWith('▼') ? 'text-red-600' : 'text-success-text')}`}>{delta}</p>
     ) : null}
   </Card>
 );
@@ -48,13 +48,13 @@ const StatusBadge = ({ status }) => {
   let bgColor = 'bg-gray-50 text-gray-500 border-gray-200';
   const statusLower = status?.toLowerCase();
   
-  if (statusLower === 'active') bgColor = 'bg-green-50 text-green-700 border-green-200';
-  else if (statusLower === 'inactive') bgColor = 'bg-red-50 text-red-700 border-red-200';
+  if (statusLower === 'active') bgColor = 'bg-green-50 text-success-text border-green-200';
+  else if (statusLower === 'inactive') bgColor = 'bg-red-50 text-danger-text border-red-200';
   else if (statusLower === 'pending') bgColor = 'bg-amber-50 text-amber-700 border-amber-200';
-  else if (statusLower === 'overdue') bgColor = 'bg-red-50 text-red-700 border-red-200';
-  else if (statusLower === 'completed') bgColor = 'bg-green-50 text-green-700 border-green-200';
+  else if (statusLower === 'overdue') bgColor = 'bg-red-50 text-danger-text border-red-200';
+  else if (statusLower === 'completed') bgColor = 'bg-green-50 text-success-text border-green-200';
   else if (statusLower === 'hired') bgColor = 'bg-blue-50 text-blue-700 border-blue-200';
-  else if (statusLower === 'rejected') bgColor = 'bg-red-50 text-red-700 border-red-200';
+  else if (statusLower === 'rejected') bgColor = 'bg-red-50 text-danger-text border-red-200';
   else if (statusLower === 'draft') bgColor = 'bg-gray-50 text-gray-600 border-gray-200';
   else if (statusLower === 'quiet') bgColor = 'bg-gray-50 text-gray-500 border-gray-200';
 
@@ -509,14 +509,14 @@ export default function Reports() {
           label="Total Employees"
           value={totalEmployees}
           delta={`▲ ${totalEmployeesThisMonth} added this month`}
-          deltaClassName="text-green-700"
+          deltaClassName="text-success-text"
           isLoading={globalKpiLoading}
         />
         <KpiCard
           label="Active Headcount"
           value={activeHeadcount}
           delta={`▲ ${activePercent} of total`}
-          deltaClassName="text-green-700"
+          deltaClassName="text-success-text"
           isLoading={globalKpiLoading}
         />
         <KpiCard
@@ -530,7 +530,7 @@ export default function Reports() {
           label="Avg Tenure (yrs)"
           value={avgTenureYears}
           delta="▲ +0.2 vs last year"
-          deltaClassName="text-green-700"
+          deltaClassName="text-success-text"
           isLoading={globalKpiLoading}
         />
       </div>
@@ -600,8 +600,8 @@ export default function Reports() {
                 onClick={() => setActiveTab(tab)}
                 className={`py-3 text-[13px] border-b-2 transition-colors ${
                   activeTab === tab
-                    ? 'border-[#185FA5] text-[#185FA5] font-medium'
-                    : 'border-transparent text-gray-500 hover:text-[#1a3a5c]'
+                    ? 'border-brand-accent text-brand-accent font-medium'
+                    : 'border-transparent text-gray-500 hover:text-brand-primary'
                 }`}
               >
                 {tab === 'ats' && 'ATS Funnel'}
@@ -626,7 +626,7 @@ export default function Reports() {
                 (activeTab === 'peso' && !pesoData.length) ||
                 !!isExporting || (activeTab !== 'custom' && isLoading)
               }
-              className="inline-flex items-center gap-1 h-[26px] px-3 bg-green-50 text-green-700 border border-green-200 rounded-md text-[11px] font-semibold hover:bg-green-100 disabled:opacity-50 transition-colors"
+              className="inline-flex items-center gap-1 h-[26px] px-3 bg-green-50 text-success-text border border-green-200 rounded-md text-[11px] font-semibold hover:bg-green-100 disabled:opacity-50 transition-colors"
             >
               {isExporting === 'csv' || isExporting === 'csv-custom' || isExporting === 'csv-peso' ? (
                 <Loader size={14} className="animate-spin" />
@@ -646,7 +646,7 @@ export default function Reports() {
                 (activeTab === 'peso' && !pesoData.length) ||
                 !!isExporting || (activeTab !== 'custom' && isLoading)
               }
-              className="inline-flex items-center gap-1 h-[26px] px-3 bg-green-50 text-green-700 border border-green-200 rounded-md text-[11px] font-semibold hover:bg-green-100 disabled:opacity-50 transition-colors"
+              className="inline-flex items-center gap-1 h-[26px] px-3 bg-green-50 text-success-text border border-green-200 rounded-md text-[11px] font-semibold hover:bg-green-100 disabled:opacity-50 transition-colors"
             >
               {isExporting === 'xlsx' || isExporting === 'xlsx-custom' || isExporting === 'xlsx-peso' ? (
                 <Loader size={14} className="animate-spin" />
@@ -666,7 +666,7 @@ export default function Reports() {
                 (activeTab === 'peso' && !pesoData.length) ||
                 !!isExporting || (activeTab !== 'custom' && isLoading)
               }
-              className="inline-flex items-center gap-1 h-[26px] px-3 bg-red-50 text-red-700 border border-red-200 rounded-md text-[11px] font-semibold hover:bg-red-100 disabled:opacity-50 transition-colors"
+              className="inline-flex items-center gap-1 h-[26px] px-3 bg-red-50 text-danger-text border border-red-200 rounded-md text-[11px] font-semibold hover:bg-red-100 disabled:opacity-50 transition-colors"
             >
               {isExporting === 'pdf' || isExporting === 'pdf-custom' || isExporting === 'pdf-peso' ? (
                 <Loader size={14} className="animate-spin" />
@@ -680,7 +680,7 @@ export default function Reports() {
 
         {/* Error messages */}
         {error && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm">
+          <div className="p-3 bg-red-50 border border-red-200 rounded text-danger-text text-sm">
             {typeof error === 'string' ? error : error?.message || 'An error occurred'}
           </div>
         )}
@@ -688,7 +688,7 @@ export default function Reports() {
         {/* Loading state */}
         {isLoading && (activeTab === 'ats' || activeTab === 'headcount' || activeTab === 'employees' || activeTab === 'training') ? (
           <div className="flex justify-center py-12">
-            <Loader size={32} className="animate-spin text-blue-600" />
+            <Loader size={32} className="animate-spin text-brand-accent" />
           </div>
         ) : null}
 
@@ -699,31 +699,31 @@ export default function Reports() {
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Applicants</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.totalApplicants ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalApplicants ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Applied</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.funnelStages?.applied ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.applied ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Screening</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.funnelStages?.screening ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.screening ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Interview</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.funnelStages?.interview ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.interview ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Offer</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.funnelStages?.offer ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.offer ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Hired</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.funnelStages?.hired ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.hired ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Rejected</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.funnelStages?.rejected ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.rejected ?? 0}</p>
               </div>
             </div>
 
@@ -737,7 +737,7 @@ export default function Reports() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* ATS Trend */}
               <div>
-                <h3 className="text-[14px] font-medium text-[#1a3a5c] mb-4">ATS Trend (Last 12 Months)</h3>
+                <h3 className="text-[14px] font-medium text-brand-primary mb-4">ATS Trend (Last 12 Months)</h3>
                 {atsTrendData.length > 0 ? (
                   <div className="bg-white border border-gray-200 rounded-lg p-4 mb-4">
                     <p className="text-[12px] font-semibold uppercase tracking-widest text-gray-500 mb-3">
@@ -783,7 +783,7 @@ export default function Reports() {
 
               {/* Hiring Trend */}
               <div>
-                <h3 className="text-[14px] font-medium text-[#1a3a5c] mb-4">Hiring Trend (Last 12 Months)</h3>
+                <h3 className="text-[14px] font-medium text-brand-primary mb-4">Hiring Trend (Last 12 Months)</h3>
                 {hiringTrendData.length > 0 ? (
                   <div className="bg-white border border-gray-200 rounded-lg p-4 mb-4">
                     <p className="text-[12px] font-semibold uppercase tracking-widest text-gray-500 mb-3">
@@ -841,19 +841,19 @@ export default function Reports() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Headcount</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.totalHeadcount ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalHeadcount ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Active</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.active ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.active ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Inactive</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.inactive ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.inactive ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Departments</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.departments ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.departments ?? 0}</p>
               </div>
             </div>
 
@@ -865,7 +865,7 @@ export default function Reports() {
 
             {/* Headcount by Department */}
             <div>
-              <h3 className="text-[14px] font-medium text-[#1a3a5c] mb-4">Headcount by Department</h3>
+              <h3 className="text-[14px] font-medium text-brand-primary mb-4">Headcount by Department</h3>
               {headcountByDept.length > 0 ? (
                 <div className="bg-white border border-gray-200 rounded-lg p-4 mb-4">
                   <p className="text-[12px] font-semibold uppercase tracking-widest text-gray-500 mb-3">
@@ -925,19 +925,19 @@ export default function Reports() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Employees</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.totalEmployees ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalEmployees ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Active</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.active ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.active ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Inactive</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.inactive ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.inactive ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Terminated</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.terminated ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.terminated ?? 0}</p>
               </div>
             </div>
 
@@ -949,7 +949,7 @@ export default function Reports() {
 
             {/* Employee List */}
             <div>
-              <h3 className="text-[14px] font-medium text-[#1a3a5c] mb-4">Employee List</h3>
+              <h3 className="text-[14px] font-medium text-brand-primary mb-4">Employee List</h3>
               <div className="w-full overflow-x-auto">
                 <table className="w-full text-sm border-collapse">
                   <thead className="bg-gray-50 border-b border-gray-200">
@@ -994,23 +994,23 @@ export default function Reports() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Programs</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.totalPrograms ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalPrograms ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Assignments</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.totalAssignments ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalAssignments ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Completed</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.completed ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.completed ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Pending</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.pending ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.pending ?? 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Overdue</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{reportData?.stats?.overdue ?? 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.overdue ?? 0}</p>
               </div>
             </div>
 
@@ -1022,7 +1022,7 @@ export default function Reports() {
 
             {/* Training Assignments */}
             <div>
-              <h3 className="text-[14px] font-medium text-[#1a3a5c] mb-4">Training Assignments</h3>
+              <h3 className="text-[14px] font-medium text-brand-primary mb-4">Training Assignments</h3>
               <div className="w-full overflow-x-auto">
                 <table className="w-full text-sm border-collapse">
                   <thead className="bg-gray-50 border-b border-gray-200">
@@ -1045,7 +1045,7 @@ export default function Reports() {
                             <StatusBadge status={assign.status} />
                           </td>
                           <td className="px-4 py-3 text-[13px] text-gray-700">{assign.completionDate || `-`}</td>
-                          <td className={`px-4 py-3 text-[13px] ${isOverdue ? 'text-red-700 font-bold' : 'text-gray-700'}`}>
+                          <td className={`px-4 py-3 text-[13px] ${isOverdue ? 'text-danger-text font-bold' : 'text-gray-700'}`}>
                             {assign.expiryDate || `-`}
                           </td>
                         </tr>
@@ -1080,7 +1080,7 @@ export default function Reports() {
                     type="text"
                     value={customReportName}
                     onChange={(e) => setCustomReportName(e.target.value)}
-                    className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] bg-white text-gray-700 outline-none focus:border-[#185FA5]"
+                    className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] bg-white text-gray-700 outline-none focus:border-brand-accent"
                     placeholder="Enter report name..."
                   />
                 </div>
@@ -1095,7 +1095,7 @@ export default function Reports() {
                       ...prev,
                       countryOfEmployment: e.target.value,
                     }))}
-                    className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] bg-white text-gray-700 outline-none focus:border-[#185FA5]"
+                    className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] bg-white text-gray-700 outline-none focus:border-brand-accent"
                   >
                     <option value="">All Countries</option>
                     <option value="Philippines">Philippines</option>
@@ -1129,7 +1129,7 @@ export default function Reports() {
                 <button
                   onClick={fetchCustomReport}
                   disabled={!customFields.length || isCustomLoading}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 h-[32px] bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 h-[32px] bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {isCustomLoading ? <Loader size={16} className="animate-spin" /> : null}
                   Generate Report
@@ -1140,8 +1140,8 @@ export default function Reports() {
               <div className="lg:col-span-2">
                 <div className="mb-4 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-[14px] font-medium text-[#1a3a5c]">Select Fields</h3>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-[#185FA5] rounded-full text-[11px] font-medium">
+                    <h3 className="text-[14px] font-medium text-brand-primary">Select Fields</h3>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-brand-accent rounded-full text-[11px] font-medium">
                       {customFields.length} selected
                     </span>
                   </div>
@@ -1150,14 +1150,14 @@ export default function Reports() {
                       onClick={() => setCustomFields(
                         AVAILABLE_FIELDS.flatMap(c => c.fields)
                       )}
-                      className="text-[12px] text-[#185FA5] hover:underline cursor-pointer"
+                      className="text-[12px] text-brand-accent hover:underline cursor-pointer"
                     >
                       Select all
                     </button>
                     <span className="text-gray-300">|</span>
                     <button
                       onClick={() => setCustomFields([])}
-                      className="text-[12px] text-[#185FA5] hover:underline cursor-pointer"
+                      className="text-[12px] text-brand-accent hover:underline cursor-pointer"
                     >
                       Clear all
                     </button>
@@ -1175,7 +1175,7 @@ export default function Reports() {
                               const newFields = [...new Set([...prev, ...fields])];
                               return newFields;
                             })}
-                            className="text-[12px] text-[#185FA5] hover:underline cursor-pointer"
+                            className="text-[12px] text-brand-accent hover:underline cursor-pointer"
                           >
                             Select all
                           </button>
@@ -1184,7 +1184,7 @@ export default function Reports() {
                             onClick={() => setCustomFields(prev =>
                               prev.filter(f => !fields.includes(f))
                             )}
-                            className="text-[12px] text-[#185FA5] hover:underline cursor-pointer"
+                            className="text-[12px] text-brand-accent hover:underline cursor-pointer"
                           >
                             Deselect
                           </button>
@@ -1201,8 +1201,8 @@ export default function Reports() {
                             )}
                             className={`px-3 py-1 rounded-full text-[12px] border transition-colors ${
                               customFields.includes(field)
-                                ? 'bg-blue-50 border border-[#378ADD] text-[#0C447C] font-medium'
-                                : 'bg-white text-gray-500 border border-gray-200 hover:border-[#185FA5] hover:text-[#185FA5]'
+                                ? 'bg-blue-50 border border-brand-accent text-brand-primary font-medium'
+                                : 'bg-white text-gray-500 border border-gray-200 hover:border-brand-accent hover:text-brand-accent'
                             }`}
                           >
                             {field}
@@ -1222,7 +1222,7 @@ export default function Reports() {
             {/* Results table */}
             {customData.length > 0 && (
               <div>
-                <h3 className="text-[14px] font-medium text-[#1a3a5c] mb-4">
+                <h3 className="text-[14px] font-medium text-brand-primary mb-4">
                   {customReportName} — {customData.length} employees
                 </h3>
                 <div className="w-full overflow-x-auto">
@@ -1256,7 +1256,7 @@ export default function Reports() {
 
             {isCustomLoading && (
               <div className="flex justify-center py-12">
-                <Loader size={32} className="animate-spin text-blue-600" />
+                <Loader size={32} className="animate-spin text-brand-accent" />
               </div>
             )}
           </div>
@@ -1267,7 +1267,7 @@ export default function Reports() {
           <div className="space-y-6">
             {/* PESO Header Info */}
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <h3 className="text-[14px] font-medium text-[#1a3a5c] mb-3">Fixed PESO Columns</h3>
+              <h3 className="text-[14px] font-medium text-brand-primary mb-3">Fixed PESO Columns</h3>
               <p className="text-[13px] text-gray-700 mb-3">PESO compliance requires these fixed columns:</p>
               <div className="flex flex-wrap gap-2">
                 {['Full Name', 'Date of Birth', 'Sex', 'Address', 'Civil Status', 'SSS', 'PhilHealth', 'TIN', 'Pag-IBIG', 'Position', 'Date of Employment', 'Department'].map((field) => (
@@ -1282,19 +1282,19 @@ export default function Reports() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Hires (PESO)</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{pesoData?.summary?.totalHires || 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{pesoData?.summary?.totalHires || 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Local Hires</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{pesoData?.summary?.localHires || 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{pesoData?.summary?.localHires || 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Referred by PESO</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{pesoData?.summary?.referredByPeso || 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{pesoData?.summary?.referredByPeso || 0}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Job Orders Filed</p>
-                <p className="text-[24px] font-bold text-[#1a3a5c]">{pesoData?.summary?.jobOrdersFiled || 0}</p>
+                <p className="text-[24px] font-bold text-brand-primary">{pesoData?.summary?.jobOrdersFiled || 0}</p>
               </div>
             </div>
 
@@ -1309,7 +1309,7 @@ export default function Reports() {
                   ...prev,
                   countryOfEmployment: e.target.value,
                 }))}
-                className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5]"
+                className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent"
               >
                 <option value="">All Countries</option>
                 <option value="Philippines">Philippines</option>
@@ -1321,14 +1321,14 @@ export default function Reports() {
             {/* Loading state */}
             {isPesoLoading && (
               <div className="flex justify-center py-12">
-                <Loader size={32} className="animate-spin text-blue-600" />
+                <Loader size={32} className="animate-spin text-brand-accent" />
               </div>
             )}
 
             {/* PESO Data Table */}
             {!isPesoLoading && pesoData.length > 0 ? (
               <div>
-                <h3 className="text-[14px] font-medium text-[#1a3a5c] mb-4">
+                <h3 className="text-[14px] font-medium text-brand-primary mb-4">
                   PESO Report — {pesoData.length} employees
                 </h3>
                 <div className="w-full overflow-x-auto">

@@ -2,17 +2,23 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../lib/api'
 import LoadingSpinner from '../../components/ui/LoadingSpinner'
+import { StepperProgress, StatusBadge } from '../../components/ui'
 
-const getStatusBadge = (status) => {
-  const styles = {
-    applied:   'bg-blue-100 text-blue-700',
-    screening: 'bg-yellow-100 text-yellow-700',
-    interview: 'bg-purple-100 text-purple-700',
-    offer:     'bg-green-100 text-green-700',
-    hired:     'bg-emerald-100 text-emerald-700',
-    rejected:  'bg-red-100 text-red-700',
+const ATS_STAGES = ['applied', 'screening', 'interview', 'pre-employment', 'offer', 'hired']
+
+const getAppStepStatus = (app, stepKey) => {
+  if (app.stage === 'rejected') {
+    const stepIdx = ATS_STAGES.indexOf(stepKey)
+    const stageIdx = ATS_STAGES.indexOf(app.stage)
+    if (stepIdx === stageIdx) return 'error'
+    if (stepIdx < stageIdx) return 'completed'
+    return 'upcoming'
   }
-  return styles[status] || 'bg-gray-100 text-gray-700'
+  const currentIdx = ATS_STAGES.indexOf(app.stage)
+  const stepIdx = ATS_STAGES.indexOf(stepKey)
+  if (stepIdx < currentIdx) return 'completed'
+  if (stepIdx === currentIdx) return 'current'
+  return 'upcoming'
 }
 
 const MyApplications = () => {
@@ -49,7 +55,7 @@ const MyApplications = () => {
         <select
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
         >
           <option value="all">All</option>
           <option value="applied">Applied</option>
@@ -66,7 +72,7 @@ const MyApplications = () => {
       ) : null}
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-600 text-sm">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text text-sm">
           {error}
           <button onClick={fetchApplications} className="ml-3 underline text-red-700 hover:text-red-900">
             Retry
@@ -82,7 +88,7 @@ const MyApplications = () => {
           ) : null}
           <button
             onClick={() => navigate('/applicant/browse-jobs')}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700"
+            className="bg-brand-accent text-white px-4 py-2 rounded-lg text-sm hover:bg-brand-primary"
           >
             Browse Jobs
           </button>
@@ -113,14 +119,12 @@ const MyApplications = () => {
                       {new Date(app.createdAt).toLocaleDateString()}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(app.stage)}`}>
-                        {app.stage}
-                      </span>
+                      <StatusBadge status={app.stage} size="sm" />
                     </td>
                     <td className="px-4 py-3">
                       <button
                         onClick={() => setExpandedId(expandedId === app._id ? null : app._id)}
-                        className="text-blue-600 hover:underline text-xs"
+                        className="text-brand-accent hover:underline text-xs"
                       >
                         {expandedId === app._id ? 'Hide' : 'View Details'}
                       </button>
@@ -129,10 +133,20 @@ const MyApplications = () => {
                   {expandedId === app._id ? (
                     <tr>
                       <td colSpan={5} className="px-6 py-4 bg-gray-50 border-t border-gray-200">
+                        <div className="mb-4">
+                          <StepperProgress
+                            steps={ATS_STAGES.map(s => ({
+                              key: s,
+                              label: s.charAt(0).toUpperCase() + s.slice(1).replace('-', ' '),
+                              status: getAppStepStatus(app, s),
+                            }))}
+                            orientation="horizontal"
+                          />
+                        </div>
                         <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Cover Letter</p>
                         <p className="text-sm text-gray-700">{app.coverLetter || 'No cover letter provided'}</p>
                         {app.resumeUrl ? (
-                          <a href={app.resumeUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-600 hover:underline">
+                          <a href={app.resumeUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-brand-accent hover:underline">
                             View Resume
                           </a>
                         ) : null}

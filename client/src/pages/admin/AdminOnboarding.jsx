@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import api from '../../lib/api';
-import { PageHeader, Card, LoadingSpinner, Toast, Input, Select, Button, FiltersBar, PaginationBar } from '../../components/ui';
+import { PageHeader, Card, LoadingSpinner, Toast, Input, Select, Button, FiltersBar, PaginationBar, StepperProgress, ConfirmDialog } from '../../components/ui';
+import { Check } from 'lucide-react';
 
 const extractErrorMessage = (err, fallback) => {
   const m = err?.response?.data?.error;
@@ -53,6 +55,14 @@ const PHASE_BLUEPRINT = {
   ],
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const getDateOnlyTimestamp = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+};
+
 const getStepTagMeta = (key = '') => {
   if (key === 'document-requirements') {
     return { label: 'Document Requirement', className: 'bg-amber-100 text-amber-800 border-amber-200' };
@@ -78,11 +88,13 @@ const getProgressClass = (value) => {
 };
 
 export default function AdminOnboarding() {
+  const location = useLocation();
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -93,10 +105,88 @@ export default function AdminOnboarding() {
   const [total, setTotal] = useState(0);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [updatingChecklistKey, setUpdatingChecklistKey] = useState('');
-  const [showCompletedItems, setShowCompletedItems] = useState(false);
+  const [checklistView, setChecklistView] = useState('all');
+  const [pendingChecklistAction, setPendingChecklistAction] = useState(null);
   const searchTimeout = useRef(null);
 
   const [departments, setDepartments] = useState([]);
+
+  useEffect(() => {
+    const timerId = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timerId);
+  }, []);
+
+  const getChecklistDaysRemaining = (item) => {
+    if (Number.isFinite(item?.dueInDaysRemaining)) {
+      return item.dueInDaysRemaining;
+    }
+
+    if (item?.dueDate) {
+      const dueTimestamp = getDateOnlyTimestamp(item.dueDate);
+      const todayTimestamp = getDateOnlyTimestamp(now);
+      if (dueTimestamp !== null && todayTimestamp !== null) {
+        return Math.round((dueTimestamp - todayTimestamp) / DAY_MS);
+      }
+    }
+
+    return null;
+  };
+
+  const getChecklistDueLabel = (item) => {
+    if (item?.status === 'completed') return 'Completed';
+
+    const dueDaysRemaining = getChecklistDaysRemaining(item);
+    if (!Number.isFinite(dueDaysRemaining)) {
+      return item?.dueLabel || `Due in ${item?.dueInDays || 0} day(s)`;
+    }
+
+    if (dueDaysRemaining > 0) {
+      return `Due in ${dueDaysRemaining} day(s)`;
+    }
+
+    if (dueDaysRemaining === 0) {
+      return 'Due today';
+    }
+
+    return `${Math.abs(dueDaysRemaining)} day(s) overdue`;
+  };
+
+  const attentionBreakdown = useMemo(() => {
+    let overdue = 0;
+    let dueSoon = 0;
+
+    rows.forEach((row) => {
+      const checklist = Array.isArray(row?.checklist) ? row.checklist : [];
+      checklist.forEach((item) => {
+        const normalizedStatus = String(item?.status || '').toLowerCase();
+        if (normalizedStatus === 'completed' || normalizedStatus === 'done') return;
+
+        const dueDaysRemaining = getChecklistDaysRemaining(item);
+        if (!Number.isFinite(dueDaysRemaining) || dueDaysRemaining > 3) return;
+
+        if (dueDaysRemaining <= 0) overdue += 1;
+        else dueSoon += 1;
+      });
+    });
+
+    return {
+      overdue,
+      dueSoon,
+      total: overdue + dueSoon,
+    };
+  }, [rows, now]);
+
+  const attentionSummaryText = useMemo(() => {
+    const parts = [];
+    if (attentionBreakdown.overdue > 0) {
+      parts.push(`${attentionBreakdown.overdue} overdue`);
+    }
+    if (attentionBreakdown.dueSoon > 0) {
+      parts.push(`${attentionBreakdown.dueSoon} due soon`);
+    }
+    return parts.join(' · ');
+  }, [attentionBreakdown]);
+  const showOnboardingAttentionBanner = /^\/admin\/onboarding(?:\/|$)/.test(location.pathname);
 
   const buildParams = () => ({
     ...(search ? { search } : {}),
@@ -168,12 +258,28 @@ export default function AdminOnboarding() {
 
   const openChecklist = (row) => {
     setSelectedEmployee(row);
-    setShowCompletedItems(false);
+    setChecklistView('all');
   };
 
   const closeChecklist = () => {
     setSelectedEmployee(null);
-    setShowCompletedItems(false);
+    setChecklistView('all');
+    setPendingChecklistAction(null);
+  };
+
+  const requestMarkDoneConfirmation = (employeeId, item) => {
+    setPendingChecklistAction({ employeeId, itemKey: item.key, itemTitle: item.title, nextStatus: 'completed' });
+  };
+
+  const closeMarkDoneConfirmation = () => {
+    setPendingChecklistAction(null);
+  };
+
+  const confirmMarkDone = async () => {
+    if (!pendingChecklistAction) return;
+    const { employeeId, itemKey, nextStatus } = pendingChecklistAction;
+    setPendingChecklistAction(null);
+    await updateChecklistStatus(employeeId, itemKey, nextStatus);
   };
 
   const updateChecklistStatus = async (employeeId, itemKey, nextStatus) => {
@@ -215,10 +321,17 @@ export default function AdminOnboarding() {
       <PageHeader
         title="Onboarding Overview"
         subtitle="Monitor new hire onboarding status and checklist completion"
+        compact
       />
-
+      {showOnboardingAttentionBanner && attentionBreakdown.total > 0 ? (
+        <div className="rounded-full border border-warning-border bg-warning-bg px-3 py-2 text-[11px] leading-4 text-warning-text flex items-center gap-2 overflow-hidden">
+          <span className="font-semibold whitespace-nowrap">{attentionBreakdown.total} item{attentionBreakdown.total === 1 ? '' : 's'} need{attentionBreakdown.total === 1 ? 's' : ''} your attention</span>
+          <span>-</span>
+          <span className="truncate">{attentionSummaryText} - {attentionBreakdown.total} checklist item{attentionBreakdown.total === 1 ? '' : 's'} need attention.</span>
+        </div>
+      ) : null}
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-red-700">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-danger-text">
           {error}
         </div>
       ) : (
@@ -229,28 +342,29 @@ export default function AdminOnboarding() {
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Total</p>
-            <p className="text-[22px] font-semibold text-[#1a3a5c]">{summary.total || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.total || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Pending</p>
-            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.pending || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.pending || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">In Progress</p>
-            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.inProgress || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.inProgress || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Completed</p>
-            <p className="text-[22px] font-semibold text-[#223B5B]">{summary.completed || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.completed || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Completion Rate</p>
-            <p className="text-[22px] font-semibold text-[#1a3a5c]">{summary.completionRate || 0}%</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{summary.completionRate || 0}%</p>
           </Card>
         </div>
       ) : (
         null
       )}
+
 
       <Card className="border border-gray-200">
         <div className="mb-3">
@@ -278,7 +392,7 @@ export default function AdminOnboarding() {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-gray-600">
-          <span className="px-2 py-1 rounded border border-red-200 bg-red-50 text-red-700">Decision Gate</span>
+          <span className="px-2 py-1 rounded border border-red-200 bg-red-50 text-danger-text">Decision Gate</span>
           <span className="px-2 py-1 rounded border border-amber-200 bg-amber-50 text-amber-700">Document Requirement</span>
           <span className="px-2 py-1 rounded border border-cyan-200 bg-cyan-50 text-cyan-700">PE Trigger</span>
         </div>
@@ -354,7 +468,7 @@ export default function AdminOnboarding() {
                 {rows.map((row) => (
                   <tr key={row._id} className="border-b border-gray-100">
                     <td className="px-4 py-3">
-                      <p className="text-[13px] font-medium text-[#1a3a5c]">{row.fullName}</p>
+                      <p className="text-[13px] font-medium text-brand-primary">{row.fullName}</p>
                       <p className="text-[12px] text-gray-500">{row.email}</p>
                     </td>
                     <td className="px-4 py-3 text-[13px] text-gray-700">{row.department || '-'}</td>
@@ -393,7 +507,7 @@ export default function AdminOnboarding() {
                               {progressCompleted}/{progressTotal} ({progressPercent}%)
                             </p>
                             <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                              <div className={`bg-[#185FA5] h-2 ${getProgressClass(progressPercent || 0)}`} />
+                              <div className={`bg-brand-accent h-2 ${getProgressClass(progressPercent || 0)}`} />
                             </div>
                           </>
                         );
@@ -402,7 +516,7 @@ export default function AdminOnboarding() {
                     <td className="px-4 py-3">
                       <button
                         onClick={() => openChecklist(row)}
-                        className="text-[12px] text-[#185FA5] hover:underline"
+                        className="text-[12px] text-brand-accent hover:underline"
                       >
                         View Checklist
                       </button>
@@ -435,29 +549,69 @@ export default function AdminOnboarding() {
           <div className="bg-white rounded-lg w-full max-w-2xl border border-gray-200">
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
               <div>
-                <h3 className="text-[16px] font-semibold text-[#1a3a5c]">{selectedEmployee.fullName}</h3>
+                <h3 className="text-[16px] font-semibold text-brand-primary">{selectedEmployee.fullName}</h3>
                 <p className="text-[12px] text-gray-500">Onboarding checklist details</p>
               </div>
               <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setShowCompletedItems((prev) => !prev)}
-                >
-                  {showCompletedItems ? 'Show Needed Only' : 'Show Completed'}
-                </Button>
                 <button onClick={closeChecklist} className="text-gray-500 hover:text-gray-700 text-[14px]">Close</button>
               </div>
             </div>
-            <div className="p-5 space-y-3 max-h-[65vh] overflow-auto">
+            <div className="p-5 space-y-3 max-h-[65vh] overflow-y-auto overflow-x-hidden">
+              {/* Onboarding Phase Stepper */}
+              {Array.isArray(selectedEmployee.checklist) && (() => {
+                const getPhaseStatus = (phaseKey, checklist, currentPhase) => {
+                  const items = checklist.filter(i => i.phase === phaseKey);
+                  const completed = items.filter(i => i.status === 'completed').length;
+                  if (completed === items.length && items.length > 0) return 'completed';
+                  if (phaseKey === currentPhase) return 'current';
+                  return 'upcoming';
+                };
+                const phaseSteps = [
+                  { key: 'pre-onboarding', label: 'Pre-Onboarding', status: getPhaseStatus('pre-onboarding', selectedEmployee.checklist, selectedEmployee.onboardingPhase) },
+                  { key: 'onboarding', label: 'Onboarding', status: getPhaseStatus('onboarding', selectedEmployee.checklist, selectedEmployee.onboardingPhase) },
+                  { key: 'post-onboarding', label: 'Post-Onboarding', status: getPhaseStatus('post-onboarding', selectedEmployee.checklist, selectedEmployee.onboardingPhase) },
+                ];
+                return (
+                  <div className="overflow-visible px-2 [&_span]:text-xs [&_span]:text-center [&_span]:whitespace-nowrap">
+                    <StepperProgress steps={phaseSteps} orientation="horizontal" />
+                  </div>
+                );
+              })()}
+
+              <div className="flex items-center justify-center gap-2">
+                {['all', 'pending', 'completed'].map((viewKey) => {
+                  const isActive = checklistView === viewKey;
+                  const label = viewKey === 'all' ? 'All' : viewKey === 'pending' ? 'Pending' : 'Completed';
+
+                  return (
+                    <button
+                      key={viewKey}
+                      type="button"
+                      onClick={() => setChecklistView(viewKey)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors ${isActive ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
               {Array.isArray(selectedEmployee.checklist) && selectedEmployee.checklist.length > 0 ? (
                 PHASE_ORDER.map((phaseKey) => {
                   const phaseItems = selectedEmployee.checklist.filter((item) => item.phase === phaseKey);
                   if (phaseItems.length === 0) return null;
+                  const isCompletedStatus = (value) => value === 'completed' || value === 'done';
 
-                  const visibleItems = showCompletedItems
-                    ? phaseItems
-                    : phaseItems.filter((item) => item.status !== 'completed');
+                  const activePhaseKey = selectedEmployee.onboardingPhase || selectedEmployee.currentPhase || 'pre-onboarding';
+                  const isCurrentPhase = phaseKey === activePhaseKey;
+                  const visibleItems = checklistView === 'completed'
+                    ? phaseItems.filter((item) => isCompletedStatus(item.status))
+                    : (isCurrentPhase
+                      ? (checklistView === 'all'
+                        ? phaseItems
+                        : phaseItems.filter((item) => !isCompletedStatus(item.status)))
+                      : phaseItems);
+                  if (checklistView === 'completed' && visibleItems.length === 0) return null;
 
                   const completedCount = phaseItems.filter((item) => item.status === 'completed').length;
                   const pendingCount = phaseItems.length - completedCount;
@@ -479,12 +633,43 @@ export default function AdminOnboarding() {
                         {visibleItems.length > 0 ? (
                           visibleItems.map((item) => (
                             <div key={item.key} className="border border-gray-200 rounded-md p-3">
-                              <div className="flex items-center justify-between">
-                                <p className="text-[13px] font-medium text-gray-900">{item.title}</p>
-                                <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${item.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
-                                  {item.status}
-                                </span>
-                              </div>
+                              {(() => {
+                                const dueDaysRemaining = getChecklistDaysRemaining(item);
+                                const isOverdue = item.status !== 'completed'
+                                  && Number.isFinite(dueDaysRemaining)
+                                  && dueDaysRemaining <= 0;
+                                const isDueSoon = item.status !== 'completed'
+                                  && Number.isFinite(dueDaysRemaining)
+                                  && dueDaysRemaining >= 1
+                                  && dueDaysRemaining <= 3;
+                                const isReadyForHR = item.ownerRole === 'hr' && (isDueSoon || isOverdue);
+
+                                return (
+                                  <div className="flex items-center justify-between">
+                                    <p className="text-[13px] font-medium text-gray-900">{item.title}</p>
+                                    <div className="flex items-center gap-2">
+                                      {isOverdue ? (
+                                        <span className="inline-block px-2 py-1 rounded text-[10px] font-medium bg-red-100 text-red-800">
+                                          Overdue
+                                        </span>
+                                      ) : null}
+                                      {isDueSoon ? (
+                                        <span className="inline-block px-2 py-1 rounded text-[10px] font-medium bg-amber-100 text-amber-800">
+                                          Due Soon
+                                        </span>
+                                      ) : null}
+                                      {item.key === 'document-requirements' && isReadyForHR ? (
+                                        <span className="inline-block px-2 py-1 rounded text-[10px] font-medium bg-green-100 text-green-800">
+                                          Ready for HR
+                                        </span>
+                                      ) : null}
+                                      <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${item.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
+                                        {item.status}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
                               {getStepTagMeta(item.key) ? (
                                 <div className="mt-2">
                                   <span className={`inline-block px-2 py-1 rounded text-[10px] font-medium border ${getStepTagMeta(item.key).className}`}>
@@ -492,8 +677,17 @@ export default function AdminOnboarding() {
                                   </span>
                                 </div>
                               ) : null}
+                              {item.status === 'completed' && item.completionNote ? (
+                                null
+                              ) : null}
                               <p className="text-[12px] text-gray-500 mt-1">Owner: {item.ownerRole}</p>
-                              <p className="text-[12px] text-gray-500">{item.dueLabel || `Due in ${item.dueInDays} day(s)`}</p>
+                              {item.status === 'completed' && item.completionNote ? (
+                                <p className="text-[12px] leading-5 text-green-700 mt-1">
+                                  {item.completionNote}
+                                </p>
+                              ) : (
+                                <p className="text-[12px] text-gray-500">{getChecklistDueLabel(item)}</p>
+                              )}
                               {item.isTenureBlocked ? (
                                 <p className="text-[12px] text-amber-700 mt-1">
                                   Available in {item.tenureDaysRemaining} day(s) (requires day {item.tenureRequiredDays}).
@@ -516,7 +710,7 @@ export default function AdminOnboarding() {
                                     variant="primary"
                                     isLoading={updatingChecklistKey === `${selectedEmployee._id}:${item.key}:completed`}
                                     isDisabled={updatingChecklistKey.length > 0 || item.isTenureBlocked}
-                                    onClick={() => updateChecklistStatus(selectedEmployee._id, item.key, 'completed')}
+                                    onClick={() => requestMarkDoneConfirmation(selectedEmployee._id, item)}
                                   >
                                     Mark Done
                                   </Button>
@@ -525,7 +719,7 @@ export default function AdminOnboarding() {
                             </div>
                           ))
                         ) : (
-                          <p className="text-[12px] text-gray-500">No pending checklist items in this phase.</p>
+                          <p className="text-[12px] text-gray-500">No checklist items for this filter in this phase.</p>
                         )}
                       </div>
                     </div>
@@ -540,6 +734,23 @@ export default function AdminOnboarding() {
       ) : (
         null
       )}
+
+      {pendingChecklistAction ? (
+        <ConfirmDialog
+          isOpen
+          onClose={closeMarkDoneConfirmation}
+          onConfirm={confirmMarkDone}
+          title="Mark as Completed?"
+          message="You're about to mark this item as completed."
+          messageSecondary="A completion note with your name and timestamp will be saved. You can reverse this by marking it pending again."
+          confirmLabel="Yes, Mark Done"
+          cancelLabel="Cancel"
+          variant="primary"
+          tone="success"
+          confirmLeftIcon={<Check className="h-3.5 w-3.5" />}
+          isLoading={false}
+        />
+      ) : null}
 
       {toast ? (
         <Toast

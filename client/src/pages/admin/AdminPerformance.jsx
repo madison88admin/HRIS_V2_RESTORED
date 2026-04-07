@@ -1,13 +1,63 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
-import { Download } from 'lucide-react';
+import { Download, Bell } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
+
+const formatEvaluationTypeLabel = (value) => {
+  if (!value) return '—';
+  return String(value)
+    .split('-')
+    .map((part) => (part ? `${part[0].toUpperCase()}${part.slice(1)}` : part))
+    .join(' ');
+};
+
+const getEmployeeDisplayName = (employee) => {
+  const firstName = employee?.personalInfo?.givenName || employee?.personalInfo?.firstName || employee?.firstName || '';
+  const lastName = employee?.personalInfo?.lastName || employee?.lastName || '';
+  const fullName = `${firstName} ${lastName}`.trim();
+  return fullName || employee?.personalInfo?.fullName || employee?.name || employee?.email || '—';
+};
+
+const formatReminderDateTime = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const datePart = date.toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const timePart = date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return `${datePart} at ${timePart}`;
+};
+
+const isSameDay = (a, b) => {
+  if (!a || !b) return false;
+  const first = new Date(a);
+  const second = new Date(b);
+  if (Number.isNaN(first.getTime()) || Number.isNaN(second.getTime())) return false;
+  return first.getFullYear() === second.getFullYear()
+    && first.getMonth() === second.getMonth()
+    && first.getDate() === second.getDate();
+};
+
+const getAttentionMessage = (status) => {
+  if (status === 'self-rating') return 'Waiting for employee self-rating';
+  if (status === 'supervisor-rating') return 'Waiting for supervisor rating';
+  if (status === 'completed') return 'Waiting for employee acknowledgment';
+  return '';
+};
 
 export default function AdminPerformance() {
   const { user } = useAuthStore();
+  const location = useLocation();
   const [pes, setPes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState(null);
@@ -22,6 +72,10 @@ export default function AdminPerformance() {
   const [evaluators, setEvaluators] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
+  const [reminderConfirm, setReminderConfirm] = useState(null);
+  const [sendingReminder, setSendingReminder] = useState(false);
+  const [remarksDraft, setRemarksDraft] = useState('');
+  const [savingRemarks, setSavingRemarks] = useState(false);
 
   const [createForm, setCreateForm] = useState({
     employeeId: '',
@@ -224,19 +278,110 @@ export default function AdminPerformance() {
     }
   };
 
+  const handleSendReminder = async (evaluationId, target) => {
+    try {
+      setSendingReminder(true);
+      const response = await api.post(`/performance/${evaluationId}/remind`, { target });
+      console.log('REMIND SUCCESS:', response.data);
+      const reminderSentAt = new Date().toISOString();
+      setPes((prev) => prev.map((row) => (
+        row._id === evaluationId
+          ? { ...row, lastReminderSentAt: reminderSentAt }
+          : row
+      )));
+      setSelectedPE((prev) => (
+        prev && prev._id === evaluationId
+          ? { ...prev, lastReminderSentAt: reminderSentAt }
+          : prev
+      ));
+      setToast({
+        message: 'Reminder sent successfully',
+        type: 'success',
+      });
+      setReminderConfirm(null);
+    } catch (err) {
+      console.error('REMIND ERROR STATUS:', err.response?.status);
+      console.error('REMIND ERROR MESSAGE:', err.response?.data);
+      console.error('REMIND ERROR FULL:', err);
+      setToast({
+        message: err.response?.data?.message || 'Failed to send reminder',
+        type: 'error',
+      });
+    } finally {
+      setSendingReminder(false);
+    }
+  };
+
+  const handleSaveRemarks = async () => {
+    if (!selectedPE?._id) return;
+    try {
+      setSavingRemarks(true);
+      const res = await api.patch(`/performance/${selectedPE._id}/remarks`, {
+        remarks: remarksDraft,
+      });
+      const updated = res.data?.data || {};
+      const remarks = updated.remarks ?? remarksDraft;
+      setSelectedPE((prev) => (prev ? { ...prev, remarks } : prev));
+      setPes((prev) => prev.map((row) => (
+        row._id === selectedPE._id
+          ? { ...row, remarks }
+          : row
+      )));
+      setToast({
+        message: 'Remarks saved successfully',
+        type: 'success',
+      });
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.error || 'Failed to save remarks',
+        type: 'error',
+      });
+    } finally {
+      setSavingRemarks(false);
+    }
+  };
+
+  const openReminderConfirm = (row, target) => {
+    setReminderConfirm({
+      evaluationId: row._id,
+      target,
+      lastReminderSentAt: row.lastReminderSentAt || null,
+    });
+  };
+
+  const closeReminderConfirm = () => {
+    setReminderConfirm(null);
+  };
+
+  const confirmReminderSend = async () => {
+    if (!reminderConfirm) return;
+    const isBlockedToday = reminderConfirm.lastReminderSentAt
+      ? isSameDay(reminderConfirm.lastReminderSentAt, new Date())
+      : false;
+    if (isBlockedToday) return;
+    await handleSendReminder(reminderConfirm.evaluationId, reminderConfirm.target);
+  };
+
+  const getStepStatus = (currentStatus, stepKey) => {
+    const order = ['self-rating', 'supervisor-rating', 'completed', 'acknowledged'];
+    const currentIdx = order.indexOf(currentStatus);
+    const stepIdx = order.indexOf(stepKey === 'acknowledged' ? 'acknowledged' : stepKey);
+    if (currentStatus === stepKey) return 'current';
+    if (currentIdx > stepIdx) return 'completed';
+    return 'upcoming';
+  };
+
   const columns = [
     {
       key: 'employee',
       label: 'Employee',
       render: (row) => (
         <div>
-          <div className="text-[13px] font-medium text-[#1a3a5c]">
-            {row.employeeId?.personalInfo?.fullName ??
-              row.employeeId?.email ??
-              '—'}
+          <div className="text-[13px] font-medium text-brand-primary">
+            {getEmployeeDisplayName(row.employeeId)}
           </div>
           <div className="text-[11px] text-gray-400">
-            {row.employeeId?.department ?? '—'}
+            {row.employeeId?.email ?? '—'}
           </div>
         </div>
       ),
@@ -244,7 +389,7 @@ export default function AdminPerformance() {
     {
       key: 'evaluationType',
       label: 'Type',
-      render: (row) => row.evaluationType ?? '—',
+      render: (row) => formatEvaluationTypeLabel(row.evaluationType),
     },
     {
       key: 'status',
@@ -256,7 +401,7 @@ export default function AdminPerformance() {
       label: 'Score',
       render: (row) =>
         row.totalScore != null ? (
-          <span className="font-medium text-[#1a3a5c]">
+          <span className="font-medium text-brand-primary">
             {row.totalScore}
             <span className="text-[11px] text-gray-400 font-normal ml-1">
               ({row.overallRating})
@@ -279,60 +424,146 @@ export default function AdminPerformance() {
     {
       key: 'actions',
       label: 'Actions',
-      render: (row) => (
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setSelectedPE(row);
-              if (row.status === 'supervisor-rating') {
-                const scores = {};
-                factors.forEach((f) => {
-                  scores[f.key] = row.scores?.[f.key]?.supervisor ?? '';
-                });
-                setScoreForm(scores);
-                setSections({
-                  strengths: row.strengths ?? '',
-                  progress: row.progress ?? '',
-                  mistakes: row.mistakes ?? '',
-                  corrections: row.corrections ?? '',
-                });
-              }
-              setShowDetailModal(true);
-            }}
-          >
-            View
-          </Button>
+      render: (row) => {
+        const openDetail = () => {
+          setSelectedPE(row);
+          setRemarksDraft(row?.remarks ?? '');
+          if (row.status === 'supervisor-rating') {
+            const scores = {};
+            factors.forEach((f) => {
+              scores[f.key] = row.scores?.[f.key]?.supervisor ?? '';
+            });
+            setScoreForm(scores);
+            setSections({
+              strengths: row.strengths ?? '',
+              progress: row.progress ?? '',
+              mistakes: row.mistakes ?? '',
+              corrections: row.corrections ?? '',
+            });
+          }
+          setShowDetailModal(true);
+        };
 
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setSelectedPE(row);
-              setShowSelfRatingModal(true);
-            }}
-          >
-            Self-Rating
-          </Button>
+        const isCompletedOrPassed = row.status === 'completed' || row.status === 'acknowledged' || row.disposition === 'pass';
 
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => handleDownloadPDF(row._id)}
-          >
-            <Download size={12} />
-            PDF
-          </Button>
-        </div>
-      ),
+        if (row.status === 'draft') {
+          return (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => openReminderConfirm(row, 'employee')}
+              >
+                Send to Employee
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => handleDownloadPDF(row._id)}
+              >
+                <Download size={12} />
+                PDF
+              </Button>
+            </div>
+          );
+        }
+
+        if (row.status === 'self-rating') {
+          return (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="action-amber"
+                onClick={() => openReminderConfirm(row, 'employee')}
+              >
+                Remind Employee
+              </Button>
+              <Button size="sm" variant="ghost" onClick={openDetail}>
+                View
+              </Button>
+              <Button
+                size="sm"
+                variant="pdf"
+                onClick={() => handleDownloadPDF(row._id)}
+              >
+                <Download size={12} />
+                PDF
+              </Button>
+            </div>
+          );
+        }
+
+        if (row.status === 'supervisor-rating') {
+          return (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => openReminderConfirm(row, 'supervisor')}
+              >
+                Remind Supervisor
+              </Button>
+              <Button size="sm" variant="ghost" onClick={openDetail}>
+                View
+              </Button>
+              <Button
+                size="sm"
+                variant="pdf"
+                onClick={() => handleDownloadPDF(row._id)}
+              >
+                <Download size={12} />
+                PDF
+              </Button>
+            </div>
+          );
+        }
+
+        if (isCompletedOrPassed) {
+          return (
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={openDetail}>
+                View
+              </Button>
+              <Button
+                size="sm"
+                variant="pdf"
+                onClick={() => handleDownloadPDF(row._id)}
+              >
+                <Download size={12} />
+                PDF
+              </Button>
+            </div>
+          );
+        }
+
+        return (
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={openDetail}>
+              View
+            </Button>
+            <Button
+              size="sm"
+              variant="pdf"
+              onClick={() => handleDownloadPDF(row._id)}
+            >
+              <Download size={12} />
+              PDF
+            </Button>
+          </div>
+        );
+      },
     },
   ];
 
   const totalPE = pes.length;
   const completedPE = pes.filter((row) => row.status === 'completed' || row.status === 'acknowledged').length;
-  const pendingPE = pes.filter((row) => row.status === 'draft' || row.status === 'self-rating' || row.status === 'supervisor-rating').length;
+  const pendingPE = pes.filter((row) => ['draft', 'self-rating', 'supervisor-rating', 'pending', 'in-progress'].includes(row.status)).length;
   const passPE = pes.filter((row) => row.disposition === 'pass').length;
+  const attentionItems = pes.filter((p) => ['self-rating', 'supervisor-rating', 'completed'].includes(p.status || p._status));
+  const activePathname = typeof window !== 'undefined' ? window.location.pathname : location.pathname;
+  const showPEAttentionBanner =
+    /^\/admin\/performance(?:\/|$)/.test(activePathname)
+    && !/^\/admin\/onboarding(?:\/|$)/.test(activePathname);
 
   if (loading) return <LoadingSpinner />;
 
@@ -346,7 +577,29 @@ export default function AdminPerformance() {
             + New Evaluation
           </Button>
         }
-      />
+      /> 
+      {showPEAttentionBanner && attentionItems.length > 0 ? (
+        <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 text-[11px] text-warning-text">
+          <span className="font-semibold">{attentionItems.length} evaluation{attentionItems.length === 1 ? '' : 's'} need{attentionItems.length === 1 ? 's' : ''} your attention</span>
+          <span className="ml-1">— {attentionItems.length === 1
+            ? (() => {
+              const p = attentionItems[0];
+              const status = p.status || p._status;
+              const typeLabel = formatEvaluationTypeLabel(p.evaluationType || p.type);
+              const name = p.employeeId?.personalInfo?.givenName
+                ? `${p.employeeId.personalInfo.givenName} ${p.employeeId.personalInfo.lastName || ''}`.trim()
+                : p.employeeId?.email || 'Employee';
+              const message =
+                status === 'self-rating' ? 'waiting for employee self-rating' :
+                status === 'supervisor-rating' ? 'waiting for supervisor rating' :
+                status === 'completed' ? 'waiting for employee acknowledgment' :
+                '';
+              return `${name} · ${typeLabel} · ${message}`;
+            })()
+            : 'Review the evaluations below and send reminders as needed.'}
+          </span>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
@@ -366,6 +619,7 @@ export default function AdminPerformance() {
           <p className="text-2xl font-bold text-[#223B5B]">{passPE}</p>
         </div>
       </div>
+
 
       {/* Filters */}
       <FiltersBar
@@ -440,7 +694,7 @@ export default function AdminPerformance() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, employeeId: e.target.value })
               }
-              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               <option value="">Select employee</option>
               {employees.map((emp) => (
@@ -460,7 +714,7 @@ export default function AdminPerformance() {
               onChange={e => setCreateForm(f => ({
                 ...f, evaluatorId: e.target.value
               }))}
-              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-[#185FA5]"
+              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             >
               <option value="">Select evaluator</option>
               {evaluators.map(ev => {
@@ -487,7 +741,7 @@ export default function AdminPerformance() {
               onChange={(e) =>
                 setCreateForm({ ...createForm, evaluationType: e.target.value })
               }
-              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               <option value="1st-month">1st Month</option>
               <option value="3rd-month">3rd Month</option>
@@ -507,7 +761,7 @@ export default function AdminPerformance() {
                 onChange={(e) =>
                   setCreateForm({ ...createForm, periodFrom: e.target.value })
                 }
-                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
               />
             </div>
 
@@ -521,7 +775,7 @@ export default function AdminPerformance() {
                 onChange={(e) =>
                   setCreateForm({ ...createForm, periodTo: e.target.value })
                 }
-                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
               />
             </div>
           </div>
@@ -549,7 +803,7 @@ export default function AdminPerformance() {
         isOpen={showDetailModal}
         onClose={() => setShowDetailModal(false)}
         title={`Performance Evaluation — ${
-          selectedPE?.employeeId?.personalInfo?.fullName ??
+          getEmployeeDisplayName(selectedPE?.employeeId) ??
           selectedPE?.employeeId?.email ??
           ''
         }`}
@@ -557,6 +811,75 @@ export default function AdminPerformance() {
       >
         {selectedPE ? (
           <div className="space-y-5">
+            {(() => {
+              const isPassed = selectedPE?.disposition === 'pass';
+              const isAcknowledged = selectedPE?.status === 'acknowledged';
+              if (isAcknowledged || isPassed) {
+                return (
+                  <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 flex items-center justify-between gap-3">
+                    <p className="text-[13px] text-green-800">✅ All actions completed</p>
+                  </div>
+                );
+              }
+
+              if (selectedPE?.status === 'self-rating') {
+                return (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
+                    <p className="text-[13px] text-amber-800">⏳ Waiting for employee self-rating</p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => openReminderConfirm(selectedPE, 'employee')}
+                    >
+                      Remind Employee
+                    </Button>
+                  </div>
+                );
+              }
+
+              if (selectedPE?.status === 'supervisor-rating') {
+                return (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
+                    <p className="text-[13px] text-amber-800">⏳ Waiting for supervisor rating</p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => openReminderConfirm(selectedPE, 'supervisor')}
+                    >
+                      Remind Supervisor
+                    </Button>
+                  </div>
+                );
+              }
+
+              if (selectedPE?.status === 'completed') {
+                return (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
+                    <p className="text-[13px] text-amber-800">⏳ Waiting for employee acknowledgment</p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => openReminderConfirm(selectedPE, 'employee')}
+                    >
+                      Remind Employee to Acknowledge
+                    </Button>
+                  </div>
+                );
+              }
+
+              return null;
+            })()}
+
+            {/* PE Workflow Stepper */}
+            {(() => {
+              const peSteps = [
+                { key: 'self-rating', label: 'Self Rating', status: getStepStatus(selectedPE?.status, 'self-rating') },
+                { key: 'supervisor-rating', label: 'Supervisor Rating', status: getStepStatus(selectedPE?.status, 'supervisor-rating') },
+                { key: 'acknowledged', label: 'Acknowledged', status: getStepStatus(selectedPE?.status, 'acknowledged') },
+              ];
+              return <StepperProgress steps={peSteps} orientation="horizontal" />;
+            })()}
+
             {/* PE Info */}
             <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
               <div>
@@ -564,7 +887,7 @@ export default function AdminPerformance() {
                   Type
                 </div>
                 <div className="text-[13px] text-gray-700 mt-1">
-                  {selectedPE.evaluationType ?? '—'}
+                  {formatEvaluationTypeLabel(selectedPE.evaluationType)}
                 </div>
               </div>
               <div>
@@ -581,7 +904,7 @@ export default function AdminPerformance() {
             {selectedPE.status === 'supervisor-rating' ? (
               <div className="space-y-4">
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section A — Supervisor Rating
                   </h4>
 
@@ -593,7 +916,7 @@ export default function AdminPerformance() {
                         <div key={key}
                           className="border border-gray-200 rounded-lg overflow-hidden">
                           {/* Factor header */}
-                          <div className="bg-[#1a3a5c] px-4 py-2 flex items-center justify-between">
+                          <div className="bg-brand-primary px-4 py-2 flex items-center justify-between">
                             <div>
                               <p className="text-[12px] font-semibold text-white">
                                 {factor.label}
@@ -640,7 +963,7 @@ export default function AdminPerformance() {
                                         ...f, [key]: opt.score
                                       }))
                                     }
-                                    className="mt-0.5 flex-shrink-0 accent-[#185FA5]"
+                                    className="mt-0.5 flex-shrink-0 accent-brand-accent"
                                   />
                                   <div className="flex items-start gap-2 flex-1 min-w-0">
                                     <span
@@ -657,7 +980,7 @@ export default function AdminPerformance() {
                                       {opt.score} pts
                                     </span>
                                     <span className={`text-[12px] leading-snug ${
-                                      isSelected ? 'text-[#185FA5] font-medium' : 'text-gray-700'
+                                      isSelected ? 'text-brand-accent font-medium' : 'text-gray-700'
                                     }`}>
                                       {opt.text}
                                     </span>
@@ -671,7 +994,7 @@ export default function AdminPerformance() {
                     })}
 
                     {/* Live total */}
-                    <div className="bg-[#1a3a5c] rounded-lg px-4 py-3 flex items-center justify-between">
+                    <div className="bg-brand-primary rounded-lg px-4 py-3 flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-white">
                         Total Score
                       </span>
@@ -718,7 +1041,7 @@ export default function AdminPerformance() {
 
                 {/* Sections B, C, D, E */}
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section B — Strengths & Superior Performance
                   </h4>
                   <textarea
@@ -727,12 +1050,12 @@ export default function AdminPerformance() {
                       setSections({ ...sections, strengths: e.target.value })
                     }
                     placeholder="Describe strengths and superior performance..."
-                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                   />
                 </div>
 
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section C — Progress Achieved
                   </h4>
                   <textarea
@@ -741,12 +1064,12 @@ export default function AdminPerformance() {
                       setSections({ ...sections, progress: e.target.value })
                     }
                     placeholder="Describe progress achieved..."
-                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                   />
                 </div>
 
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section D — Mistakes/Inefficiencies
                   </h4>
                   <textarea
@@ -755,12 +1078,12 @@ export default function AdminPerformance() {
                       setSections({ ...sections, mistakes: e.target.value })
                     }
                     placeholder="Describe mistakes and inefficiencies..."
-                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                   />
                 </div>
 
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section E — Corrections/Goals
                   </h4>
                   <textarea
@@ -769,7 +1092,7 @@ export default function AdminPerformance() {
                       setSections({ ...sections, corrections: e.target.value })
                     }
                     placeholder="Describe corrections and goals for next period..."
-                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5]"
+                    className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                   />
                 </div>
 
@@ -795,14 +1118,14 @@ export default function AdminPerformance() {
             {['completed', 'acknowledged'].includes(selectedPE.status) ? (
               <div className="space-y-4">
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Disposition
                   </h4>
                   <select
                     value={selectedPE.disposition ?? ''}
                     onChange={(e) => handleUpdateDisposition(e.target.value)}
                     disabled={updatingDisposition}
-                    className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5] disabled:opacity-50"
+                    className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent disabled:opacity-50"
                   >
                     <option value="">No disposition set</option>
                     <option value="fail">Fail</option>
@@ -813,7 +1136,7 @@ export default function AdminPerformance() {
 
                 {/* Read-only Scores */}
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Evaluation Scores
                   </h4>
                   <div className="space-y-2 bg-gray-50 rounded-lg p-3">
@@ -827,7 +1150,7 @@ export default function AdminPerformance() {
                           <span className="text-[13px] text-gray-700">
                             {f.label}
                           </span>
-                          <div className="text-[13px] font-medium text-[#1a3a5c]">
+                          <div className="text-[13px] font-medium text-brand-primary">
                             {s?.self ?? '—'} / {s?.supervisor ?? '—'}{' '}
                             <span className="text-[11px] text-gray-500 font-normal">
                               (max {f.max})
@@ -843,7 +1166,7 @@ export default function AdminPerformance() {
                       <span className="text-[13px] font-medium text-green-800">
                         Total Score
                       </span>
-                      <span className="text-[16px] font-bold text-green-700">
+                      <span className="text-[16px] font-bold text-success-text">
                         {selectedPE.totalScore ?? '—'}{' '}
                         <span className="text-[13px]">
                           ({selectedPE.overallRating ?? '—'})
@@ -856,7 +1179,7 @@ export default function AdminPerformance() {
                 {/* Sections display */}
                 {selectedPE.strengths ? (
                   <div>
-                    <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-2">
+                    <h4 className="text-[13px] font-semibold text-brand-primary mb-2">
                       Section B — Strengths
                     </h4>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap">
@@ -879,6 +1202,31 @@ export default function AdminPerformance() {
                 </p>
               </div>
             ) : null}
+
+            <div className="space-y-3 border-t border-gray-200 pt-4">
+              <h4 className="text-[13px] font-semibold text-brand-primary">HR Remarks</h4>
+              {selectedPE?.remarks ? (
+                <div className="rounded-md bg-gray-50 border border-gray-200 px-3 py-2">
+                  <p className="text-[12px] text-gray-700 whitespace-pre-wrap">{selectedPE.remarks}</p>
+                </div>
+              ) : null}
+              <textarea
+                value={remarksDraft}
+                onChange={(e) => setRemarksDraft(e.target.value)}
+                placeholder="Add remarks or notes for this evaluation..."
+                className="w-full h-[100px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+              />
+              <div className="flex justify-end">
+                <Button
+                  variant="primary"
+                  onClick={handleSaveRemarks}
+                  isLoading={savingRemarks}
+                  isDisabled={savingRemarks}
+                >
+                  Save Remarks
+                </Button>
+              </div>
+            </div>
           </div>
         ) : null}
       </Modal>
@@ -891,11 +1239,11 @@ export default function AdminPerformance() {
             <div className="sticky top-0 bg-white border-b border-gray-200 px-5 py-4 flex items-center justify-between z-10">
               <div className="flex items-start gap-3">
                 {/* Avatar initial */}
-                <div className="w-9 h-9 rounded-full bg-[#1a3a5c] flex items-center justify-center flex-shrink-0 text-white text-[14px] font-bold">
+                <div className="w-9 h-9 rounded-full bg-brand-primary flex items-center justify-center flex-shrink-0 text-white text-[14px] font-bold">
                   {((selectedPE.employeeId?.personalInfo?.fullName ?? selectedPE.employeeId?.email ?? 'E').charAt(0)).toUpperCase()}
                 </div>
                 <div>
-                  <h2 className="text-[15px] font-semibold text-[#1a3a5c]">
+                  <h2 className="text-[15px] font-semibold text-brand-primary">
                     Employee Self-Rating
                   </h2>
                   <div className="flex items-center gap-2 mt-0.5">
@@ -903,7 +1251,7 @@ export default function AdminPerformance() {
                       {selectedPE.employeeId?.personalInfo?.fullName ?? selectedPE.employeeId?.email ?? '—'}
                     </p>
                     <span className="text-gray-300">·</span>
-                    <span className="text-[11px] font-medium text-[#185FA5] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                    <span className="text-[11px] font-medium text-brand-accent bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
                       {selectedPE.evaluationType}
                     </span>
                     <span className="text-gray-300">·</span>
@@ -948,7 +1296,7 @@ export default function AdminPerformance() {
                           }}
                         >
                           <div>
-                            <p className="text-[13px] font-semibold text-[#1a3a5c]">
+                            <p className="text-[13px] font-semibold text-brand-primary">
                               {factor.label}
                             </p>
                             <p className="text-[11px] text-gray-500 mt-0.5">
@@ -1018,7 +1366,7 @@ export default function AdminPerformance() {
                   {/* Overall employee comment */}
                   {selectedPE.employeeComment ? (
                     <div className="rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-                      <div className="bg-[#1a3a5c] px-4 py-3">
+                      <div className="bg-brand-primary px-4 py-3">
                         <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-200">
                           Overall Employee Comment
                         </p>
@@ -1057,6 +1405,62 @@ export default function AdminPerformance() {
           type={toast.type}
           onClose={() => setToast(null)}
         />
+      ) : null}
+
+      {reminderConfirm ? (
+        (() => {
+          const isBlockedToday = reminderConfirm.lastReminderSentAt
+            ? isSameDay(reminderConfirm.lastReminderSentAt, new Date())
+            : false;
+          const targetLabel = reminderConfirm.target === 'employee' ? 'employee' : 'supervisor';
+          const messageSecondary = !reminderConfirm.lastReminderSentAt
+            ? 'No reminder has been sent yet.'
+            : isBlockedToday
+              ? `⚠ A reminder was already sent today at ${new Date(reminderConfirm.lastReminderSentAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. You cannot send another until tomorrow.`
+              : `Last reminder sent: ${formatReminderDateTime(reminderConfirm.lastReminderSentAt)}`;
+
+          return (
+            <Modal
+              isOpen
+              onClose={closeReminderConfirm}
+              title="Send Reminder?"
+              size="sm"
+              footer={
+                <div className="flex gap-2 justify-end">
+                  <Button variant="secondary" onClick={closeReminderConfirm} isDisabled={sendingReminder}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    onClick={confirmReminderSend}
+                    isLoading={sendingReminder}
+                    isDisabled={isBlockedToday || sendingReminder}
+                  >
+                    Yes, Send Reminder
+                  </Button>
+                </div>
+              }
+            >
+              <div className="py-1">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-brand-accent">
+                    <Bell className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-brand-primary">Send Reminder?</p>
+                    <p className="mt-2 text-sm text-gray-700">
+                      This will notify the {targetLabel} that their rating is pending.
+                    </p>
+                    <p className="text-sm text-gray-700">Only 1 reminder can be sent per day.</p>
+                    <p className={`mt-2 text-xs ${isBlockedToday ? 'text-amber-700' : 'text-gray-500'}`}>
+                      {messageSecondary}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </Modal>
+          );
+        })()
       ) : null}
     </div>
   );

@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { ApplyModal, AuthModal } from '../../components/ui';
+import { ApplyModal, AuthModal, Card } from '../../components/ui';
 
 export default function JobBoard() {
   const navigate = useNavigate();
@@ -36,7 +36,6 @@ export default function JobBoard() {
       const appliedRes = await api.get('/applications/my');
       if (appliedRes.status === 200) {
         const applied = appliedRes.data.data || [];
-        console.log('RAW APPLIED DATA:', applied);
         const ids = applied
           .map(a => {
             if (typeof a.jobId === 'object' && a.jobId?._id)
@@ -46,7 +45,6 @@ export default function JobBoard() {
             return null;
           })
           .filter(Boolean);
-        console.log('APPLIED JOB IDS:', ids);
         setAppliedJobIds(ids);
       }
     } catch (err) {
@@ -131,12 +129,12 @@ export default function JobBoard() {
               placeholder="Search by title or keywords..."
               value={filters.search}
               onChange={handleSearchChange}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <select
               value={filters.department}
               onChange={handleDepartmentChange}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-accent"
             >
               <option value="">All Departments</option>
               <option value="General">General</option>
@@ -173,14 +171,15 @@ export default function JobBoard() {
 
             <div className="space-y-4">
               {jobs.map((job) => (
-                <div
+                <Card
                   key={job._id}
-                  className={`bg-white rounded-lg shadow-sm border-2 cursor-pointer transition ${
+                  onClick={() => setSelectedJob(job)}
+                  padding="none"
+                  className={`cursor-pointer transition ${
                     selectedJob?._id === job._id
-                      ? 'border-blue-500 shadow-md'
+                      ? 'border-brand-accent shadow-md'
                       : 'border-transparent hover:shadow-md'
                   }`}
-                  onClick={() => setSelectedJob(job)}
                 >
                   <div className="p-6">
                     <div className="flex justify-between items-start mb-2">
@@ -188,7 +187,7 @@ export default function JobBoard() {
                         <h3 className="text-xl font-semibold text-gray-900">{job.title}</h3>
                         <p className="text-sm text-gray-600">{job.department}</p>
                       </div>
-                      <span className="inline-block bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
+                      <span className="inline-block bg-info-bg text-info-text px-3 py-1 rounded-full text-sm font-medium">
                         {job.status}
                       </span>
                     </div>
@@ -202,7 +201,7 @@ export default function JobBoard() {
                       </span>
                     </div>
                   </div>
-                </div>
+                </Card>
               ))}
             </div>
           </div>
@@ -240,7 +239,7 @@ export default function JobBoard() {
 
                   <div>
                     <p className="text-sm text-gray-600 font-semibold">Status</p>
-                    <span className="inline-block bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
+                    <span className="inline-block bg-info-bg text-info-text px-3 py-1 rounded-full text-sm font-medium">
                       {selectedJob.status}
                     </span>
                   </div>
@@ -278,7 +277,7 @@ export default function JobBoard() {
                         </button>
                       : <button
                           onClick={() => handleApply(selectedJob)}
-                          className="w-full py-3 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                          className="w-full py-3 text-sm font-semibold bg-brand-accent text-white rounded-lg hover:bg-brand-primary transition-colors">
                           Apply Now
                         </button>
                 }

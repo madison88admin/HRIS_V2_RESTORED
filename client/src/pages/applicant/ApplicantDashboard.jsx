@@ -4,17 +4,23 @@ import { useAuthStore } from '../../store/authStore'
 import api from '../../lib/api'
 import ApplyModal from '../../components/ui/ApplyModal'
 import LoadingSpinner from '../../components/ui/LoadingSpinner'
+import { StepperProgress, StatusBadge } from '../../components/ui'
 
-const getStatusBadge = (status) => {
-  const styles = {
-    applied:   'bg-blue-100 text-blue-700',
-    screening: 'bg-yellow-100 text-yellow-700',
-    interview: 'bg-purple-100 text-purple-700',
-    offer:     'bg-green-100 text-green-700',
-    hired:     'bg-emerald-100 text-emerald-700',
-    rejected:  'bg-red-100 text-red-700',
+const ATS_STAGES = ['applied', 'screening', 'interview', 'pre-employment', 'offer', 'hired']
+
+const getAppStepStatus = (app, stepKey) => {
+  if (app.stage === 'rejected') {
+    const stepIdx = ATS_STAGES.indexOf(stepKey)
+    const stageIdx = ATS_STAGES.indexOf(app.stage)
+    if (stepIdx === stageIdx) return 'error'
+    if (stepIdx < stageIdx) return 'completed'
+    return 'upcoming'
   }
-  return styles[status] || 'bg-gray-100 text-gray-700'
+  const currentIdx = ATS_STAGES.indexOf(app.stage)
+  const stepIdx = ATS_STAGES.indexOf(stepKey)
+  if (stepIdx < currentIdx) return 'completed'
+  if (stepIdx === currentIdx) return 'current'
+  return 'upcoming'
 }
 
 const ApplicantDashboard = () => {
@@ -59,7 +65,7 @@ const ApplicantDashboard = () => {
       ) : (
         <div>
           {error ? (
-            <div className="bg-red-50 border border-red-200 text-red-600 rounded-lg p-3 mb-4 text-sm">
+            <div className="bg-red-50 border border-red-200 text-danger-text rounded-lg p-3 mb-4 text-sm">
               {error}
             </div>
           ) : null}
@@ -88,7 +94,7 @@ const ApplicantDashboard = () => {
                 <p className="text-sm text-gray-500 mb-3">You haven't applied to any jobs yet.</p>
                 <button
                   onClick={() => navigate('/applicant/browse-jobs')}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700"
+                  className="bg-brand-accent text-white px-4 py-2 rounded-lg text-sm hover:bg-brand-primary"
                 >
                   Browse Jobs
                 </button>
@@ -97,25 +103,33 @@ const ApplicantDashboard = () => {
               <div>
                 <div className="space-y-2">
                   {applications.slice(0, 5).map(app => (
-                    <div key={app._id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
-                      <div>
-                        <p className="text-sm font-medium text-gray-800">
-                          {app.jobId?.title || 'Unknown Job'}
-                        </p>
-                        <p className="text-xs text-gray-400">
-                          {app.jobId?.department || '—'} · {new Date(app.createdAt).toLocaleDateString()}
-                        </p>
+                    <div key={app._id} className="py-2 border-b border-gray-50 last:border-0">
+                      <div className="flex items-center justify-between mb-2">
+                        <div>
+                          <p className="text-sm font-medium text-gray-800">
+                            {app.jobId?.title || 'Unknown Job'}
+                          </p>
+                          <p className="text-xs text-gray-400">
+                            {app.jobId?.department || '—'} · {new Date(app.createdAt).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <StatusBadge status={app.stage} size="sm" />
                       </div>
-                      <span className={`text-xs px-2 py-1 rounded-full font-medium ${getStatusBadge(app.stage)}`}>
-                        {app.stage}
-                      </span>
+                      <StepperProgress
+                        steps={ATS_STAGES.map(s => ({
+                          key: s,
+                          label: s.charAt(0).toUpperCase() + s.slice(1).replace('-', ' '),
+                          status: getAppStepStatus(app, s),
+                        }))}
+                        orientation="horizontal"
+                      />
                     </div>
                   ))}
                 </div>
                 {applications.length > 5 ? (
                   <button
                     onClick={() => navigate('/applicant/applications')}
-                    className="text-sm text-blue-600 hover:underline mt-3"
+                    className="text-sm text-brand-accent hover:underline mt-3"
                   >
                     View all applications →
                   </button>
@@ -131,7 +145,7 @@ const ApplicantDashboard = () => {
                 <p className="text-sm text-gray-500 mb-3">No saved jobs yet.</p>
                 <button
                   onClick={() => navigate('/applicant/browse-jobs')}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700"
+                  className="bg-brand-accent text-white px-4 py-2 rounded-lg text-sm hover:bg-brand-primary"
                 >
                   Browse Jobs
                 </button>
@@ -147,7 +161,7 @@ const ApplicantDashboard = () => {
                       </div>
                       <button
                         onClick={() => { setSelectedJob(job); setApplyModalOpen(true) }}
-                        className="bg-blue-600 text-white px-3 py-1 rounded-lg text-xs hover:bg-blue-700"
+                        className="bg-brand-accent text-white px-3 py-1 rounded-lg text-xs hover:bg-brand-primary"
                       >
                         Apply Now
                       </button>
@@ -157,7 +171,7 @@ const ApplicantDashboard = () => {
                 {savedJobs.length > 3 ? (
                   <button
                     onClick={() => navigate('/applicant/saved-jobs')}
-                    className="text-sm text-blue-600 hover:underline mt-3"
+                    className="text-sm text-brand-accent hover:underline mt-3"
                   >
                     View all saved jobs →
                   </button>
@@ -194,3 +208,4 @@ const ApplicantDashboard = () => {
 }
 
 export default ApplicantDashboard
+

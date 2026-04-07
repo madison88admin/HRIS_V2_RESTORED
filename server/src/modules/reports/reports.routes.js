@@ -20,6 +20,8 @@ import {
   createIncidentReport,
   exportCSV,
   exportPDF,
+  getDashboardStatsController,
+  getHiringVelocityMetricsController,
 } from './reports.controller.js';
 
 const router = express.Router();
@@ -37,23 +39,21 @@ router.get(
     }
   }
 );
+// Hiring velocity metrics
+router.get(
+  '/hiring-velocity',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  getHiringVelocityMetricsController
+);
+
 
 // Dashboard stats (existing)
 router.get(
   '/dashboard',
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
-  async (req, res, next) => {
-    try {
-      const stats = await getDashboardStats();
-      res.status(200).json({
-        success: true,
-        data: stats,
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+  getDashboardStatsController
 );
 
 // ATS Report

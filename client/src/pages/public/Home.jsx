@@ -42,26 +42,23 @@ export default function Home() {
     <div>
       {/* Hero Section */}
       <section>
-        <div style={{
-          height: '760px',
-          backgroundImage: 'url("/Scenic-Mountain-Background-2-scaled.jpg")',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundRepeat: 'no-repeat',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexDirection: 'column',
-          textAlign: 'center'
-        }}>
-        <div className="text-center text-white">
-          <h1 className="font-bold text-5xl mb-4">
-            A Global Force in Outdoor Fashion
-          </h1>
-          <p className="text-2xl">
-            Building High-Quality, Best-In-Class Accessories
-          </p>
-        </div>
+        <div
+          className="h-[760px] flex items-center justify-center flex-col text-center"
+          style={{
+            backgroundImage: 'url("/Scenic-Mountain-Background-2-scaled.jpg")',
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            backgroundRepeat: 'no-repeat',
+          }}
+        >
+          <div className="text-center text-white">
+            <h1 className="font-bold text-5xl mb-4">
+              A Global Force in Outdoor Fashion
+            </h1>
+            <p className="text-2xl">
+              Building High-Quality, Best-In-Class Accessories
+            </p>
+          </div>
         </div>
       </section>
 
@@ -80,10 +77,7 @@ export default function Home() {
 
           {/* Right Content */}
           <div className="w-full lg:w-3/5 p-12 flex flex-col justify-center">
-            <h2
-              className="text-4xl font-bold mb-6"
-              style={{ color: '#223B5B' }}
-            >
+            <h2 className="text-4xl font-bold mb-6 text-brand-primary">
               We are Madison 88.
             </h2>
             <p className="text-xl text-gray-600 leading-loose">
@@ -116,8 +110,7 @@ export default function Home() {
           </p>
           <Link
             to="/about-us"
-            className="inline-block bg-white font-bold py-3 px-6 rounded hover:bg-gray-100 transition-colors"
-            style={{ color: '#223B5B' }}
+            className="inline-block bg-white font-bold py-3 px-6 rounded hover:bg-gray-100 transition-colors text-brand-primary"
           >
             About Us
           </Link>
@@ -125,14 +118,8 @@ export default function Home() {
       </section>
 
       {/* Facilities Section */}
-      <section
-        className="pt-8 w-full"
-        style={{ backgroundColor: '#ebebeb' }}
-      >
-        <h2
-          className="text-5xl font-bold text-center pb-6"
-          style={{ color: '#223B5B' }}
-        >
+      <section className="pt-8 w-full bg-gray-100">
+        <h2 className="text-5xl font-bold text-center pb-6 text-brand-primary">
           Madison 88 Facilities
         </h2>
         <div
@@ -142,7 +129,7 @@ export default function Home() {
             backgroundSize: '70% 100%',
             backgroundPosition: 'center',
             backgroundRepeat: 'no-repeat',
-            backgroundColor: '#ebebeb',
+            backgroundColor: '#f3f4f6',
           }}
         />
       </section>
@@ -153,12 +140,12 @@ export default function Home() {
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-8 mb-10">
             <div>
               <div className="flex items-center gap-3 mb-4">
-                <span className="w-6 h-px bg-[#2596BE] inline-block" />
-                <span className="text-xs font-semibold text-[#2596BE]">
+                <span className="w-6 h-px bg-brand-highlight inline-block" />
+                <span className="text-xs font-semibold text-brand-highlight">
                   Open Positions
                 </span>
               </div>
-              <h2 className="text-4xl font-bold text-[#223B5B]">
+              <h2 className="text-4xl font-bold text-brand-primary">
                 Find Your Next Role
               </h2>
             </div>
@@ -169,8 +156,8 @@ export default function Home() {
                 onClick={() => setActiveFilter('All')}
                 className={`px-4 py-1.5 text-xs font-medium tracking-wide border rounded-lg transition-all ${
                   activeFilter === 'All'
-                    ? 'border-[#223B5B] text-[#223B5B] bg-gray-50'
-                    : 'border-gray-200 text-gray-500 bg-white hover:border-[#223B5B] hover:text-[#223B5B]'
+                    ? 'border-brand-primary text-brand-primary bg-gray-50'
+                    : 'border-gray-200 text-gray-500 bg-white hover:border-brand-primary hover:text-brand-primary'
                 }`}
               >
                 All Departments
@@ -182,8 +169,8 @@ export default function Home() {
                   onClick={() => setActiveFilter(department)}
                   className={`px-4 py-1.5 text-xs font-medium tracking-wide border rounded-lg transition-all ${
                     activeFilter === department
-                      ? 'border-[#223B5B] text-[#223B5B] bg-gray-50'
-                      : 'border-gray-200 text-gray-500 bg-white hover:border-[#223B5B] hover:text-[#223B5B]'
+                      ? 'border-brand-primary text-brand-primary bg-gray-50'
+                      : 'border-gray-200 text-gray-500 bg-white hover:border-brand-primary hover:text-brand-primary'
                   }`}
                 >
                   {department}
@@ -208,11 +195,11 @@ export default function Home() {
                 <div
                   key={job._id}
                   onClick={() => navigate('/careers')}
-                  className="group flex items-center gap-5 px-7 py-6 bg-white border border-gray-200 rounded-lg cursor-pointer transition-all duration-200 hover:border-[#223B5B] hover:shadow-md hover:translate-x-0.5"
+                  className="group flex items-center gap-5 px-7 py-6 bg-white border border-gray-200 rounded-lg cursor-pointer transition-all duration-200 hover:border-brand-primary hover:shadow-md hover:translate-x-0.5"
                 >
-                  <span className="w-2 h-2 rounded-full bg-[#2596BE] flex-shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-brand-highlight flex-shrink-0" />
 
-                  <span className="text-xs font-medium text-[#2596BE] bg-[#2596BE]/[0.07] px-3 py-1 rounded-sm flex-shrink-0 min-w-[130px] text-center">
+                  <span className="text-xs font-medium text-brand-highlight bg-sky-50 px-3 py-1 rounded-sm flex-shrink-0 min-w-[130px] text-center">
                     {job.department || 'General'}
                   </span>
 
@@ -229,7 +216,7 @@ export default function Home() {
                     </span>
                   </div>
 
-                  <span className="text-gray-300 text-base ml-4 flex-shrink-0 transition-all group-hover:text-[#223B5B] group-hover:translate-x-1">
+                  <span className="text-gray-300 text-base ml-4 flex-shrink-0 transition-all group-hover:text-brand-primary group-hover:translate-x-1">
                     -&gt;
                   </span>
                 </div>
@@ -240,7 +227,7 @@ export default function Home() {
           <div className="flex justify-center mt-10">
             <button
               onClick={() => navigate('/careers')}
-              className="px-8 py-3 border-[1.5px] border-[#223B5B] text-[#223B5B] text-xs font-semibold tracking-[0.08em] uppercase rounded-lg hover:bg-[#223B5B] hover:text-white transition-all duration-200"
+              className="px-8 py-3 border-[1.5px] border-brand-primary text-brand-primary text-xs font-semibold tracking-[0.08em] uppercase rounded-lg hover:bg-brand-primary hover:text-white transition-all duration-200"
             >
               Explore All Positions
             </button>

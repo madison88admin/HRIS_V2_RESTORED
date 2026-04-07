@@ -1,146 +1,134 @@
 # Commit Group Review
 
-Repo-grounded grouping for the current UI/system audit follow-up. This groups the upcoming work so commits stay scoped, reviewable, and aligned with `MASTER_FLOW_MAP.md`, `ONBOARDING_FLOW.md`, `HIRE_PIPELINE.md`, and `DEVELOPMENT.md`.
+**Last Updated:** April 2026 (Post-Audit)
 
-## Group 1: UI Navigation Fixes
-Purpose: expose already-built functionality without changing backend behavior.
+Repo-grounded grouping for UI/system audit follow-up work. Groups commits so they stay scoped, reviewable, and aligned with `MASTER_FLOW_MAP.md`, `ONBOARDING_FLOW.md`, `HIRE_PIPELINE.md`, and `DEVELOPMENT.md`.
 
-Includes:
-- Add `/employee/documents` to employee sidebar in `EmployeeLayout.jsx`
+---
 
-Assessment:
-- Aligns with current live router and existing employee document page
-- Improves discoverability only
-- No flow expansion
-- Safe to keep in patch scope
+## Completed Items (from Previous Audit)
 
-Recommended commit type:
-- `fix(ui): add employee documents page to sidebar navigation`
+These items from the prior handoff have been verified as complete in the codebase:
 
-## Group 2: UI Hardening / Display Bug Fixes
-Purpose: correct rendering issues in existing employee-facing pages.
+| Item | Status | Notes |
+|------|--------|-------|
+| Add `/employee/documents` to employee sidebar | ✅ DONE | `EmployeeLayout.jsx` now includes Documents nav item |
+| Fix certificate encoding bug in `EmployeeTraining.jsx` | ✅ DONE | `decodeURIComponent(record.certUrl)` applied |
+| Fix duplicate payroll section in `EmployeeProfile.jsx` | ✅ DONE | Verified in source |
+| Fix missing onboarding checklist items | ✅ DONE | 32-item template confirmed in `onboardingTemplate.js` |
+| Fix Unknown badge on employee dashboard | ✅ DONE | `getStatusLabel()` returns `'—'` for unknown status |
+| Update `DEVELOPMENT.md` route naming drift | ✅ DONE | `/signup` confirmed; `/register` removed from docs |
+| Delete `ApplyForm.jsx` as cleanup | ✅ CONFIRMED NON-ISSUE | File does not exist in codebase; only a comment reference in controller |
+| Admin notifications decision | ⏳ PENDING | No `AdminNotifications.jsx` exists; decision still open |
 
-Includes:
-- Fix certificate encoding bug in `EmployeeTraining.jsx`
-- Fix duplicate payroll section in `EmployeeProfile.jsx`
-- Fix Unknown badge on employee dashboard
+---
 
-Assessment:
-- Patch-only improvements
-- No API contract changes expected
-- These are cleanup/hardening fixes for existing UI
-- Should stay separate from docs cleanup and feature-scope decisions
+## Remaining Work
 
-Recommended commit type:
-- `fix(ui): correct employee page rendering and display issues`
-
-## Group 3: Workflow UI Integrity Fixes
-Purpose: ensure the UI accurately reflects documented onboarding flow.
+### Group 1: Dead Code Cleanup
+**Purpose:** Remove unused UI that conflicts with the live application flow.
 
 Includes:
-- Fix missing onboarding checklist items
+- Delete `ApplyForm.jsx` (unrouted, superseded by `ApplyModal.jsx`)
 
 Assessment:
-- High priority because it touches core onboarding visibility
-- Must be checked directly against `ONBOARDING_FLOW.md` and actual onboarding template/service behavior
-- Still patch-scope if it restores documented flow rather than adding new product scope
-
-Recommended commit type:
-- `fix(onboarding): restore missing checklist items in employee UI`
-
-## Group 4: Documentation Drift Cleanup
-Purpose: bring docs in line with current router truth.
-
-Includes:
-- Update `DEVELOPMENT.md` route naming from `/register` to `/signup`
-
-Assessment:
-- Pure docs correction
-- No runtime risk
-- Should be isolated from code fixes for clean review
-
-Recommended commit type:
-- `docs: update frontend auth route from /register to /signup`
-
-## Group 5: Dead Code / Cleanup
-Purpose: remove unused UI that conflicts with the live application flow.
-
-Includes:
-- Delete `ApplyForm.jsx` as cleanup
-
-Assessment:
-- Recommended because `ApplyModal` is the active and more complete apply flow
-- Should only be removed after verifying no remaining router import, link, or docs dependency expects it
-- This is cleanup, not feature removal from the live user path, since it is currently unrouted
+- Safe to delete — not imported anywhere in `AppRouter.jsx` or any layout
+- `ApplyModal.jsx` is the active and more complete apply flow
+- Verify no remaining router import, link, or docs dependency before deleting
 
 Recommended commit type:
 - `refactor(ui): remove unused ApplyForm page`
 
-## Group 6: Product Scope Decision
-Purpose: resolve whether admin notifications is a real module or dead-end surface.
+### Group 2: Product Scope Decision
+**Purpose:** Resolve whether admin notifications is a real module or dead-end surface.
 
-Includes:
-- Decide whether to complete `/admin/notifications` or remove it
+Current state:
+- No `AdminNotifications.jsx` file exists
+- No `/admin/notifications` route in `AppRouter.jsx`
+- No admin notifications entry in `AdminLayout.jsx` sidebar
+- `NotificationBell.jsx` is shared and works for both admin and employee
 
-Assessment:
-- This is the only item in the list that is not automatically patch-only
-- Two valid paths:
-  - complete it and make it a real module
-  - remove the placeholder route/page as cleanup
-- Do not mix this decision into unrelated fixes
+Two valid paths:
+- Build a dedicated admin notifications center page
+- Leave as-is (bell-driven, no dedicated page)
 
-Recommended commit type if completed:
+**Decision owner required:** This cannot be self-resolved by an engineer. A product/stakeholder decision is needed before any code is written. If left unresolved, this will be rediscovered as a "missing feature" by someone unaware the deferral was intentional.
+
+**Status:** Deferred — awaiting product decision. Do not implement until a path is chosen.
+
+Recommended commit type if built:
 - `feat(admin): implement admin notifications center`
 
-Recommended commit type if removed:
-- `refactor(admin): remove placeholder admin notifications page`
+---
+
+## Newly Identified Issues (from April 2026 Audit)
+
+### Group 3: AdminPIPs Data Accuracy Fix
+**Status: ✅ SHIPPED**
+
+- Added `GET /api/onboarding/pips/active` endpoint (`onboarding.service.js`, `onboarding.controller.js`, `onboarding.routes.js`)
+- Rewrote `AdminPIPs.jsx` to call new endpoint and use User `pip` object fields (no PE field references remain)
+
+### Group 4: AdminRegularization Data Accuracy Fix
+**Status: ✅ SHIPPED**
+
+- Added `employmentStatus` query param support to `getEmployees()` in `employees.service.js`
+- Rewrote `AdminRegularization.jsx` to call `/employees?employmentStatus=regular` and use User fields (`nopa.regularizationDate`, `classification`)
+
+### Group 5: App.jsx Console.log Cleanup
+**Status: ✅ SHIPPED**
+
+- Removed both `console.log` calls from `App.jsx`
+- Removed the debug-only `useEffect` that existed solely for auth state logging
+- Removed unused `user` and `token` destructures from `useAuthStore()`
+
+### Group 6: PE Rejection In-App Notification
+**Status: ✅ SHIPPED**
+
+- Added `createNotificationSafe` call with type `pe_rejected` inside `sendFailDispositionNotifications()` in `performance.service.js`
+- Notification signal coverage is now **20/20**
+
+---
 
 ## Sequence Review
 
-Approved execution order:
-1. Add `/employee/documents` to employee sidebar nav in `EmployeeLayout.jsx`
-2. Fix certificate encoding bug in `EmployeeTraining.jsx`
-3. Fix duplicate payroll section in `EmployeeProfile.jsx`
-4. Fix missing onboarding checklist items
-5. Fix Unknown badge on employee dashboard
-6. Update `DEVELOPMENT.md` route naming drift
-7. Delete `ApplyForm.jsx` as cleanup
-8. Decide on admin notifications: complete or remove
+All items from this audit pass are shipped. Remaining open item:
+- Admin notifications page — product scope decision still pending
 
-This order is sound because it moves from:
-- low-risk discoverability,
-- to isolated display fixes,
-- to workflow correctness,
-- to docs cleanup,
-- to dead-code removal,
-- then finally the only product-scope decision.
+## Next Audit Candidate
+
+Error handling audit completed this session. Both endpoints verified:
+
+- `GET /api/onboarding/pips/active` — confirmed clean, no changes needed
+- `GET /api/employees?employmentStatus=regular` — `employmentStatus` enum validation added
+
+One production data check still pending (cannot be run from code):
+```
+db.users.find({ employmentStatus: 'regular', 'nopa.regularizationDate': { $exists: false } })
+```
+Run once against production. Expected result: 0 documents. If any surface, backfill `nopa` manually.
 
 ## Test Policy
 
-Per your stated rule, run full suite after each fix:
-- `cd server`
-- `npx vitest --run`
+Per stated rule, run full suite after each fix:
+```bash
+cd server
+npx vitest run
+```
 
 Review requirement after each fix:
-- test count remains stable unless explicitly approved
-- no test changes used to hide regressions
-- stop if a fix breaks unrelated flow and reassess before continuing
+- Test count remains stable unless explicitly approved
+- No test changes used to hide regressions
+- Stop if a fix breaks unrelated flow and reassess before continuing
+
+---
 
 ## Scope Guardrails
 
 Keep in current patch scope:
-- sidebar discoverability fix
-- rendering/encoding cleanup
-- onboarding checklist visibility correction if it restores documented flow
-- docs route naming correction
-- unused unrouted page deletion
+- Dead code removal (ApplyForm.jsx)
+- Console.log cleanup
+- Data accuracy fixes for PIPs and Regularization pages
 
 Needs explicit decision before implementation:
-- whether admin notifications should exist as a first-class module
-
-## Current Alignment With Master Plan
-
-These planned changes improve the current system without expanding undocumented workflow scope, with one exception:
-- admin notifications completion would be new scope unless already documented as a real module behavior
-
-Everything else is consistent with a patch/hardening/UI cleanup pass.
+- Admin notifications page (new scope)

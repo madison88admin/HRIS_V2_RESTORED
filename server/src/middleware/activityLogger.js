@@ -11,6 +11,8 @@ export const logActivity = async (
   try {
     let action = explicitAction || req.method;
 
+    if (!action || action.toUpperCase() === 'VIEW') return;
+
     // Map HTTP methods to standard action names
     if (req.method === 'POST') action = 'CREATE';
     if (req.method === 'PATCH') action = 'UPDATE';
@@ -42,6 +44,8 @@ export const logActivity = async (
       req.socket?.remoteAddress ||
       req.ip ||
       'unknown';
+
+    if (req.method === 'GET') return;
 
     await Log.create({
       userId: req.user?.id || null,

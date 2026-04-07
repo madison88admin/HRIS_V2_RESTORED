@@ -28,6 +28,10 @@ const shouldEncrypt = (value) => {
   return !encryptedFieldRegex.test(value);
 };
 
+// Exported so consumers (e.g. getEmployees filter) stay in sync with the model enum.
+// If a new status is added here, filter guards that import this will automatically pick it up.
+export const EMPLOYMENT_STATUS_VALUES = ['probationary', 'regular', 'terminated', 'fixed-term'];
+
 const userSchema = new mongoose.Schema(
   {
     supabaseUid: String,
@@ -67,7 +71,7 @@ const userSchema = new mongoose.Schema(
     // Onboarding lifecycle (Sprint 0 addition)
     employmentStatus: {
       type: String,
-      enum: ['probationary', 'regular', 'terminated', 'fixed-term'],
+      enum: EMPLOYMENT_STATUS_VALUES,
       default: 'probationary',
       index: true,
     },
@@ -257,6 +261,7 @@ const userSchema = new mongoose.Schema(
         dueInDays: { type: Number, default: 0 },
         completedAt: { type: Date, default: null },
         completedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        completionNote: { type: String, default: '' },
       },
     ],
 
@@ -310,6 +315,10 @@ userSchema.pre('save', async function preSave(next) {
 userSchema.methods.comparePassword = async function comparePassword(plainPassword) {
   return bcryptjs.compare(plainPassword, this.password);
 };
+
+userSchema.index({ role: 1, onboardingStatus: 1 });
+userSchema.index({ role: 1, department: 1 });
+userSchema.index({ role: 1, createdAt: -1 });
 
 export default mongoose.model('User', userSchema);
        

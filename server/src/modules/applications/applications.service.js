@@ -167,11 +167,26 @@ export const getApplications = async (filters = {}, pagination = {}) => {
     }
 
     const total = await Applicant.countDocuments(query);
-    const data = await Applicant.find(query)
-      .populate('jobId', 'title department')
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit);
+    const data = await Applicant.aggregate([
+      { $match: query },
+      { $sort: { createdAt: -1 } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      {
+        $lookup: {
+          from: 'jobs',
+          localField: 'jobId',
+          foreignField: '_id',
+          as: 'jobId',
+          pipeline: [{ $project: { title: 1, department: 1 } }],
+        },
+      },
+      {
+        $addFields: {
+          jobId: { $arrayElemAt: ['$jobId', 0] },
+        },
+      },
+    ]);
 
     return {
       data,
@@ -339,6 +354,7 @@ export const updateStage = async (
       // SINGLE HIRE PATH — only triggered here when stage === 'hired'
       // Do not add employee activation logic anywhere else.
       // Pre-employment gate — mirrors hireApplicant() validation
+        applicant.hiredAt = new Date();
       const linkedUser = applicant.userId
         ? await User.findById(applicant.userId)
         : await User.findOne({ email: applicant.email });
@@ -458,10 +474,21 @@ export const updateStage = async (
           }
 
           // Set employment info from job
-          const job = await Job.findById(applicant.jobId).select('title department');
+          const job = applicant.jobId
+            ? await Job.findById(applicant.jobId).select('title department')
+            : null;
           if (job) {
+            // Set both root-level and nested paths for compatibility
+            updates.department = job.department;
+            updates.positionTitle = job.title;
             updates['employmentInfo.position'] = job.title;
             updates['employmentInfo.department'] = job.department;
+          } else {
+            logger.warn(
+              `[HIRE] Job lookup failed for applicant ${applicant._id} ` +
+              `(jobId: ${applicant.jobId ?? 'none'}). ` +
+              'department and positionTitle will NOT be stamped on user profile.'
+            );
           }
 
           const hasApprovedPreEmployment = preEmp?.overallStatus === 'approved';
@@ -500,8 +527,19 @@ export const updateStage = async (
             }
           }
 
+          // Keep pre-employment state aligned at hire time to avoid stale rejected labels.
+          if (preEmp?.overallStatus !== 'approved' && preEmp?._id) {
+            await PreEmployment.findByIdAndUpdate(preEmp._id, {
+              $set: { overallStatus: 'approved' },
+            });
+            logger.info(
+              `PreEmployment status updated to "approved" for user ${userIdForHire}`
+            );
+          }
+
           // Stamp lifecycle values on hire without overwriting existing classification.
           updates.employmentStatus = 'probationary';
+          updates.dateOfEmployment = new Date();
           if (!hiredUser.classification) {
             updates.classification = 'Probationary';
           }
@@ -548,47 +586,39 @@ export const updateStage = async (
       }
 
       // ════════════════════════════════════════
-      // STEP 4 — Decrement job slots after successful hire
+      // STEP 4 — Sync job slotsFilled and auto-close when capacity is reached
       // ════════════════════════════════════════
       try {
         if (applicant.jobId) {
-          let decrementedJob = await Job.findOneAndUpdate(
-            { _id: applicant.jobId, availableSlots: { $gt: 0 } },
-            { $inc: { availableSlots: -1 } },
-            { new: true }
-          );
+          const persistedHiredCount = await Applicant.countDocuments({
+            jobId: applicant.jobId,
+            $or: [{ stage: 'hired' }, { status: 'hired' }],
+          });
+          const hiredCount = persistedHiredCount + 1;
 
-          let slotField = 'availableSlots';
-
-          if (!decrementedJob) {
-            decrementedJob = await Job.findOneAndUpdate(
-              { _id: applicant.jobId, slots: { $gt: 0 } },
-              { $inc: { slots: -1 } },
-              { new: true }
-            );
-            slotField = 'slots';
-          }
-
-          if (decrementedJob) {
-            const remainingSlots = Number.isFinite(decrementedJob[slotField])
-              ? decrementedJob[slotField]
-              : 0;
-
-            if (remainingSlots === 0 && decrementedJob.status !== 'closed') {
-              await Job.findByIdAndUpdate(
-                applicant.jobId,
-                { status: 'closed' },
-                { new: false }
-              );
-            }
+          const job = await Job.findById(applicant.jobId).select('slots status').lean();
+          if (!job) {
+            logger.warn(`Job not found for slot sync: ${applicant.jobId}`);
           } else {
-            logger.warn(
-              `Job slot decrement skipped for applicant ${applicant._id}: no slots available`
+            const totalSlots = Number(job.slots) || 0;
+            const shouldClose = hiredCount >= totalSlots && totalSlots > 0;
+
+            logger.info(
+              `[STEP4] Job slot sync reached for applicant ${applicant._id}: hiredCount=${hiredCount}, totalSlots=${totalSlots}, shouldClose=${shouldClose}`
+            );
+
+            await Job.findByIdAndUpdate(
+              applicant.jobId,
+              {
+                slotsFilled: hiredCount,
+                ...(shouldClose ? { status: 'closed', closedAt: new Date() } : {}),
+              },
+              { new: false }
             );
           }
         }
       } catch (slotErr) {
-        logger.error(`Job slot decrement failed for applicant ${applicant._id}: ${slotErr.message}`);
+        logger.error(`Job slot sync failed for applicant ${applicant._id}: ${slotErr.message}`);
         // Non-blocking by design: do not fail or rollback hire.
       }
     }

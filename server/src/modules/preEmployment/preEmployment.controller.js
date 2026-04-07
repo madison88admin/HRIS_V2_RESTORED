@@ -1,4 +1,5 @@
 import { logActivity } from '../../middleware/activityLogger.js';
+import { getCache, setCache, clearCache } from '../../utils/cache.js';
 import {
   getMyChecklist,
   submitChecklistItem,
@@ -24,6 +25,8 @@ export const submitPreEmploymentItemController = async (req, res, next) => {
       originalName,
     });
 
+    clearCache('pre-employment:list');
+
     logActivity(req, `Pre-employment document submitted: ${itemKey} - ${originalName}`, 'pre-employment', req.user.id);
 
     res.status(200).json({ success: true, data: record });
@@ -34,8 +37,13 @@ export const submitPreEmploymentItemController = async (req, res, next) => {
 
 export const getAllPreEmploymentController = async (req, res, next) => {
   try {
+    const cached = getCache('pre-employment:list');
+    if (cached) return res.status(200).json(cached);
+
     const records = await getAllChecklists();
-    res.status(200).json({ success: true, data: records });
+    const responseData = { success: true, data: records };
+    setCache('pre-employment:list', responseData, 60);
+    res.status(200).json(responseData);
   } catch (error) {
     next(error);
   }
@@ -45,7 +53,8 @@ export const reviewPreEmploymentItemController = async (req, res, next) => {
   try {
     const { id, itemKey } = req.params;
     const { status, adminNote } = req.body;
-    const record = await reviewChecklistItem(id, itemKey, { status, adminNote });
+    const record = await reviewChecklistItem(id, itemKey, { status, adminNote, reviewer: req.user });
+    clearCache('pre-employment:list');
     logActivity(req, `Pre-employment document reviewed: ${itemKey} - ${status}`, 'pre-employment', id);
 
     if (record.overallStatus === 'approved') {

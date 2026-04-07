@@ -5,6 +5,7 @@ import { paginate } from '../../utils/paginate.js'
 import { sendEmail } from '../../utils/email.js'
 import { createNotification, createNotificationSafe } from '../notifications/notification.service.js'
 import { triggerPIP, triggerRegularization } from '../onboarding/onboarding.service.js'
+import mongoose from 'mongoose'
 
 const buildNotificationEventKey = (type, recordId, suffix = '') => {
   const base = `${type}_${recordId}`
@@ -110,6 +111,16 @@ const sendFailDispositionNotifications = (pe) => {
         })
       }
 
+      // In-app notification to employee (pe_rejected — 20/20 signal coverage)
+      await createNotificationSafe({
+        userId: pe.employeeId,
+        type: 'pe_rejected',
+        title: 'Performance Evaluation — Action Required',
+        message: `Your ${getEvaluationTypeLabel(pe.evaluationType)} evaluation received a Fail disposition. Please contact HR for next steps.`,
+        link: '/employee/performance',
+        eventKey: buildNotificationEventKey('pe_rejected', pe._id, 'employee'),
+      })
+
       const recipients = await User.find({
         role: { $in: ['admin', 'super-admin', 'hr'] }
       }).select('_id').lean()
@@ -162,7 +173,7 @@ export const createPerformanceEvaluation = async (data) => {
     const employee = await User.findOne({
       _id: employeeId, role: 'employee'
     }).select(
-      'personalInfo email employmentType classification isActive terminatedAt'
+      'personalInfo email employmentType classification isActive terminatedAt dateOfEmployment'
     ).lean()
 
     if (!employee)
@@ -258,6 +269,17 @@ export const createPerformanceEvaluation = async (data) => {
       )
     }
 
+    const calculateDueDate = () => {
+      const baseDate = employee.dateOfEmployment ? new Date(employee.dateOfEmployment) : new Date()
+      const daysOffset = evaluationType === '1st-month' ? 30
+        : evaluationType === '3rd-month' ? 90
+          : evaluationType === '5th-month' ? 150
+            : 7
+      const due = new Date(baseDate)
+      due.setDate(due.getDate() + daysOffset)
+      return due
+    }
+
     const pe = await PerformanceEvaluation.create({
       employeeId,
       evaluatorId,
@@ -266,6 +288,7 @@ export const createPerformanceEvaluation = async (data) => {
       periodTo: normalizedPeriodTo,
       classification: employee.employmentType ?? 'Rank & File',
       status: 'self-rating',
+      dueDate: calculateDueDate(),
     })
 
     const empName =
@@ -812,8 +835,9 @@ export const listPerformanceEvaluations = async (
 
     const [evaluations, total] = await Promise.all([
       PerformanceEvaluation.find(filter)
+        .select('employeeId evaluatorId evaluationType status dueDate lastReminderSentAt')
         .populate('employeeId',
-          'personalInfo.fullName personalInfo.firstName ' +
+          'personalInfo.fullName personalInfo.givenName personalInfo.firstName ' +
           'personalInfo.lastName email department ' +
           'positionTitle'
         )
@@ -828,7 +852,11 @@ export const listPerformanceEvaluations = async (
     ])
 
     return {
-      evaluations,
+      evaluations: evaluations.map((evaluation) => ({
+        ...evaluation,
+        type: evaluation.evaluationType,
+        lastReminderSentAt: evaluation.lastReminderSentAt || null,
+      })),
       pagination: {
         total, page: p, limit: lim,
         totalPages: Math.ceil(total / lim),
@@ -838,6 +866,141 @@ export const listPerformanceEvaluations = async (
     }
   } catch (error) {
     logger.error(`listPE error: ${error.message}`)
+    throw error
+  }
+}
+
+export const sendReminder = async (evaluationId, target) => {
+  try {
+    const normalizedTarget = String(target || '').trim().toLowerCase()
+
+    if (!mongoose.Types.ObjectId.isValid(evaluationId)) {
+      throw Object.assign(new Error('Invalid performance evaluation ID'), { status: 400 })
+    }
+
+    if (!['employee', 'supervisor'].includes(normalizedTarget)) {
+      throw Object.assign(new Error('target must be employee or supervisor'), { status: 400 })
+    }
+
+    const pe = await PerformanceEvaluation.findById(evaluationId)
+      .populate('employeeId', 'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email')
+      .populate('evaluatorId', 'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email')
+      .exec()
+
+    if (!pe) {
+      throw Object.assign(new Error('Performance evaluation not found'), { status: 404 })
+    }
+
+    const now = new Date()
+    const twentyFourHoursAgo = new Date(now.getTime() - (24 * 60 * 60 * 1000))
+    if (pe.lastReminderSentAt && new Date(pe.lastReminderSentAt) > twentyFourHoursAgo) {
+      throw Object.assign(
+        new Error('A reminder was already sent today. Please try again tomorrow.'),
+        { status: 429 }
+      )
+    }
+
+    const employeeUser = pe.employeeId?._id
+      ? pe.employeeId
+      : pe.employeeId
+        ? await User.findById(pe.employeeId)
+          .select('personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
+          .lean()
+        : null
+
+    const evaluatorUser = pe.evaluatorId?._id
+      ? pe.evaluatorId
+      : pe.evaluatorId
+        ? await User.findById(pe.evaluatorId)
+          .select('personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
+          .lean()
+        : null
+
+    const targetUser = normalizedTarget === 'employee' ? employeeUser : evaluatorUser
+
+    let targetEmail =
+      targetUser?.email ||
+      targetUser?.contactInfo?.companyEmail ||
+      targetUser?.contactInfo?.personalEmail ||
+      null
+
+    if (targetUser?._id && !targetEmail) {
+      const targetUserFull = await User.findById(targetUser._id)
+        .select('personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
+        .lean()
+
+      targetEmail =
+        targetUserFull?.email ||
+        targetUserFull?.contactInfo?.companyEmail ||
+        targetUserFull?.contactInfo?.personalEmail ||
+        null
+    }
+
+    if (!targetUser?._id || !targetEmail) {
+      throw Object.assign(new Error(`No ${target} contact found for reminder`), { status: 400 })
+    }
+
+    const targetName =
+      targetUser.personalInfo?.fullName ||
+      `${targetUser.personalInfo?.givenName || targetUser.personalInfo?.firstName || ''} ${targetUser.personalInfo?.lastName || ''}`.trim() ||
+      targetUser.email
+
+    const employeeName =
+      employeeUser?.personalInfo?.fullName ||
+      `${employeeUser?.personalInfo?.givenName || employeeUser?.personalInfo?.firstName || ''} ${employeeUser?.personalInfo?.lastName || ''}`.trim() ||
+      employeeUser?.email ||
+      'Employee'
+
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+
+    const emailPayload = normalizedTarget === 'employee'
+      ? {
+        to: targetEmail,
+        subject: 'Performance Evaluation Reminder — Self Rating Pending',
+        html: `
+          <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+            <h2 style="color:#1a3a5c">Performance Evaluation Reminder</h2>
+            <p style="color:#4b5563;line-height:1.6">Dear ${targetName},</p>
+            <p style="color:#4b5563;line-height:1.6">Your <strong>${evaluationTypeLabel}</strong> evaluation is waiting for your self-rating submission.</p>
+            <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Performance Module</a>
+            <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+          </div>
+        `,
+      }
+      : {
+        to: targetEmail,
+        subject: 'Performance Evaluation Reminder — Supervisor Rating Pending',
+        html: `
+          <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+            <h2 style="color:#1a3a5c">Performance Evaluation Reminder</h2>
+            <p style="color:#4b5563;line-height:1.6">Dear ${targetName},</p>
+            <p style="color:#4b5563;line-height:1.6">The <strong>${evaluationTypeLabel}</strong> evaluation for <strong>${employeeName}</strong> is waiting for your supervisor rating.</p>
+            <a href="${process.env.FRONTEND_URL}/admin/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Performance Module</a>
+            <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+          </div>
+        `,
+      }
+
+    await sendEmail(emailPayload)
+
+    await createNotificationSafe({
+      userId: targetUser._id,
+      type: 'pe_due_soon',
+      title: normalizedTarget === 'employee' ? 'Performance Evaluation Reminder' : 'Supervisor Rating Reminder',
+      message: normalizedTarget === 'employee'
+        ? `Your ${evaluationTypeLabel} self-rating is pending.`
+        : `${evaluationTypeLabel} supervisor rating for ${employeeName} is pending.`,
+      link: normalizedTarget === 'employee' ? '/employee/performance' : '/admin/performance',
+      eventKey: buildNotificationEventKey('pe_due_soon', pe._id, String(targetUser._id)),
+    })
+
+    pe.lastReminderSentAt = now
+    await pe.save()
+
+    logger.info(`Performance reminder sent (${normalizedTarget}) for evaluation ${evaluationId}`)
+    return { sent: true, target: normalizedTarget, lastReminderSentAt: pe.lastReminderSentAt }
+  } catch (error) {
+    logger.error(`sendReminder error: ${error.message} | evaluationId=${evaluationId} | target=${target} | status=${error?.status || 500} | stack=${error?.stack || 'n/a'}`)
     throw error
   }
 }

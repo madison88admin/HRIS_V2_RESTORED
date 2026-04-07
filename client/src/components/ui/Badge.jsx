@@ -1,27 +1,55 @@
 import React from 'react';
 
-export default function Badge({ status, label }) {
-  const colors = {
-    active: 'bg-green-50 text-green-700 border-green-200',
-    pending: 'bg-amber-50 text-amber-700 border-amber-200',
-    inactive: 'bg-red-50 text-red-700 border-red-200',
-    terminated: 'bg-gray-50 text-gray-500 border-gray-200',
-    hired: 'bg-green-100 text-green-800 border-green-300 ring-1 ring-green-300',
-    rejected: 'bg-red-100 text-red-700 border-red-300 ring-1 ring-red-300',
-    interview: 'bg-blue-50 text-blue-700 border-blue-200',
-    draft: 'bg-gray-50 text-gray-600 border-gray-200',
-    closed: 'bg-red-50 text-red-700 border-red-200',
-    overdue: 'bg-red-50 text-red-700 border-red-200',
-    quiet: 'bg-gray-50 text-gray-500 border-gray-200',
-    // Applicant stages
-    applied: 'bg-gray-50 text-gray-600 border-gray-200',
-    screening: 'bg-amber-50 text-amber-700 border-amber-200',
-    offer: 'bg-blue-50 text-blue-700 border-blue-200',
-  };
+const styles = {
+  // Employee
+  active:           'bg-success-bg text-success-text border-success-border',
+  inactive:         'bg-danger-bg text-danger-text border-danger-border',
+  'on-leave':       'bg-warning-bg text-warning-text border-warning-border',
+  terminated:       'bg-gray-100 text-gray-500 border-gray-200',
+  // ATS
+  applied:          'bg-info-bg text-info-text border-info-border',
+  screening:        'bg-warning-bg text-warning-text border-warning-border',
+  interview:        'bg-purple-50 text-purple-700 border-purple-200',
+  'pre-employment': 'bg-info-bg text-info-text border-info-border',
+  offer:            'bg-success-bg text-success-text border-success-border',
+  hired:            'bg-green-100 text-green-800 border-green-300',
+  rejected:         'bg-danger-bg text-danger-text border-danger-border',
+  // Job
+  draft:            'bg-gray-100 text-gray-500 border-gray-200',
+  open:             'bg-success-bg text-success-text border-success-border',
+  closed:           'bg-danger-bg text-danger-text border-danger-border',
+  paused:           'bg-warning-bg text-warning-text border-warning-border',
+  // General
+  pending:          'bg-warning-bg text-warning-text border-warning-border',
+  approved:         'bg-success-bg text-success-text border-success-border',
+  completed:        'bg-success-bg text-success-text border-success-border',
+  cancelled:        'bg-danger-bg text-danger-text border-danger-border',
+  'not-started':    'bg-gray-100 text-gray-500 border-gray-200',
+  // Priority
+  urgent:           'bg-danger-bg text-danger-text border-danger-border',
+  high:             'bg-orange-50 text-orange-700 border-orange-200',
+  normal:           'bg-info-bg text-info-text border-info-border',
+  low:              'bg-gray-100 text-gray-500 border-gray-200',
+};
+
+const sizes = {
+  sm: 'px-2 py-0.5 text-[10px]',
+  md: 'px-2.5 py-0.5 text-xs',
+};
+
+export default function Badge({ status, dot = false, size = 'md', className = '', children }) {
+  const key = status?.toLowerCase?.() ?? '';
+  const colorClass = styles[key] ?? 'bg-gray-100 text-gray-500 border-gray-200';
+  const sizeClass = sizes[size] ?? sizes.md;
 
   return (
-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${colors[status] || 'bg-gray-50 text-gray-500 border-gray-200'}`}>
-      {label}
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${sizeClass} ${colorClass} ${className}`}
+    >
+      {dot && (
+        <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
+      )}
+      {children}
     </span>
   );
 }

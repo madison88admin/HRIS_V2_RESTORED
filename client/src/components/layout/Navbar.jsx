@@ -21,12 +21,12 @@ export default function Navbar() {
   ];
 
   return (
-    <nav className="sticky top-0 z-50 bg-white shadow-md">
+    <nav className="sticky top-0 z-50 bg-brand-primary border-b border-slate-200/20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
           <Link to="/" className="flex items-center">
-            <img src="/darklogo.png" alt="Madison 88" className="h-[50px]" />
+            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-[50px]" />
           </Link>
 
           {/* Desktop Navigation */}
@@ -35,7 +35,7 @@ export default function Navbar() {
               <Link
                 key={link.path}
                 to={link.path}
-                className="text-[13px] text-gray-500 hover:text-[#1a3a5c] transition-colors"
+                className="text-[13px] text-slate-200 hover:text-white transition-colors"
               >
                 {link.label}
               </Link>
@@ -45,10 +45,10 @@ export default function Navbar() {
             {user ? (
               <div className="flex items-center space-x-4">
                 <NotificationBell />
-                <span className="text-[13px] text-gray-700">{user.email}</span>
+                <span className="text-[13px] text-slate-200">{user.email}</span>
                 <button
                   onClick={handleLogout}
-                  className="inline-flex items-center h-[26px] px-3 bg-red-50 text-red-700 border border-red-200 rounded-md text-[11px] font-semibold hover:bg-red-100 transition-colors"
+                  className="inline-flex items-center h-[26px] px-3 bg-red-600 text-white border border-red-600 rounded-md text-[11px] font-semibold hover:bg-red-700 transition-colors"
                 >
                   Logout
                 </button>
@@ -56,7 +56,7 @@ export default function Navbar() {
             ) : (
               <button
                 onClick={() => navigate('/login')}
-                className="inline-flex items-center h-[32px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] transition-colors"
+                className="inline-flex items-center h-[32px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary transition-colors border border-white/20"
               >
                 Sign In
               </button>
@@ -66,7 +66,7 @@ export default function Navbar() {
           {/* Mobile Hamburger */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden text-gray-700 focus:outline-none"
+            className="md:hidden text-white focus:outline-none"
           >
             <svg
               className="w-6 h-6"
@@ -95,22 +95,22 @@ export default function Navbar() {
 
         {/* Mobile Menu */}
         {isMenuOpen && (
-          <div className="md:hidden py-4 space-y-3 border-t border-gray-200">
+          <div className="md:hidden py-4 space-y-3 border-t border-slate-700 bg-brand-primary">
             {navLinks.map((link) => (
               <Link
                 key={link.path}
                 to={link.path}
                 onClick={() => setIsMenuOpen(false)}
-                className="block text-[13px] text-gray-500 hover:text-[#1a3a5c] transition-colors py-2"
+                className="block text-[13px] text-slate-200 hover:text-white transition-colors py-2"
               >
                 {link.label}
               </Link>
             ))}
-            
+
             {user ? (
               <>
                 <div className="flex items-center justify-between py-2">
-                  <div className="text-[13px] text-gray-700">{user.email}</div>
+                  <div className="text-[13px] text-slate-200">{user.email}</div>
                   <NotificationBell />
                 </div>
                 <button
@@ -118,7 +118,7 @@ export default function Navbar() {
                     handleLogout();
                     setIsMenuOpen(false);
                   }}
-                  className="w-full inline-flex items-center justify-center h-[26px] px-3 bg-red-50 text-red-700 border border-red-200 rounded-md text-[11px] font-semibold hover:bg-red-100 transition-colors"
+                  className="w-full inline-flex items-center justify-center h-[26px] px-3 bg-red-600 text-white border border-red-600 rounded-md text-[11px] font-semibold hover:bg-red-700 transition-colors"
                 >
                   Logout
                 </button>
@@ -129,7 +129,7 @@ export default function Navbar() {
                   navigate('/login');
                   setIsMenuOpen(false);
                 }}
-                className="w-full inline-flex items-center justify-center h-[32px] px-4 bg-[#185FA5] text-white rounded-md text-[13px] font-medium hover:bg-[#0C447C] transition-colors"
+                className="w-full inline-flex items-center justify-center h-[32px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary transition-colors border border-white/20"
               >
                 Sign In
               </button>

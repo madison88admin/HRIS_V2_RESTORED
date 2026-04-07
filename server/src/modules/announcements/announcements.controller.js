@@ -4,6 +4,7 @@ import Announcement from './announcement.model.js';
 import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { logActivity } from '../../middleware/activityLogger.js';
+import { getCache, setCache, clearCache } from '../../utils/cache.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -13,6 +14,10 @@ const createError = (status, message) => {
 
 export const getAnnouncementsController = async (req, res, next) => {
   try {
+    const cacheKey = `announcements:list:${JSON.stringify(req.query)}`;
+    const cached = getCache(cacheKey);
+    if (cached) return res.status(200).json(cached);
+
     const { limit = 50, page = 1, targetAudience, priority, search } = req.query;
 
     const filters = {};
@@ -25,10 +30,13 @@ export const getAnnouncementsController = async (req, res, next) => {
       page,
     });
 
-    res.status(200).json({
+    const responseData = {
       success: true,
       ...result,
-    });
+    };
+
+    setCache(cacheKey, responseData, 60);
+    res.status(200).json(responseData);
   } catch (error) {
     next(error);
   }
@@ -102,6 +110,8 @@ export const createAnnouncementController = async (req, res, next) => {
       announcement._id
     );
 
+    clearCache();
+
     res.status(201).json({
       success: true,
       data: announcement,
@@ -124,6 +134,8 @@ export const updateAnnouncementController = async (req, res, next) => {
       'announcement',
       req.params.id
     );
+
+    clearCache();
 
     res.status(200).json({
       success: true,
@@ -151,6 +163,8 @@ export const deleteAnnouncementController = async (req, res, next) => {
       'announcement',
       id
     );
+
+    clearCache();
 
     res.status(200).json({
       success: true,
@@ -180,6 +194,7 @@ export const getPublishedAnnouncementsController = async (req, res, next) => {
 export const markAsReadController = async (req, res, next) => {
   try {
     const updated = await announcementService.markAsRead(req.params.id, req.user.id);
+    clearCache();
     res.status(200).json({
       success: true,
       data: updated,

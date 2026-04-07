@@ -54,7 +54,7 @@ export default function EmployeeTraining() {
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
       <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">
+        <h1 className="text-[20px] font-semibold text-brand-primary">
           My Training Records
         </h1>
         <p className="text-[13px] text-gray-500 mt-0.5">
@@ -74,13 +74,13 @@ export default function EmployeeTraining() {
           Loading training records...
         </div>
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-[13px] text-red-600">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-[13px] text-danger-text">
           {error}
         </div>
       ) : records.length === 0 ? (
         <div className="bg-white border border-gray-200 rounded-lg p-12 flex flex-col items-center justify-center text-center gap-3">
           <div className="text-[32px]">TRN</div>
-          <p className="text-[14px] font-medium text-[#1a3a5c]">
+          <p className="text-[14px] font-medium text-brand-primary">
             No training records yet
           </p>
           <p className="text-[13px] text-gray-500 max-w-sm">
@@ -118,7 +118,7 @@ export default function EmployeeTraining() {
                   key={idx}
                   className="border-b border-gray-100 hover:bg-gray-50 transition-colors last:border-b-0"
                 >
-                  <td className="px-4 py-3 text-[13px] font-medium text-[#1a3a5c]">
+                  <td className="px-4 py-3 text-[13px] font-medium text-brand-primary">
                     {record.courseName ?? '—'}
                   </td>
                   <td className="px-4 py-3 text-[13px] text-gray-700">
@@ -141,7 +141,7 @@ export default function EmployeeTraining() {
                     {record.expiresAt ? (
                       <span className={
                         isExpired(record.expiresAt)
-                          ? 'text-red-600 font-medium'
+                          ? 'text-danger-text font-medium'
                           : isExpiringSoon(record.expiresAt)
                           ? 'text-amber-600 font-medium'
                           : 'text-gray-700'
@@ -165,7 +165,7 @@ export default function EmployeeTraining() {
                         href={decodeURIComponent(record.certUrl)}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[12px] text-[#185FA5] hover:underline"
+                        className="text-[12px] text-brand-accent hover:underline"
                       >
                         View
                       </a>

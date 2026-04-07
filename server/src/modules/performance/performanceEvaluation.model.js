@@ -63,6 +63,7 @@ const performanceEvaluationSchema = new mongoose.Schema({
   progress: { type: String, default: '' },
   mistakes: { type: String, default: '' },
   corrections: { type: String, default: '' },
+  remarks: { type: String, default: '' },
   employeeComment: { type: String, default: '' },
   factorComments: {
     productivity:   { type: String, default: '' },
@@ -77,6 +78,8 @@ const performanceEvaluationSchema = new mongoose.Schema({
     ref: 'User',
     default: null,
   },
+  lastReminderSentAt: { type: Date, default: null },
+  dueDate: { type: Date, default: null },
 }, { timestamps: true })
 
 performanceEvaluationSchema.index({ employeeId: 1 })

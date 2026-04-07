@@ -3,7 +3,6 @@ import api from '../../lib/api';
 import {
   LoadingSpinner,
   Button,
-  Badge,
   Modal,
   Table,
   Toast,
@@ -369,12 +368,12 @@ export default function Applicants() {
           )}
           <Button
             size="sm"
-            variant="secondary"
+            variant="ghost"
             onClick={() => openNoteModal(row)}
           >
             Note
           </Button>
-          <Button size="sm" variant="danger" onClick={() => handleDelete(row)}>
+          <Button size="sm" variant="danger-outline" onClick={() => handleDelete(row)}>
             Delete
           </Button>
         </div>
@@ -402,7 +401,7 @@ export default function Applicants() {
             <div className="text-xs text-gray-500 uppercase tracking-wide">
               {stat.label}
             </div>
-            <div className="text-xl font-bold text-[#223B5B]">{stat.value}</div>
+            <div className="text-xl font-bold text-brand-primary">{stat.value}</div>
           </div>
         ))}
       </div>
@@ -563,7 +562,7 @@ export default function Applicants() {
                     href={selectedApplicant.resumeUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-blue-600 underline text-sm"
+                    className="text-brand-accent underline text-sm"
                   >
                     View Resume
                   </a>
@@ -628,7 +627,7 @@ export default function Applicants() {
                 selectedApplicant?.stage === 'hired') ? (
                 <button
                   onClick={handleDownloadOfferLetter}
-                  className="inline-flex items-center gap-2 h-[32px] px-4 bg-[#185FA5] text-white rounded-md text-[12px] font-medium hover:bg-[#0C447C]"
+                  className="inline-flex items-center gap-2 h-[32px] px-4 bg-brand-accent text-white rounded-md text-[12px] font-medium hover:bg-brand-primary"
                 >
                   ↓ Offer Letter
                 </button>
@@ -785,7 +784,7 @@ export default function Applicants() {
                 onChange={(e) => setNoteText(e.target.value)}
                 rows={4}
                 placeholder="Write your note here..."
-                className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-200 text-sm resize-none"
+                className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-brand-accent text-sm resize-none"
               />
             </div>
 

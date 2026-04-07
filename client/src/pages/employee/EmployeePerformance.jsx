@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Button } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress } from '../../components/ui';
 import { Card } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Download } from 'lucide-react';
@@ -169,6 +169,15 @@ export default function EmployeePerformance() {
     }
   };
 
+  const getStepStatus = (currentStatus, stepKey) => {
+    const order = ['self-rating', 'supervisor-rating', 'completed', 'acknowledged'];
+    const currentIdx = order.indexOf(currentStatus);
+    const stepIdx = order.indexOf(stepKey === 'acknowledged' ? 'acknowledged' : stepKey);
+    if (currentStatus === stepKey) return 'current';
+    if (currentIdx > stepIdx) return 'completed';
+    return 'upcoming';
+  };
+
   const handleDownloadPDF = async (peId) => {
     try {
       const res = await api.get(`/performance/${peId}/export`, {
@@ -196,7 +205,7 @@ export default function EmployeePerformance() {
     <div className="w-full flex flex-col gap-4">
       {/* Page Header */}
       <div>
-        <h1 className="text-[20px] font-semibold text-[#1a3a5c]">
+        <h1 className="text-[20px] font-semibold text-brand-primary">
           My Performance Evaluations
         </h1>
         <p className="text-[13px] text-gray-500 mt-0.5">
@@ -230,7 +239,7 @@ export default function EmployeePerformance() {
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex items-center gap-3 mb-2">
-                    <h3 className="text-[14px] font-semibold text-[#1a3a5c]">
+                    <h3 className="text-[14px] font-semibold text-brand-primary">
                       {pe.evaluationType ? (
                         pe.evaluationType
                           .replace(/-/g, ' ')
@@ -256,7 +265,7 @@ export default function EmployeePerformance() {
                   <div className="flex flex-wrap items-center gap-4">
                     {liveTotal !== null ? (
                       <div>
-                        <span className="text-[13px] font-medium text-[#1a3a5c]">
+                        <span className="text-[13px] font-medium text-brand-primary">
                           {liveTotal}{' '}
                           <span className="text-[11px] text-gray-400 font-normal">
                             (
@@ -288,7 +297,7 @@ export default function EmployeePerformance() {
                 <div className="flex flex-col gap-2 ml-4">
                   <button
                     onClick={() => handleOpenDetail(pe)}
-                    className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50 font-medium"
+                    className="text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50 font-medium"
                   >
                     {pe.status === 'self-rating'
                       ? 'Rate'
@@ -324,6 +333,16 @@ export default function EmployeePerformance() {
       >
         {selectedPE ? (
           <div className="space-y-5">
+            {/* PE Workflow Stepper */}
+            {(() => {
+              const peSteps = [
+                { key: 'self-rating', label: 'Self Rating', status: getStepStatus(selectedPE?.status, 'self-rating') },
+                { key: 'supervisor-rating', label: 'Supervisor Rating', status: getStepStatus(selectedPE?.status, 'supervisor-rating') },
+                { key: 'acknowledged', label: 'Acknowledged', status: getStepStatus(selectedPE?.status, 'acknowledged') },
+              ];
+              return <StepperProgress steps={peSteps} orientation="horizontal" />;
+            })()}
+
             {/* PE Info */}
             <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
               <div>
@@ -361,7 +380,7 @@ export default function EmployeePerformance() {
                 </div>
 
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section A — Your Self-Rating
                   </h4>
 
@@ -404,7 +423,7 @@ export default function EmployeePerformance() {
                         <div key={key}
                           className="border border-gray-200 rounded-lg overflow-hidden">
                           {/* Factor header */}
-                          <div className="bg-[#1a3a5c] px-4 py-2 flex items-center justify-between">
+                          <div className="bg-brand-primary px-4 py-2 flex items-center justify-between">
                             <div>
                               <p className="text-[12px] font-semibold text-white">
                                 {factor.label}
@@ -433,7 +452,7 @@ export default function EmployeePerformance() {
                                 <label
                                   key={opt.score}
                                   className={`flex items-start gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
-                                    isSelected ? 'bg-blue-50' : 'bg-white hover:bg-gray-50'
+                                    isSelected ? 'bg-info-bg' : 'bg-white hover:bg-gray-50'
                                   }`}
                                 >
                                   <input
@@ -446,7 +465,7 @@ export default function EmployeePerformance() {
                                         ...f, [key]: opt.score
                                       }))
                                     }
-                                    className="mt-0.5 flex-shrink-0 accent-[#185FA5]"
+                                    className="mt-0.5 flex-shrink-0 accent-brand-accent"
                                   />
                                   <div className="flex items-start gap-2 flex-1 min-w-0">
                                     <span
@@ -463,7 +482,7 @@ export default function EmployeePerformance() {
                                       {opt.score} pts
                                     </span>
                                     <span className={`text-[12px] leading-snug ${
-                                      isSelected ? 'text-[#185FA5] font-medium' : 'text-gray-700'
+                                      isSelected ? 'text-brand-accent font-medium' : 'text-gray-700'
                                     }`}>
                                       {opt.text}
                                     </span>
@@ -504,7 +523,7 @@ export default function EmployeePerformance() {
                     })}
 
                     {/* Live total */}
-                    <div className="bg-[#1a3a5c] rounded-lg px-4 py-3 flex items-center justify-between">
+                    <div className="bg-brand-primary rounded-lg px-4 py-3 flex items-center justify-between">
                       <div>
                         <span className="text-[13px] font-semibold text-white">
                           Your Total Score
@@ -564,14 +583,14 @@ export default function EmployeePerformance() {
 
                 {/* Section E — Comment */}
                 <div>
-                  <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                     Section E — Your Comment
                   </h4>
                   <textarea
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                     placeholder="Share your thoughts about your performance during this period..."
-                    className="w-full h-[120px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-[#185FA5] focus:border-[#185FA5]"
+                    className="w-full h-[120px] px-3 py-2 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
                   />
                 </div>
 
@@ -630,7 +649,7 @@ export default function EmployeePerformance() {
               <div className="space-y-4">
                 {selectedPE.status !== 'supervisor-rating' ? (
                   <div>
-                    <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-3">
+                    <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
                       Section A — Evaluation Scores & Details
                     </h4>
                     <div className="space-y-3">
@@ -646,7 +665,7 @@ export default function EmployeePerformance() {
 
                         return (
                           <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
-                            <div className="bg-[#1a3a5c] px-4 py-2">
+                            <div className="bg-brand-primary px-4 py-2">
                               <p className="text-[12px] font-semibold text-white">
                                 {factor.label}{factor.supervisorOnly ? (
                                   <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-400 text-amber-900">
@@ -664,7 +683,7 @@ export default function EmployeePerformance() {
                                 </div>
                                 {selfScore ? (
                                   <div>
-                                    <div className="text-[24px] font-bold text-[#1a3a5c] mb-1">
+                                    <div className="text-[24px] font-bold text-brand-primary mb-1">
                                       {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
                                     </div>
                                     {selfOption ? (
@@ -681,7 +700,7 @@ export default function EmployeePerformance() {
                                             {selfOption.grade}
                                           </span>
                                         </div>
-                                        <p className="text-[11px] text-gray-700 bg-blue-50 border border-blue-200 rounded px-2 py-1.5">
+                                        <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
                                           {selfOption.text}
                                         </p>
                                       </div>
@@ -734,7 +753,7 @@ export default function EmployeePerformance() {
 
                     {/* Summary Footer */}
                     <div className="mt-4 grid grid-cols-3 gap-3">
-                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <div className="p-3 bg-info-bg border border-blue-200 rounded-lg">
                         <div className="text-[10px] font-semibold uppercase text-blue-700 mb-1">
                           Total Score
                         </div>
@@ -781,7 +800,7 @@ export default function EmployeePerformance() {
                 {/* Sections B, C, D, E */}
                 {selectedPE.strengths ? (
                   <div>
-                    <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-2">
+                    <h4 className="text-[13px] font-semibold text-brand-primary mb-2">
                       Section B — Strengths & Superior Performance
                     </h4>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap">
@@ -792,7 +811,7 @@ export default function EmployeePerformance() {
 
                 {selectedPE.progress ? (
                   <div>
-                    <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-2">
+                    <h4 className="text-[13px] font-semibold text-brand-primary mb-2">
                       Section C — Progress Achieved
                     </h4>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap">
@@ -803,7 +822,7 @@ export default function EmployeePerformance() {
 
                 {selectedPE.mistakes ? (
                   <div>
-                    <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-2">
+                    <h4 className="text-[13px] font-semibold text-brand-primary mb-2">
                       Section D — Mistakes/Inefficiencies
                     </h4>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap">
@@ -814,7 +833,7 @@ export default function EmployeePerformance() {
 
                 {selectedPE.corrections ? (
                   <div>
-                    <h4 className="text-[13px] font-semibold text-[#1a3a5c] mb-2">
+                    <h4 className="text-[13px] font-semibold text-brand-primary mb-2">
                       Section E — Corrections/Goals
                     </h4>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap">

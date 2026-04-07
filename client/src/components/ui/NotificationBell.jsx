@@ -3,16 +3,26 @@ import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import api from '../../lib/api';
 
-export default function NotificationBell() {
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+export default function NotificationBell({ notifications: propNotifications, unreadCount: propUnreadCount, onMarkAllRead }) {
+  const [notifications, setNotifications] = useState(propNotifications || []);
+  const [unreadCount, setUnreadCount] = useState(propUnreadCount ?? 0);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
 
-  // Poll unread count every 60 seconds
+  // Sync props if provided externally
   useEffect(() => {
+    if (propNotifications !== undefined) setNotifications(propNotifications);
+  }, [propNotifications]);
+
+  useEffect(() => {
+    if (propUnreadCount !== undefined) setUnreadCount(propUnreadCount);
+  }, [propUnreadCount]);
+
+  // Poll unread count every 60 seconds (only when not controlled externally)
+  useEffect(() => {
+    if (propUnreadCount !== undefined) return;
     fetchUnreadCount();
     const interval = setInterval(fetchUnreadCount, 60000);
     return () => clearInterval(interval);
@@ -33,7 +43,7 @@ export default function NotificationBell() {
     try {
       const res = await api.get('/notifications/unread-count');
       setUnreadCount(res.data.data?.count || 0);
-    } catch (err) {
+    } catch {
       setUnreadCount(0);
     }
   };
@@ -46,7 +56,6 @@ export default function NotificationBell() {
       setNotifications(Array.isArray(list) ? list : []);
     } catch (err) {
       setNotifications([]);
-      setIsLoading(false);
       console.error('Notification fetch failed:', err);
     } finally {
       setIsLoading(false);
@@ -56,7 +65,7 @@ export default function NotificationBell() {
   const handleBellClick = () => {
     const opening = !isOpen;
     setIsOpen(opening);
-    if (opening) fetchNotifications();
+    if (opening && propNotifications === undefined) fetchNotifications();
   };
 
   const handleNotificationClick = async (notification) => {
@@ -65,26 +74,27 @@ export default function NotificationBell() {
         await api.patch(`/notifications/${notification._id}/read`);
         setUnreadCount((prev) => (prev > 0 ? prev - 1 : 0));
         setNotifications((prev) =>
-          prev.map((n) =>
-            n._id === notification._id ? { ...n, isRead: true } : n
-          )
+          prev.map((n) => (n._id === notification._id ? { ...n, isRead: true } : n))
         );
       }
       setIsOpen(false);
       navigate(notification.link);
-    } catch (err) {
-      // still navigate even if mark read fails
+    } catch {
       setIsOpen(false);
       navigate(notification.link);
     }
   };
 
   const handleMarkAllRead = async () => {
+    if (onMarkAllRead) {
+      onMarkAllRead();
+      return;
+    }
     try {
       await api.patch('/notifications/read-all');
       setUnreadCount(0);
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    } catch (err) {
+    } catch {
       // silent fail
     }
   };
@@ -96,23 +106,23 @@ export default function NotificationBell() {
     if (mins < 60) return `${mins}m ago`;
     const hrs = Math.floor(mins / 60);
     if (hrs < 24) return `${hrs}h ago`;
-    const days = Math.floor(hrs / 24);
-    return `${days}d ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
   };
 
   const getTypeColor = (type) => {
     const colors = {
-      stage_changed: 'bg-blue-100 text-blue-600',
-      interview_scheduled: 'bg-purple-100 text-purple-600',
-      request_updated: 'bg-green-100 text-green-600',
-      announcement_posted: 'bg-yellow-100 text-yellow-600',
-      training_expiry: 'bg-red-100 text-red-600',
-      new_application: 'bg-blue-100 text-blue-600',
-      request_submitted: 'bg-orange-100 text-orange-600',
-      pe_due_soon: 'bg-amber-100 text-amber-800',
-      survey_due_soon: 'bg-cyan-100 text-cyan-600',
-      pip_resolved: 'bg-violet-100 text-violet-600',
-      training_expiry_warning: 'bg-red-100 text-red-600',
+      stage_changed: 'bg-info-bg text-info-text',
+      interview_scheduled: 'bg-brand-highlight/10 text-brand-highlight',
+      request_updated: 'bg-success-bg text-success-text',
+      announcement_posted: 'bg-warning-bg text-warning-text',
+      training_expiry: 'bg-danger-bg text-danger-text',
+      application_received: 'bg-info-bg text-info-text',
+      new_application: 'bg-info-bg text-info-text',
+      request_submitted: 'bg-brand-highlight/10 text-brand-highlight',
+      pe_due_soon: 'bg-warning-bg text-warning-text',
+      survey_due_soon: 'bg-info-bg text-info-text',
+      pip_resolved: 'bg-success-bg text-success-text',
+      training_expiry_warning: 'bg-danger-bg text-danger-text',
     };
     return colors[type] || 'bg-gray-100 text-gray-600';
   };
@@ -126,6 +136,7 @@ export default function NotificationBell() {
       training_expiry: '⚠️',
       training_expiry_warning: '⚠️',
       pip_resolved: '✅',
+      application_received: '👤',
       new_application: '👤',
       request_submitted: '📝',
       pe_due_soon: '⏰',
@@ -134,46 +145,44 @@ export default function NotificationBell() {
     return icons[type] || '🔔';
   };
 
+  const badgeLabel = unreadCount > 9 ? '9+' : unreadCount;
+
   return (
     <div className="relative" ref={dropdownRef}>
       {/* Bell Button with Badge */}
       <button
         onClick={handleBellClick}
-        aria-label="Open notifications"
+        aria-label={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
         className="relative p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
       >
         <Bell className="w-5 h-5" />
-        {unreadCount > 0 ? (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
-            {unreadCount > 99 ? '99+' : unreadCount}
+        {unreadCount > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-brand-accent text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
+            {badgeLabel}
           </span>
-        ) : null}
+        )}
       </button>
 
       {/* Dropdown */}
-      {isOpen ? (
-        <div className="absolute right-0 top-10 w-80 bg-white rounded-xl border border-gray-200 shadow-xl z-50 overflow-hidden">
+      {isOpen && (
+        <div className="absolute right-0 top-10 w-80 bg-white rounded-xl border border-gray-200 shadow-dropdown z-50 overflow-hidden">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-            <span className="text-sm font-semibold text-gray-800">
-              Notifications
-            </span>
-            {unreadCount > 0 ? (
+            <span className="text-sm font-semibold text-gray-800">Notifications</span>
+            {unreadCount > 0 && (
               <button
                 onClick={handleMarkAllRead}
-                className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                className="text-xs text-brand-accent hover:text-brand-primary font-medium"
               >
                 Mark all as read
               </button>
-            ) : null}
+            )}
           </div>
 
           {/* Body */}
           <div className="max-h-80 overflow-y-auto">
             {isLoading ? (
-              <div className="py-8 text-center text-sm text-gray-400">
-                Loading...
-              </div>
+              <div className="py-8 text-center text-sm text-gray-400">Loading...</div>
             ) : notifications.length === 0 ? (
               <div className="py-8 text-center">
                 <p className="text-2xl mb-2">🔔</p>
@@ -188,37 +197,24 @@ export default function NotificationBell() {
                     notification.isRead ? 'bg-gray-50' : 'bg-white'
                   }`}
                 >
-                  {/* Type Icon */}
                   <span
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(
-                      notification.type
-                    )}`}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(notification.type)}`}
                   >
                     {getTypeIcon(notification.type)}
                   </span>
-
-                  {/* Content */}
                   <div className="flex-1 min-w-0">
                     <p
                       className={`text-sm leading-snug truncate ${
-                        notification.isRead
-                          ? 'font-normal text-gray-700'
-                          : 'font-semibold text-gray-800'
+                        notification.isRead ? 'font-normal text-gray-700' : 'font-semibold text-gray-800'
                       }`}
                     >
                       {notification.title}
                     </p>
-                    <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">
-                      {notification.message}
-                    </p>
-                    <p className="text-[10px] text-gray-400 mt-1">
-                      {timeAgo(notification.createdAt)}
-                    </p>
+                    <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{notification.message}</p>
+                    <p className="text-[10px] text-gray-400 mt-1">{timeAgo(notification.createdAt)}</p>
                   </div>
-
-                  {/* Unread Dot */}
-                  {notification.isRead ? null : (
-                    <span className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0 mt-1.5" />
+                  {!notification.isRead && (
+                    <span className="w-2 h-2 bg-brand-accent rounded-full flex-shrink-0 mt-1.5" />
                   )}
                 </button>
               ))
@@ -232,13 +228,13 @@ export default function NotificationBell() {
                 setIsOpen(false);
                 navigate('/admin/notifications');
               }}
-              className="text-xs text-blue-600 hover:text-blue-800 font-medium py-1"
+              className="text-xs text-brand-accent hover:text-brand-primary font-medium py-1"
             >
               View all notifications
             </button>
           </div>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

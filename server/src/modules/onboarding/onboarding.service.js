@@ -168,10 +168,13 @@ export const getMyOnboarding = async (employeeId) => {
       throw err;
     }
 
+    const onboardingChecklist = Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : [];
+    const onboardingStatus = user.onboardingStatus || getOnboardingStatusFromChecklist(onboardingChecklist);
+
     return {
-      onboardingChecklist: Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : [],
-      onboardingStatus: user.onboardingStatus || 'pending',
-      onboardingPhase: user.onboardingPhase || deriveCurrentPhase(user.onboardingChecklist || []),
+      onboardingChecklist,
+      onboardingStatus,
+      onboardingPhase: user.onboardingPhase || deriveCurrentPhase(onboardingChecklist),
       dateOfEmployment: user.dateOfEmployment || null,
       createdAt: user.createdAt || null,
     };
@@ -246,10 +249,16 @@ export async function markStepComplete(employeeId, stepKey, completedBy) {
     await assertChecklistCompletionAllowed({ employeeId, stepKey, employee: user });
 
     step.status = 'completed';
-    step.completedAt = new Date();
-    step.completedBy = completedBy;
+      const completedAt = new Date();
+      const actorEmail = completedBy?.email || '';
+      const actorLabel = actorEmail || completedBy?.name || completedBy?.id || 'Unknown user';
+      const completionNote = `Completed by ${actorLabel} on ${completedAt.toLocaleDateString('en-US')} at ${completedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+      step.completedAt = completedAt;
+      step.completedBy = completedBy?.id || null;
+      step.completionNote = completionNote;
 
-    const completedCount = user.onboardingChecklist.filter((entry) => entry.status === 'completed').length;
+    const effectiveChecklist = await getEffectiveChecklist({ employeeId, checklist: user.onboardingChecklist });
+    const completedCount = effectiveChecklist.filter((entry) => entry.status === 'completed').length;
     if (completedCount === 0) {
       user.onboardingStatus = 'pending';
     } else if (completedCount === user.onboardingChecklist.length) {
@@ -442,36 +451,80 @@ export const getOnboardingOverview = async (query = {}) => {
     const filter = buildOnboardingFilter({ status, department, search });
     const { skip, limit: pageLimit, page: currentPage } = paginate(page, limit);
 
-    const [rows, total] = await Promise.all([
-      User.find(filter)
-        .select(
-          '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName email department positionTitle onboardingStatus onboardingChecklist dateOfEmployment createdAt'
-        )
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(pageLimit)
-        .lean(),
+    const [aggregateRows, total] = await Promise.all([
+      User.aggregate([
+        { $match: filter },
+        { $sort: { createdAt: -1 } },
+        { $skip: skip },
+        { $limit: pageLimit },
+        {
+          $lookup: {
+            from: 'preemployments',
+            localField: '_id',
+            foreignField: 'userId',
+            as: 'preEmp',
+            pipeline: [{ $project: { overallStatus: 1 } }],
+          },
+        },
+        {
+          $addFields: {
+            preEmploymentStatus: {
+              $ifNull: [{ $arrayElemAt: ['$preEmp.overallStatus', 0] }, 'not-started'],
+            },
+            checklistTotal: { $size: { $ifNull: ['$onboardingChecklist', []] } },
+            checklistCompleted: {
+              $size: {
+                $filter: {
+                  input: { $ifNull: ['$onboardingChecklist', []] },
+                  as: 'item',
+                  cond: { $eq: ['$$item.status', 'completed'] },
+                },
+              },
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 1,
+            'personalInfo.firstName': 1,
+            'personalInfo.lastName': 1,
+            'personalInfo.fullName': 1,
+            email: 1,
+            department: 1,
+            positionTitle: 1,
+            onboardingStatus: 1,
+            onboardingPhase: 1,
+            dateOfEmployment: 1,
+            createdAt: 1,
+            onboardingChecklist: 1,
+            preEmploymentStatus: 1,
+            checklistTotal: 1,
+            checklistCompleted: 1,
+          },
+        },
+      ]),
       User.countDocuments(filter),
     ]);
 
-    // Fetch pre-employment statuses in one query to avoid N+1 database lookups
-    const preEmploymentRows = await PreEmployment.find({
-      userId: { $in: rows.map((row) => row._id) },
-    })
-      .select('userId overallStatus')
-      .lean();
-
-    const preEmploymentMap = new Map(
-      preEmploymentRows.map((item) => [item.userId.toString(), item.overallStatus])
-    );
+    const rows = aggregateRows;
 
     const employees = rows.map((row) => {
-      const preEmploymentStatus = preEmploymentMap.get(row._id.toString()) || 'not-started';
+      const preEmploymentStatus = row.preEmploymentStatus || 'not-started';
       const preEmploymentApproved = preEmploymentStatus === 'approved';
       const checklist = Array.isArray(row.onboardingChecklist) ? row.onboardingChecklist : [];
       const startDate = resolveEmploymentStartDate(row);
       const now = Date.now();
       const checklistWithDueMeta = checklist.map((item) => {
+        if (item?.status === 'completed') {
+          return {
+            ...item,
+            dueDate: null,
+            dueInDaysRemaining: null,
+            dueLabel: 'Completed',
+            isTenureBlocked: false,
+          };
+        }
+
         const dueDays = Number.isFinite(item?.dueInDays) ? item.dueInDays : 0;
         let dueDate = null;
         let dueInDaysRemaining = null;
@@ -504,8 +557,8 @@ export const getOnboardingOverview = async (query = {}) => {
       });
 
       const currentPhase = deriveCurrentPhase(checklist);
-      const totalChecklistItems = checklist.length;
-      const completedChecklistItems = checklist.filter((item) => item.status === 'completed').length;
+      const totalChecklistItems = row.checklistTotal ?? checklist.length;
+      const completedChecklistItems = row.checklistCompleted ?? checklist.filter((item) => item.status === 'completed').length;
       const completionPercent = totalChecklistItems > 0
         ? Math.round((completedChecklistItems / totalChecklistItems) * 100)
         : 0;
@@ -528,7 +581,7 @@ export const getOnboardingOverview = async (query = {}) => {
         department: row.department || '',
         positionTitle: row.positionTitle || '',
         currentPhase,
-        onboardingStatus: row.onboardingStatus || 'pending',
+        onboardingStatus: row.onboardingStatus || getOnboardingStatusFromChecklist(checklist),
         preEmploymentStatus,
         preEmploymentApproved,
         checklist: checklistWithDueMeta,
@@ -585,7 +638,7 @@ export const getOnboardingSummary = async (query = {}) => {
   }
 };
 
-export const updateOnboardingChecklistItem = async ({ employeeId, key, status, actorId }) => {
+export const updateOnboardingChecklistItem = async ({ employeeId, key, status, actor }) => {
   try {
     const allowedStatuses = ['pending', 'completed'];
     if (!allowedStatuses.includes(status)) {
@@ -616,11 +669,16 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
 
     item.status = status;
     if (status === 'completed') {
-      item.completedAt = new Date();
-      item.completedBy = actorId || null;
+      const completedAt = new Date();
+      const actorEmail = actor?.email || '';
+      const actorLabel = actorEmail || actor?.name || actor?.id || 'Unknown user';
+      item.completedAt = completedAt;
+      item.completedBy = actor?.id || null;
+      item.completionNote = `Completed by ${actorLabel} on ${completedAt.toLocaleDateString('en-US')} at ${completedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
     } else {
       item.completedAt = null;
       item.completedBy = null;
+      item.completionNote = '';
     }
 
     const completedCount = checklist.filter((entry) => entry.status === 'completed').length;
@@ -660,6 +718,7 @@ const mergeChecklistWithTemplate = (existingChecklist = []) => {
       status: existing.status || 'pending',
       completedAt: existing.completedAt || null,
       completedBy: existing.completedBy || null,
+      completionNote: existing.completionNote || '',
       dueInDays: Number.isFinite(existing.dueInDays) ? existing.dueInDays : templateItem.dueInDays,
     };
   });
@@ -975,3 +1034,19 @@ export async function submit120DaySurvey(employeeId, responses = {}) {
 
 
 
+
+/**
+ * Get all employees with an active PIP (pip.active === true).
+ * Used by AdminPIPs.jsx — returns User records, not PE records.
+ * @returns {Array} array of user documents with pip and personalInfo fields
+ */
+export async function getActivePIPs() {
+  try {
+    return await User.find({ role: 'employee', 'pip.active': true })
+      .select('personalInfo department dateOfEmployment pip')
+      .lean();
+  } catch (err) {
+    logger.error(`getActivePIPs error: ${err.message}`);
+    throw err;
+  }
+}

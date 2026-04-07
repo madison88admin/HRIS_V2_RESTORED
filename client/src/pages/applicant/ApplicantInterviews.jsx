@@ -58,7 +58,7 @@ const ApplicantInterviews = () => {
           <LoadingSpinner />
         </div>
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text text-sm">
           {error}
         </div>
       ) : interviews.length === 0 ? (
@@ -78,7 +78,7 @@ const ApplicantInterviews = () => {
             >
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <Briefcase className="w-4 h-4 text-blue-500 flex-shrink-0" />
+                  <Briefcase className="w-4 h-4 text-brand-accent flex-shrink-0" />
                   <span className="font-semibold text-gray-800 text-sm">
                     {interview.jobId?.title || 'Position'}
                   </span>
@@ -121,7 +121,7 @@ const ApplicantInterviews = () => {
                       href={interview.meetingLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-sm text-blue-600 hover:underline font-medium"
+                      className="text-sm text-brand-accent hover:underline font-medium"
                     >
                       Join Meeting
                     </a>

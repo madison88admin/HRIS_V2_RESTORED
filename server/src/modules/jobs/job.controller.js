@@ -32,11 +32,27 @@ export const getSmartJobsController = async (req, res, next) => {
 // Create new job (admin only)
 export const createJobController = async (req, res, next) => {
   try {
-    const { title, department, slots, description, requirements } = req.body;
+    const { title, department, slots, description, requirements, closingDate } = req.body;
 
     // Validation
     if (!title || !department) {
       return res.status(400).json({ error: 'Title and department are required' });
+    }
+
+    if (!closingDate) {
+      return res.status(400).json({ error: 'Target closing date is required' });
+    }
+
+    const parsedClosingDate = new Date(closingDate);
+    if (Number.isNaN(parsedClosingDate.getTime())) {
+      return res.status(400).json({ error: 'Invalid closing date' });
+    }
+
+    const minClosingDate = new Date();
+    minClosingDate.setHours(0, 0, 0, 0);
+    minClosingDate.setDate(minClosingDate.getDate() + 14);
+    if (parsedClosingDate < minClosingDate) {
+      return res.status(400).json({ error: 'Target closing date must be at least 14 days from today' });
     }
 
     const jobData = {
@@ -45,6 +61,7 @@ export const createJobController = async (req, res, next) => {
       slots: slots || 1,
       description,
       requirements: requirements || [],
+      closingDate: parsedClosingDate,
       postedBy: req.user.id,
       status: 'draft',
     };
@@ -102,6 +119,19 @@ export const getAllJobsController = async (req, res, next) => {
   }
 };
 
+// Get jobs overview metrics for AdminJobs velocity card
+export const getJobsOverviewController = async (req, res, next) => {
+  try {
+    const metrics = await jobService.getJobsOverviewMetrics();
+    res.status(200).json({
+      success: true,
+      data: metrics,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Get single job by ID (public)
 export const getJobByIdController = async (req, res, next) => {
   try {
@@ -125,7 +155,29 @@ export const getJobByIdController = async (req, res, next) => {
 export const updateJobController = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const updateData = req.body;
+    const { closingDate, ...rest } = req.body;
+    const hasClosingDate = typeof closingDate !== 'undefined' && closingDate !== '';
+
+    if (hasClosingDate) {
+      const parsedClosingDate = new Date(closingDate);
+      if (Number.isNaN(parsedClosingDate.getTime())) {
+        return res.status(400).json({ error: 'Invalid closing date' });
+      }
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (parsedClosingDate < today) {
+        return res.status(400).json({ error: 'Target closing date must be a future date' });
+      }
+    }
+
+    const updateData = {
+      ...rest,
+    };
+
+    if (hasClosingDate) {
+      updateData.closingDate = closingDate;
+    }
 
     const job = await jobService.updateJob(id, updateData);
     try {

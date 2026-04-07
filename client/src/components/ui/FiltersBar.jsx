@@ -1,23 +1,36 @@
 import React from 'react';
+import Select from './Select';
 import Button from './Button';
 
 export default function FiltersBar({
-  children,
+  filters = [],
+  onChange,
   onReset,
-  resetLabel = 'Reset',
-  rightContent = null,
+  children,
+  rightContent,
   className = '',
 }) {
   return (
-    <div className={`bg-white border border-gray-200 rounded-lg px-4 py-3 flex items-center gap-3 flex-wrap ${className}`}>
-      <span className="text-[11px] font-semibold uppercase tracking-widest text-gray-500">Filters</span>
+    <div className={`bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center gap-3 ${className}`}>
+      {filters.map((f) => (
+        <Select
+          key={f.key}
+          name={f.key}
+          value={f.value}
+          onChange={(e) => onChange && onChange(f.key, e.target.value)}
+          options={f.options}
+          placeholder={f.label}
+        />
+      ))}
       {children}
-      {onReset ? (
-        <Button variant="secondary" size="sm" onClick={onReset} className="whitespace-nowrap">
-          {resetLabel}
+      {onReset && (
+        <Button variant="ghost" size="sm" className="px-0 shadow-none text-gray-500 hover:text-gray-700" onClick={onReset}>
+          Reset
         </Button>
-      ) : null}
-      {rightContent ? <div className="ml-auto flex items-center gap-2">{rightContent}</div> : null}
+      )}
+      {rightContent && (
+        <div className="ml-auto flex items-center gap-2">{rightContent}</div>
+      )}
     </div>
   );
 }

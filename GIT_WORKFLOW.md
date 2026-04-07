@@ -1,5 +1,7 @@
 # Git Workflow
 
+**Last Updated:** April 2026
+
 ## Branch Strategy
 
 ```
@@ -11,7 +13,9 @@ fix/*         → Bug fixes (fix/jwt-expiry)
 
 **Required merge path for all future work:**
 
-feature branch -> develop (PR) -> main (PR)
+```
+feature branch → develop (PR) → main (PR)
+```
 
 Direct feature pushes to main are not allowed.
 
@@ -41,48 +45,36 @@ fix: resolve JWT token expiry issue
 docs: update database schema
 test: add unit tests for applicant model
 chore: upgrade dependencies
-```
-
-Examples:
-```bash
-git commit -m "feat: implement job board endpoints"
-git commit -m "fix: encrypt phone field in applicant model"
-git commit -m "test: add tests for auth middleware"
+refactor: remove unused ApplyForm page
 ```
 
 ---
 
 ## Pull Request Workflow
 
-1. **Push to your feature branch**
+1. Push to your feature branch
    ```bash
    git push origin feature/your-feature
    ```
 
-2. **Create PR on GitHub**
+2. Create PR on GitHub
    - Title: `feat: short description`
    - Description: List changes, reference issues
    - Target: `develop` branch (NOT `main`)
 
-3. **Code Review**
+3. Code Review
    - Address feedback
    - Push updates (new commits added to PR automatically)
 
-4. **Merge**
+4. Merge
    - Squash and merge (one clean commit per feature)
    - Delete branch after merge
-
-5. **Deploy to dev environment**
-   - Automatic deploy on `develop` push (if CI/CD configured)
 
 ---
 
 ## Release to Production
 
-When ready for production (end of sprint):
-
 ```bash
-# Merge develop into main
 git checkout main
 git pull origin main
 git merge develop
@@ -91,7 +83,21 @@ git push origin main
 git push origin v1.0.0
 ```
 
-CI/CD automatically deploys from `main` tag.
+---
+
+## Test Policy
+
+Always run full suite after each approved fix:
+```bash
+cd server
+npx vitest run
+```
+
+Rules:
+- Do NOT use `npm test`
+- Test count must remain stable unless explicitly approved
+- No test changes used to hide regressions
+- Stop if a fix breaks unrelated flow and reassess before continuing
 
 ---
 
@@ -115,19 +121,35 @@ git push origin feature/your-feature
 ### Undo Last Commit
 ```bash
 git reset --soft HEAD~1
-# Makes last commit into unstaged changes
 ```
 
 ---
 
 ## Best Practices
 
-✅ Commit frequently with meaningful messages  
-✅ Keep branches short-lived (< 1 week)  
-✅ Always pull before pushing  
-✅ Never force push to shared branches  
-✅ Write tests for new features  
+✅ Commit frequently with meaningful messages
+✅ Keep branches short-lived (< 1 week)
+✅ Always pull before pushing
+✅ Never force push to shared branches
+✅ Write tests for new features
 ✅ Link commits to GitHub issues: `git commit -m "fix: issue #42"`
+
+---
+
+## Commit Group Strategy (UI/Patch Work)
+
+When doing UI patch or hardening work, group commits by scope:
+
+| Group | Purpose | Commit Type |
+|-------|---------|-------------|
+| UI Navigation Fixes | Expose already-built functionality | `fix(ui): ...` |
+| UI Hardening / Display Bug Fixes | Correct rendering issues | `fix(ui): ...` |
+| Workflow UI Integrity Fixes | Ensure UI reflects documented flow | `fix(onboarding): ...` |
+| Documentation Drift Cleanup | Bring docs in line with code | `docs: ...` |
+| Dead Code / Cleanup | Remove unused UI | `refactor(ui): ...` |
+| Product Scope Decision | New module or removal | `feat(admin): ...` or `refactor(admin): ...` |
+
+Do not mix product scope decisions into unrelated patch commits.
 
 ---
 

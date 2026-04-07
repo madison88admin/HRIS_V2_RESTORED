@@ -333,14 +333,14 @@ export default function Signup() {
           </div>
           <div className="w-full bg-gray-200 rounded-full h-2.5">
             <div
-              className="bg-blue-600 h-2.5 rounded-full transition-all"
+              className="bg-brand-accent h-2.5 rounded-full transition-all"
               style={{ width: `${((currentVisibleIndex + 1) / visibleSections.length) * 100}%` }}
             />
           </div>
         </div>
 
-        {submitError && <p className="mb-4 text-sm text-red-600">{submitError}</p>}
-        {submitSuccess && <p className="mb-4 text-sm text-green-700">{submitSuccess}</p>}
+        {submitError ? <p className="mb-4 text-sm text-red-600">{submitError}</p> : null}
+        {submitSuccess ? <p className="mb-4 text-sm text-green-700">{submitSuccess}</p> : null}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
           {currentSection === 0 && (
@@ -353,7 +353,7 @@ export default function Signup() {
                 />
                 <span>I agree to the terms and conditions</span>
               </label>
-              {errors.agreementAccepted && <p className="text-xs text-red-600">{errors.agreementAccepted.message}</p>}
+              {errors.agreementAccepted ? <p className="text-xs text-red-600">{errors.agreementAccepted.message}</p> : null}
             </div>
           )}
 
@@ -523,7 +523,7 @@ export default function Signup() {
                 <button
                   type="button"
                   onClick={() => append({ name: '' })}
-                  className="px-4 py-2 border border-blue-300 text-blue-700 rounded-lg"
+                  className="px-4 py-2 border border-brand-accent text-brand-accent rounded-lg"
                 >
                   Add Dependent
                 </button>
@@ -581,7 +581,7 @@ export default function Signup() {
               <button
                 type="button"
                 onClick={handleNext}
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white"
+                className="px-4 py-2 rounded-lg bg-brand-accent hover:bg-brand-primary text-white"
               >
                 Next
               </button>
@@ -591,7 +591,7 @@ export default function Signup() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white"
+                className="px-4 py-2 rounded-lg bg-brand-accent hover:bg-brand-primary disabled:bg-gray-400 text-white"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit'}
               </button>
@@ -601,7 +601,7 @@ export default function Signup() {
 
         <p className="mt-6 text-sm text-gray-600 text-center">
           Already have an account?{' '}
-          <Link to="/login" className="text-blue-600 hover:underline font-semibold">
+          <Link to="/login" className="text-brand-accent hover:text-brand-primary font-semibold">
             Login
           </Link>
         </p>
@@ -616,8 +616,8 @@ export default function Signup() {
           outline: none;
         }
         .input:focus {
-          border-color: #2563eb;
-          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+          border-color: #185FA5;
+          box-shadow: 0 0 0 2px rgba(24, 95, 165, 0.2);
         }
       `}</style>
     </div>

@@ -11,14 +11,16 @@ import {
   Select,
   FiltersBar,
   PaginationBar,
+  ConfirmDialog,
 } from '../../components/ui';
+import { Check, X } from 'lucide-react';
 
 const STATUS_STYLES = {
   'not-started': 'bg-gray-100 text-gray-700',
   'in-progress': 'bg-yellow-100 text-yellow-800',
   submitted: 'bg-blue-100 text-blue-700',
-  approved: 'bg-green-100 text-green-700',
-  rejected: 'bg-red-100 text-red-700',
+  approved: 'bg-green-100 text-success-text',
+  rejected: 'bg-red-100 text-danger-text',
 };
 
 const extractErrorMessage = (error, fallback) => {
@@ -42,6 +44,24 @@ const getApplicantName = (user) => {
   return fullName || user?.email || 'Unknown Applicant';
 };
 
+const formatReviewDateTime = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const datePart = date.toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+
+  const timePart = date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+  return `${datePart} at ${timePart}`;
+};
+
 export default function AdminPreEmployment() {
   const [records, setRecords] = useState([]);
   const [selectedRecord, setSelectedRecord] = useState(null);
@@ -54,6 +74,7 @@ export default function AdminPreEmployment() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const limit = 10;
+  const [pendingReviewAction, setPendingReviewAction] = useState(null);
 
   const fetchRecords = useCallback(async () => {
     try {
@@ -62,15 +83,13 @@ export default function AdminPreEmployment() {
       const response = await api.get('/pre-employment');
       const list = response.data?.data || [];
       setRecords(list);
-      if (list.length > 0 && !selectedRecord) {
-        setSelectedRecord(list[0]);
-      }
+      setSelectedRecord((prev) => prev ?? list[0] ?? null);
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load pre-employment records'));
     } finally {
       setIsLoading(false);
     }
-  }, [selectedRecord]);
+  }, []);
 
   useEffect(() => {
     fetchRecords();
@@ -83,6 +102,9 @@ export default function AdminPreEmployment() {
         status,
       });
       const updated = response.data?.data;
+      if (!updated?._id) {
+        throw new Error('Unexpected review response');
+      }
       setRecords((prev) =>
         prev.map((record) =>
           record._id === updated._id
@@ -103,6 +125,21 @@ export default function AdminPreEmployment() {
     } finally {
       setIsReviewing('');
     }
+  };
+
+  const openReviewConfirmation = (recordId, itemKey, status) => {
+    setPendingReviewAction({ recordId, itemKey, status });
+  };
+
+  const closeReviewConfirmation = () => {
+    setPendingReviewAction(null);
+  };
+
+  const confirmReviewAction = async () => {
+    if (!pendingReviewAction) return;
+    const { recordId, itemKey, status } = pendingReviewAction;
+    setPendingReviewAction(null);
+    await handleReview(recordId, itemKey, status);
   };
 
   const columns = useMemo(
@@ -143,7 +180,7 @@ export default function AdminPreEmployment() {
         key: 'action',
         label: 'Action',
         render: (row) => (
-          <Button size="sm" variant="secondary" onClick={() => setSelectedRecord(row)}>
+          <Button size="sm" variant="action-blue" onClick={() => setSelectedRecord(row)}>
             Open
           </Button>
         ),
@@ -191,7 +228,7 @@ export default function AdminPreEmployment() {
       />
 
       {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text text-sm">
           {error}
         </div>
       ) : null}
@@ -199,6 +236,27 @@ export default function AdminPreEmployment() {
       {toastMessage ? (
         <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage('')} />
       ) : null}
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingReviewAction)}
+        onClose={closeReviewConfirmation}
+        onConfirm={confirmReviewAction}
+        title={pendingReviewAction?.status === 'approved' ? 'Approve Document?' : 'Reject Document?'}
+        message={pendingReviewAction?.status === 'approved'
+          ? "You're about to approve this document."
+          : "You're about to reject this document."}
+        messageSecondary={pendingReviewAction?.status === 'approved'
+          ? 'Your name and timestamp will be recorded. This can be reversed by rejecting it later.'
+          : 'Your name and timestamp will be recorded. The employee will need to resubmit.'}
+        variant={pendingReviewAction?.status === 'approved' ? 'primary' : 'danger'}
+        tone={pendingReviewAction?.status === 'approved' ? 'success' : 'danger'}
+        confirmLabel={pendingReviewAction?.status === 'approved' ? 'Yes, Approve' : 'Yes, Reject'}
+        cancelLabel="Cancel"
+        confirmLeftIcon={pendingReviewAction?.status === 'approved' ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+        isLoading={pendingReviewAction
+          ? isReviewing === `${pendingReviewAction.recordId}:${pendingReviewAction.itemKey}:${pendingReviewAction.status}`
+          : false}
+      />
 
       <FiltersBar
         onReset={() => {
@@ -246,7 +304,7 @@ export default function AdminPreEmployment() {
         <Card className="border border-gray-200">
           <div className="flex items-center justify-between gap-4 flex-wrap mb-4">
             <div>
-              <h2 className="text-[14px] font-medium text-[#1a3a5c]">{getApplicantName(selectedRecord.userId)}</h2>
+              <h2 className="text-[14px] font-medium text-brand-primary">{getApplicantName(selectedRecord.userId)}</h2>
               <p className="text-[13px] text-gray-700">{selectedRecord.userId?.email || '—'}</p>
               <p className="text-[13px] text-gray-700">Position: {selectedRecord.position || '—'}</p>
             </div>
@@ -261,7 +319,7 @@ export default function AdminPreEmployment() {
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-[14px] font-medium text-[#1a3a5c]">{item.label}</h3>
+                      <h3 className="text-[14px] font-medium text-brand-primary">{item.label}</h3>
                       <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[item.status] || STATUS_STYLES.pending}`}>
                         {item.status}
                       </span>
@@ -271,6 +329,15 @@ export default function AdminPreEmployment() {
                     ) : (
                       <p className="text-[13px] text-gray-700 mt-1">No file uploaded</p>
                     )}
+                    {item.status === 'approved' && item.approvedBy && item.approvedAt ? (
+                      <p className="text-[11px] text-green-700 mt-1">
+                        Approved by {item.approvedBy} on {formatReviewDateTime(item.approvedAt)}
+                      </p>
+                    ) : item.status === 'rejected' && item.rejectedBy && item.rejectedAt ? (
+                      <p className="text-[11px] text-red-700 mt-1">
+                        Rejected by {item.rejectedBy} on {formatReviewDateTime(item.rejectedAt)}
+                      </p>
+                    ) : null}
                     {REQUIREMENT_NOTES[item.key] ? (
                       <p className="text-xs text-gray-500 mt-2">{REQUIREMENT_NOTES[item.key]}</p>
                     ) : null}
@@ -285,13 +352,13 @@ export default function AdminPreEmployment() {
                         href={item.documentUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50"
+                        className="h-7 px-3 text-xs font-semibold rounded-md border border-gray-300 inline-flex items-center justify-center text-gray-700 bg-white hover:bg-gray-50"
                       >
                         View File
                       </a>
                     ) : (
                       <span
-                        className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed"
+                        className="h-7 px-3 text-xs font-semibold rounded-md border border-gray-300 inline-flex items-center justify-center bg-white text-gray-400 cursor-not-allowed"
                         aria-disabled="true"
                       >
                         No File
@@ -300,7 +367,7 @@ export default function AdminPreEmployment() {
                     <Button
                       size="sm"
                       variant="primary"
-                      onClick={() => handleReview(selectedRecord._id, item.key, 'approved')}
+                      onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'approved')}
                       isLoading={isReviewing === `${selectedRecord._id}:${item.key}:approved`}
                       isDisabled={!item.documentUrl}
                       title={!item.documentUrl ? 'Upload required before approval' : ''}
@@ -309,9 +376,9 @@ export default function AdminPreEmployment() {
                     </Button>
                     <Button
                       size="sm"
-                      variant="danger"
-                      onClick={() => handleReview(selectedRecord._id, item.key, 'rejected')}
-                      isLoading={isReviewing === `${selectedRecord._id}:${item.key}:rejected`}
+                      variant="danger-outline"
+                      onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'rejected')}
+                      isDisabled={isReviewing.length > 0}
                     >
                       Reject
                     </Button>
