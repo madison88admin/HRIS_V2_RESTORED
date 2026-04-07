@@ -473,13 +473,21 @@ export const updateStage = async (
           }
 
           // Set employment info from job
-          const job = await Job.findById(applicant.jobId).select('title department');
+          const job = applicant.jobId
+            ? await Job.findById(applicant.jobId).select('title department')
+            : null;
           if (job) {
             // Set both root-level and nested paths for compatibility
             updates.department = job.department;
             updates.positionTitle = job.title;
             updates['employmentInfo.position'] = job.title;
             updates['employmentInfo.department'] = job.department;
+          } else {
+            logger.warn(
+              `[HIRE] Job lookup failed for applicant ${applicant._id} ` +
+              `(jobId: ${applicant.jobId ?? 'none'}). ` +
+              'department and positionTitle will NOT be stamped on user profile.'
+            );
           }
 
           const hasApprovedPreEmployment = preEmp?.overallStatus === 'approved';
@@ -516,6 +524,16 @@ export const updateStage = async (
               updates.onboardingChecklist = syncedChecklist;
               updates.onboardingStatus = getOnboardingStatusFromChecklist(syncedChecklist);
             }
+          }
+
+          // Keep pre-employment state aligned at hire time to avoid stale rejected labels.
+          if (preEmp?.overallStatus !== 'approved' && preEmp?._id) {
+            await PreEmployment.findByIdAndUpdate(preEmp._id, {
+              $set: { overallStatus: 'approved' },
+            });
+            logger.info(
+              `PreEmployment status updated to "approved" for user ${userIdForHire}`
+            );
           }
 
           // Stamp lifecycle values on hire without overwriting existing classification.

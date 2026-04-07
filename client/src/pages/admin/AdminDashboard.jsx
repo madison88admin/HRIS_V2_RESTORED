@@ -43,6 +43,22 @@ const daysUntil = (dateStr) => {
   return Math.ceil(diff / (1000 * 60 * 60 * 24));
 };
 
+const getChecklistDaysRemaining = (item) => {
+  const apiValue = Number(item?.dueInDaysRemaining);
+  if (Number.isFinite(apiValue)) return apiValue;
+
+  const dueDate = item?.dueDate || item?.deadline || null;
+  if (!dueDate) return null;
+
+  const due = new Date(dueDate);
+  if (Number.isNaN(due.getTime())) return null;
+
+  const now = new Date();
+  const dueMidnight = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+  const nowMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((dueMidnight - nowMidnight) / (1000 * 60 * 60 * 24));
+};
+
 const toNumber = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 const firstNumeric = (vals) => { for (const v of vals) { const n = toNumber(v); if (n !== null) return n; } return null; };
 const toPercent = (part, whole) => (!whole || whole <= 0 ? 0 : Math.round((part / whole) * 100));
@@ -348,15 +364,26 @@ export default function AdminDashboard() {
     _checklist: Array.isArray(e?.checklist) ? e.checklist : Array.isArray(e?.onboardingChecklist) ? e.onboardingChecklist : [],
   })), [onboardingOverview]);
 
-  const onboardingAttentionCount = normalOnboarding.reduce((count, emp) => {
+  const onboardingChecklistDueSoonCount = normalOnboarding.reduce((count, emp) => {
     const dueSoonItems = emp._checklist.filter((item) => {
       const status = String(item?.status || '').toLowerCase();
-      const dueDate = item?.dueDate || item?.deadline || null;
-      if (!dueDate || status === 'completed') return false;
-      const d = Math.ceil((new Date(dueDate) - now) / (1000 * 60 * 60 * 24));
-      return d >= 0 && d <= 3;
+      if (status === 'completed') return false;
+      const d = getChecklistDaysRemaining(item);
+      if (!Number.isFinite(d)) return false;
+      return d >= 1 && d <= 3;
     });
     return count + dueSoonItems.length;
+  }, 0);
+
+  const onboardingChecklistOverdueCount = normalOnboarding.reduce((count, emp) => {
+    const overdueItems = emp._checklist.filter((item) => {
+      const status = String(item?.status || '').toLowerCase();
+      if (status === 'completed') return false;
+      const d = getChecklistDaysRemaining(item);
+      if (!Number.isFinite(d)) return false;
+      return d <= 0;
+    });
+    return count + overdueItems.length;
   }, 0);
 
   const expired = normalTraining.filter((r) => r._expiresAt && new Date(r._expiresAt) < now).length;
@@ -368,6 +395,10 @@ export default function AdminDashboard() {
     const d = daysUntil(r._expiresAt);
     return d !== null && d >= 0 && d <= 30;
   }).length;
+  const trainingDueSoonCount = normalTraining.filter((r) => {
+    const d = daysUntil(r._expiresAt);
+    return d !== null && d >= 0 && d <= 3;
+  }).length;
 
   const preEmpPending = normalPreEmp.filter((r) => r._overallStatus !== 'approved').length;
 
@@ -378,6 +409,22 @@ export default function AdminDashboard() {
     if (!['self-rating', 'supervisor-rating'].includes(p._status)) return false;
     const d = daysUntil(p._due);
     return d !== null ? (d >= 0 && d <= 7) : true;
+  }).length;
+
+  const pendingPEDueSoonCount = normalPerf.filter((p) => {
+    const isMonthType = ['1st-month', '3rd-month', '5th-month'].includes(p._type);
+    const isActive = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
+    if (!isMonthType || !isActive) return false;
+    const d = daysUntil(p._due);
+    return d !== null && d >= 0 && d <= 3;
+  }).length;
+
+  const pendingPEOverdueCount = normalPerf.filter((p) => {
+    const isMonthType = ['1st-month', '3rd-month', '5th-month'].includes(p._type);
+    const isActive = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
+    if (!isMonthType || !isActive) return false;
+    const d = daysUntil(p._due);
+    return d !== null && d < 0;
   }).length;
 
   const pipDueCount = activePIPRows.filter((e) => {
@@ -448,9 +495,11 @@ export default function AdminDashboard() {
     { singular: 'request approval', plural: 'request approvals', count: requestsPending },
     { singular: 'draft job', plural: 'draft jobs', count: draftJobsCount },
     { singular: 'pre-employment pending', plural: 'pre-employment pending', count: preEmpPending },
-    { singular: 'training expiring soon', plural: 'training expiring soon', count: trainingExpiringSoon },
+    { singular: 'training overdue', plural: 'training overdue', count: expired },
+    { singular: 'training due soon', plural: 'training due soon', count: trainingDueSoonCount },
     { singular: 'missed interview', plural: 'missed interviews', count: missedInterviewsDerivedCount },
-    { singular: 'PE due this week', plural: 'PE due this week', count: peDueThisWeek },
+    { singular: 'PE overdue', plural: 'PE overdue', count: pendingPEOverdueCount },
+    { singular: 'PE due soon', plural: 'PE due soon', count: pendingPEDueSoonCount },
     { singular: 'PIP due', plural: 'PIP due', count: pipDueCount },
     { singular: 'survey overdue', plural: 'surveys overdue', count: surveyOverdueCount },
     { singular: 'inquiry pending', plural: 'inquiries pending', count: inquiriesPendingCount },
@@ -467,26 +516,47 @@ export default function AdminDashboard() {
       }).length,
     },
     {
-      singular: 'onboarding checklist item due soon',
-      plural: 'onboarding checklist items due soon',
-      count: onboardingAttentionCount,
+      singular: 'onboarding checklist overdue',
+      plural: 'onboarding checklist overdue',
+      count: onboardingChecklistOverdueCount,
+    },
+    {
+      singular: 'onboarding checklist due soon',
+      plural: 'onboarding checklist due soon',
+      count: onboardingChecklistDueSoonCount,
     },
   ].filter((item) => item.count > 0), [
     requestsPending,
     draftJobsCount,
     preEmpPending,
-    trainingExpiringSoon,
+    expired,
+    trainingDueSoonCount,
     missedInterviewsDerivedCount,
-    peDueThisWeek,
+    pendingPEDueSoonCount,
+    pendingPEOverdueCount,
     pipDueCount,
     surveyOverdueCount,
     inquiriesPendingCount,
     urgentAnnouncementsCount,
     offboardingActiveCount,
     normalPerf,
-    onboardingAttentionCount,
+    onboardingChecklistDueSoonCount,
+    onboardingChecklistOverdueCount,
   ]);
   const urgentTotal = urgentItems.reduce((sum, item) => sum + item.count, 0);
+
+  const dueStatusSummary = useMemo(() => {
+    const overdue = onboardingChecklistOverdueCount + expired + pendingPEOverdueCount;
+    const dueSoon = onboardingChecklistDueSoonCount + trainingDueSoonCount + pendingPEDueSoonCount;
+    return { overdue, dueSoon };
+  }, [
+    onboardingChecklistOverdueCount,
+    expired,
+    pendingPEOverdueCount,
+    onboardingChecklistDueSoonCount,
+    trainingDueSoonCount,
+    pendingPEDueSoonCount,
+  ]);
 
   const kpiRow1 = useMemo(() => [
     {
@@ -695,7 +765,11 @@ export default function AdminDashboard() {
       overdueOffboardingCount,
       preEmploymentCount,
       pendingPECount,
-      onboardingAttentionCount,
+      pendingPEDueSoonCount,
+      pendingPEOverdueCount,
+      onboardingChecklistDueSoonCount,
+      onboardingChecklistOverdueCount,
+      trainingDueSoonCount,
       leaveRequestsCount,
       draftJobsCount,
       activePipsCount: activePIPs,
@@ -707,14 +781,20 @@ export default function AdminDashboard() {
         unreadInquiries: 'From public contact form',
         overdueOffboarding: 'Clearance checklists stalled',
         preEmployment: preEmpSubtitle,
-        performanceEvaluations: `${pendingPECount} probationary evaluation${pendingPECount === 1 ? '' : 's'} pending`,
-        onboardingChecklists: 'Checklist items due soon across all employees',
+        performanceEvaluationsDueSoon: 'Probationary evaluations due within 3 days',
+        performanceEvaluationsOverdue: 'Probationary evaluations past due date',
+        onboardingChecklistsDueSoon: 'Checklist items due within 3 days',
+        onboardingChecklistsOverdue: 'Checklist items past due date',
+        trainingDueSoon: 'Certifications expiring within 3 days',
       },
     };
   }, [
     statsSafe, requestsPending, pendingRequestTypes, expired, inquiriesPendingCount,
     offboardingData, normalPreEmp, preEmpPending, activePIPs, surveyOverdueCount, draftJobsCount,
-    missedInterviewsDerivedCount, missedInterviewsRows, normalPerf, normalOnboarding, onboardingAttentionCount,
+    missedInterviewsDerivedCount, missedInterviewsRows, normalPerf,
+    pendingPEDueSoonCount, pendingPEOverdueCount,
+    onboardingChecklistDueSoonCount, onboardingChecklistOverdueCount,
+    trainingDueSoonCount,
   ]);
 
   const recentApps = statsSafe.recentApplications || [];
@@ -859,7 +939,7 @@ export default function AdminDashboard() {
       {urgentTotal > 0 ? (
         <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 text-[11px] text-warning-text">
           <span className="font-semibold">{urgentTotal} items need your attention</span>
-          <span className="ml-1">- {urgentItems.map((item) => `${item.count} ${item.count === 1 ? item.singular : item.plural}`).join(' · ')}</span>
+          <span className="ml-1">- {dueStatusSummary.overdue > 0 || dueStatusSummary.dueSoon > 0 ? `${dueStatusSummary.overdue} overdue · ${dueStatusSummary.dueSoon} due soon · ` : ''}{urgentItems.map((item) => `${item.count} ${item.count === 1 ? item.singular : item.plural}`).join(' · ')}</span>
         </div>
       ) : null}
 
@@ -1041,7 +1121,7 @@ export default function AdminDashboard() {
                       </span>
                       <span className="text-[12px] text-brand-primary font-medium truncate">{app.fullName || app.email || 'Candidate'}</span>
                     </div>
-                    <span className="text-[11px] text-gray-500 truncate">{app.appliedRole || app.role || '-'}</span>
+                    <span className="text-[11px] text-gray-500 truncate">{app.appliedRole || app.jobTitle || app.positionTitle || app.user?.positionTitle || app.role || '-'}</span>
                     <span className="text-[10px] text-gray-500">{app.createdAt ? new Date(app.createdAt).toLocaleDateString() : '-'}</span>
                     <span><StatusBadge status={app.stage || 'pending'} size="sm" /></span>
                   </div>

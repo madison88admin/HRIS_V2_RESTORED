@@ -51,6 +51,7 @@ export default function AdminList() {
     lastName: '',
     role: 'admin',
     department: '',
+    positionTitle: '',
   });
   const [formError, setFormError] = useState('');
 
@@ -60,6 +61,7 @@ export default function AdminList() {
   const [isEditSubmitting, setIsEditSubmitting] = useState(false);
   const [editRole, setEditRole] = useState('');
   const [editDept, setEditDept] = useState('');
+  const [editPositionTitle, setEditPositionTitle] = useState('');
 
   // Status Modal
   const [isStatusOpen, setIsStatusOpen] = useState(false);
@@ -96,6 +98,7 @@ export default function AdminList() {
       lastName: '',
       role: 'admin',
       department: '',
+      positionTitle: '',
     });
     setFormError('');
   };
@@ -177,6 +180,7 @@ export default function AdminList() {
         password: createForm.password,
         role: createForm.role,
         department: createForm.department,
+        positionTitle: createForm.positionTitle,
         personalInfo: {
           givenName: createForm.givenName,
           lastName: createForm.lastName,
@@ -198,6 +202,7 @@ export default function AdminList() {
     setEditAdmin(admin);
     setEditRole(admin.role);
     setEditDept(admin.department || '');
+    setEditPositionTitle(admin.positionTitle || '');
     setIsEditOpen(true);
   };
 
@@ -207,6 +212,7 @@ export default function AdminList() {
       await api.patch(`/admins/${editAdmin._id}`, {
         role: editRole,
         department: editDept,
+        positionTitle: editPositionTitle,
       });
       setIsEditOpen(false);
       await fetchAdmins();
@@ -287,6 +293,13 @@ export default function AdminList() {
       label: 'Department',
       render: (row) => (
         <span className="text-sm text-gray-700">{row.department || '-'}</span>
+      ),
+    },
+    {
+      key: 'positionTitle',
+      label: 'Position',
+      render: (row) => (
+        <span className="text-sm text-gray-700">{row.positionTitle || '-'}</span>
       ),
     },
     {
@@ -491,6 +504,15 @@ export default function AdminList() {
             />
           </div>
 
+          <input
+            placeholder="Position Title (optional)"
+            value={createForm.positionTitle}
+            onChange={(e) =>
+              setCreateForm({ ...createForm, positionTitle: e.target.value })
+            }
+            className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+          />
+
           <div className="grid grid-cols-2 gap-3">
             <input
               type="password"
@@ -584,6 +606,17 @@ export default function AdminList() {
                   value={editDept}
                   onChange={(e) => setEditDept(e.target.value)}
                   placeholder="Department"
+                  className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 uppercase tracking-wide mb-1 block">
+                  Position Title
+                </label>
+                <input
+                  value={editPositionTitle}
+                  onChange={(e) => setEditPositionTitle(e.target.value)}
+                  placeholder="Position Title"
                   className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                 />
               </div>

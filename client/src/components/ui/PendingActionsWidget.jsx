@@ -50,6 +50,12 @@ export const ICON_PATHS = {
 
 export function ActionItemRow({ item, tier }) {
   const countClass = tier === 1 ? 'text-red-600' : 'text-amber-600';
+  const urgencyBadge = item.urgency === 'overdue'
+    ? { label: 'Overdue', className: 'bg-red-100 text-red-700 border-red-200' }
+    : item.urgency === 'due-soon'
+      ? { label: 'Due Soon', className: 'bg-amber-100 text-amber-700 border-amber-200' }
+      : null;
+
   return (
     <Link
       to={item.href}
@@ -72,7 +78,14 @@ export function ActionItemRow({ item, tier }) {
         </svg>
       </div>
       <span className="flex-1 min-w-0">
-        <p className="text-[12px] font-medium text-brand-primary truncate">{item.label}</p>
+        <span className="flex items-center gap-1.5 min-w-0">
+          <p className="text-[12px] font-medium text-brand-primary truncate">{item.label}</p>
+          {urgencyBadge ? (
+            <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[9px] font-semibold uppercase tracking-wide ${urgencyBadge.className}`}>
+              {urgencyBadge.label}
+            </span>
+          ) : null}
+        </span>
         <p className="text-[10px] text-gray-500 truncate">{item.subtitle}</p>
       </span>
       <span className={`text-[14px] font-bold flex-shrink-0 ${countClass}`}>{item.count}</span>
@@ -90,16 +103,19 @@ export function PendingActionsCard({ data, isLoading }) {
   }
 
   const hasTier1Items =
-    data.pendingRequestsCount > 0 ||
     data.expiredTrainingsCount > 0 ||
-    data.missedInterviewsCount > 0;
+    data.missedInterviewsCount > 0 ||
+    data.onboardingChecklistOverdueCount > 0 ||
+    data.pendingPEOverdueCount > 0;
 
   const hasTier2Items =
     data.unreadInquiriesCount > 0 ||
     data.overdueOffboardingCount > 0 ||
     data.preEmploymentCount > 0 ||
-    data.onboardingAttentionCount > 0 ||
-    data.pendingPECount > 0 ||
+    data.pendingRequestsCount > 0 ||
+    data.trainingDueSoonCount > 0 ||
+    data.onboardingChecklistDueSoonCount > 0 ||
+    data.pendingPEDueSoonCount > 0 ||
     data.onboardingChecklistCount > 0;
 
   const tier3Items = [
@@ -119,16 +135,6 @@ export function PendingActionsCard({ data, isLoading }) {
 
   const tier1Items = [
     {
-      key: 'pendingRequests',
-      label: 'Pending Requests',
-      subtitle: data.subtitles.pendingRequests,
-      count: data.pendingRequestsCount,
-      href: '/admin/requests',
-      iconBg: 'bg-red-50',
-      iconStroke: '#a32d2d',
-      icon: 'requests',
-    },
-    {
       key: 'expiredTrainings',
       label: 'Expired Trainings',
       subtitle: data.subtitles.expiredTrainings,
@@ -137,6 +143,7 @@ export function PendingActionsCard({ data, isLoading }) {
       iconBg: 'bg-red-50',
       iconStroke: '#a32d2d',
       icon: 'training',
+      urgency: 'overdue',
     },
     {
       key: 'missedInterviews',
@@ -148,9 +155,41 @@ export function PendingActionsCard({ data, isLoading }) {
       iconStroke: '#a32d2d',
       icon: 'interviews',
     },
+    {
+      key: 'onboardingChecklistOverdue',
+      label: 'Overdue Checklists',
+      subtitle: 'Checklist items past due date',
+      count: data.onboardingChecklistOverdueCount,
+      href: '/admin/onboarding',
+      iconBg: 'bg-red-50',
+      iconStroke: '#a32d2d',
+      icon: 'onboarding',
+      urgency: 'overdue',
+    },
+    {
+      key: 'performanceEvaluationsOverdue',
+      label: 'Performance Evaluations',
+      subtitle: data.subtitles.performanceEvaluationsOverdue,
+      count: data.pendingPEOverdueCount,
+      href: '/admin/performance',
+      iconBg: 'bg-red-50',
+      iconStroke: '#a32d2d',
+      icon: 'training',
+      urgency: 'overdue',
+    },
   ];
 
   const tier2Items = [
+    {
+      key: 'pendingRequests',
+      label: 'Pending Requests',
+      subtitle: data.subtitles.pendingRequests,
+      count: data.pendingRequestsCount,
+      href: '/admin/requests',
+      iconBg: 'bg-amber-50',
+      iconStroke: '#854f0b',
+      icon: 'requests',
+    },
     {
       key: 'unreadInquiries',
       label: 'Unread Inquiries',
@@ -182,34 +221,37 @@ export function PendingActionsCard({ data, isLoading }) {
       icon: 'preEmployment',
     },
     {
-      key: 'onboardingChecklist',
-      label: 'Onboarding Checklist',
-      subtitle: data.subtitles.onboardingChecklist,
-      count: data.onboardingChecklistCount,
-      href: '/admin/onboarding',
+      key: 'trainingDueSoon',
+      label: 'Training Expirations',
+      subtitle: data.subtitles.trainingDueSoon,
+      count: data.trainingDueSoonCount,
+      href: '/admin/training',
       iconBg: 'bg-amber-50',
       iconStroke: '#854f0b',
-      icon: 'onboarding',
+      icon: 'training',
+      urgency: 'due-soon',
     },
     {
-      key: 'onboardingChecklists',
+      key: 'onboardingChecklistsDueSoon',
       label: 'Onboarding Checklists',
-      subtitle: 'Checklist items due soon',
-      count: data.onboardingAttentionCount,
+      subtitle: data.subtitles.onboardingChecklistsDueSoon,
+      count: data.onboardingChecklistDueSoonCount,
       href: '/admin/onboarding',
       iconBg: 'bg-amber-50',
       iconStroke: '#854f0b',
       icon: 'onboarding',
+      urgency: 'due-soon',
     },
     {
-      key: 'performanceEvaluations',
+      key: 'performanceEvaluationsDueSoon',
       label: 'Performance Evaluations',
-      subtitle: 'Probationary evaluation pending',
-      count: data.pendingPECount,
+      subtitle: data.subtitles.performanceEvaluationsDueSoon,
+      count: data.pendingPEDueSoonCount,
       href: '/admin/performance',
       iconBg: 'bg-amber-50',
       iconStroke: '#854f0b',
       icon: 'training',
+      urgency: 'due-soon',
     },
   ];
 

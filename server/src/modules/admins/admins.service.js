@@ -96,6 +96,7 @@ export const createAdmin = async (data = {}) => {
       password: data.password,
       role: data.role,
       department: data.department || '',
+      positionTitle: data.positionTitle || '',
       personalInfo: {
         givenName: data.personalInfo.givenName || '',
         lastName: data.personalInfo.lastName || '',
@@ -117,19 +118,22 @@ export const createAdmin = async (data = {}) => {
 };
 
 /**
- * Update admin account (role and department only)
+ * Update admin account (role, department, positionTitle)
  */
 export const updateAdmin = async (id, data = {}) => {
   try {
     const allowed = {};
 
-    // Only allow role and department updates
+    // Only allow role, department, and positionTitle updates
     // And only for non-super-admin accounts
     if (data.role && ['admin', 'hr'].includes(data.role)) {
       allowed.role = data.role;
     }
     if (typeof data.department === 'string') {
       allowed.department = data.department;
+    }
+    if (typeof data.positionTitle === 'string') {
+      allowed.positionTitle = data.positionTitle;
     }
 
     // Update only admin/hr users (not super-admin)

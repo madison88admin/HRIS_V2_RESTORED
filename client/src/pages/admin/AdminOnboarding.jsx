@@ -117,16 +117,16 @@ export default function AdminOnboarding() {
   }, []);
 
   const getChecklistDaysRemaining = (item) => {
+    if (Number.isFinite(item?.dueInDaysRemaining)) {
+      return item.dueInDaysRemaining;
+    }
+
     if (item?.dueDate) {
       const dueTimestamp = getDateOnlyTimestamp(item.dueDate);
       const todayTimestamp = getDateOnlyTimestamp(now);
       if (dueTimestamp !== null && todayTimestamp !== null) {
         return Math.round((dueTimestamp - todayTimestamp) / DAY_MS);
       }
-    }
-
-    if (Number.isFinite(item?.dueInDaysRemaining)) {
-      return item.dueInDaysRemaining;
     }
 
     return null;
@@ -151,16 +151,41 @@ export default function AdminOnboarding() {
     return `${Math.abs(dueDaysRemaining)} day(s) overdue`;
   };
 
-  const attentionItems = useMemo(
-    () => rows.filter((row) => Array.isArray(row.checklist) && row.checklist.some((item) => {
-      if (item.key !== 'document-requirements') return false;
-      if (item.status === 'completed') return false;
-      const dueDaysRemaining = getChecklistDaysRemaining(item);
-      if (!Number.isFinite(dueDaysRemaining)) return false;
-      return dueDaysRemaining >= 0 && dueDaysRemaining <= 3;
-    })),
-    [rows, now]
-  );
+  const attentionBreakdown = useMemo(() => {
+    let overdue = 0;
+    let dueSoon = 0;
+
+    rows.forEach((row) => {
+      const checklist = Array.isArray(row?.checklist) ? row.checklist : [];
+      checklist.forEach((item) => {
+        const normalizedStatus = String(item?.status || '').toLowerCase();
+        if (normalizedStatus === 'completed' || normalizedStatus === 'done') return;
+
+        const dueDaysRemaining = getChecklistDaysRemaining(item);
+        if (!Number.isFinite(dueDaysRemaining) || dueDaysRemaining > 3) return;
+
+        if (dueDaysRemaining <= 0) overdue += 1;
+        else dueSoon += 1;
+      });
+    });
+
+    return {
+      overdue,
+      dueSoon,
+      total: overdue + dueSoon,
+    };
+  }, [rows, now]);
+
+  const attentionSummaryText = useMemo(() => {
+    const parts = [];
+    if (attentionBreakdown.overdue > 0) {
+      parts.push(`${attentionBreakdown.overdue} overdue`);
+    }
+    if (attentionBreakdown.dueSoon > 0) {
+      parts.push(`${attentionBreakdown.dueSoon} due soon`);
+    }
+    return parts.join(' · ');
+  }, [attentionBreakdown]);
   const showOnboardingAttentionBanner = /^\/admin\/onboarding(?:\/|$)/.test(location.pathname);
 
   const buildParams = () => ({
@@ -298,11 +323,11 @@ export default function AdminOnboarding() {
         subtitle="Monitor new hire onboarding status and checklist completion"
         compact
       />
-      {showOnboardingAttentionBanner && attentionItems.length > 0 ? (
+      {showOnboardingAttentionBanner && attentionBreakdown.total > 0 ? (
         <div className="rounded-full border border-warning-border bg-warning-bg px-3 py-2 text-[11px] leading-4 text-warning-text flex items-center gap-2 overflow-hidden">
-          <span className="font-semibold whitespace-nowrap">{attentionItems.length} item{attentionItems.length === 1 ? '' : 's'} need{attentionItems.length === 1 ? 's' : ''} your attention</span>
+          <span className="font-semibold whitespace-nowrap">{attentionBreakdown.total} item{attentionBreakdown.total === 1 ? '' : 's'} need{attentionBreakdown.total === 1 ? 's' : ''} your attention</span>
           <span>-</span>
-          <span className="truncate">{attentionItems.length} Document Requirements Checklist {attentionItems.length === 1 ? 'is' : 'are'} due soon and ready for HR to mark done.</span>
+          <span className="truncate">{attentionSummaryText} - {attentionBreakdown.total} checklist item{attentionBreakdown.total === 1 ? '' : 's'} need attention.</span>
         </div>
       ) : null}
       {error ? (
@@ -610,16 +635,24 @@ export default function AdminOnboarding() {
                             <div key={item.key} className="border border-gray-200 rounded-md p-3">
                               {(() => {
                                 const dueDaysRemaining = getChecklistDaysRemaining(item);
+                                const isOverdue = item.status !== 'completed'
+                                  && Number.isFinite(dueDaysRemaining)
+                                  && dueDaysRemaining <= 0;
                                 const isDueSoon = item.status !== 'completed'
                                   && Number.isFinite(dueDaysRemaining)
-                                  && dueDaysRemaining >= 0
+                                  && dueDaysRemaining >= 1
                                   && dueDaysRemaining <= 3;
-                                const isReadyForHR = item.ownerRole === 'hr' && isDueSoon;
+                                const isReadyForHR = item.ownerRole === 'hr' && (isDueSoon || isOverdue);
 
                                 return (
                                   <div className="flex items-center justify-between">
                                     <p className="text-[13px] font-medium text-gray-900">{item.title}</p>
                                     <div className="flex items-center gap-2">
+                                      {isOverdue ? (
+                                        <span className="inline-block px-2 py-1 rounded text-[10px] font-medium bg-red-100 text-red-800">
+                                          Overdue
+                                        </span>
+                                      ) : null}
                                       {isDueSoon ? (
                                         <span className="inline-block px-2 py-1 rounded text-[10px] font-medium bg-amber-100 text-amber-800">
                                           Due Soon
