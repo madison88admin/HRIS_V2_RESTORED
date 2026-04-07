@@ -13,6 +13,77 @@ import {
   FiltersBar,
   PaginationBar,
 } from '../../components/ui';
+import {
+  Mail,
+  Phone,
+  MapPin,
+  Calendar,
+  Edit2,
+  LinkIcon,
+  CheckCircle,
+  AlertCircle,
+} from 'lucide-react';
+
+// Avatar component for applicant names
+const Avatar = ({ name, size = 40 }) => {
+  const getInitials = (n) => {
+    if (!n) return '?';
+    const parts = n.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0][0]?.toUpperCase() || '?';
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
+
+  const COLORS = ['#185FA5', '#4F46E5', '#0891B2', '#059669', '#D97706', '#DC2626', '#7C3AED', '#DB2777'];
+  let hash = 0;
+  for (let i = 0; i < (name || '').length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  const bg = COLORS[Math.abs(hash) % COLORS.length];
+
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: '50%',
+      background: bg, color: '#fff',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontWeight: 700, fontSize: size * 0.35, flexShrink: 0,
+    }}>
+      {getInitials(name)}
+    </div>
+  );
+};
+
+const getApplicantDisplayName = (applicant) => {
+  const candidates = [
+    applicant?.fullName,
+    applicant?.name,
+    applicant?.user?.fullName,
+  ].filter((value) => typeof value === 'string' && value.trim());
+
+  const realName = candidates.find((value) => !value.includes('@'));
+  if (realName) return realName;
+
+  if (typeof applicant?.email === 'string' && applicant.email.includes('@')) {
+    return applicant.email.split('@')[0].replace(/[._-]+/g, ' ');
+  }
+
+  return 'Applicant';
+};
+
+// Sort helper
+const sortApplicants = (list, sort) => {
+  const arr = [...list];
+  const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
+  switch (sort) {
+    case 'oldest':
+      return arr.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    case 'name_asc':
+      return arr.sort((a, b) => (a.fullName || '').localeCompare(b.fullName || ''));
+    case 'name_desc':
+      return arr.sort((a, b) => (b.fullName || '').localeCompare(a.fullName || ''));
+    case 'stage':
+      return arr.sort((a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage));
+    default:
+      return arr.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+};
 
 // Stage definitions
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
@@ -51,6 +122,7 @@ export default function Applicants() {
   const [filterStage, setFilterStage] = useState('all');
   const [filterJobId, setFilterJobId] = useState('all');
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
   const [jobs, setJobs] = useState([]);
 
   // Pagination
@@ -60,6 +132,7 @@ export default function Applicants() {
   // Detail Modal
   const [selectedApplicant, setSelectedApplicant] = useState(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [activeDetailTab, setActiveDetailTab] = useState('timeline');
 
   // Stage Update Modal
   const [isStageModalOpen, setIsStageModalOpen] = useState(false);
@@ -133,7 +206,15 @@ export default function Applicants() {
   // Handlers
   const openDetail = (applicant) => {
     setSelectedApplicant(applicant);
+    setActiveDetailTab('timeline');
     setIsDetailOpen(true);
+  };
+
+  const openRejectModal = (applicant) => {
+    setStagingApplicant(applicant);
+    setNewStage('rejected');
+    setStageNote('');
+    setIsStageModalOpen(true);
   };
 
   const openStageModal = (applicant) => {
@@ -309,9 +390,12 @@ export default function Applicants() {
       key: 'applicant',
       label: 'Applicant',
       render: (row) => (
-        <div>
-          <div className="font-medium text-gray-900">{row.fullName}</div>
-          <div className="text-xs text-gray-400">{row.email}</div>
+        <div className="flex items-center gap-3">
+          <Avatar name={row.fullName} size={36} />
+          <div>
+            <div className="font-medium text-gray-900">{row.fullName}</div>
+            <div className="text-xs text-gray-400">{row.email}</div>
+          </div>
         </div>
       ),
     },
@@ -413,6 +497,7 @@ export default function Applicants() {
           setSearch('');
           setFilterStage('all');
           setFilterJobId('all');
+          setSortBy('newest');
           setPage(1);
         }}
       >
@@ -462,11 +547,27 @@ export default function Applicants() {
             ]}
           />
         </div>
+
+        <div className="min-w-[180px]">
+          <Select
+            label=""
+            name="sortBy"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            options={[
+              { value: 'newest', label: 'Newest First' },
+              { value: 'oldest', label: 'Oldest First' },
+              { value: 'name_asc', label: 'Name A → Z' },
+              { value: 'name_desc', label: 'Name Z → A' },
+              { value: 'stage', label: 'By Stage' },
+            ]}
+          />
+        </div>
       </FiltersBar>
 
       {/* APPLICANTS TABLE */}
       <Table
-        data={applicants}
+        data={sortApplicants(applicants, sortBy)}
         columns={columns}
         isLoading={isLoading}
         emptyMessage="No applicants found."
@@ -492,175 +593,206 @@ export default function Applicants() {
       <Modal
         isOpen={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}
-        title="Applicant Details"
-        size="lg"
+        title=""
+        size="2xl"
       >
         {selectedApplicant && (
-          <div className="space-y-4">
-            {/* APPLICANT INFO */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wide">
-                  Name
-                </p>
-                <p className="text-sm font-medium text-gray-900">
-                  {selectedApplicant.fullName}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wide">
-                  Email
-                </p>
-                <p className="text-sm font-medium text-gray-900">
-                  {selectedApplicant.email}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wide">
-                  Phone
-                </p>
-                <p className="text-sm font-medium text-gray-900">
-                  {selectedApplicant.phone || '—'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wide">
-                  Applied
-                </p>
-                <p className="text-sm font-medium text-gray-900">
-                  {new Date(selectedApplicant.createdAt).toLocaleDateString()}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wide">
-                  Job
-                </p>
-                <p className="text-sm font-medium text-gray-900">
-                  {selectedApplicant.jobId?.title || '—'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wide">
-                  Department
-                </p>
-                <p className="text-sm font-medium text-gray-900">
-                  {selectedApplicant.jobId?.department || '—'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wide">
-                  Current Stage
-                </p>
-                <StatusBadge status={selectedApplicant.stage} />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wide">
-                  Resume
-                </p>
-                {selectedApplicant.resumeUrl ? (
-                  <a
-                    href={selectedApplicant.resumeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-brand-accent underline text-sm"
-                  >
-                    View Resume
-                  </a>
-                ) : (
-                  <p className="text-sm text-gray-400">Not uploaded</p>
-                )}
-              </div>
-            </div>
-
-            {/* STAGE HISTORY */}
-            <div className="mt-4">
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">
-                Stage History
-              </h4>
-              {selectedApplicant.stageHistory?.length > 0 ? (
-                <div className="space-y-2 max-h-40 overflow-y-auto">
-                  {selectedApplicant.stageHistory.map((h, i) => (
-                    <div
-                      key={i}
-                      className="flex justify-between text-xs text-gray-600 bg-gray-50 rounded px-3 py-2"
-                    >
-                      <span className="font-medium capitalize">{h.stage}</span>
-                      <span>{h.notes || '—'}</span>
-                      <span className="text-gray-400">
-                        {new Date(h.changedAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  ))}
+          <div className="flex h-[min(72vh,700px)] -mx-5 -my-5 overflow-hidden">
+            <div className="w-76 flex-shrink-0 flex flex-col bg-info-bg border-r border-info-border p-6">
+              <div className="flex flex-col items-center text-center gap-3 flex-1 min-w-0">
+                <Avatar name={selectedApplicant.fullName} size={76} />
+                <h3 className="text-2xl font-semibold text-brand-primary text-center leading-tight break-words w-full">
+                  {getApplicantDisplayName(selectedApplicant)}
+                </h3>
+                <div className="flex flex-col items-center gap-2 w-full">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-bg border border-success-border text-success-text font-medium text-xs">
+                    <CheckCircle size={12} />
+                    Qualified Candidate
+                  </span>
+                  <StatusBadge status={selectedApplicant.stage} />
                 </div>
-              ) : (
-                <p className="text-xs text-gray-400">No stage history yet.</p>
-              )}
-            </div>
 
-            {/* NOTES */}
-            <div className="mt-4">
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">
-                Notes ({selectedApplicant.notes?.length || 0})
-              </h4>
-              {selectedApplicant.notes?.length > 0 ? (
-                <div className="space-y-2 max-h-40 overflow-y-auto">
-                  {selectedApplicant.notes.map((n, i) => (
-                    <div
-                      key={i}
-                      className="text-xs text-gray-600 bg-yellow-50 border border-yellow-100 rounded px-3 py-2"
-                    >
-                      <p>{n.text}</p>
-                      <p className="text-gray-400 mt-1">
-                        {new Date(n.createdAt).toLocaleDateString()}
-                      </p>
-                    </div>
-                  ))}
+                <div className="space-y-3 w-full px-1">
+                  <div className="flex items-start gap-3 text-brand-primary w-full">
+                    <Mail size={16} className="mt-0.5 flex-shrink-0" />
+                    <span className="text-[11px] font-medium leading-tight whitespace-nowrap w-full overflow-visible">{selectedApplicant.email}</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-brand-primary w-full">
+                    <Phone size={16} className="flex-shrink-0" />
+                    <span className="text-xs font-medium">{selectedApplicant.phone || '—'}</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-brand-primary w-full">
+                    <MapPin size={16} className="flex-shrink-0" />
+                    <span className="text-xs font-medium">{selectedApplicant.location || '—'}</span>
+                  </div>
                 </div>
-              ) : (
-                <p className="text-xs text-gray-400">No notes added yet.</p>
-              )}
-            </div>
 
-            {/* ACTIONS */}
-            <div className="flex gap-2 mt-4 justify-end">
-              {(selectedApplicant?.stage === 'offer' ||
-                selectedApplicant?.stage === 'hired') ? (
-                <button
+                <div className="bg-white p-5 rounded-lg border border-info-border space-y-3.5 shadow-card w-full">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-primary">Application Details</p>
+                  <div className="space-y-3 border-t border-info-bg pt-3">
+                    <div className="flex justify-between items-center gap-4">
+                      <span className="text-xs text-gray-600 font-medium">Applied</span>
+                      <span className="text-xs font-semibold text-brand-primary text-right">{new Date(selectedApplicant.createdAt).toLocaleDateString()}</span>
+                    </div>
+                    <div className="flex justify-between items-center gap-4">
+                      <span className="text-xs text-gray-600 font-medium">Department</span>
+                      <span className="text-xs font-semibold text-brand-primary text-right">{selectedApplicant.jobId?.department || '—'}</span>
+                    </div>
+                    <div className="flex justify-between items-center gap-4">
+                      <span className="text-xs text-gray-600 font-medium">Manager</span>
+                      <span className="text-xs font-semibold text-brand-primary text-right">{selectedApplicant.jobId?.hiringManager || '—'}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-auto pt-4 w-full">
+                <Button
                   onClick={handleDownloadOfferLetter}
-                  className="inline-flex items-center gap-2 h-[32px] px-4 bg-brand-accent text-white rounded-md text-[12px] font-medium hover:bg-brand-primary"
+                  variant="primary"
+                  size="md"
+                  className="w-full"
                 >
                   ↓ Offer Letter
-                </button>
-              ) : null}
-              {isTerminalStage(selectedApplicant?.stage) ? null : (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setIsDetailOpen(false);
-                    openStageModal(selectedApplicant);
-                  }}
-                >
-                  Update Stage
                 </Button>
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setIsDetailOpen(false);
-                  openNoteModal(selectedApplicant);
-                }}
-              >
-                Add Note
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setIsDetailOpen(false)}
-              >
-                Close
-              </Button>
+              </div>
+            </div>
+
+            <div className="flex-1 flex flex-col bg-gray-50 min-w-0">
+              <div className="px-8 py-5 border-b border-gray-200 flex justify-between items-center bg-white">
+                <div className="flex space-x-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab('timeline')}
+                    className={`px-4 py-2 text-xs font-semibold rounded-md shadow-sm transition-colors ${activeDetailTab === 'timeline' ? 'bg-brand-accent text-white' : 'text-gray-700 hover:bg-gray-100'}`}
+                  >
+                    Timeline
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab('documents')}
+                    className={`px-4 py-2 text-xs font-semibold rounded-md transition-colors ${activeDetailTab === 'documents' ? 'bg-brand-accent text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                  >
+                    Documents
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab('notes')}
+                    className={`px-4 py-2 text-xs font-semibold rounded-md transition-colors ${activeDetailTab === 'notes' ? 'bg-brand-accent text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                  >
+                    Notes ({selectedApplicant.notes?.length || 0})
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 p-8 overflow-y-auto">
+                {activeDetailTab === 'timeline' ? (
+                  <>
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-brand-primary mb-6">Stage History</h4>
+                    {selectedApplicant.stageHistory && selectedApplicant.stageHistory.length > 0 ? (
+                      <div className="space-y-0 relative">
+                        <div className="absolute left-3 top-8 bottom-0 w-0.5 bg-gradient-to-b from-brand-accent via-blue-300 to-gray-200"></div>
+                        {selectedApplicant.stageHistory.map((h, i) => (
+                          <div key={i} className="relative pl-14 pb-6 last:pb-0">
+                            <div className="absolute left-0 top-0.5 w-7 h-7 rounded-full bg-brand-accent flex items-center justify-center z-10 border-4 border-white shadow-md">
+                              <CheckCircle size={14} className="text-white" />
+                            </div>
+                            <div className="bg-white border border-gray-200 rounded-lg p-4 hover:border-brand-accent hover:shadow-card transition-all">
+                              <div className="flex justify-between items-start gap-3">
+                                <div className="flex-1">
+                                  <h5 className="text-sm font-semibold text-brand-primary capitalize">{h.stage}</h5>
+                                  {h.notes && (
+                                    <p className="text-xs text-gray-600 mt-1.5">{h.notes}</p>
+                                  )}
+                                </div>
+                                <span className="text-xs font-medium text-gray-500 whitespace-nowrap">{new Date(h.changedAt).toLocaleDateString()}</span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-gray-600">No stage history yet.</p>
+                    )}
+                  </>
+                ) : activeDetailTab === 'documents' ? (
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-brand-primary">Documents</h4>
+                    {selectedApplicant.resumeUrl ? (
+                      <a
+                        href={selectedApplicant.resumeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 text-sm font-medium text-brand-accent hover:underline"
+                      >
+                        View Resume
+                      </a>
+                    ) : (
+                      <p className="text-sm text-gray-600">No documents available.</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-brand-primary">Notes</h4>
+                    {selectedApplicant.notes?.length > 0 ? (
+                      <div className="space-y-3">
+                        {selectedApplicant.notes.map((note, index) => (
+                          <div key={index} className="rounded-lg border border-gray-200 bg-white p-4">
+                            <p className="text-sm text-gray-700">{note.text}</p>
+                            <p className="mt-2 text-[11px] text-gray-500">{new Date(note.createdAt).toLocaleDateString()}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-gray-600">No notes added yet.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-8 py-6 bg-white border-t border-gray-200 space-y-4">
+                <h5 className="text-xs font-semibold uppercase tracking-wider text-brand-primary">Quick Actions</h5>
+                <div className="grid grid-cols-2 gap-3">
+                  <Button
+                    onClick={() => { setIsDetailOpen(false); openStageModal(selectedApplicant); }}
+                    variant="action-blue"
+                    size="sm"
+                    leftIcon={<Calendar size={14} />}
+                    className="w-full justify-center"
+                  >
+                    Schedule
+                  </Button>
+                  <Button
+                    onClick={() => { setIsDetailOpen(false); openNoteModal(selectedApplicant); }}
+                    variant="action-blue"
+                    size="sm"
+                    leftIcon={<Edit2 size={14} />}
+                    className="w-full justify-center"
+                  >
+                    Add Review
+                  </Button>
+                  <Button
+                    variant="action-blue"
+                    size="sm"
+                    leftIcon={<LinkIcon size={14} />}
+                    className="w-full justify-center"
+                  >
+                    Refer
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setIsDetailOpen(false);
+                      openRejectModal(selectedApplicant);
+                    }}
+                    variant="danger-outline"
+                    size="sm"
+                    leftIcon={<AlertCircle size={14} />}
+                    className="w-full justify-center"
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
         )}

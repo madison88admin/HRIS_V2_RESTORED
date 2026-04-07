@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../lib/api';
 import { LoadingSpinner, StatusBadge, Card, NotificationBell } from '../../components/ui';
 import { useAuthStore } from '../../store/authStore';
-import { ICON_PATHS, ActionItemRow, PendingActionsCard } from '../../components/ui/PendingActionsWidget';
+import { ActionItemRow, PendingActionsCard } from '../../components/ui/PendingActionsWidget';
 
 // Constants 
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
