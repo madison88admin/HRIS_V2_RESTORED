@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Briefcase,
   Users,
+  Mail,
   MessageSquare,
   GitBranch,
   Calendar,
@@ -126,7 +127,7 @@ export default function AdminLayout() {
   const workplaceSupportItems = [
     { path: '/admin/announcements', label: 'Announcements', icon: Bell },
     { path: '/admin/requests', label: 'Requests', icon: MessageSquare },
-    { path: '/admin/inquiries', label: 'Inquiries', icon: MessageSquare },
+    { path: '/admin/inquiries', label: 'Inquiries', icon: Mail },
     { path: '/admin/offboarding', label: 'Offboarding', icon: LogOut },
     { path: '/admin/reports', label: 'Reports', icon: BarChart3 },
   ];

@@ -506,12 +506,12 @@ export default function Employees() {
                           View
                         </Button>
                         {emp.status !== 'terminated' ? (
-                          <Button size="sm" variant="secondary" onClick={() => openStatusModal(emp)}>
+                          <Button size="sm" variant={emp.status === 'active' ? 'danger-outline' : 'action-blue'} onClick={() => openStatusModal(emp)}>
                             {emp.status === 'active' ? 'Deactivate' : emp.status === 'on-leave' ? 'Return' : 'Activate'}
                           </Button>
                         ) : null}
                         {emp.status === 'active' ? (
-                          <Button size="sm" variant="danger" onClick={() => openTerminateModal(emp)}>
+                          <Button size="sm" variant="pdf" onClick={() => openTerminateModal(emp)}>
                             Terminate
                           </Button>
                         ) : null}

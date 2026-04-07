@@ -473,17 +473,17 @@ export default function AdminPerformance() {
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
-                variant="secondary"
+                variant="action-amber"
                 onClick={() => openReminderConfirm(row, 'employee')}
               >
                 Remind Employee
               </Button>
-              <Button size="sm" variant="secondary" onClick={openDetail}>
+              <Button size="sm" variant="ghost" onClick={openDetail}>
                 View
               </Button>
               <Button
                 size="sm"
-                variant="secondary"
+                variant="pdf"
                 onClick={() => handleDownloadPDF(row._id)}
               >
                 <Download size={12} />
@@ -503,12 +503,12 @@ export default function AdminPerformance() {
               >
                 Remind Supervisor
               </Button>
-              <Button size="sm" variant="secondary" onClick={openDetail}>
+              <Button size="sm" variant="ghost" onClick={openDetail}>
                 View
               </Button>
               <Button
                 size="sm"
-                variant="secondary"
+                variant="pdf"
                 onClick={() => handleDownloadPDF(row._id)}
               >
                 <Download size={12} />
@@ -521,12 +521,12 @@ export default function AdminPerformance() {
         if (isCompletedOrPassed) {
           return (
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="secondary" onClick={openDetail}>
+              <Button size="sm" variant="ghost" onClick={openDetail}>
                 View
               </Button>
               <Button
                 size="sm"
-                variant="secondary"
+                variant="pdf"
                 onClick={() => handleDownloadPDF(row._id)}
               >
                 <Download size={12} />
@@ -538,12 +538,12 @@ export default function AdminPerformance() {
 
         return (
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={openDetail}>
+            <Button size="sm" variant="ghost" onClick={openDetail}>
               View
             </Button>
             <Button
               size="sm"
-              variant="secondary"
+              variant="pdf"
               onClick={() => handleDownloadPDF(row._id)}
             >
               <Download size={12} />

@@ -24,7 +24,7 @@ export default function FiltersBar({
       ))}
       {children}
       {onReset && (
-        <Button variant="ghost" size="sm" onClick={onReset}>
+        <Button variant="ghost" size="sm" className="px-0 shadow-none text-gray-500 hover:text-gray-700" onClick={onReset}>
           Reset
         </Button>
       )}

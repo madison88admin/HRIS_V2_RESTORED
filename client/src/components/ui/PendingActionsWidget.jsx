@@ -1,55 +1,31 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import {
+  BookOpen,
+  Calendar,
+  ClipboardCheck,
+  FileCheck,
+  LogOut,
+  Mail,
+  MessageSquare,
+  TrendingUp,
+} from 'lucide-react';
 import LoadingSpinner from './LoadingSpinner';
 
-export const ICON_PATHS = {
-  requests: (
-    <>
-      <path d="M4 2h8a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V3a1 1 0 011-1z" />
-      <path d="M6 7h4M6 10h2" />
-    </>
-  ),
-  training: (
-    <>
-      <rect x="2" y="3" width="12" height="9" rx="1" />
-      <path d="M6 12v2M10 12v2M4 12h8" />
-    </>
-  ),
-  interviews: (
-    <>
-      <rect x="2" y="3" width="12" height="11" rx="1" />
-      <path d="M2 7h12M6 2v2M10 2v2M6 10l4 0M8 9v2" />
-    </>
-  ),
-  inquiries: (
-    <>
-      <rect x="2" y="4" width="12" height="9" rx="1" />
-      <path d="M2 4l6 5 6-5" />
-    </>
-  ),
-  offboarding: (
-    <>
-      <circle cx="7" cy="5" r="3" />
-      <path d="M2 14c0-3 2-5 5-5M11 10l3 2-3 2M11 12h4" />
-    </>
-  ),
-  preEmployment: (
-    <>
-      <rect x="3" y="2" width="10" height="13" rx="1" />
-      <path d="M6 2h4v2H6zM6 8h4M6 11h2" />
-    </>
-  ),
-  onboarding: (
-    <>
-      <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" />
-      <path d="M5.5 6.5h5M5.5 9h3" />
-      <path d="M10.5 4.5l1 1 2-2" />
-    </>
-  ),
+export const ICON_COMPONENTS = {
+  requests: MessageSquare,
+  training: BookOpen,
+  interviews: Calendar,
+  inquiries: Mail,
+  offboarding: LogOut,
+  preEmployment: FileCheck,
+  onboarding: ClipboardCheck,
+  performance: TrendingUp,
 };
 
 export function ActionItemRow({ item, tier }) {
   const countClass = tier === 1 ? 'text-red-600' : 'text-amber-600';
+  const Icon = ICON_COMPONENTS[item.icon] || MessageSquare;
   const urgencyBadge = item.urgency === 'overdue'
     ? { label: 'Overdue', className: 'bg-red-100 text-red-700 border-red-200' }
     : item.urgency === 'due-soon'
@@ -64,18 +40,7 @@ export function ActionItemRow({ item, tier }) {
       <div
         className={`w-8 h-8 rounded-lg flex-shrink-0 inline-flex items-center justify-center ${item.iconBg}`}
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke={item.iconStroke}
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          {ICON_PATHS[item.icon]}
-        </svg>
+        <Icon size={16} color={item.iconStroke} strokeWidth={1.8} />
       </div>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5 min-w-0">
@@ -174,7 +139,7 @@ export function PendingActionsCard({ data, isLoading }) {
       href: '/admin/performance',
       iconBg: 'bg-red-50',
       iconStroke: '#a32d2d',
-      icon: 'training',
+      icon: 'performance',
       urgency: 'overdue',
     },
   ];
@@ -250,7 +215,7 @@ export function PendingActionsCard({ data, isLoading }) {
       href: '/admin/performance',
       iconBg: 'bg-amber-50',
       iconStroke: '#854f0b',
-      icon: 'training',
+      icon: 'performance',
       urgency: 'due-soon',
     },
   ];

@@ -271,7 +271,7 @@ export default function AdminOffboarding() {
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            variant="secondary"
+            variant="action-blue"
             onClick={() => {
               setSelected(row)
               setShowDetailModal(true)
@@ -281,7 +281,7 @@ export default function AdminOffboarding() {
           </Button>
           <Button
             size="sm"
-            variant="danger"
+            variant="danger-outline"
             onClick={() => handleDelete(row._id)}
           >
             Delete

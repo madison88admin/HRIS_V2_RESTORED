@@ -368,12 +368,12 @@ export default function Applicants() {
           )}
           <Button
             size="sm"
-            variant="secondary"
+            variant="ghost"
             onClick={() => openNoteModal(row)}
           >
             Note
           </Button>
-          <Button size="sm" variant="danger" onClick={() => handleDelete(row)}>
+          <Button size="sm" variant="danger-outline" onClick={() => handleDelete(row)}>
             Delete
           </Button>
         </div>

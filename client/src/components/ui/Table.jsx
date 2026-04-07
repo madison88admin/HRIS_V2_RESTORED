@@ -57,7 +57,7 @@ export default function Table({
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                   >
                     {columns.map((col) => (
-                      <td key={col.key} className="px-4 py-3 text-sm text-gray-700 border-t border-gray-100">
+                      <td key={col.key} className="px-4 py-4 text-sm text-gray-700 border-t border-gray-100">
                         {col.render ? col.render(row) : row[col.key]}
                       </td>
                     ))}
