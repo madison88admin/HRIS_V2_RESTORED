@@ -170,9 +170,18 @@ export default function EmployeePerformance() {
   };
 
   const getStepStatus = (currentStatus, stepKey) => {
-    const order = ['self-rating', 'supervisor-rating', 'completed', 'acknowledged'];
+    const order = ['self-rating', 'supervisor-rating', 'under-review', 'acknowledged'];
     const currentIdx = order.indexOf(currentStatus);
-    const stepIdx = order.indexOf(stepKey === 'acknowledged' ? 'acknowledged' : stepKey);
+    if (stepKey === 'under-review') {
+      if (['under-review', 'completed'].includes(currentStatus)) return 'current';
+      if (currentStatus === 'acknowledged') return 'completed';
+      return currentIdx > 2 ? 'completed' : 'upcoming';
+    }
+    if (stepKey === 'acknowledged') {
+      if (currentStatus === 'acknowledged') return 'current';
+      return currentIdx > 3 ? 'completed' : 'upcoming';
+    }
+    const stepIdx = order.indexOf(stepKey);
     if (currentStatus === stepKey) return 'current';
     if (currentIdx > stepIdx) return 'completed';
     return 'upcoming';
@@ -198,6 +207,12 @@ export default function EmployeePerformance() {
       });
     }
   };
+
+  const selectedStatus = selectedPE?.status;
+  const hasHRRemarks = Boolean(String(selectedPE?.remarks ?? '').trim());
+  const scoresVisible = ['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt);
+  const discussionPendingMessage = selectedStatus === 'under-review' || (selectedStatus === 'completed' && !selectedPE?.discussionDoneAt) || (selectedStatus === 'completed' && selectedPE?.discussionDoneAt && !hasHRRemarks);
+  const canAcknowledge = selectedStatus === 'completed' && Boolean(selectedPE?.discussionDoneAt) && hasHRRemarks && !selectedPE?.acknowledgedAt;
 
   if (loading) return <LoadingSpinner />;
 
@@ -226,7 +241,7 @@ export default function EmployeePerformance() {
       {/* PE Cards */}
       <div className="space-y-4">
         {pes.map((pe) => {
-          const liveTotal = pe.status === 'supervisor-rating'
+          const liveTotal = (['completed', 'acknowledged'].includes(pe.status) && pe.discussionDoneAt)
             ? Object.values(pe.scores ?? {})
                 .reduce((sum, score) => sum + (score?.supervisor ?? 0), 0)
             : pe.totalScore ?? null;
@@ -338,6 +353,7 @@ export default function EmployeePerformance() {
               const peSteps = [
                 { key: 'self-rating', label: 'Self Rating', status: getStepStatus(selectedPE?.status, 'self-rating') },
                 { key: 'supervisor-rating', label: 'Supervisor Rating', status: getStepStatus(selectedPE?.status, 'supervisor-rating') },
+                { key: 'under-review', label: 'Under Review', status: getStepStatus(selectedPE?.status, 'under-review') },
                 { key: 'acknowledged', label: 'Acknowledged', status: getStepStatus(selectedPE?.status, 'acknowledged') },
               ];
               return <StepperProgress steps={peSteps} orientation="horizontal" />;
@@ -369,6 +385,18 @@ export default function EmployeePerformance() {
                 <div className="mt-1">
                   <StatusBadge status={selectedPE.status} />
                 </div>
+                {selectedPE.status === 'supervisor-rating' ? (
+                  <p className="mt-1 text-[11px] text-gray-500">Your supervisor is completing their rating</p>
+                ) : null}
+                {selectedPE.status === 'under-review' ? (
+                  <p className="mt-1 text-[11px] text-gray-500">Under Review — Discussion Pending</p>
+                ) : null}
+                {selectedPE.status === 'completed' && selectedPE.discussionDoneAt && hasHRRemarks ? (
+                  <p className="mt-1 text-[11px] text-gray-500">Please Acknowledge</p>
+                ) : null}
+                {selectedPE.status === 'completed' && selectedPE.discussionDoneAt && !hasHRRemarks ? (
+                  <p className="mt-1 text-[11px] text-gray-500">Waiting for HR remarks</p>
+                ) : null}
               </div>
             </div>
 
@@ -613,8 +641,18 @@ export default function EmployeePerformance() {
               </div>
             ) : null}
 
-            {/* Acknowledge Panel */}
-            {selectedPE.status === 'completed' && !selectedPE.acknowledgedAt ? (
+            {/* Discussion Pending / Acknowledge Panel */}
+            {discussionPendingMessage ? (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                <p className="text-[13px] text-amber-800 leading-relaxed">
+                  {selectedStatus === 'completed' && selectedPE?.discussionDoneAt && !hasHRRemarks
+                    ? 'Your discussion is complete. Waiting for HR remarks before you can acknowledge your results.'
+                    : 'Your performance evaluation is currently under review. You will be notified once the discussion meeting has been completed and you can acknowledge your results.'}
+                </p>
+              </div>
+            ) : null}
+
+            {canAcknowledge ? (
               <div className="space-y-4">
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
                   <p className="text-[13px] text-amber-800 leading-relaxed">
@@ -643,159 +681,152 @@ export default function EmployeePerformance() {
             ) : null}
 
             {/* Read-Only View for Supervisor Scores */}
-            {['supervisor-rating', 'completed', 'acknowledged'].includes(
-              selectedPE.status
-            ) ? (
+            {scoresVisible ? (
               <div className="space-y-4">
-                {selectedPE.status !== 'supervisor-rating' ? (
-                  <div>
-                    <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
-                      Section A — Evaluation Scores & Details
-                    </h4>
-                    <div className="space-y-3">
-                      {FACTOR_KEYS.map((key) => {
-                        const factor = PE_CRITERIA[key]
-                        const scores = selectedPE.scores?.[key]
-                        const selfScore = scores?.self
-                        const supervisorScore = scores?.supervisor
-                        const selfOption = factor.options.find(o => o.score === selfScore)
-                        const supervisorOption = factor.options.find(o => o.score === supervisorScore)
-                        const selfGradeCfg = selfOption ? GRADE_COLORS[selfOption.grade] : null
-                        const supGradeCfg = supervisorOption ? GRADE_COLORS[supervisorOption.grade] : null
+                <div>
+                  <h4 className="text-[13px] font-semibold text-brand-primary mb-3">
+                    Section A — Evaluation Scores & Details
+                  </h4>
+                  <div className="space-y-3">
+                    {FACTOR_KEYS.map((key) => {
+                      const factor = PE_CRITERIA[key]
+                      const scores = selectedPE.scores?.[key]
+                      const selfScore = scores?.self
+                      const supervisorScore = scores?.supervisor
+                      const selfOption = factor.options.find(o => o.score === selfScore)
+                      const supervisorOption = factor.options.find(o => o.score === supervisorScore)
+                      const selfGradeCfg = selfOption ? GRADE_COLORS[selfOption.grade] : null
+                      const supGradeCfg = supervisorOption ? GRADE_COLORS[supervisorOption.grade] : null
 
-                        return (
-                          <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
-                            <div className="bg-brand-primary px-4 py-2">
-                              <p className="text-[12px] font-semibold text-white">
-                                {factor.label}{factor.supervisorOnly ? (
-                                  <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-400 text-amber-900">
-                                    Supervisor-rated
-                                  </span>
-                                ) : null}
-                              </p>
-                              <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
+                      return (
+                        <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                          <div className="bg-brand-primary px-4 py-2">
+                            <p className="text-[12px] font-semibold text-white">
+                              {factor.label}{factor.supervisorOnly ? (
+                                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-400 text-amber-900">
+                                  Supervisor-rated
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 p-3 bg-gray-50">
+                            <div>
+                              <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                Your Rating
+                              </div>
+                              {selfScore ? (
+                                <div>
+                                  <div className="text-[24px] font-bold text-brand-primary mb-1">
+                                    {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                  </div>
+                                  {selfOption ? (
+                                    <div>
+                                      <div className="flex items-center gap-1.5 mb-2">
+                                        <span
+                                          className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                          style={{
+                                            background: selfGradeCfg.bg,
+                                            color: selfGradeCfg.text,
+                                            borderColor: selfGradeCfg.border,
+                                          }}
+                                        >
+                                          {selfOption.grade}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
+                                        {selfOption.text}
+                                      </p>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ) : (
+                                <p className="text-[12px] text-gray-500">—</p>
+                              )}
                             </div>
-                            <div className="grid grid-cols-2 gap-2 p-3 bg-gray-50">
-                              {/* Self Score */}
-                              <div>
-                                <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                  Your Rating
-                                </div>
-                                {selfScore ? (
-                                  <div>
-                                    <div className="text-[24px] font-bold text-brand-primary mb-1">
-                                      {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                    </div>
-                                    {selfOption ? (
-                                      <div>
-                                        <div className="flex items-center gap-1.5 mb-2">
-                                          <span
-                                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                            style={{
-                                              background: selfGradeCfg.bg,
-                                              color: selfGradeCfg.text,
-                                              borderColor: selfGradeCfg.border,
-                                            }}
-                                          >
-                                            {selfOption.grade}
-                                          </span>
-                                        </div>
-                                        <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
-                                          {selfOption.text}
-                                        </p>
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                ) : (
-                                  <p className="text-[12px] text-gray-500">—</p>
-                                )}
-                              </div>
 
-                              {/* Supervisor Score */}
-                              <div>
-                                <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                  Supervisor Rating
-                                </div>
-                                {supervisorScore ? (
-                                  <div>
-                                    <div className="text-[24px] font-bold text-green-700 mb-1">
-                                      {supervisorScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                    </div>
-                                    {supervisorOption ? (
-                                      <div>
-                                        <div className="flex items-center gap-1.5 mb-2">
-                                          <span
-                                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                            style={{
-                                              background: supGradeCfg.bg,
-                                              color: supGradeCfg.text,
-                                              borderColor: supGradeCfg.border,
-                                            }}
-                                          >
-                                            {supervisorOption.grade}
-                                          </span>
-                                        </div>
-                                        <p className="text-[11px] text-gray-700 bg-green-50 border border-green-200 rounded px-2 py-1.5">
-                                          {supervisorOption.text}
-                                        </p>
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                ) : (
-                                  <p className="text-[12px] text-gray-500">—</p>
-                                )}
+                            <div>
+                              <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                Supervisor Rating
                               </div>
+                              {supervisorScore ? (
+                                <div>
+                                  <div className="text-[24px] font-bold text-green-700 mb-1">
+                                    {supervisorScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                  </div>
+                                  {supervisorOption ? (
+                                    <div>
+                                      <div className="flex items-center gap-1.5 mb-2">
+                                        <span
+                                          className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                          style={{
+                                            background: supGradeCfg.bg,
+                                            color: supGradeCfg.text,
+                                            borderColor: supGradeCfg.border,
+                                          }}
+                                        >
+                                          {supervisorOption.grade}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-gray-700 bg-green-50 border border-green-200 rounded px-2 py-1.5">
+                                        {supervisorOption.text}
+                                      </p>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ) : (
+                                <p className="text-[12px] text-gray-500">—</p>
+                              )}
                             </div>
                           </div>
-                        )
-                      })}
-                    </div>
-
-                    {/* Summary Footer */}
-                    <div className="mt-4 grid grid-cols-3 gap-3">
-                      <div className="p-3 bg-info-bg border border-blue-200 rounded-lg">
-                        <div className="text-[10px] font-semibold uppercase text-blue-700 mb-1">
-                          Total Score
                         </div>
-                        <div className="text-[20px] font-bold text-blue-900">
-                          {selectedPE.totalScore ?? '—'}
-                        </div>
-                      </div>
-
-                      <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg">
-                        <div className="text-[10px] font-semibold uppercase text-purple-700 mb-1">
-                          Overall Grade
-                        </div>
-                        <div
-                          className="text-[20px] font-bold px-2 py-0.5 rounded text-center"
-                          style={{
-                            background: GRADE_COLORS[selectedPE.overallRating]?.bg,
-                            color: GRADE_COLORS[selectedPE.overallRating]?.text,
-                          }}
-                        >
-                          {selectedPE.overallRating ?? '—'}
-                        </div>
-                      </div>
-
-                      <div className={`p-3 rounded-lg border ${selectedPE.meetsStandard ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
-                        <div className={`text-[10px] font-semibold uppercase ${selectedPE.meetsStandard ? 'text-green-700' : 'text-red-700'} mb-1`}>
-                          Standard
-                        </div>
-                        <div className={`text-[16px] font-bold ${selectedPE.meetsStandard ? 'text-green-900' : 'text-red-900'}`}>
-                          {selectedPE.meetsStandard ? 'PASS' : 'FAIL'}
-                        </div>
-                      </div>
-                    </div>
-
-                    {selectedPE.disposition ? (
-                      <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                        <div className="text-[11px] font-semibold text-amber-800">
-                          Disposition: <StatusBadge status={selectedPE.disposition} />
-                        </div>
-                      </div>
-                    ) : null}
+                      )
+                    })}
                   </div>
-                ) : null}
+
+                  <div className="mt-4 grid grid-cols-3 gap-3">
+                    <div className="p-3 bg-info-bg border border-blue-200 rounded-lg">
+                      <div className="text-[10px] font-semibold uppercase text-blue-700 mb-1">
+                        Total Score
+                      </div>
+                      <div className="text-[20px] font-bold text-blue-900">
+                        {selectedPE.totalScore ?? '—'}
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                      <div className="text-[10px] font-semibold uppercase text-purple-700 mb-1">
+                        Overall Grade
+                      </div>
+                      <div
+                        className="text-[20px] font-bold px-2 py-0.5 rounded text-center"
+                        style={{
+                          background: GRADE_COLORS[selectedPE.overallRating]?.bg,
+                          color: GRADE_COLORS[selectedPE.overallRating]?.text,
+                        }}
+                      >
+                        {selectedPE.overallRating ?? '—'}
+                      </div>
+                    </div>
+
+                    <div className={`p-3 rounded-lg border ${selectedPE.meetsStandard ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                      <div className={`text-[10px] font-semibold uppercase ${selectedPE.meetsStandard ? 'text-green-700' : 'text-red-700'} mb-1`}>
+                        Standard
+                      </div>
+                      <div className={`text-[16px] font-bold ${selectedPE.meetsStandard ? 'text-green-900' : 'text-red-900'}`}>
+                        {selectedPE.meetsStandard ? 'PASS' : 'FAIL'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {selectedPE.disposition && selectedPE.status === 'acknowledged' ? (
+                    <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                      <div className="text-[11px] font-semibold text-amber-800">
+                        Disposition: <StatusBadge status={selectedPE.disposition} />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
 
                 {/* Sections B, C, D, E */}
                 {selectedPE.strengths ? (

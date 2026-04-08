@@ -20,6 +20,41 @@ const SURVEY_REMINDER_STEPS = [
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const toValidDate = (value) => {
+  if (!value) return null;
+
+  let normalizedValue = value;
+  if (normalizedValue && typeof normalizedValue === 'object' && !(normalizedValue instanceof Date)) {
+    if (Object.prototype.hasOwnProperty.call(normalizedValue, '$date')) {
+      normalizedValue = normalizedValue.$date;
+    } else {
+      return null;
+    }
+  }
+
+  const date = new Date(normalizedValue);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const resolveEmploymentStartDate = (employee) => {
+  const candidates = [
+    employee?.dateOfEmployment,
+    employee?.hireDate,
+    employee?.employmentInfo?.dateOfEmployment,
+    employee?.employmentInfo?.hireDate,
+    employee?.employmentInfo?.dateHired,
+    employee?.employmentInfo?.startDate,
+    employee?.createdAt,
+  ];
+
+  for (const candidate of candidates) {
+    const parsed = toValidDate(candidate);
+    if (parsed) return parsed;
+  }
+
+  return null;
+};
+
 const getPEsDueInDays = async (days, statuses = ['self-rating', 'supervisor-rating']) => {
   const now = new Date();
   const targetStart = new Date(now.getTime() + days * DAY_MS);
@@ -76,13 +111,13 @@ const checkOnboardingSurveyReminders = async () => {
     logger.info('Running onboarding survey reminder check...');
 
     const employees = await User.find({ role: 'employee', isActive: true })
-      .select('onboardingChecklist dateOfEmployment createdAt')
+      .select('onboardingChecklist dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt')
       .lean();
 
     const now = new Date();
 
     for (const employee of employees) {
-      const startDate = employee.dateOfEmployment ? new Date(employee.dateOfEmployment) : new Date(employee.createdAt);
+      const startDate = resolveEmploymentStartDate(employee);
       if (!startDate || Number.isNaN(startDate.getTime())) continue;
 
       const checklist = Array.isArray(employee.onboardingChecklist) ? employee.onboardingChecklist : [];
@@ -129,23 +164,24 @@ const scheduledOnboardingPEs = async () => {
     const now = new Date();
 
     const employees = await User.find({ employmentStatus: 'probationary' })
-      .select('_id dateOfEmployment classification personalInfo')
+      .select('_id dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt classification personalInfo')
       .lean();
 
     let counted = 0;
     for (const emp of employees) {
-      if (!emp.dateOfEmployment) continue;
+      const startDate = resolveEmploymentStartDate(emp);
+      if (!startDate) continue;
 
       for (const threshold of PE_THRESHOLDS) {
-        const dueDate = new Date(emp.dateOfEmployment);
+        const dueDate = new Date(startDate);
         dueDate.setMonth(dueDate.getMonth() + threshold.monthsAfterHire);
 
         if (now >= dueDate) {
           try {
-            const periodFrom = new Date(emp.dateOfEmployment);
+            const periodFrom = new Date(startDate);
             periodFrom.setMonth(periodFrom.getMonth() + threshold.monthsAfterHire - 1);
 
-            const periodTo = new Date(emp.dateOfEmployment);
+            const periodTo = new Date(startDate);
             periodTo.setMonth(periodTo.getMonth() + threshold.monthsAfterHire);
 
             await createPerformanceEvaluation({

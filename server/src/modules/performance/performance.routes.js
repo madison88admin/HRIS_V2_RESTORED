@@ -6,6 +6,8 @@ import {
   supervisorRatingController,
   acknowledgePEController,
   updateDispositionController,
+  scheduleDiscussionController,
+  discussionDoneController,
   listPEController,
   myPEController,
   getPEController,
@@ -77,8 +79,21 @@ router.patch(
 router.patch(
   '/:id/supervisor-rating',
   verifyToken,
-  requireRole(['admin', 'super-admin', 'hr']),
   supervisorRatingController
+)
+
+router.patch(
+  '/:id/schedule-discussion',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  scheduleDiscussionController
+)
+
+router.patch(
+  '/:id/discussion-done',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  discussionDoneController
 )
 
 router.patch(

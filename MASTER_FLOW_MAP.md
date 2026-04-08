@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Master Flow Map
-**Date:** April 2026 | **Version:** v3.4.0 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
-**Last Audited:** April 2026 against actual source code in client/ and server/
+**Date:** April 8, 2026 | **Version:** v3.5.0 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
+**Last Audited:** April 8, 2026 against actual source code in client/ and server/
 
 ---
 
@@ -84,15 +84,15 @@ PHASE 1: HIRING (PUBLIC APPLICANT → EMPLOYEE)
       ├─ Hire action: PATCH /api/applications/:id/hire
       │  │
       │  ├─ Validation 1: Stage check (offer → hired only) ✅
-      │  ├─ Validation 2: PE gate (overallStatus === 'approved') ✅
+    │  ├─ Validation 2: Pre-employment gate (overallStatus === 'approved') ✅
       │  │
-      │  ├─ IF FAILS: Return 400 (e.g., "PE not yet approved")
+    │  ├─ IF FAILS: Return 400 (e.g., "Pre-employment requirements not fully approved")
       │  │
       │  ├─ IF PASSES:
       │  │  ├─ Create User account (if not exists)
       │  │  ├─ Set: role='employee', isActive=true, isVerified=true
       │  │  ├─ Assign: Company email (auto-generated: firstname.lastname@madison88.com)
-      │  │  ├─ Auto-decrement job slots (✅ FIXED — atomic/race-condition coverage verified)
+    │  │  ├─ Sync job capacity via hired-count + slotsFilled recompute (✅ FIXED — race-condition coverage verified)
       │  │  ├─ Status 'closed' if slots reach 0
       │  │  ├─ Mark applicant: isEmployee=true (removes TTL)
       │  │  ├─ Send: Welcome email (non-blocking, fire-and-forget)
@@ -104,7 +104,7 @@ PHASE 1: HIRING (PUBLIC APPLICANT → EMPLOYEE)
       ├─ Response: 200 with updated applicant/user data
       └─ Result: Applicant now EMPLOYEE
       
-      ↓ Gate: ✅ Stage + PE approval (CRITICAL)
+    ↓ Gate: ✅ Stage + pre-employment approval (CRITICAL)
       ↓
 
 
@@ -114,7 +114,7 @@ PHASE 2: ONBOARDING (EMPLOYEE BECOMES PRODUCTIVE)
   [8] PRE-ONBOARDING PHASE (Days 1–6)
       ├─ Checklist items: 6
       ├─ Key items:
-      │  ├─ Document Requirements ⚠️ GATED by PE approval
+    │  ├─ Document Requirements ⚠️ GATED by pre-employment approval
       │  ├─ Gov Benefits Registration
       │  ├─ Email + IT Request
       │  ├─ Company Email Auto-Assign ✅ (completed on hire)
@@ -123,11 +123,11 @@ PHASE 2: ONBOARDING (EMPLOYEE BECOMES PRODUCTIVE)
       │
       ├─ Employee actions: Confirm ready, complete self-service items
       ├─ Admin actions: Mark complete, assign workspace
-      ├─ Gate ✅: document-requirements blocked until PE approved (ENFORCED)
+    ├─ Gate ✅: document-requirements blocked until pre-employment approved (ENFORCED)
       ├─ Notifications: Step completion alerts to admin/HR
       └─ Status: pending → in-progress → completed
       
-      ↓ Gate: ✅ PE-gated step (document-requirements)
+    ↓ Gate: ✅ pre-employment-gated step (document-requirements)
       ↓
       
   [9] ONBOARDING PHASE (Days 7–30)
@@ -393,7 +393,7 @@ PHASE 7: TRAINING & SKILL DEVELOPMENT (ONGOING)
   [21] TRAINING EXPIRY WARNINGS (Cron Job, 8AM Daily)
       ├─ Scheduler: runs daily at 8:00 AM
       ├─ Check: All active trainings approaching expiry
-      ├─ Alerts: 14-day, 7-day, 1-day reminders (event key deduped)
+    ├─ Alerts: 30-day, 14-day, 7-day reminders (event key deduped)
       │
       ├─ Notifications:
       │  ├─ Employee: In-app + Email (✅ implemented in `trainingExpiryJob.js`)
@@ -466,19 +466,22 @@ Applied → Screening → Interview → Offer → Pre-Employment → Hired → O
 - No concurrent PEs (✅ FIXED — period overlap validation enforced)
 - Employee must be active (✅ FIXED)
 - No multiple annual PEs same fiscal year (✅ FIXED)
+- Supervisor rating now transitions the PE into `under-review` until discussion scheduling and completion are done
+- HR remarks must be saved before employee acknowledgment can complete the PE
 
 ---
 
 ### Onboarding Workflow
 ```
 Pre-Onboarding (6d) → Onboarding (30d) → Post-Onboarding (150d)
-  ⚠️ PE-gated        Regular               PE-driven
+    ⚠️ Pre-employment-gated  Regular          PE-driven
    6 items           15 items             11 items + PIP/Regularize
 ```
 
 **Gates:**
-- document-requirements: blocked until PE approved (🔐 ENFORCED)
+- document-requirements: blocked until pre-employment approved (🔐 ENFORCED)
 - Tenure gates: surveys/PEs cannot complete before due date
+- If pre-employment is later rejected after approval, dependent pre-onboarding checklist items are reset back to `pending` so onboarding does not retain stale completion state.
 
 ---
 
@@ -537,12 +540,12 @@ Initiated → Steps Complete → Status Computed → Terminated
 | Employee active | requests.service.js | createRequest() | ✅ Check | ✅ FIXED | No |
 | Approver active | requests.service.js | approveRequest() | ✅ Check | ✅ FIXED | No |
 | **ONBOARDING** |
-| PE gate on doc checklist | onboarding.service.js | markStepComplete() | ✅ Check | ✅ WORKS | No |
+| Pre-employment gate on doc checklist | onboarding.service.js | markStepComplete() | ✅ Check | ✅ WORKS | No |
 | Tenure gate on surveys | onboarding.service.js | markStepComplete() | ✅ Check | ✅ WORKS | No |
 | **LOGIN** |
 | Active + verified | auth.service.js | login() | ✅ Check | ✅ WORKS | No |
 | **JOB SLOTS** |
-| Atomic decrement | applications.service.js | hire() | ✅ Atomic/guarded | ✅ FIXED | No |
+| Slots synchronization | applications.service.js | hire() | ✅ Guarded sync/update | ✅ FIXED | No |
 
 ---
 
@@ -561,11 +564,15 @@ Initiated → Steps Complete → Status Computed → Terminated
 | PE created | createPerformance() | Employee + Supervisor | Email + In-app | pe_id_created | ✅ |
 | PE submitted | submitPE() | Supervisor | Email + In-app | pe_id_submitted | ✅ |
 | PE rated | ratePE() | Employee + Admin | Email + In-app | pe_id_rated | ✅ |
+| PE under review | scheduleDiscussion() | Employee + Supervisor + Admin/HR | In-app | pe_id_under_review | ✅ |
+| Discussion scheduled | scheduleDiscussion() | Employee + Supervisor + Admin/HR | Email + In-app | pe_id_discussion_scheduled | ✅ |
+| Discussion done | discussionDone() | Employee + Supervisor + Admin/HR | Email + In-app | pe_id_discussion_done | ✅ |
 | PE acknowledged | acknowledgePE() | Employee + Admin | Email + In-app | pe_id_acked | ✅ |
 | PE due soon (T-3) | cron 7AM | Employee | In-app | pe_id_T-3 | ✅ |
 | PE rejected | updatePE() | Employee | In-app | pe_id_rejected | ✅ |
+| PE disposition updated | updateDisposition() | Employee + Supervisor | Email + In-app | pe_id_disposition | ✅ |
 | **PIP WORKFLOWS** |
-| PIP triggered | resolvePIP(fail) | Employee + Admin | In-app | pip_id_triggered | ✅ |
+| PIP triggered | triggerPIP()/PE fail branch | Employee + Admin | In-app | pip_id_triggered | ✅ |
 | PIP resolved | resolvePIP() | Employee + Admin | In-app | pip_id_outcome | ✅ |
 | **REGULARIZATION** |
 | Employee regularized | acknowledgePE(5m-pass) | Employee + Admin | In-app | reg_id | ✅ |
@@ -573,7 +580,7 @@ Initiated → Steps Complete → Status Computed → Terminated
 | Survey due soon (T-3) | cron 7AM | Employee | In-app | survey_key_T-3 | ✅ |
 | **TRAINING** |
 | Training assigned | createTraining() | Employee + Admin | Email + In-app | training_id | ✅ |
-| Training expiry (14d/7d/1d) | cron 8AM | Employee + Admin | In-app | training_id_days | ✅ |
+| Training expiry (30d/14d/7d) | cron 8AM | Employee + Admin | In-app | training_id_days | ✅ |
 | Training expiry email | cron 8AM | Employee | Email | ✅ IMPLEMENTED | 🟢 |
 | **REQUESTS** |
 | Request approved | approveRequest() | Employee | Email + In-app | request_id_approved | ✅ |
@@ -598,13 +605,15 @@ Initiated → Steps Complete → Status Computed → Terminated
 
 **Flow:**
 ```
-1. PE acknowledgement triggered
-2. onboarding.markStepComplete() called
-3. Step pe-<type>-acknowledgement auto-marked completed
-4. Next PE in sequence auto-scheduled (if applicable)
-5. If 5th-month + PASS → regularization triggered
-6. If any PE + FAIL → PIP triggered
-7. Notifications sent, activity logged
+1. PE discussion is scheduled while status is `under-review`
+2. Discussion is marked done and HR remarks are saved
+3. PE acknowledgment is triggered
+4. onboarding.markStepComplete() called
+5. Step pe-<type> (e.g., pe-1st-month/pe-3rd-month/pe-5th-month) auto-marked completed
+6. Next PE in sequence auto-scheduled (if applicable)
+7. If 5th-month + PASS → regularization triggered
+8. If any PE + FAIL → PIP triggered
+9. Notifications sent, activity logged
 ```
 
 **Files:**
@@ -612,6 +621,19 @@ Initiated → Steps Complete → Status Computed → Terminated
 - [onboarding.service.js](server/src/modules/onboarding/onboarding.service.js) (markStepComplete method)
 
 **Impact:** Ensures PE progression synchronized with onboarding checklist
+
+### 🔗 Supervisor Review → Discussion Completion
+
+**Flow:**
+```
+1. Supervisor submits rating
+2. PE status becomes `under-review`
+3. Admin schedules discussion date/time/location
+4. Admin marks discussion done when meeting completes
+5. Employee acknowledgment is enabled only after HR remarks are saved
+```
+
+**Impact:** Keeps PE completion from skipping the discussion and remarks step
 
 ---
 
@@ -630,7 +652,7 @@ Initiated → Steps Complete → Status Computed → Terminated
 - [preEmployment.service.js](server/src/modules/preEmployment/preEmployment.service.js) (updatePreEmployment method)
 - [onboarding.service.js](server/src/modules/onboarding/onboarding.service.js) (markStepComplete method)
 
-**Impact:** PE documents validated before onboarding proceeds
+**Impact:** Pre-employment documents validated before onboarding proceeds
 
 ---
 
@@ -853,7 +875,7 @@ createNotification(userId, type, title, msg, link)
 2. **PE Fiscal Year Validation** — ✅ FIXED
 3. **PE Period Overlap Check** — ✅ FIXED
 4. **Requests Employee Filter** — ✅ FIXED
-5. **Job Slots Atomic Update** — ✅ FIXED
+5. **Job Slots Synchronization Update** — ✅ FIXED
 6. **Training Expiry Email** — ✅ IMPLEMENTED (confirmed in `trainingExpiryJob.js`)
 7. **Company Email Auto-Assign** — ✅ CONFIRMED working
 8. **Notification Enum Types** — ✅ ALL FIXED in `notification.model.js`
@@ -873,6 +895,25 @@ createNotification(userId, type, title, msg, link)
 - JWT token rotation
 - Offer letter PDF generation
 - Soft delete workflows
+
+### Phase 4: Operations Optimization (Delivered April 4-7, 2026)
+
+1. Cache-first read pattern rolled out in high-traffic controllers with explicit invalidation on write flows.
+2. Admin dashboard shifted to two-phase fetch and timed silent refresh for improved UX under larger data volume.
+3. Pending Actions triage model introduced (immediate vs due-soon vs informational).
+4. Reports module added hiring velocity endpoint and trend aggregation flow.
+5. Jobs lifecycle normalized: `closingDate`, `slotsFilled` synchronization, auto-close on capacity, and full-slot public filtering.
+6. Employee admin views now resolve hire-date values from multiple source fields and show day-level service duration for recent hires.
+
+### Since Day 1 — Flow Evolution Snapshot
+
+- Foundation platform build delivered core portals and baseline modules (auth, jobs, applications, interviews, requests, notifications, training, reports).
+- Early lifecycle controls (hiring/pre-employment constraints, employee management, logging, and notifications) were established before hardening passes.
+
+- Core integrity gates: completed and enforced across hiring, onboarding, performance, requests, offboarding.
+- Onboarding depth: phase-lock + due-date + PE acknowledgment coupling stabilized across sprint merges.
+- Notifications: signal coverage reached 20/20 with dedupe keys and expanded workflow emits.
+- Admin operations: PIPs and Regularization now source directly from canonical user filters/endpoints.
 
 ---
 
@@ -900,9 +941,11 @@ createNotification(userId, type, title, msg, link)
 
 | Date | Version | Changes |
 |------|---------|---------|
+| March 9, 2026 | v0.1.0 | Day-1 repository bootstrap and initial architecture baseline |
 | March 27, 2026 | v1.0 | Initial master flow map consolidation |
 | March 28, 2026 | v3.3.0 | Restored full flow visualization, updated fixed gate markers, retained only genuinely missing items as ❌ MISSING, added Recent Fixes tracking, documented 98% production readiness, and completed the March 28, 2026 normalization pass |
 | April 2026 | v3.4.0 | Audit pass against actual source code: confirmed training expiry email implemented, updated notification coverage to 20/20, updated production readiness note, added AdminPIPs/AdminRegularization proxy filter gaps to medium-priority list |
+| April 8, 2026 | v3.5.0 | Injected post-March-23 timeline and April 4-7 operational optimization updates (cache-first reads, hiring velocity endpoint, jobs capacity lifecycle normalization, pending-actions triage flow) |
 
 ---
 

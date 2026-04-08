@@ -3,6 +3,7 @@ import Applicant from '../applications/applicant.model.js';
 import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { createNotification } from '../notifications/notification.service.js';
+import { clearCache } from '../../utils/cache.js';
 
 const DEFAULT_ITEMS = [
   { key: 'id-picture', label: 'ID Picture', required: true },
@@ -321,6 +322,28 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
     record.overallStatus = calculateOverallStatus(record.items);
 
     await record.save();
+
+    clearCache();
+    // Cross-module event: if pre-employment is no longer approved, undo dependent onboarding items
+    if (prevOverallStatus === 'approved' && record.overallStatus === 'rejected') {
+      import('../onboarding/onboarding.service.js')
+        .then(async ({ updateOnboardingChecklistItem }) => {
+          const onboardingResetKeys = ['document-requirements', 'm88-email-it-request'];
+          await Promise.allSettled(
+            onboardingResetKeys.map((key) => (
+              updateOnboardingChecklistItem({
+                employeeId: record.userId?._id?.toString(),
+                key,
+                status: 'pending',
+                actor: reviewer,
+              })
+            ))
+          );
+        })
+        .catch((syncErr) =>
+          logger.error(`Pre-employment -> onboarding rejection sync failed: ${syncErr.message}`)
+        );
+    }
 
     // Cross-module event: when pre-employment overallStatus transitions to approved
     if (prevOverallStatus !== 'approved' && record.overallStatus === 'approved') {

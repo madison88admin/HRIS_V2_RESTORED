@@ -12,7 +12,12 @@ import { verifyToken, requireRole } from '../../middleware/auth.js';
 const router = express.Router();
 
 router.get('/availability', verifyToken, getAvailabilityController);
-router.post('/', verifyToken, createInterviewController);
+router.post(
+	'/',
+	verifyToken,
+	requireRole(['admin', 'super-admin', 'hr']),
+	createInterviewController
+);
 router.get(
 	'/',
 	verifyToken,

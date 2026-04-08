@@ -120,6 +120,10 @@ export default function NotificationBell({ notifications: propNotifications, unr
       new_application: 'bg-info-bg text-info-text',
       request_submitted: 'bg-brand-highlight/10 text-brand-highlight',
       pe_due_soon: 'bg-warning-bg text-warning-text',
+      pe_under_review: 'bg-amber-50 text-amber-700',
+      pe_discussion_scheduled: 'bg-amber-50 text-amber-700',
+      pe_discussion_done: 'bg-green-50 text-green-700',
+      pe_disposition: 'bg-purple-50 text-purple-700',
       survey_due_soon: 'bg-info-bg text-info-text',
       pip_resolved: 'bg-success-bg text-success-text',
       training_expiry_warning: 'bg-danger-bg text-danger-text',
@@ -140,6 +144,10 @@ export default function NotificationBell({ notifications: propNotifications, unr
       new_application: '👤',
       request_submitted: '📝',
       pe_due_soon: '⏰',
+      pe_under_review: '📋',
+      pe_discussion_scheduled: '📅',
+      pe_discussion_done: '✅',
+      pe_disposition: '🧭',
       survey_due_soon: '📝',
     };
     return icons[type] || '🔔';

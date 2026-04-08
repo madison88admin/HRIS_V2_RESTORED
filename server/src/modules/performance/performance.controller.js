@@ -4,6 +4,8 @@ import {
   submitSupervisorRating,
   acknowledgePE,
   updateDisposition,
+  scheduleDiscussion,
+  markDiscussionDone,
   listPerformanceEvaluations,
   getMyPerformanceEvaluations,
   getPerformanceEvaluationById,
@@ -82,9 +84,10 @@ export const supervisorRatingController =
       const { id } = req.params
       const { scores, sections } = req.body
       const userId = req.user.id
+      const userRole = req.user.role
 
       const pe = await submitSupervisorRating(
-        id, scores, sections, userId
+        id, scores, sections, userId, userRole
       )
 
       logActivity(
@@ -156,18 +159,84 @@ export const updateDispositionController =
     }
   }
 
+export const scheduleDiscussionController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { scheduledAt, location, notes } = req.body
+      const adminId = req.user.id
+
+      if (!scheduledAt || !location) {
+        return res.status(400).json({
+          error: 'scheduledAt and location are required',
+        })
+      }
+
+      const pe = await scheduleDiscussion(
+        id,
+        scheduledAt,
+        location,
+        notes,
+        adminId
+      )
+
+      logActivity(
+        req,
+        `PE discussion scheduled for evaluation: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const discussionDoneController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const doneBy = req.user.id
+
+      const pe = await markDiscussionDone(id, doneBy)
+
+      logActivity(
+        req,
+        `PE discussion marked done for evaluation: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
 export const updateRemarksController =
   async (req, res, next) => {
     try {
       const { id } = req.params
-      const { remarks } = req.body
+      const { remarks, developmentNotes } = req.body
 
       const pe = await PerformanceEvaluation.findById(id)
       if (!pe) {
         return res.status(404).json({ error: 'Performance evaluation not found' })
       }
 
-      pe.remarks = typeof remarks === 'string' ? remarks : ''
+      if (typeof remarks === 'string') {
+        pe.remarks = remarks
+      }
+
+      if (typeof developmentNotes === 'string') {
+        pe.developmentNotes = developmentNotes
+      }
+
       await pe.save()
 
       logActivity(
@@ -848,12 +917,6 @@ export const exportPEPdfController =
 
 export const remindPEController =
   async (req, res, next) => {
-    console.log('=== REMIND HIT ===', { 
-      params: req.params, 
-      body: req.body, 
-      user: req.user 
-    });
-
     try {
       const { id } = req.params
       const { target } = req.body
@@ -874,8 +937,10 @@ export const remindPEController =
 
         res.status(200).json({ success: true, data: result })
       } catch (err) {
-        console.error('=== REMIND FAILED ===', err.message, err.stack);
-        res.status(err.status || 400).json({ message: err.message });
+        logger.error(
+          `remindPEController sendReminder failed: ${err.message} | evaluationId=${id} | target=${target} | status=${err?.status || 400}`
+        )
+        res.status(err.status || 400).json({ error: err.message || 'Failed to send reminder' })
       }
     } catch (error) {
       logger.error(

@@ -88,12 +88,35 @@ Recommended commit type if built:
 - Added `createNotificationSafe` call with type `pe_rejected` inside `sendFailDispositionNotifications()` in `performance.service.js`
 - Notification signal coverage is now **20/20**
 
+### Employee hire-date and tenure display fix
+**Status: ✅ SHIPPED**
+
+- Admin employee list and profile views now resolve hire dates from multiple source fields before falling back to `createdAt`
+- Years of service now includes day precision for recent hires instead of stopping at months
+- Unknown, invalid, or future hire dates now render `-` to avoid misleading zero-duration output
+- Files changed: `client/src/pages/admin/AdminEmployees.jsx`, `client/src/pages/admin/AdminRegularization.jsx`
+
+### Performance evaluation discussion scheduling
+**Status: ✅ SHIPPED**
+
+- PE flow now moves from supervisor rating into `under-review` before acknowledgment
+- Admin can schedule a discussion, mark it done, and require HR remarks before employee acknowledgment
+- New PE notification types were added for under-review, discussion scheduled, discussion done, and disposition updates
+- Files changed: `client/src/pages/admin/AdminPerformance.jsx`, `server/src/modules/performance/performance.service.js`, `server/src/modules/performance/performance.controller.js`, `server/src/modules/performance/performance.routes.js`, `server/src/modules/performance/performanceEvaluation.model.js`, `server/src/modules/notifications/notification.model.js`
+
 ---
 
 ## Sequence Review
 
 All items from this audit pass are shipped. Remaining open item:
 - Admin notifications page — product scope decision still pending
+
+### Group 7: Performance Logging Policy Cleanup
+**Status: ✅ SHIPPED**
+
+- Remove `console.log` / `console.error` from `AdminPerformance.jsx` reminder path
+- Replace `console.log` / `console.error` in `performance.controller.js` (`remindPEController`) with Winston logger and keep `{ error: 'string' }` response shape
+- Align `settings.routes.js` GET route JSDoc access label with authenticated behavior
 
 ## Next Audit Candidate
 

@@ -60,7 +60,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const getDateOnlyTimestamp = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 };
 
 const getStepTagMeta = (key = '') => {
@@ -125,7 +125,7 @@ export default function AdminOnboarding() {
       const dueTimestamp = getDateOnlyTimestamp(item.dueDate);
       const todayTimestamp = getDateOnlyTimestamp(now);
       if (dueTimestamp !== null && todayTimestamp !== null) {
-        return Math.round((dueTimestamp - todayTimestamp) / DAY_MS);
+        return Math.floor((dueTimestamp - todayTimestamp) / DAY_MS);
       }
     }
 
@@ -271,6 +271,10 @@ export default function AdminOnboarding() {
     setPendingChecklistAction({ employeeId, itemKey: item.key, itemTitle: item.title, nextStatus: 'completed' });
   };
 
+  const requestMarkPendingConfirmation = (employeeId, item) => {
+    setPendingChecklistAction({ employeeId, itemKey: item.key, itemTitle: item.title, nextStatus: 'pending' });
+  };
+
   const closeMarkDoneConfirmation = () => {
     setPendingChecklistAction(null);
   };
@@ -323,12 +327,20 @@ export default function AdminOnboarding() {
         subtitle="Monitor new hire onboarding status and checklist completion"
         compact
       />
-      {showOnboardingAttentionBanner && attentionBreakdown.total > 0 ? (
-        <div className="rounded-full border border-warning-border bg-warning-bg px-3 py-2 text-[11px] leading-4 text-warning-text flex items-center gap-2 overflow-hidden">
-          <span className="font-semibold whitespace-nowrap">{attentionBreakdown.total} item{attentionBreakdown.total === 1 ? '' : 's'} need{attentionBreakdown.total === 1 ? 's' : ''} your attention</span>
-          <span>-</span>
-          <span className="truncate">{attentionSummaryText} - {attentionBreakdown.total} checklist item{attentionBreakdown.total === 1 ? '' : 's'} need attention.</span>
-        </div>
+      {showOnboardingAttentionBanner ? (
+        attentionBreakdown.total > 0 ? (
+          <div className="rounded-full border border-warning-border bg-warning-bg px-3 py-2 text-[11px] leading-4 text-warning-text flex items-center gap-2 overflow-hidden">
+            <span className="font-semibold whitespace-nowrap">{attentionBreakdown.total} item{attentionBreakdown.total === 1 ? '' : 's'} need{attentionBreakdown.total === 1 ? 's' : ''} your attention</span>
+            <span>-</span>
+            <span className="truncate">{attentionSummaryText} - {attentionBreakdown.total} checklist item{attentionBreakdown.total === 1 ? '' : 's'} need attention.</span>
+          </div>
+        ) : (
+          <div className="rounded-full border border-green-200 bg-green-50 px-3 py-2 text-[11px] leading-4 text-green-800 flex items-center gap-2 overflow-hidden">
+            <span className="font-semibold whitespace-nowrap">Onboarding attention board is clear</span>
+            <span>-</span>
+            <span className="truncate">No overdue or due-soon checklist items across the current result set.</span>
+          </div>
+        )
       ) : null}
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-danger-text">
@@ -700,7 +712,7 @@ export default function AdminOnboarding() {
                                     variant="secondary"
                                     isLoading={updatingChecklistKey === `${selectedEmployee._id}:${item.key}:pending`}
                                     isDisabled={updatingChecklistKey.length > 0}
-                                    onClick={() => updateChecklistStatus(selectedEmployee._id, item.key, 'pending')}
+                                    onClick={() => requestMarkPendingConfirmation(selectedEmployee._id, item)}
                                   >
                                     Mark Pending
                                   </Button>
@@ -740,14 +752,18 @@ export default function AdminOnboarding() {
           isOpen
           onClose={closeMarkDoneConfirmation}
           onConfirm={confirmMarkDone}
-          title="Mark as Completed?"
-          message="You're about to mark this item as completed."
-          messageSecondary="A completion note with your name and timestamp will be saved. You can reverse this by marking it pending again."
-          confirmLabel="Yes, Mark Done"
+          title={pendingChecklistAction.nextStatus === 'pending' ? 'Mark as Pending?' : 'Mark as Completed?'}
+          message={pendingChecklistAction.nextStatus === 'pending'
+            ? "You're about to move this checklist item back to pending."
+            : "You're about to mark this item as completed."}
+          messageSecondary={pendingChecklistAction.nextStatus === 'pending'
+            ? 'This will remove the completion timestamp and note for this item.'
+            : 'A completion note with your name and timestamp will be saved. You can reverse this by marking it pending again.'}
+          confirmLabel={pendingChecklistAction.nextStatus === 'pending' ? 'Yes, Mark Pending' : 'Yes, Mark Done'}
           cancelLabel="Cancel"
-          variant="primary"
-          tone="success"
-          confirmLeftIcon={<Check className="h-3.5 w-3.5" />}
+          variant={pendingChecklistAction.nextStatus === 'pending' ? 'secondary' : 'primary'}
+          tone={pendingChecklistAction.nextStatus === 'pending' ? 'warning' : 'success'}
+          confirmLeftIcon={pendingChecklistAction.nextStatus === 'pending' ? null : <Check className="h-3.5 w-3.5" />}
           isLoading={false}
         />
       ) : null}

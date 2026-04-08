@@ -1,7 +1,7 @@
 # Madison 88 HRIS/ATS - Validation Status and Gaps Analysis
 
-**Date:** April 2026 (Audit Pass)
-**Version:** v3.4.0
+**Date:** April 8, 2026
+**Version:** v3.5.0
 **Note:** Updated to reflect actual source code state. Training expiry email confirmed implemented.
 
 ---
@@ -21,6 +21,9 @@
 | Section 9 | Current health score |
 | Section 10 | Implementation roadmap |
 | Section 11 | Quick reference by module |
+| Section 12 | Weekly change digest (Apr 4-7) |
+| Section 13 | Procedure map by module |
+| Section 14 | Historical coverage scope (day 1 onward) |
 
 ---
 
@@ -53,6 +56,8 @@
 | PE fiscal year validation | FIXED | Annual duplicate prevention enforced | No |
 | PE period overlap check | FIXED | Overlapping PE periods blocked | No |
 | PE rejection email | FIXED | In-app notification now emitted via `sendFailDispositionNotifications()` in `performance.service.js` — 20/20 signal coverage | No |
+| PE under-review discussion flow | FIXED | Supervisor rating transitions to `under-review`, discussion can be scheduled, and completion must occur before acknowledgment | No |
+| PE remarks gate | FIXED | HR remarks required before employee acknowledgment | No |
 
 ### Training Module
 
@@ -117,8 +122,9 @@ Status: WORKING
 Status: WORKING
 
 - Training active checks enforced.
-- PE creation now includes active employee, fiscal year, and overlap validation.
+- PE creation now includes active employee, fiscal year, overlap validation, and the under-review discussion/completion flow.
 - Offboarding auto-termination remains enforced.
+- If pre-employment is later rejected after approval, dependent onboarding checklist items are reset to `pending` so the checklist state does not remain stale.
 
 ---
 
@@ -140,6 +146,8 @@ Status: WORKING
 12. Job slot handling hardening
 13. Notification creation pattern
 14. User model as source of truth
+15. PE under-review discussion scheduling and completion
+16. HR remarks before acknowledgment
 
 ### Remaining medium-priority items
 
@@ -162,6 +170,10 @@ All referenced notification types now exist in the notification enum, including:
 - `pe_self_rated`
 - `pe_completed`
 - `pe_failed`
+- `pe_under_review`
+- `pe_discussion_scheduled`
+- `pe_discussion_done`
+- `pe_disposition`
 - `request_submitted`
 - `request_updated`
 - `announcement_posted`
@@ -197,6 +209,8 @@ User remains the single source of truth across services.
 - Real DB health check passes.
 - `npm run health:db` returns `Result: PASSED`.
 - Error count is `0`.
+- Admin employee and regularization views now resolve hire dates from multiple source fields and show day-level service duration for recent hires.
+- Performance evaluation now uses an under-review discussion step before acknowledgment and regularization.
 
 ---
 
@@ -311,7 +325,7 @@ User remains the single source of truth across services.
 
 ### Readiness summary
 
-The system is now **production ready**. All previously listed backlog items are resolved:
+The system is now **production ready** with non-blocking backlog items still tracked:
 
 - Training expiry email ✅ implemented in `trainingExpiryJob.js`
 - PE rejection email ✅ implemented in `performance.service.js`
@@ -370,4 +384,201 @@ The system is now **production ready**. All previously listed backlog items are 
 
 ---
 
-This file reflects the current validated state of the system as of March 28, 2026.
+## Section 12: Weekly Change Digest (April 4 to April 7, 2026)
+
+This section summarizes code-verified changes merged during the most recent week that are not fully represented in older flow snapshots.
+
+### 1) Cross-module caching and invalidation pattern
+
+Current behavior:
+- In-memory cache utility now provides `getCache`, `setCache`, and `clearCache` helpers.
+- Read-heavy list and dashboard endpoints use cache-first reads.
+- Mutating endpoints call `clearCache()` (global or scoped key) to prevent stale admin dashboards.
+
+Procedure:
+1. Controller checks `getCache(cacheKey)` first.
+2. If cache hit exists, returns cached JSON immediately.
+3. If miss, computes response from service.
+4. Stores response with TTL via `setCache(cacheKey, data, ttlSeconds)`.
+5. On create/update/delete routes, controller clears cache before returning success.
+
+Scope now using this pattern:
+- announcements, applications, onboarding, performance, pre-employment, reports, requests.
+
+### 2) Reports module: hiring velocity endpoint and trend logic
+
+Current behavior:
+- New endpoint `GET /api/reports/hiring-velocity` is available for admin/hr roles.
+- Controller-level cache TTL is 300s for hiring velocity metrics.
+- Service computes:
+   - `avgTimeToHire` (current month)
+   - `avgTimeToHireTrend` (vs previous month)
+   - `hiredThisMonth`
+   - hire volume trend percentage
+
+Procedure:
+1. Route enforces `verifyToken` + admin role gate.
+2. Controller returns cached value when present.
+3. Service aggregates hired applicants using `effectiveHiredAt = hiredAt || updatedAt` fallback.
+4. Trend values are normalized and returned to dashboard consumers.
+
+### 3) Jobs and hire-capacity lifecycle hardening
+
+Current behavior:
+- Job schema includes `closingDate`, `slotsFilled`, `closedAt`.
+- Public active jobs list filters out jobs that are already full.
+- Admin all-jobs flow auto-syncs `slotsFilled` and auto-closes when filled slots reach capacity.
+- Hire flow synchronizes job capacity updates as part of stage transition to `hired`.
+
+Procedure:
+1. Public jobs query loads active jobs.
+2. Service computes hired count per job and applies `slotsFilled`.
+3. Public response excludes jobs where `slotsFilled >= slots`.
+4. Admin jobs list keeps `slotsFilled` aligned and force-closes reached-capacity jobs.
+5. Hire path updates applicant/user state, then syncs capacity and closes job if needed.
+
+### 4) Admin dashboard operational refresh flow
+
+Current behavior:
+- Dashboard now runs two-phase data loading:
+   - Primary critical stats first
+   - Secondary module datasets after primary resolves
+- Silent refresh loop runs every 15 seconds with cancellation guards.
+- Pending Actions widget uses urgency tiers and module-specific action links.
+
+Procedure:
+1. Phase 1 fetches summary/primary metrics.
+2. Phase 2 fetches onboarding/training/performance/pre-employment/requests/interviews/inquiries/announcements/offboarding datasets.
+3. Widget computes tiered urgency buckets:
+   - Tier 1: immediate attention (overdue/critical)
+   - Tier 2: due-soon/needs attention
+   - Tier 3: all-clear chips for zero-count informational items
+
+### 5) Public route and Contact Us behavior alignment
+
+Current behavior:
+- Public routes are rendered under `PublicLayout` and are accessible without login.
+- `ContactUs` no longer depends on forced login redirect behavior.
+- Contact page reads settings only when a user is authenticated; otherwise it uses fallback contact metadata and still allows inquiry submission.
+
+Procedure:
+1. Unauthenticated visitor opens `/contact-us`.
+2. UI uses fallback contact details immediately.
+3. If authenticated, `/settings` is fetched and merged into display fields.
+4. Inquiry submission posts to public inquiry endpoint.
+
+## Section 13: Procedure Map by Module (Current Operations)
+
+This section provides an execution-oriented flow per module for operational walkthroughs and presentation use.
+
+### Auth module
+1. User submits credentials.
+2. Service validates password and role constraints.
+3. Employee login enforces active + verified requirement.
+4. JWT is returned and client stores auth state.
+5. Logout writes JTI to blacklist (best-effort, non-blocking fail-safe).
+
+### Applications module
+1. Application is created (with duplicate checks and resume handling).
+2. Admin moves stage via strict transition map.
+3. Entering interview stage initializes interview lifecycle record.
+4. Offer-to-hire enforces pre-employment approval.
+5. Hire path activates/creates user, enriches profile, seeds onboarding checklist, syncs job capacity.
+
+### Interviews module
+1. Scheduler validates required fields.
+2. Candidate email is resolved to applicant record.
+3. Stage gate blocks scheduling before interview stage.
+4. Interview record is created and invite email is sent (non-blocking).
+5. Status/schedule updates remain role-gated in admin flows.
+
+### Pre-employment module
+1. Applicant uploads checklist documents by key.
+2. Admin reviews each item with approve/reject action.
+3. Approval requires an existing uploaded document URL.
+4. Overall status is recomputed after each review.
+5. Transition to overall approved emits admin and employee notifications.
+
+### Onboarding module
+1. Checklist status and current phase are derived from template + completion state.
+2. Step completion enforces phase lock and prerequisite gates.
+3. `document-requirements` is blocked unless pre-employment is approved.
+4. Tenure-gated steps are blocked before due day windows.
+5. PE-linked checklist items require acknowledged PE records.
+6. PIP and regularization branches are triggered by PE outcomes.
+
+### Performance module
+1. PE creation validates employee status, classification, period, overlap, and annual uniqueness.
+2. Employee self-rating and supervisor rating update PE progression.
+3. Admin acknowledgement syncs related onboarding checklist step.
+4. Disposition handling triggers fail/next/regularize branches.
+5. Fail path emits rejection notifications and triggers PIP workflow.
+
+### Training module
+1. Admin assigns training record to active employee.
+2. Employee/admin views list with status lifecycle.
+3. Daily cron scans for expirations at 30/14/7 days.
+4. System emits in-app notifications and sends employee/admin reminder emails.
+
+### Requests module
+1. Employee submits request (inactive/terminated blocked).
+2. Admin reviews list and updates status.
+3. Approved/rejected outcomes send email notifications.
+4. Notifications and activity logs are written; cache is invalidated.
+
+### Offboarding module
+1. Admin initiates offboarding (terminated employees blocked).
+2. Checklist sub-flows track exit interview, assets, access, and clearance.
+3. Status recomputes from completion state.
+4. Completion triggers auto-termination in non-blocking mode.
+
+### Reports module
+1. Role-gated report endpoints aggregate ATS/headcount/training/employee metrics.
+2. Export endpoints provide CSV/PDF output.
+3. Dashboard and hiring-velocity endpoints are cache-backed.
+4. Mutation report endpoints clear cache after writes.
+
+### Notifications module
+1. Service emits typed notifications with standardized `eventKey`.
+2. Unique partial index dedupes repeated events per user.
+3. Read/unread flows support bell and module inbox UX.
+
+### Employees module
+1. Employee list applies search/filter/pagination.
+2. `employmentStatus` filter is enum-guarded against invalid values.
+3. Document and IDP flows are role-gated and tied to user record.
+
+### Jobs module
+1. Admin creates/updates/pauses/closes jobs.
+2. Public listings expose only active jobs with remaining capacity.
+3. Slots filled are synchronized from hired applicants.
+4. Full jobs auto-close and stamp `closedAt`.
+
+### Inquiries module
+1. Public user submits inquiry.
+2. Admin/hr reviews status queue.
+3. Status updates feed admin work queues and notifications.
+
+### Announcements module
+1. Admin publishes/updates/removes announcements.
+2. Employee feed returns published-only view.
+3. Read-tracking updates per user.
+
+### Upload module
+1. Authenticated routes accept typed uploads (profile/document/resume/generic).
+2. Multer middleware validates upload class by route.
+3. File URL and delete handlers support lifecycle operations.
+
+## Section 14: Historical Coverage Scope (Day 1 to Now)
+
+- Repository baseline commit: `cd98acb` (March 9, 2026)
+- Historical reconciliation window: day-1 through current HEAD
+- Total repository history reviewed for timeline alignment: `170` commits
+- Documentation timeline anchors now include:
+   - Foundation phase (March 9 to March 22)
+   - Hardening/stabilization phase (late March)
+   - Operations optimization wave (April 4 to April 7)
+
+This ensures flow/procedure documentation is no longer scoped only to the late-March audit period.
+
+This file reflects the current validated state of the system as of April 8, 2026.

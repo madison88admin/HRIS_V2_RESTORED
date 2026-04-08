@@ -57,6 +57,67 @@ export default function Employees() {
     return fullName || employee?.email || 'Unknown';
   };
 
+  const formatDisplayDate = (value) => {
+    if (!value) return '—';
+    let normalizedValue = value;
+
+    // Support serialized date payloads like { $date: ... } from legacy records.
+    if (normalizedValue && typeof normalizedValue === 'object' && !(normalizedValue instanceof Date)) {
+      if (Object.prototype.hasOwnProperty.call(normalizedValue, '$date')) {
+        normalizedValue = normalizedValue.$date;
+      } else {
+        return '—';
+      }
+    }
+
+    const date = new Date(normalizedValue);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString('en-PH');
+  };
+
+  const toValidDate = (value) => {
+    if (!value) return null;
+
+    let normalizedValue = value;
+    if (normalizedValue && typeof normalizedValue === 'object' && !(normalizedValue instanceof Date)) {
+      if (Object.prototype.hasOwnProperty.call(normalizedValue, '$date')) {
+        normalizedValue = normalizedValue.$date;
+      } else {
+        return null;
+      }
+    }
+
+    const date = new Date(normalizedValue);
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+
+  const getHireDateValue = (employee) => (
+    employee?.dateOfEmployment
+    || employee?.hireDate
+    || employee?.employmentInfo?.dateOfEmployment
+    || employee?.employmentInfo?.hireDate
+    || employee?.employmentInfo?.dateHired
+    || employee?.employmentInfo?.startDate
+    || employee?.createdAt
+    || null
+  );
+
+  const getYearsOfService = (employee) => {
+    const startDate = toValidDate(getHireDateValue(employee));
+    if (!startDate) return '-';
+
+    const now = new Date();
+    if (startDate > now) return '-';
+
+    const totalDays = Math.floor((now - startDate) / (24 * 60 * 60 * 1000));
+    const years = Math.floor(totalDays / 365.25);
+    const daysAfterYears = Math.floor(totalDays - (years * 365.25));
+    const months = Math.floor(daysAfterYears / 30.44);
+    const days = Math.floor(daysAfterYears - (months * 30.44));
+
+    return `${years} year${years !== 1 ? 's' : ''}, ${months} month${months !== 1 ? 's' : ''}, ${days} day${days !== 1 ? 's' : ''}`;
+  };
+
   const getParams = () => ({
     ...(search && { search }),
     ...(filterDept && { department: filterDept }),
@@ -439,18 +500,18 @@ export default function Employees() {
                 Department{sortBy === 'department' ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
               </th>
               <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">Position</th>
-              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">Type</th>
+              <th
+                className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-brand-accent"
+                onClick={() => toggleSort('dateOfEmployment')}
+              >
+                Date Hired{sortBy === 'dateOfEmployment' ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
+              </th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">Classification</th>
               <th
                 className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-brand-accent"
                 onClick={() => toggleSort('status')}
               >
                 Status{sortBy === 'status' ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
-              </th>
-              <th
-                className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-brand-accent"
-                onClick={() => toggleSort('dateOfEmployment')}
-              >
-                Start date{sortBy === 'dateOfEmployment' ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
               </th>
               <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">Action</th>
             </tr>
@@ -493,12 +554,10 @@ export default function Employees() {
                     </td>
                     <td className="px-4 py-3 text-[13px] text-gray-700">{emp.department || emp.employmentInfo?.department || '—'}</td>
                     <td className="px-4 py-3 text-[13px] text-gray-700">{emp.positionTitle || emp.employmentInfo?.position || '—'}</td>
-                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.employmentType || emp.classification || '—'}</td>
+                    <td className="px-4 py-3 text-[13px] text-gray-500">{formatDisplayDate(getHireDateValue(emp))}</td>
+                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.classification || emp.employmentType || '—'}</td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={emp.status || (emp.isActive ? 'active' : 'inactive')} />
-                    </td>
-                    <td className="px-4 py-3 text-[13px] text-gray-500">
-                      {emp.dateOfEmployment ? new Date(emp.dateOfEmployment).toLocaleDateString('en-PH') : '—'}
+                      <StatusBadge status={emp.status || emp.employmentStatus || (emp.isActive ? 'active' : 'inactive')} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex gap-1 flex-wrap">
@@ -749,16 +808,8 @@ export default function Employees() {
                       { label: 'Position', value: selectedEmployee.positionTitle || selectedEmployee.position },
                       { label: 'Classification', value: selectedEmployee.classification },
                       { label: 'Role', value: selectedEmployee.role },
-                      { label: 'Hire Date', value: selectedEmployee.dateOfEmployment || selectedEmployee.hireDate
-                        ? new Date(selectedEmployee.dateOfEmployment || selectedEmployee.hireDate).toLocaleDateString()
-                        : '-' },
-                      { label: 'Years of Service', value: (() => {
-                        const start = new Date(selectedEmployee.dateOfEmployment || selectedEmployee.hireDate || selectedEmployee.createdAt);
-                        const now = new Date();
-                        const years = Math.floor((now - start) / (365.25 * 24 * 60 * 60 * 1000));
-                        const months = Math.floor(((now - start) % (365.25 * 24 * 60 * 60 * 1000)) / (30.44 * 24 * 60 * 60 * 1000));
-                        return `${years} year${years !== 1 ? 's' : ''}, ${months} month${months !== 1 ? 's' : ''}`;
-                      })() },
+                      { label: 'Hire Date', value: formatDisplayDate(getHireDateValue(selectedEmployee)) },
+                      { label: 'Years of Service', value: getYearsOfService(selectedEmployee) },
                       { label: 'HMO Provider', value: selectedEmployee.hmoInfo?.provider },
                       { label: 'Allowance Type', value: selectedEmployee.payrollInfo?.allowanceType },
                       { label: 'Allowance Amount', value: selectedEmployee.payrollInfo?.allowanceAmount

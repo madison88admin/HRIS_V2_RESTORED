@@ -37,10 +37,11 @@ const sizes = {
   md: 'px-2.5 py-0.5 text-xs',
 };
 
-export default function Badge({ status, dot = false, size = 'md', className = '', children }) {
+export default function Badge({ status, dot = false, size = 'md', className = '', children, label }) {
   const key = status?.toLowerCase?.() ?? '';
   const colorClass = styles[key] ?? 'bg-gray-100 text-gray-500 border-gray-200';
   const sizeClass = sizes[size] ?? sizes.md;
+  const content = children ?? label ?? (status ? status.charAt(0).toUpperCase() + status.slice(1) : '—');
 
   return (
     <span
@@ -49,7 +50,7 @@ export default function Badge({ status, dot = false, size = 'md', className = ''
       {dot && (
         <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
       )}
-      {children}
+      {content}
     </span>
   );
 }

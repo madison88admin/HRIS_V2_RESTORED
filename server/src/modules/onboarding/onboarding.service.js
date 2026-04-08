@@ -20,6 +20,37 @@ const buildNotificationEventKey = (type, recordId, suffix = '') => {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const toUtcDateOnlyTimestamp = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+};
+
+const toValidDate = (value) => {
+  if (!value) return null;
+
+  let normalizedValue = value;
+  if (normalizedValue && typeof normalizedValue === 'object' && !(normalizedValue instanceof Date)) {
+    if (Object.prototype.hasOwnProperty.call(normalizedValue, '$date')) {
+      normalizedValue = normalizedValue.$date;
+    } else {
+      return null;
+    }
+  }
+
+  const date = new Date(normalizedValue);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const OBJECT_ID_HEX_24 = /^[a-f\d]{24}$/i;
+
+const normalizeActorId = (actor) => {
+  const candidate = actor?.id || actor?._id || null;
+  if (!candidate) return null;
+  const candidateStr = String(candidate);
+  return OBJECT_ID_HEX_24.test(candidateStr) ? candidateStr : null;
+};
+
 const CHECKLIST_PE_TYPE_MAP = {
   'pe-1st-month': '1st-month',
   'pe-3rd-month': '3rd-month',
@@ -37,8 +68,21 @@ const TENURE_GATED_STEP_DAYS = {
 
 
 const resolveEmploymentStartDate = (employee) => {
-  if (employee?.dateOfEmployment) return new Date(employee.dateOfEmployment);
-  if (employee?.createdAt) return new Date(employee.createdAt);
+  const candidates = [
+    employee?.dateOfEmployment,
+    employee?.hireDate,
+    employee?.employmentInfo?.dateOfEmployment,
+    employee?.employmentInfo?.hireDate,
+    employee?.employmentInfo?.dateHired,
+    employee?.employmentInfo?.startDate,
+    employee?.createdAt,
+  ];
+
+  for (const candidate of candidates) {
+    const parsed = toValidDate(candidate);
+    if (parsed) return parsed;
+  }
+
   return null;
 };
 
@@ -78,7 +122,9 @@ const getTenureGateStatus = (employee, stepKey) => {
 };
 
 const assertChecklistCompletionAllowed = async ({ employeeId, stepKey, employee = null }) => {
-  const user = employee || await User.findById(employeeId).select('dateOfEmployment createdAt onboardingChecklist').lean();
+  const user = employee || await User.findById(employeeId)
+    .select('dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt onboardingChecklist')
+    .lean();
   if (!user) {
     const err = new Error('Employee not found');
     err.status = 404;
@@ -159,7 +205,7 @@ export function deriveCurrentPhase(checklist) {
 export const getMyOnboarding = async (employeeId) => {
   try {
     const user = await User.findOne({ _id: employeeId, role: 'employee' })
-      .select('onboardingChecklist onboardingStatus onboardingPhase dateOfEmployment createdAt')
+      .select('onboardingChecklist onboardingStatus onboardingPhase dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt')
       .lean();
 
     if (!user) {
@@ -239,7 +285,8 @@ export async function updateOnboardingPhase(userId) {
  */
 export async function markStepComplete(employeeId, stepKey, completedBy) {
   try {
-    const user = await User.findById(employeeId).select('onboardingChecklist onboardingStatus dateOfEmployment createdAt');
+    const user = await User.findById(employeeId)
+      .select('onboardingChecklist onboardingStatus dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt');
     if (!user) throw new Error('Employee not found');
 
     const step = user.onboardingChecklist?.find(s => s.key === stepKey);
@@ -495,6 +542,11 @@ export const getOnboardingOverview = async (query = {}) => {
             onboardingStatus: 1,
             onboardingPhase: 1,
             dateOfEmployment: 1,
+            hireDate: 1,
+            'employmentInfo.dateOfEmployment': 1,
+            'employmentInfo.hireDate': 1,
+            'employmentInfo.dateHired': 1,
+            'employmentInfo.startDate': 1,
             createdAt: 1,
             onboardingChecklist: 1,
             preEmploymentStatus: 1,
@@ -513,7 +565,7 @@ export const getOnboardingOverview = async (query = {}) => {
       const preEmploymentApproved = preEmploymentStatus === 'approved';
       const checklist = Array.isArray(row.onboardingChecklist) ? row.onboardingChecklist : [];
       const startDate = resolveEmploymentStartDate(row);
-      const now = Date.now();
+      const todayUtcDateOnly = toUtcDateOnlyTimestamp(new Date());
       const checklistWithDueMeta = checklist.map((item) => {
         if (item?.status === 'completed') {
           return {
@@ -530,7 +582,10 @@ export const getOnboardingOverview = async (query = {}) => {
         let dueInDaysRemaining = null;
         if (startDate && !Number.isNaN(startDate.getTime())) {
           dueDate = new Date(startDate.getTime() + (dueDays * DAY_MS));
-          dueInDaysRemaining = Math.ceil((dueDate.getTime() - now) / DAY_MS);
+          const dueUtcDateOnly = toUtcDateOnlyTimestamp(dueDate);
+          if (dueUtcDateOnly !== null && todayUtcDateOnly !== null) {
+            dueInDaysRemaining = Math.floor((dueUtcDateOnly - todayUtcDateOnly) / DAY_MS);
+          }
         }
 
         const dueLabel = item?.status === 'completed'
@@ -672,8 +727,9 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
       const completedAt = new Date();
       const actorEmail = actor?.email || '';
       const actorLabel = actorEmail || actor?.name || actor?.id || 'Unknown user';
+      const actorId = normalizeActorId(actor);
       item.completedAt = completedAt;
-      item.completedBy = actor?.id || null;
+      item.completedBy = actorId;
       item.completionNote = `Completed by ${actorLabel} on ${completedAt.toLocaleDateString('en-US')} at ${completedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
     } else {
       item.completedAt = null;
@@ -690,7 +746,17 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
       employee.onboardingStatus = 'in-progress';
     }
 
-    await employee.save();
+    // Persist via atomic update so unrelated legacy validation issues elsewhere
+    // on the User document cannot block this checklist status change.
+    await User.updateOne(
+      { _id: employee._id },
+      {
+        $set: {
+          onboardingChecklist: checklist,
+          onboardingStatus: employee.onboardingStatus,
+        },
+      }
+    );
 
     return {
       employeeId: employee._id,

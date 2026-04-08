@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.3.0 | **Last Updated:** April 2026 (Audit Pass)
+**Version:** v3.5.0 | **Last Updated:** April 8, 2026
 **Status:** ✅ Production-Ready
 
 ---
@@ -49,6 +49,18 @@ All critical data flow validations implemented and verified:
 - ✅ Onboarding phase-locked (future phases cannot be completed early)
 - ✅ Cross-module notification signals complete
 - ✅ JTI-based JWT blacklist with fail-safe logout
+
+---
+
+## Recent Implementation Updates (April 4-7, 2026)
+
+- Added cache utility and cache-first controller reads with invalidation on write paths (`getCache`, `setCache`, `clearCache`).
+- Added `GET /api/reports/hiring-velocity` with monthly trend metrics and 5-minute cache TTL.
+- Hardened job lifecycle handling with `closingDate`, `slotsFilled` synchronization, auto-close on capacity, and public filtering for full jobs.
+- Upgraded Admin Dashboard to two-phase fetch and 15-second silent refresh.
+- Added Pending Actions urgency tiers to support operational prioritization (`immediate`, `due-soon`, informational all-clear chips).
+- Improved applicant/admin UX consistency (standardized admin action controls, richer applicant details and sorting).
+- Improved admin employee and regularization date rendering so hire dates resolve from multiple source fields and tenure shows day precision for recent hires.
 
 ---
 
@@ -135,10 +147,13 @@ Prevents duplicate notifications via unique index on `(userId, eventKey)`.
 **File:** `performance.service.js` → `acknowledgePE()`
 
 On PE acknowledgement:
-1. Corresponding PE checklist item auto-marks completed
-2. Next PE scheduled (if applicable)
-3. If 5th-month PE pass → regularization triggered
-4. If any PE fail → PIP triggered
+1. Supervisor rating first moves the PE into `under-review`
+2. Admin schedules and completes the PE discussion
+3. HR remarks are saved before employee acknowledgment is allowed
+4. Corresponding PE checklist item auto-marks completed on acknowledgment
+5. Next PE scheduled (if applicable)
+6. If 5th-month PE pass → regularization triggered
+7. If any PE fail → PIP triggered
 
 Uses dynamic import to prevent circular dependency:
 ```javascript
@@ -151,6 +166,7 @@ const { markStepComplete } = await import('../onboarding/onboarding.service.js')
 Gate enforces:
 - `document-requirements` checklist step cannot be completed until `PreEmployment.overallStatus === 'approved'`
 - Backend returns HTTP 400 if attempted early
+- If a previously approved pre-employment record is later rejected, dependent onboarding steps are reset to `pending` to keep the checklist state consistent.
 
 ---
 
@@ -224,13 +240,13 @@ npx vitest run src/tests/integration/onboarding.test.js
 | logs | ✅ Complete | ✅ Complete | Activity audit + export |
 | upload | ✅ Complete | ✅ Complete | Multer + Supabase Storage |
 | admins | ✅ Complete | ✅ Complete | Admin account management |
-| settings | ✅ Complete | ✅ Complete | Singleton settings model, public GET, admin PATCH |
+| settings | ✅ Complete | ✅ Complete | Singleton settings model, authenticated GET, admin PATCH |
 
 ---
 
 ## Frontend Route Map (Actual — from AppRouter.jsx)
 
-**Public Routes (wrapped in PublicOnlyRoute — redirects logged-in users):**
+**Public Routes (rendered in PublicLayout; not wrapped in PublicOnlyRoute):**
 - `/` → `Home.jsx`
 - `/jobs` → `JobBoard.jsx`
 - `/careers` → `Careers.jsx`
@@ -320,7 +336,7 @@ res.status(400).json({ error: new Error('Employee not found') });
 ```javascript
 // ✅ CORRECT (backend)
 logger.info('Event occurred');
-// ❌ WRONG (App.jsx currently violates this — see KNOWN_ISSUES.md)
+// ❌ WRONG
 console.log('Event occurred');
 ```
 

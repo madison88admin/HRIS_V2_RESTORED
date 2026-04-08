@@ -358,7 +358,16 @@ export default function AdminDashboard() {
     _phaseCompleted: firstNumeric([e?.phaseChecklistCompleted]) || 0,
     _phaseTotal: firstNumeric([e?.phaseChecklistTotal]) || 0,
     _phasePercent: firstNumeric([e?.phaseCompletionPercent]) || 0,
-    _hiredAt: e?.dateOfEmployment || e?.createdAt || e?.user?.hiredAt || null,
+    _hiredAt:
+      e?.dateOfEmployment
+      || e?.hireDate
+      || e?.employmentInfo?.dateOfEmployment
+      || e?.employmentInfo?.hireDate
+      || e?.employmentInfo?.dateHired
+      || e?.employmentInfo?.startDate
+      || e?.createdAt
+      || e?.user?.hiredAt
+      || null,
     _pipActive: e?.pip?.active === true || e?.user?.pip?.active === true,
     _pipTriggeredAt: e?.pip?.triggeredAt || e?.pip?.createdAt || e?.user?.pip?.triggeredAt || e?.user?.pip?.createdAt || null,
     _checklist: Array.isArray(e?.checklist) ? e.checklist : Array.isArray(e?.onboardingChecklist) ? e.onboardingChecklist : [],
@@ -869,7 +878,7 @@ export default function AdminDashboard() {
         id: emp?._id || emp?.user?._id || `onb-${String(hiredAt)}`,
         name: emp._name,
         dept: emp._dept,
-        days: Math.ceil((target - now) / (1000 * 60 * 60 * 24)),
+        days: daysUntil(target),
       };
     })
     .filter(Boolean);

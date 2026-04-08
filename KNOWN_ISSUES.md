@@ -76,6 +76,32 @@ No active issues.
 - **Fix:** Added guard — throws HTTP 400 if `!employee.isActive || employee.terminatedAt`.
 - **File changed:** `server/src/modules/offboarding/offboarding.service.js`
 
+### Performance reminder logging + error shape — Fixed
+- **Was:** Reminder flow used `console.log`/`console.error` in both frontend and backend paths, and backend used inconsistent `{ message }` error payload.
+- **Fix:** Removed console debug logging from `AdminPerformance.jsx`; backend `remindPEController` now logs via Winston and returns `{ error: 'string' }`.
+- **Files changed:** `client/src/pages/admin/AdminPerformance.jsx`, `server/src/modules/performance/performance.controller.js`
+
+### Settings route JSDoc access label — Fixed
+- **Was:** `settings.routes.js` GET route comment showed `@access Public` while route required `verifyToken`.
+- **Fix:** Updated route JSDoc to `@access Authenticated`.
+- **File changed:** `server/src/modules/settings/settings.routes.js`
+
+### Interview create route role gate — Fixed
+- **Was:** `POST /api/interviews` accepted any authenticated role, while operational flow is admin/HR-managed.
+- **Fix:** Added role guard (`admin`, `super-admin`, `hr`) on interview creation route.
+- **File changed:** `server/src/modules/interviews/interviews.routes.js`
+
+### Employee hire date + years-of-service display — Fixed
+- **Was:** Admin employee views could show missing hire dates (`—` / `-`) and misleading `0 years, 0 months` output for recent hires.
+- **Fix:** Added fallback-safe hire-date resolution, safe date parsing, and day-level service duration (`years, months, days`). Unknown/invalid/future dates now display `-`.
+- **Files changed:** `client/src/pages/admin/AdminEmployees.jsx`, `client/src/pages/admin/AdminRegularization.jsx`
+
+### Performance discussion scheduling and completion — Fixed
+- **Was:** PE flow moved directly from supervisor rating to acknowledgment, which skipped the discussion step used by HR for review and remarks.
+- **Fix:** Added `under-review` status, discussion scheduling/completion endpoints, HR remarks gate, and notification types for the discussion flow.
+- **Rollback:** If pre-employment is later rejected after approval, dependent onboarding checklist items are reset to `pending` so stale completed items do not remain visible.
+- **Files changed:** `client/src/pages/admin/AdminPerformance.jsx`, `server/src/modules/performance/performance.service.js`, `server/src/modules/performance/performance.controller.js`, `server/src/modules/performance/performance.routes.js`, `server/src/modules/performance/performanceEvaluation.model.js`, `server/src/modules/notifications/notification.model.js`
+
 ### JSX && pattern violations — Fixed
 - **Was:** `MeetingCalendar.jsx` and `Signup.jsx` used `{condition && <Component />}` patterns in violation of the ternary-only JSX standard.
 - **Fix:** All `&&` patterns converted to ternary (`condition ? <Component /> : null`).

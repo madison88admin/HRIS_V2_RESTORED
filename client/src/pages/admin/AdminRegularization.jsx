@@ -2,6 +2,33 @@ import React from 'react';
 import { Table, Badge, PageHeader, LoadingSpinner } from '../../components/ui';
 import api from '../../lib/api.js';
 
+const formatDisplayDate = (value) => {
+  if (!value) return '—';
+
+  let normalizedValue = value;
+  if (normalizedValue && typeof normalizedValue === 'object' && !(normalizedValue instanceof Date)) {
+    normalizedValue = Object.prototype.hasOwnProperty.call(normalizedValue, '$date')
+      ? normalizedValue.$date
+      : null;
+  }
+
+  if (!normalizedValue) return '—';
+  const date = new Date(normalizedValue);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-PH');
+};
+
+const getHireDateValue = (row) => (
+  row?.dateOfEmployment
+  || row?.hireDate
+  || row?.employmentInfo?.dateOfEmployment
+  || row?.employmentInfo?.hireDate
+  || row?.employmentInfo?.dateHired
+  || row?.employmentInfo?.startDate
+  || row?.createdAt
+  || null
+);
+
 const columns = [
   {
     key: 'employee',
@@ -19,18 +46,12 @@ const columns = [
   {
     key: 'dateHired',
     label: 'Date Hired',
-    render: row =>
-      row.dateOfEmployment
-        ? new Date(row.dateOfEmployment).toLocaleDateString()
-        : '—',
+    render: row => formatDisplayDate(getHireDateValue(row)),
   },
   {
     key: 'regularizationDate',
     label: 'Regularization Date',
-    render: row =>
-      row.nopa?.regularizationDate
-        ? new Date(row.nopa.regularizationDate).toLocaleDateString()
-        : '—',
+    render: row => formatDisplayDate(row.regularizationDate || row.nopa?.regularizationDate),
   },
   {
     key: 'classification',
@@ -55,14 +76,16 @@ export default function AdminRegularization() {
 
   React.useEffect(() => {
     let mounted = true;
-    setLoading(true);
+    if (mounted) setLoading(true);
     api.get('/employees?employmentStatus=regular')
       .then(res => {
         const arr = res.data?.data?.employees || res.data?.employees || [];
+        if (!mounted) return;
         setData(Array.isArray(arr) ? arr : []);
         setError('');
       })
       .catch(err => {
+        if (!mounted) return;
         setError(err?.response?.data?.error || 'Failed to load regularization data');
         setData([]);
       })

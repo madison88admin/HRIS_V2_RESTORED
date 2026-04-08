@@ -4,6 +4,10 @@ const styles = {
   inactive:         'bg-danger-bg text-danger-text border-danger-border',
   'on-leave':       'bg-warning-bg text-warning-text border-warning-border',
   terminated:       'bg-gray-100 text-gray-500 border-gray-200',
+  probationary:     'bg-warning-bg text-warning-text border-warning-border',
+  regular:          'bg-success-bg text-success-text border-success-border',
+  'fixed-term':     'bg-info-bg text-info-text border-info-border',
+  intern:           'bg-gray-100 text-gray-600 border-gray-200',
   // ATS
   applied:          'bg-info-bg text-info-text border-info-border',
   screening:        'bg-warning-bg text-warning-text border-warning-border',
@@ -20,6 +24,7 @@ const styles = {
   // PE statuses
   'self-rating':        'bg-warning-bg text-warning-text border-warning-border',
   'supervisor-rating':  'bg-info-bg text-info-text border-info-border',
+  'under-review':       'bg-amber-50 text-amber-700 border-amber-200',
   acknowledged:         'bg-purple-50 text-purple-700 border-purple-200',
   // PE dispositions
   fail:             'bg-danger-bg text-danger-text border-danger-border',
@@ -51,6 +56,10 @@ const labels = {
   inactive:         'Inactive',
   'on-leave':       'On Leave',
   terminated:       'Terminated',
+  probationary:     'Probationary',
+  regular:          'Regular',
+  'fixed-term':     'Fixed-term',
+  intern:           'Intern',
   applied:          'Applied',
   screening:        'Screening',
   interview:        'Interview',
@@ -70,6 +79,7 @@ const labels = {
   'in-progress':    'In Progress',
   'self-rating':    'Self Rating',
   'supervisor-rating': 'Supervisor Rating',
+  'under-review':   'Under Review',
   acknowledged:     'Acknowledged',
   fail:             'Fail',
   'next-pe':        'Proceed to Next PE',

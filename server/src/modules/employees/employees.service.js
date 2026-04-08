@@ -164,7 +164,7 @@ export const getEmployees = async (query = {}) => {
         .select(
           '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName personalInfo.givenName ' +
           'email contactInfo.companyEmail companyEmail department positionTitle employmentType classification ' +
-          'status isActive isVerified profilePicUrl avatarUrl dateOfEmployment employmentInfo createdAt terminatedAt'
+          'status isActive isVerified employmentStatus profilePicUrl avatarUrl dateOfEmployment employmentInfo createdAt terminatedAt nopa.regularizationDate'
         )
         // Never select password, govIds, or payroll in list view
         .sort({ [safeSortBy]: safeSortOrder })
@@ -197,6 +197,8 @@ export const getEmployees = async (query = {}) => {
         companyEmail: emp?.contactInfo?.companyEmail || emp?.companyEmail || null,
         avatarUrl: emp?.avatarUrl || emp?.profilePicUrl || null,
         employmentType: emp?.employmentType || emp?.classification || null,
+        employmentStatus: emp?.employmentStatus || null,
+        regularizationDate: emp?.nopa?.regularizationDate || null,
         status: normalizedStatus,
       };
     });

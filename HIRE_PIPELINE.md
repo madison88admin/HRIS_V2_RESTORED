@@ -2,7 +2,7 @@
 
 Canonical reference for the applicant-to-employee hire flow. All stages, gates, and automation are documented here.
 
-**Last Audited:** April 2026 | **Audit Source:** Actual source code
+**Last Audited:** April 8, 2026 | **Audit Source:** Actual source code
 
 ---
 
@@ -78,7 +78,7 @@ What runs on hire (in `applications.service.js` → `updateStage()`):
 4. Applicant updated: `isEmployee: true`, `stage: 'hired'`, TTL removed
 5. Profile enrichment from application/job data
 6. Company email auto-assigned: `firstname.lastname@madison88.com` (unique, collision-safe)
-7. Job slot decremented atomically; auto-close when slots reach zero ✅
+7. Job capacity synchronized via hired-count/`slotsFilled` recompute; auto-close when slots reach zero ✅
 8. Welcome email via Brevo (non-blocking, fire-and-forget)
 9. Onboarding checklist auto-created (32 items across 3 phases)
 10. Activity log recorded
@@ -114,6 +114,40 @@ npx vitest run --reporter=verbose src/modules/applications/__tests__/
 
 ---
 
+## Change Log Since Day 1
+
+### Foundation phase (March 9 to March 22)
+
+- Initial applicant/admin hiring paths were established with ATS progression and interview workflow wiring.
+- Hire activation reliability was improved (userId-first activation with email fallback and guest-user creation safeguards).
+- Early gate hardening enforced stage order and pre-employment constraints before hire completion.
+
+### Flow-affecting backend updates
+
+- Hire transition and slot synchronization were hardened to reduce race-condition risk and keep capacity state aligned with hired records.
+- Job lifecycle support expanded with `closingDate`, `slotsFilled`, and automatic close behavior when capacity is reached.
+- Public job listing behavior now excludes jobs that are already at full slot capacity.
+
+### Procedure deltas (admin operations)
+
+1. Admin moves candidate through strict stage progression (no skip/backtrack/terminal edits).
+2. On hire, service validates pre-employment approval before any activation side effects.
+3. User activation/profile enrichment runs, then job capacity synchronization executes.
+4. Capacity state can now close job records automatically when slots are fully consumed.
+
+### UI/operations updates
+
+- Admin applicant details and sorting were enhanced to support faster ATS review workflows.
+- Admin dashboard urgency classification now better surfaces hire-related workload signals.
+- Admin employee views now resolve hire-date values from multiple fields and show day-level service duration for recent hires.
+
+### Performance evaluation and regularization notes
+
+- Supervisor rating now transitions probationary PE records into `under-review` before the discussion is scheduled and marked complete.
+- HR remarks are required before employee acknowledgment, so regularization only resolves after the discussion flow finishes.
+
+---
+
 ## Frontend Route Map (Hire Pipeline)
 
 | Route | Component | Role | Status |
@@ -131,4 +165,4 @@ npx vitest run --reporter=verbose src/modules/applications/__tests__/
 
 ---
 
-*Last updated: April 2026 — Audited against actual source code*
+*Last updated: April 8, 2026 — Audited against actual source code*

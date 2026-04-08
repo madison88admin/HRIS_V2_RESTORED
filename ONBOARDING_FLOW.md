@@ -2,7 +2,7 @@
 
 Canonical reference for post-hire employee onboarding, performance evaluations, and employment progression.
 
-**Last Audited:** April 2026 | **Audit Source:** Actual source code
+**Last Audited:** April 8, 2026 | **Audit Source:** Actual source code
 
 ---
 
@@ -10,7 +10,7 @@ Canonical reference for post-hire employee onboarding, performance evaluations, 
 
 The onboarding flow begins immediately after an applicant is **hired**. The flow spans approximately 6 months through three distinct phases, with performance evaluations (PE), surveys, and gated checklist items.
 
-**Total checklist items:** 32 (29 employee-visible, 3 IT/Admin-only hidden)
+**Total checklist items:** 32 (template includes 3 IT/Admin-owned steps; current employee page renders all checklist items)
 **Duration:** ~180 days (6 months from hire to potential regularization)
 **Phases:** Pre-Onboarding (6 items) → Onboarding (15 items) → Post-Onboarding (11 items)
 
@@ -37,7 +37,7 @@ The onboarding flow begins immediately after an applicant is **hired**. The flow
 
 | # | Step Key | Owner | Gate | Description |
 |---|----------|-------|------|-------------|
-| 1 | `document-requirements` | HR | ⚠️ PE-gated | All pre-employment documents verified. **GATE:** Blocks until `PreEmployment.overallStatus === 'approved'` |
+| 1 | `document-requirements` | HR | ⚠️ Pre-employment gated | All pre-employment documents verified. **GATE:** Blocks until `PreEmployment.overallStatus === 'approved'` |
 | 2 | `gov-benefits-registration` | HR | — | PhilHealth, BIR, SSS registration |
 | 3 | `m88-email-it-request` | IT | — | **Hidden from employee UI** — IT email/laptop/access request |
 | 4 | `company-email-auto-assign` | IT | — | **Hidden from employee UI** — Auto-generated company email on hire |
@@ -48,6 +48,7 @@ The onboarding flow begins immediately after an applicant is **hired**. The flow
 - `document-requirements` blocked until `PreEmployment.overallStatus === 'approved'`
 - Enforced in `onboarding.service.js` → `assertChecklistCompletionAllowed()`
 - HTTP 400 "Pre-employment not yet approved" if attempted early
+- If a previously approved pre-employment record is later rejected, dependent onboarding items are reset back to `pending` so the checklist does not stay stale.
 
 ---
 
@@ -56,17 +57,17 @@ The onboarding flow begins immediately after an applicant is **hired**. The flow
 | # | Step Key | Owner | Description |
 |---|----------|-------|-------------|
 | 7 | `employee-intro-email` | HR | Welcome email with onboarding schedule |
-| 8 | `onsite-team-introduction` | HR | In-person or virtual team introduction |
-| 9 | `new-hire-kit-issuance` | HR | ID, planner, company merchandise |
+| 8 | `onsite-team-intro` | HR | In-person or virtual team introduction |
+| 9 | `new-hire-kit` | HR | ID, planner, company merchandise |
 | 10 | `biometrics-registration` | HR | Fingerprint/facial recognition for timekeeping |
 | 11 | `employment-contract` | HR | Employee signs probationary/permanent contract |
 | 12 | `nda-issuance` | HR | Non-disclosure agreement signed |
 | 13 | `atm-application` | HR | Bank ATM card enrollment for salary deposits |
-| 14 | `201-file-update` | HR | Personnel file completed |
+| 14 | `file-201-update` | HR | Personnel file completed |
 | 15 | `hr-orientation` | HR | Company policies, benefits, compliance training |
 | 16 | `business-introduction` | HR | Company mission, structure, key contacts |
 | 17 | `employee-handbook` | HR | Handbook review and acknowledgement |
-| 18 | `departmental-training` | Admin | Role-specific training tracked and recorded |
+| 18 | `dept-training-tracking` | Admin | Role-specific training tracked and recorded |
 | 19 | `pre-joining-feedback` | Employee | Employee feedback on pre-hire experience |
 | 20 | `survey-week-1` | Employee | First-week onboarding feedback (tenure-gated: Day 7) |
 | 21 | `monthly-checkin` | HR | 1-on-1 check-in with HR/manager |
@@ -80,11 +81,11 @@ The onboarding flow begins immediately after an applicant is **hired**. The flow
 | # | Step Key | Owner | Gate | Description |
 |---|----------|-------|------|-------------|
 | 22 | `survey-30-day` | Employee | Tenure (Day 30) | Employee feedback at 30-day mark |
-| 23 | `pe-1st-month-acknowledgement` | HR | Auto-scheduled | 1st-Month PE checklist item |
+| 23 | `pe-1st-month` | HR | Auto-scheduled | 1st-Month PE checklist item |
 | 24 | `survey-90-day` | Employee | Tenure (Day 90) | Employee feedback at 90-day mark |
-| 25 | `pe-3rd-month-acknowledgement` | HR | Auto-scheduled | 3rd-Month PE checklist item |
+| 25 | `pe-3rd-month` | HR | Auto-scheduled | 3rd-Month PE checklist item |
 | 26 | `survey-120-day` | Employee | Tenure (Day 120) | Employee feedback at 120-day mark |
-| 27 | `pe-5th-month-acknowledgement` | HR | Auto-scheduled | 5th-Month PE — **Decisive** |
+| 27 | `pe-5th-month` | HR | Auto-scheduled | 5th-Month PE — **Decisive** |
 | 28 | `pip-flow` | HR | Triggered on PE fail | Performance Improvement Plan (30-day window) |
 | 29 | `regularization-trigger` | HR | Triggered on 5th-PE pass | Convert to regular employment, issue NOPA |
 | 30 | `hmo-enrollment` | HR | — | Health insurance enrollment |
@@ -107,8 +108,10 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 1. Created (auto by cron or manually by admin)
 2. Employee submits self-rating
 3. Supervisor submits rating
-4. Admin acknowledges with disposition
-5. On acknowledgement: checklist item auto-marked, next PE scheduled or outcome triggered
+4. PE enters `under-review` and admin schedules the discussion meeting
+5. Discussion is marked done, HR remarks are saved, and disposition is prepared
+6. Employee acknowledges the evaluation
+7. On acknowledgement: checklist item auto-marked, next PE scheduled or outcome triggered
 
 **PE Gates (all enforced in `performance.service.js`):**
 - Classification must match PE type (Probationary → 1st/3rd/5th-month; Regular → annual)
@@ -116,6 +119,8 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 - Employee must be active (`isActive: true`)
 - No fiscal year duplicate for annual PEs
 - No overlapping PE periods
+- Discussion scheduling only allowed while PE is `under-review`
+- HR remarks must be present before employee acknowledgment
 
 ---
 
@@ -177,11 +182,17 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 ### Admin Regularization (`AdminRegularization.jsx`)
 - Queries `GET /api/employees?employmentStatus=regular` — filters directly on `user.employmentStatus === 'regular'`. Shows only regularized employees.
 
+### Employee profile date handling
+- Admin employee profile and regularization views now resolve hire dates from multiple fields and show day-level service duration for recent hires.
+
+### Performance evaluation discussion flow
+- Admin performance views now support discussion scheduling and completion while a PE is `under-review`
+- HR remarks are required before employee acknowledgment can be completed
+
 ### Employee Onboarding Self-Service (`EmployeeOnboarding.jsx`)
-- View own checklist by phase (29 items visible; 3 IT/Admin items hidden)
-- Submit own items (surveys, attendance confirmation, feedback)
+- View own checklist by phase (current UI renders all template checklist items, including IT/Admin-owned steps)
+- Current UI allows onboarding status updates (pending/in-progress/completed); checklist completion gates remain backend-enforced
 - View PE schedule and scores
-- Cannot edit completed items
 
 ---
 
@@ -191,7 +202,7 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 |------|-------------|-------------|
 | PE checklist item requires PE acknowledged | ✅ Backend | Cannot mark PE checklist item complete without PE record |
 | Survey items tenure-gated to due date | ✅ Backend | HTTP 400 if attempted early |
-| Document-requirements gated by PE approval | ✅ Backend | HTTP 400 if PE not approved |
+| Document-requirements gated by pre-employment approval | ✅ Backend | HTTP 400 if pre-employment is not approved |
 | Future-phase items cannot be completed early | ✅ Backend | HTTP 400 if phase does not match |
 | PIP triggered automatically on PE fail | ✅ Backend | `user.pip.active = true`, notifications sent |
 | Regularization automatic on 5th-month PE pass | ✅ Backend | `user.employmentStatus = 'regular'`, NOPA issued |
@@ -199,4 +210,34 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 
 ---
 
-*Last updated: April 2026 — Audited against actual source code*
+## Change Log Since Day 1
+
+### Foundation and sprint rollout (March 9 to March 22)
+
+- Onboarding was introduced through staged sprint delivery (schema baseline, pre-onboarding routes, surveys/check-ins/training hooks, post-onboarding PE orchestration).
+- Checklist integration and phase derivation logic were iteratively stabilized through bug-fix passes.
+- PE acknowledgement linkage and onboarding side-effects were tightened to keep checklist and evaluation states synchronized.
+
+### Onboarding flow evolution
+
+- Onboarding sprint sequence deepened phase orchestration and checklist integration, including phase caching and PE-linked progression.
+- Phase lock and pre-employment dependency enforcement were hardened to prevent out-of-order completion.
+- PE acknowledgement side effects were tightened so onboarding checklist sync and downstream PE/PIP branches remain consistent.
+
+### Admin operations changes
+
+- Admin PIP board now sources directly from `GET /api/onboarding/pips/active` (`user.pip.active === true`).
+- Admin Regularization board now sources directly from `GET /api/employees?employmentStatus=regular`.
+- Dashboard pending actions now classify onboarding and PE workloads by urgency tiers (overdue vs due-soon).
+
+### Procedure deltas (current)
+
+1. Checklist completion request enters `assertChecklistCompletionAllowed()` gate.
+2. Gate validates: phase-lock, pre-employment approval dependency, tenure due-day windows, PE acknowledgement prerequisite where applicable.
+3. On success, step completion metadata (`completedAt`, `completedBy`, `completionNote`) is stamped.
+4. Onboarding phase cache recalculates and syncs to user record.
+5. PIP/regularization branches remain disposition-driven from PE lifecycle.
+
+---
+
+*Last updated: April 8, 2026 — Audited against actual source code*

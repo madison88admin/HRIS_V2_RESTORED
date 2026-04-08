@@ -263,7 +263,8 @@ export const getDashboardStats = async (filters = {}) => {
     });
 
     const recentApplicationsQuery = Applicant.find({})
-      .select('_id fullName email stage createdAt')
+      .select('_id fullName email stage createdAt jobId')
+      .populate('jobId', 'title')
       .sort({ createdAt: -1 })
       .limit(5)
       .lean();
@@ -304,7 +305,11 @@ export const getDashboardStats = async (filters = {}) => {
 
     const stageCounts = rest.slice(0, STAGES.length);
     const upcomingInterviews = rest[STAGES.length];
-    const recentApplications = rest[STAGES.length + 1] || [];
+    const rawRecentApplications = rest[STAGES.length + 1] || [];
+    const recentApplications = (Array.isArray(rawRecentApplications) ? rawRecentApplications : []).map((app) => ({
+      ...app,
+      jobTitle: app?.jobId?.title || '',
+    }));
     const openJobs = rest[STAGES.length + 2] || [];
     const hiringTrend = rest[STAGES.length + 3] || [];
 

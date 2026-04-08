@@ -9,7 +9,7 @@ const router = Router();
 
 /**
  * @route GET /api/settings
- * @access Public
+ * @access Authenticated
  */
 router.get(
   '/',
