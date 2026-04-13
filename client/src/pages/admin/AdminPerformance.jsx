@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Download, Bell } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
@@ -165,13 +165,14 @@ export default function AdminPerformance() {
   });
 
   const [scoreForm, setScoreForm] = useState({
-    productivity: '',
-    quality: '',
+    kpi1: '',
+    kpi2: '',
+    teamKpi: '',
     mvvEmbrace: '',
-    initiative: '',
-    attendance: '',
     adherenceCRR: '',
     humanRelations: '',
+    attendance: '',
+    quality: '',
   });
 
   const [sections, setSections] = useState({
@@ -180,20 +181,137 @@ export default function AdminPerformance() {
     mistakes: '',
     corrections: '',
   });
+  const [supervisorComments, setSupervisorComments] = useState({
+    kpi1: '',
+    kpi2: '',
+    teamKpi: '',
+    mvvEmbrace: '',
+    adherenceCRR: '',
+    humanRelations: '',
+    attendance: '',
+    quality: '',
+  });
 
   const [developmentNotesDraft, setDevelopmentNotesDraft] = useState('');
 
   const [updatingDisposition, setUpdatingDisposition] = useState(false);
+  const [activeTab, setActiveTab] = useState('evaluations');
+  const [allEmployees, setAllEmployees] = useState([]);
+  const [allEmployeesLoading, setAllEmployeesLoading] = useState(false);
+  const [allEmployeesSearch, setAllEmployeesSearch] = useState('');
+  const [allEmployeesDepartment, setAllEmployeesDepartment] = useState('');
+  const [allEmployeesStatus, setAllEmployeesStatus] = useState('');
+  const [allEmployeesPage, setAllEmployeesPage] = useState(1);
+  const [employeeDrawer, setEmployeeDrawer] = useState(null);
+  const [employeeEvalHistory, setEmployeeEvalHistory] = useState([]);
+  const [employeeEvalLoading, setEmployeeEvalLoading] = useState(false);
+  const [onboardingGate, setOnboardingGate] = useState({
+    loading: false,
+    allowed: true,
+    message: '',
+  });
 
   const factors = [
-    { key: 'productivity', label: 'Productivity', max: 20 },
-    { key: 'quality', label: 'Quality', max: 20 },
-    { key: 'mvvEmbrace', label: 'MVV Embrace', max: 10 },
-    { key: 'initiative', label: 'Initiative/Creativity', max: 10 },
-    { key: 'attendance', label: 'Attendance & Punctuality', max: 18 },
-    { key: 'adherenceCRR', label: 'Adherence to CR&R', max: 12 },
+    { key: 'kpi1', label: 'KPI 1', max: 20 },
+    { key: 'kpi2', label: 'KPI 2', max: 20 },
+    { key: 'teamKpi', label: 'Team KPI', max: 10 },
+    { key: 'mvvEmbrace', label: 'Core Values (MVP)', max: 10 },
+    { key: 'adherenceCRR', label: 'Compliance (CR&R)', max: 10 },
     { key: 'humanRelations', label: 'Human Relations', max: 10 },
+    { key: 'attendance', label: 'Attendance & Punctuality', max: 10 },
+    { key: 'quality', label: 'Quality', max: 10 },
   ];
+
+  const getEmploymentStartDateValue = (employee) => (
+    employee?.dateOfEmployment
+    || employee?.hireDate
+    || employee?.employmentInfo?.dateOfEmployment
+    || employee?.employmentInfo?.hireDate
+    || employee?.employmentInfo?.dateHired
+    || employee?.employmentInfo?.startDate
+    || employee?.createdAt
+    || null
+  );
+
+  const toDateInputValue = (value) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 10);
+  };
+
+  const autoSetDates = (type, hireDate) => {
+    const base = new Date(
+      hireDate && typeof hireDate === 'object' && hireDate['$date']
+        ? hireDate['$date']
+        : hireDate
+    );
+    console.log('base date:', base, 'type:', type);
+    if (!base || isNaN(base.getTime())) return;
+    let from, to;
+    if (type === '1st Month') {
+      from = new Date(base);
+      to = new Date(base);
+      to.setDate(to.getDate() + 30);
+    } else if (type === '3rd Month') {
+      from = new Date(base);
+      from.setDate(from.getDate() + 60);
+      to = new Date(base);
+      to.setDate(to.getDate() + 90);
+    } else if (type === '5th Month') {
+      from = new Date(base);
+      from.setDate(from.getDate() + 120);
+      to = new Date(base);
+      to.setDate(to.getDate() + 150);
+    } else if (type === 'Annual') {
+      const year = base.getFullYear();
+      from = new Date(year, 0, 1);
+      to = new Date(year, 11, 31);
+    }
+    if (from && to) {
+      setCreateForm(prev => ({
+        ...prev,
+        periodFrom: from.toISOString().split('T')[0],
+        periodTo: to.toISOString().split('T')[0]
+      }));
+    }
+  };
+
+  const fetchAllEmployees = async () => {
+    try {
+      setAllEmployeesLoading(true);
+      const res = await api.get('/employees', { params: { limit: 500 } });
+      const rows = res.data?.data?.employees || res.data?.employees || [];
+      setAllEmployees(Array.isArray(rows) ? rows : []);
+    } catch {
+      setAllEmployees([]);
+    } finally {
+      setAllEmployeesLoading(false);
+    }
+  };
+
+  const fetchEmployeeEvaluationHistory = async (employeeId) => {
+    try {
+      setEmployeeEvalLoading(true);
+      const res = await api.get('/performance', { params: { employeeId, limit: 100 } });
+      const rows = res.data?.evaluations || res.data?.data?.evaluations || [];
+      setEmployeeEvalHistory(Array.isArray(rows) ? rows : []);
+    } catch {
+      setEmployeeEvalHistory([]);
+    } finally {
+      setEmployeeEvalLoading(false);
+    }
+  };
+
+  const openEmployeeDrawer = async (employee) => {
+    setEmployeeDrawer(employee);
+    await fetchEmployeeEvaluationHistory(employee?._id);
+  };
+
+  const closeEmployeeDrawer = () => {
+    setEmployeeDrawer(null);
+    setEmployeeEvalHistory([]);
+  };
 
   const syncPerformanceEvaluation = (updatedPE) => {
     if (!updatedPE?._id) return;
@@ -265,6 +383,51 @@ export default function AdminPerformance() {
     fetchEvaluators();
   }, []);
 
+  useEffect(() => {
+    if (activeTab !== 'employees') return;
+    fetchAllEmployees();
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!showCreateModal || !createForm.employeeId) {
+      setOnboardingGate({ loading: false, allowed: true, message: '' });
+      return;
+    }
+
+    let mounted = true;
+    const fetchOnboardingGate = async () => {
+      try {
+        setOnboardingGate({ loading: true, allowed: true, message: '' });
+        const res = await api.get(`/onboarding/employee/${createForm.employeeId}`);
+        const data = res.data?.data || res.data || {};
+        const allowed = data?.allowed === false
+          ? false
+          : data?.isAllowed === false
+            ? false
+            : data?.preEmploymentApproved === false
+              ? false
+              : true;
+        const message = data?.message || data?.error || 'Onboarding gate check failed for this employee.';
+        const gateMessage = 'Employee has not completed Pre-Employment checklist or Pre-boarding. Evaluation cannot be created.';
+
+        if (!mounted) return;
+        setOnboardingGate({ loading: false, allowed, message: allowed ? '' : gateMessage });
+      } catch (err) {
+        if (!mounted) return;
+        setOnboardingGate({
+          loading: false,
+          allowed: false,
+          message: 'Employee has not completed Pre-Employment checklist or Pre-boarding. Evaluation cannot be created.',
+        });
+      }
+    };
+
+    fetchOnboardingGate();
+    return () => {
+      mounted = false;
+    };
+  }, [createForm.employeeId, showCreateModal]);
+
   const handleCreatePE = async () => {
     try {
       if (
@@ -297,8 +460,9 @@ export default function AdminPerformance() {
       });
       await fetchPEs();
     } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'Something went wrong.';
       setToast({
-        message: err.response?.data?.error || 'Failed to create evaluation',
+        message: errMsg,
         type: 'error',
       });
     } finally {
@@ -311,12 +475,24 @@ export default function AdminPerformance() {
     successMessage = 'Supervisor rating submitted successfully',
   } = {}) => {
     try {
+      const missingSupervisorComment = factors.find(
+        (f) => !String(supervisorComments?.[f.key] ?? '').trim()
+      );
+      if (missingSupervisorComment) {
+        setToast({
+          message: `Comment required for ${missingSupervisorComment.label}`,
+          type: 'error',
+        });
+        return;
+      }
+
       setSubmitting(true);
       const res = await api.patch(
         `/performance/${selectedPE._id}/supervisor-rating`,
         {
           scores: scoreForm,
           sections,
+          supervisorFactorComments: supervisorComments,
         }
       );
       const updated = res.data?.data || {};
@@ -436,12 +612,27 @@ export default function AdminPerformance() {
       const res = await api.get(`/performance/${peId}/export`, {
         responseType: 'blob',
       });
+      const evaluation = pes.find((item) => item._id === peId) || selectedPE;
+      const emp = evaluation?.employeeId || {};
+      const nameSource =
+        emp?.personalInfo?.givenName ||
+        emp?.personalInfo?.firstName ||
+        emp?.personalInfo?.fullName ||
+        emp?.firstName ||
+        emp?.name ||
+        'Employee';
+      const cleanName = (
+        nameSource
+      ).replace(/\s+/g, '_');
+      const cleanType = evaluation?.evaluationType?.replace(/-/g, '_') || 'Evaluation';
+      const year = new Date().getFullYear();
+      const filename = `PE_${cleanName}_${cleanType}_${year}.pdf`;
       const url = URL.createObjectURL(
         new Blob([res.data], { type: 'application/pdf' })
       );
       const link = document.createElement('a');
       link.href = url;
-      link.download = `PE-${peId}.pdf`;
+      link.download = filename;
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -639,6 +830,78 @@ export default function AdminPerformance() {
   const canToggleSupervisorEdit = selectedIsEvaluator && selectedPEStatus === 'under-review' && !scoresLocked;
   const schedulerDisplayName = getSchedulerDisplayName(selectedPE?.discussionScheduledBy, user);
 
+  const getStatusBadgeClass = (status) => {
+    if (status === 'acknowledged' || status === 'completed') return 'bg-green-100 text-green-800';
+    if (status === 'under-review' || status === 'supervisor-rating') return 'bg-blue-100 text-blue-800';
+    if (status === 'self-rating' || status === 'draft') return 'bg-amber-100 text-amber-800';
+    return 'bg-gray-100 text-gray-700';
+  };
+
+  const getDispositionBadgeClass = (disposition) => {
+    if (disposition === 'pass' || disposition === 'regularize') return 'bg-green-100 text-green-800';
+    if (disposition === 'next-pe') return 'bg-blue-100 text-blue-800';
+    if (disposition === 'fail') return 'bg-red-100 text-red-800';
+    return 'bg-gray-100 text-gray-700';
+  };
+
+  const avatarToneClasses = [
+    'bg-blue-50 text-blue-700',
+    'bg-emerald-50 text-emerald-700',
+    'bg-amber-50 text-amber-700',
+    'bg-rose-50 text-rose-700',
+    'bg-indigo-50 text-indigo-700',
+    'bg-cyan-50 text-cyan-700',
+  ];
+
+  const getAvatarToneClass = (name) => {
+    const c = String(name || '').trim().charAt(0).toUpperCase();
+    const idx = c ? c.charCodeAt(0) % avatarToneClasses.length : 0;
+    return avatarToneClasses[idx];
+  };
+
+  const allEmployeesDepartments = Array.from(
+    new Set(
+      allEmployees
+        .map((emp) => emp.department || emp.employmentInfo?.department || '')
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  const filteredAllEmployees = allEmployees.filter((emp) => {
+    const displayName = String(getEmployeeDisplayName(emp) || '').toLowerCase();
+    const email = String(emp.email || '').toLowerCase();
+    const search = allEmployeesSearch.trim().toLowerCase();
+    const department = emp.department || emp.employmentInfo?.department || '';
+    const status = String(emp.status || emp.employmentStatus || (emp.isActive ? 'active' : 'inactive') || '').toLowerCase();
+
+    const matchesSearch = !search || displayName.includes(search) || email.includes(search);
+    const matchesDepartment = !allEmployeesDepartment || department === allEmployeesDepartment;
+    const matchesStatus = !allEmployeesStatus || status === allEmployeesStatus;
+
+    return matchesSearch && matchesDepartment && matchesStatus;
+  });
+
+  const allEmployeesPageSize = pagination?.limit || 20;
+  const allEmployeesTotal = filteredAllEmployees.length;
+  const allEmployeesTotalPages = Math.max(1, Math.ceil(allEmployeesTotal / allEmployeesPageSize));
+  const normalizedAllEmployeesPage = Math.min(allEmployeesPage, allEmployeesTotalPages);
+  const allEmployeesStartIndex = allEmployeesTotal === 0 ? 0 : ((normalizedAllEmployeesPage - 1) * allEmployeesPageSize) + 1;
+  const allEmployeesEndIndex = Math.min(normalizedAllEmployeesPage * allEmployeesPageSize, allEmployeesTotal);
+  const paginatedAllEmployees = filteredAllEmployees.slice(
+    (normalizedAllEmployeesPage - 1) * allEmployeesPageSize,
+    normalizedAllEmployeesPage * allEmployeesPageSize
+  );
+  const allEmployeesPagination = {
+    page: normalizedAllEmployeesPage,
+    limit: allEmployeesPageSize,
+    total: allEmployeesTotal,
+    totalPages: allEmployeesTotalPages,
+  };
+
+  useEffect(() => {
+    setAllEmployeesPage(1);
+  }, [allEmployeesSearch, allEmployeesDepartment, allEmployeesStatus]);
+
   const columns = [
     {
       key: 'employee',
@@ -662,7 +925,11 @@ export default function AdminPerformance() {
     {
       key: 'status',
       label: 'Status',
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => (
+        <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getStatusBadgeClass(row.status)}`}>
+          {row.status || '—'}
+        </span>
+      ),
     },
     {
       key: 'discussion',
@@ -693,7 +960,9 @@ export default function AdminPerformance() {
       label: 'Disposition',
       render: (row) =>
         row.status === 'acknowledged' && row.disposition ? (
-          <StatusBadge status={row.disposition} />
+          <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getDispositionBadgeClass(row.disposition)}`}>
+            {row.disposition}
+          </span>
         ) : (
           '—'
         ),
@@ -726,6 +995,16 @@ export default function AdminPerformance() {
             progress: peData.progress ?? '',
             mistakes: peData.mistakes ?? '',
             corrections: peData.corrections ?? '',
+          });
+          setSupervisorComments({
+            kpi1: peData.supervisorFactorComments?.kpi1 ?? '',
+            kpi2: peData.supervisorFactorComments?.kpi2 ?? '',
+            teamKpi: peData.supervisorFactorComments?.teamKpi ?? '',
+            mvvEmbrace: peData.supervisorFactorComments?.mvvEmbrace ?? '',
+            adherenceCRR: peData.supervisorFactorComments?.adherenceCRR ?? '',
+            humanRelations: peData.supervisorFactorComments?.humanRelations ?? '',
+            attendance: peData.supervisorFactorComments?.attendance ?? '',
+            quality: peData.supervisorFactorComments?.quality ?? '',
           });
           setDiscussionForm({
             scheduledAt: toDateTimeLocalValue(peData.discussionScheduledAt),
@@ -873,6 +1152,57 @@ export default function AdminPerformance() {
     },
   ];
 
+  const allEmployeesColumns = [
+    {
+      key: 'employee',
+      label: 'Employee',
+      render: (emp) => {
+        const displayName = getEmployeeDisplayName(emp);
+        const parts = String(displayName || '').trim().split(/\s+/).filter(Boolean);
+        const initials = ((parts[0]?.charAt(0) || '') + (parts[1]?.charAt(0) || '')).toUpperCase() || 'E';
+        return (
+          <div className="flex items-center gap-3">
+            {emp.avatarUrl ? (
+              <img src={emp.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+            ) : (
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold flex-shrink-0 ${getAvatarToneClass(displayName)}`}>
+                {initials}
+              </div>
+            )}
+            <div>
+              <div className="text-[13px] font-medium text-brand-primary">{displayName || '—'}</div>
+              <div className="text-[11px] text-gray-400 mt-0.5">{emp.email || '—'}</div>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'department',
+      label: 'Department',
+      render: (emp) => emp.department || emp.employmentInfo?.department || '—',
+    },
+    {
+      key: 'position',
+      label: 'Position',
+      render: (emp) => emp.positionTitle || emp.employmentInfo?.position || '—',
+    },
+    {
+      key: 'dateHired',
+      label: 'Date Hired',
+      render: (emp) => (emp.dateOfEmployment ? new Date(emp.dateOfEmployment?.$date ?? emp.dateOfEmployment).toLocaleDateString('en-PH') : '—'),
+    },
+    {
+      key: 'action',
+      label: 'Action',
+      render: (emp) => (
+        <Button size="sm" variant="ghost" onClick={() => openEmployeeDrawer(emp)}>
+          View
+        </Button>
+      ),
+    },
+  ];
+
   const totalPE = pes.length;
   const completedPE = pes.filter((row) => row.status === 'completed' || row.status === 'acknowledged').length;
   const pendingPE = pes.filter((row) => ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'pending', 'in-progress'].includes(row.status)).length;
@@ -887,7 +1217,7 @@ export default function AdminPerformance() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="w-full max-w-none px-6 py-5 flex flex-col gap-4">
       <PageHeader
         title="Performance Evaluations"
         subtitle="Manage employee performance evaluations"
@@ -940,6 +1270,25 @@ export default function AdminPerformance() {
       </div>
 
 
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('evaluations')}
+          className={`px-3 py-1.5 rounded-full text-[12px] font-medium border ${activeTab === 'evaluations' ? 'bg-brand-primary text-white border-brand-primary' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+        >
+          Evaluations
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('employees')}
+          className={`px-3 py-1.5 rounded-full text-[12px] font-medium border ${activeTab === 'employees' ? 'bg-brand-primary text-white border-brand-primary' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+        >
+          All Employees
+        </button>
+      </div>
+
+      {activeTab === 'evaluations' && (
+      <>
       {/* Filters */}
       <FiltersBar
         onReset={() => {
@@ -996,6 +1345,157 @@ export default function AdminPerformance() {
       {pagination ? (
         <PaginationBar pagination={pagination} onPageChange={setPage} />
       ) : null}
+      </>
+      )}
+
+      {activeTab === 'employees' && (
+        <>
+          <FiltersBar
+            className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center gap-3"
+            onReset={() => {
+              setAllEmployeesSearch('');
+              setAllEmployeesDepartment('');
+              setAllEmployeesStatus('');
+              setAllEmployeesPage(1);
+            }}
+          >
+            <div className="min-w-[220px]">
+              <Input
+                label=""
+                name="allEmployeesSearch"
+                placeholder="Search name or email..."
+                value={allEmployeesSearch}
+                onChange={(e) => setAllEmployeesSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="min-w-[180px]">
+              <Select
+                label=""
+                name="allEmpDept"
+                value={allEmployeesDepartment}
+                onChange={(e) => {
+                  setAllEmployeesDepartment(e.target.value);
+                  setAllEmployeesPage(1);
+                }}
+                options={[
+                  { value: '', label: 'All Departments' },
+                  ...allEmployeesDepartments.map((d) => ({ value: d, label: d })),
+                ]}
+              />
+            </div>
+
+            <div className="min-w-[160px]">
+              <Select
+                label=""
+                name="allEmpStatus"
+                value={allEmployeesStatus}
+                onChange={(e) => {
+                  setAllEmployeesStatus(e.target.value);
+                  setAllEmployeesPage(1);
+                }}
+                options={[
+                  { value: '', label: 'All Statuses' },
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
+          </FiltersBar>
+
+          <div className="w-full space-y-4">
+            <Table
+              columns={allEmployeesColumns}
+              data={paginatedAllEmployees}
+              isLoading={allEmployeesLoading}
+              emptyMessage="No employees found"
+            />
+
+          {!allEmployeesLoading ? (
+            <PaginationBar pagination={allEmployeesPagination} onPageChange={setAllEmployeesPage} compact />
+          ) : null}
+          </div>
+        </>
+      )}
+
+      {employeeDrawer ? (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-end">
+          <div className="bg-white h-full w-full max-w-xl border-l border-gray-200 p-5 overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[16px] font-semibold text-brand-primary">Employee Performance</h3>
+              <button onClick={closeEmployeeDrawer} className="text-gray-500 hover:text-gray-700 text-[14px]">Close</button>
+            </div>
+
+            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 mb-4">
+              <p className="text-[14px] font-semibold text-brand-primary">{getEmployeeDisplayName(employeeDrawer)}</p>
+              <p className="text-[12px] text-gray-500">{employeeDrawer.email || '—'}</p>
+              <p className="text-[12px] text-gray-600 mt-1">{employeeDrawer.department || employeeDrawer.employmentInfo?.department || '—'} · {employeeDrawer.positionTitle || employeeDrawer.employmentInfo?.position || '—'}</p>
+              <p className="text-[12px] text-gray-600 mt-1">Date Hired: {employeeDrawer.dateOfEmployment ? new Date(employeeDrawer.dateOfEmployment?.['$date'] ?? employeeDrawer.dateOfEmployment).toLocaleDateString('en-PH') : '—'}</p>
+            </div>
+
+            <div className="flex justify-end mb-4">
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  const hireDate = employeeDrawer?.dateOfEmployment?.$date ?? employeeDrawer?.dateOfEmployment ?? getEmploymentStartDateValue(employeeDrawer);
+                  const typeLabel = createForm.evaluationType === '1st-month'
+                    ? '1st Month'
+                    : createForm.evaluationType === '3rd-month'
+                      ? '3rd Month'
+                      : createForm.evaluationType === '5th-month'
+                        ? '5th Month'
+                        : createForm.evaluationType === 'annual'
+                          ? 'Annual'
+                          : createForm.evaluationType;
+                  setCreateForm((prev) => ({ ...prev, employeeId: employeeDrawer._id }));
+                  if (hireDate) autoSetDates(typeLabel, hireDate);
+                  setShowCreateModal(true);
+                }}
+              >
+                Create Evaluation
+              </Button>
+            </div>
+
+            <div className="border border-gray-200 rounded-lg overflow-hidden">
+              <div className="px-4 py-2 bg-gray-50 border-b border-gray-200 text-[12px] font-semibold text-gray-600">Evaluation History</div>
+              {employeeEvalLoading ? (
+                <div className="p-4"><LoadingSpinner /></div>
+              ) : employeeEvalHistory.length === 0 ? (
+                <div className="p-4 text-[12px] text-gray-500">No evaluations found.</div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {employeeEvalHistory.map((row) => (
+                    <div key={row._id} className="p-3">
+                      <p className="text-[12px] font-medium text-brand-primary">{formatEvaluationTypeLabel(row.evaluationType)}</p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getStatusBadgeClass(row.status)}`}>{row.status || '—'}</span>
+                        {row.disposition ? (
+                          <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getDispositionBadgeClass(row.disposition)}`}>{row.disposition}</span>
+                        ) : null}
+                      </div>
+                      {row.acknowledgedAt ? (
+                        <div className="mt-1 text-[11px] text-gray-500">
+                          Acknowledged on {new Date(row.acknowledgedAt).toLocaleDateString('en-PH')}
+                        </div>
+                      ) : row.supervisorRatedAt ? (
+                        <div className="mt-1 text-[11px] text-gray-500">
+                          Supervisor rated on {new Date(row.supervisorRatedAt).toLocaleDateString('en-PH')}
+                        </div>
+                      ) : row.selfRatedAt ? (
+                        <div className="mt-1 text-[11px] text-gray-500">
+                          Self-rated on {new Date(row.selfRatedAt).toLocaleDateString('en-PH')}
+                        </div>
+                      ) : null}
+
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Create Modal */}
       <Modal
@@ -1011,9 +1511,22 @@ export default function AdminPerformance() {
             </label>
             <select
               value={createForm.employeeId}
-              onChange={(e) =>
-                setCreateForm({ ...createForm, employeeId: e.target.value })
-              }
+              onChange={(e) => {
+                const employeeId = e.target.value;
+                const selectedEmployee = allEmployees.find((emp) => emp._id === employeeId) || employees.find((emp) => emp._id === employeeId);
+                const hireDate = selectedEmployee?.dateOfEmployment?.$date ?? selectedEmployee?.dateOfEmployment;
+                const typeLabel = createForm.evaluationType === '1st-month'
+                  ? '1st Month'
+                  : createForm.evaluationType === '3rd-month'
+                    ? '3rd Month'
+                    : createForm.evaluationType === '5th-month'
+                      ? '5th Month'
+                      : createForm.evaluationType === 'annual'
+                        ? 'Annual'
+                        : createForm.evaluationType;
+                setCreateForm((prev) => ({ ...prev, employeeId }));
+                if (hireDate) autoSetDates(typeLabel, hireDate);
+              }}
               className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               <option value="">Select employee</option>
@@ -1023,6 +1536,11 @@ export default function AdminPerformance() {
                 </option>
               ))}
             </select>
+            {!onboardingGate.allowed && createForm.employeeId ? (
+              <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
+                {onboardingGate.message || 'Employee is not eligible for evaluation yet due to onboarding gate requirements.'}
+              </div>
+            ) : null}
           </div>
 
           <div>
@@ -1058,9 +1576,25 @@ export default function AdminPerformance() {
             </label>
             <select
               value={createForm.evaluationType}
-              onChange={(e) =>
-                setCreateForm({ ...createForm, evaluationType: e.target.value })
-              }
+              onChange={(e) => {
+                const newType = e.target.value;
+                const selectedEmp = createForm.employeeId
+                  ? (allEmployees.find((emp) => emp._id === createForm.employeeId)
+                    || employees.find((emp) => emp._id === createForm.employeeId))
+                  : null;
+                const hireDate = selectedEmp?.dateOfEmployment?.$date ?? selectedEmp?.dateOfEmployment;
+                const typeLabel = newType === '1st-month'
+                  ? '1st Month'
+                  : newType === '3rd-month'
+                    ? '3rd Month'
+                    : newType === '5th-month'
+                      ? '5th Month'
+                      : newType === 'annual'
+                        ? 'Annual'
+                        : newType;
+                setCreateForm((prev) => ({ ...prev, evaluationType: newType }));
+                if (hireDate) autoSetDates(typeLabel, hireDate);
+              }}
               className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               <option value="1st-month">1st Month</option>
@@ -1110,7 +1644,7 @@ export default function AdminPerformance() {
             <Button
               onClick={handleCreatePE}
               isLoading={submitting}
-              isDisabled={submitting}
+              isDisabled={submitting || onboardingGate.loading || !onboardingGate.allowed}
             >
               Create Evaluation
             </Button>
@@ -1258,6 +1792,23 @@ export default function AdminPerformance() {
                               );
                             })}
                           </div>
+                          <div className="border-t border-blue-100 px-4 py-3 bg-blue-50">
+                            <label className="block text-[12px] font-medium text-gray-700 mb-2">
+                              Comment Required <span className="text-red-500">*</span>
+                            </label>
+                            <textarea
+                              value={supervisorComments[key] || ''}
+                              onChange={(e) => setSupervisorComments((prev) => ({
+                                ...prev,
+                                [key]: e.target.value,
+                              }))}
+                              placeholder={`Provide specific examples that justify your rating for ${factor.label}...`}
+                              className="w-full h-[80px] px-3 py-2 border border-blue-200 rounded-md text-[12px] focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
+                            />
+                            {(!supervisorComments[key] || supervisorComments[key].trim() === '') ? (
+                              <p className="text-[11px] text-red-600 mt-1">Comment is required</p>
+                            ) : null}
+                          </div>
                         </div>
                       );
                     })}
@@ -1374,6 +1925,42 @@ export default function AdminPerformance() {
                     );
                   })}
                 </div>
+
+                {FACTOR_KEYS.some((key) => String(selectedPE?.factorComments?.[key] ?? '').trim()) ? (
+                  <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-600">
+                      Employee Comments (Section A)
+                    </p>
+                    {FACTOR_KEYS.map((key) => {
+                      const comment = String(selectedPE?.factorComments?.[key] ?? '').trim();
+                      if (!comment) return null;
+                      return (
+                        <div key={key} className="text-[12px] text-blue-800">
+                          <span className="font-semibold">{PE_CRITERIA[key].label}:</span>{' '}
+                          <span className="italic">"{comment}"</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                {FACTOR_KEYS.some((key) => String(selectedPE?.supervisorFactorComments?.[key] ?? '').trim()) ? (
+                  <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-widest text-emerald-600">
+                      Supervisor Comments (Section A)
+                    </p>
+                    {FACTOR_KEYS.map((key) => {
+                      const comment = String(selectedPE?.supervisorFactorComments?.[key] ?? '').trim();
+                      if (!comment) return null;
+                      return (
+                        <div key={key} className="text-[12px] text-emerald-800">
+                          <span className="font-semibold">{PE_CRITERIA[key].label}:</span>{' '}
+                          <span className="italic">"{comment}"</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
 
                 <div className="mt-4 p-3 bg-green-50 rounded-lg">
                   <div className="flex items-center justify-between">
@@ -1534,6 +2121,42 @@ export default function AdminPerformance() {
                         );
                       })}
                     </div>
+
+                    {FACTOR_KEYS.some((key) => String(selectedPE?.factorComments?.[key] ?? '').trim()) ? (
+                      <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 space-y-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-600">
+                          Employee Comments (Section A)
+                        </p>
+                        {FACTOR_KEYS.map((key) => {
+                          const comment = String(selectedPE?.factorComments?.[key] ?? '').trim();
+                          if (!comment) return null;
+                          return (
+                            <div key={key} className="text-[12px] text-blue-800">
+                              <span className="font-semibold">{PE_CRITERIA[key].label}:</span>{' '}
+                              <span className="italic">"{comment}"</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                    {FACTOR_KEYS.some((key) => String(selectedPE?.supervisorFactorComments?.[key] ?? '').trim()) ? (
+                      <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 space-y-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-widest text-emerald-600">
+                          Supervisor Comments (Section A)
+                        </p>
+                        {FACTOR_KEYS.map((key) => {
+                          const comment = String(selectedPE?.supervisorFactorComments?.[key] ?? '').trim();
+                          if (!comment) return null;
+                          return (
+                            <div key={key} className="text-[12px] text-emerald-800">
+                              <span className="font-semibold">{PE_CRITERIA[key].label}:</span>{' '}
+                              <span className="italic">"{comment}"</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+
 
                     <div className="mt-4 p-3 bg-green-50 rounded-lg">
                       <div className="flex items-center justify-between">

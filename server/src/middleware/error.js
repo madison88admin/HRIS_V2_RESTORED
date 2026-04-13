@@ -38,7 +38,7 @@ export const globalErrorHandler = (err, req, res, next) => {
   // 3. Mongoose ValidationError (required fields missing or invalid)
   else if (err.name === 'ValidationError') {
     status = 400;
-    clientMessage = 'Required fields are missing or invalid';
+    clientMessage = err.message || 'Required fields are missing or invalid';
   }
 
   // 4. JWT Errors

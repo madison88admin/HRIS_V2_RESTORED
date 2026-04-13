@@ -251,7 +251,7 @@ export const createPerformanceEvaluation = async (data) => {
     const employee = await User.findOne({
       _id: employeeId, role: 'employee'
     }).select(
-      'personalInfo email employmentType classification isActive terminatedAt dateOfEmployment'
+      'personalInfo email employmentType employmentStatus classification isActive terminatedAt dateOfEmployment'
     ).lean()
 
     if (!employee)
@@ -348,7 +348,12 @@ export const createPerformanceEvaluation = async (data) => {
     }
 
     const calculateDueDate = () => {
-      const baseDate = employee.dateOfEmployment ? new Date(employee.dateOfEmployment) : new Date()
+      const rawDate = employee.dateOfEmployment;
+      const baseDate = new Date(
+        rawDate && typeof rawDate === 'object' && rawDate['$date']
+          ? rawDate['$date']
+          : rawDate
+      );
       const daysOffset = evaluationType === '1st-month' ? 30
         : evaluationType === '3rd-month' ? 90
           : evaluationType === '5th-month' ? 150
@@ -364,7 +369,7 @@ export const createPerformanceEvaluation = async (data) => {
       evaluationType,
       periodFrom: normalizedPeriodFrom,
       periodTo: normalizedPeriodTo,
-      classification: employee.employmentType ?? 'Rank & File',
+      classification: employee.employmentStatus ?? employee.employmentType ?? 'Probationary',
       status: 'self-rating',
       dueDate: calculateDueDate(),
     })
@@ -447,10 +452,28 @@ export const submitSelfRating = async (
         { status: 400 }
       )
 
+    const requiredCommentFactors = [
+      'kpi1',
+      'kpi2',
+      'teamKpi',
+      'mvvEmbrace',
+      'humanRelations',
+      'quality',
+    ]
+    const missingCommentFactor = requiredCommentFactors.find(
+      (factor) => !String(factorComments?.[factor] ?? '').trim()
+    )
+    if (missingCommentFactor) {
+      throw Object.assign(
+        new Error(`Comment required for ${missingCommentFactor}`),
+        { status: 400 }
+      )
+    }
+
     const factors = [
-      'productivity', 'quality', 'mvvEmbrace',
-      'initiative', 'attendance', 'adherenceCRR',
-      'humanRelations'
+      'kpi1', 'kpi2', 'teamKpi',
+      'mvvEmbrace', 'adherenceCRR', 'humanRelations',
+      'attendance', 'quality'
     ]
     factors.forEach(f => {
       if (selfScores[f] !== undefined) {
@@ -554,7 +577,7 @@ export const submitSelfRating = async (
 }
 
 export const submitSupervisorRating = async (
-  peId, supervisorScores, sections, userId, userRole
+  peId, supervisorScores, sections, supervisorFactorComments, userId, userRole
 ) => {
   try {
     const pe = await PerformanceEvaluation.findById(peId)
@@ -580,10 +603,19 @@ export const submitSupervisorRating = async (
     }
 
     const factors = [
-      'productivity', 'quality', 'mvvEmbrace',
-      'initiative', 'attendance', 'adherenceCRR',
-      'humanRelations'
+      'kpi1', 'kpi2', 'teamKpi',
+      'mvvEmbrace', 'adherenceCRR', 'humanRelations',
+      'attendance', 'quality'
     ]
+    const missingSupervisorComment = factors.find(
+      (factor) => !String(supervisorFactorComments?.[factor] ?? '').trim()
+    )
+    if (missingSupervisorComment) {
+      throw Object.assign(
+        new Error(`Comment required for ${missingSupervisorComment}`),
+        { status: 400 }
+      )
+    }
     factors.forEach(f => {
       if (supervisorScores[f] !== undefined) {
         pe.scores[f].supervisor = supervisorScores[f]
@@ -607,6 +639,7 @@ export const submitSupervisorRating = async (
     pe.progress    = sections.progress    ?? ''
     pe.mistakes    = sections.mistakes    ?? ''
     pe.corrections = sections.corrections ?? ''
+    pe.supervisorFactorComments = supervisorFactorComments ?? {}
     pe.supervisorRatedAt = new Date()
 
     pe.underReviewAt = new Date()
@@ -690,9 +723,9 @@ export const acknowledgePE = async (peId, userId) => {
     // Non-blocking threshold enforcement on acknowledged PE
     try {
       const factors = [
-        'productivity', 'quality', 'mvvEmbrace',
-        'initiative', 'attendance', 'adherenceCRR',
-        'humanRelations'
+        'kpi1', 'kpi2', 'teamKpi',
+        'mvvEmbrace', 'adherenceCRR', 'humanRelations',
+        'attendance', 'quality'
       ]
 
       const totalScore = factors.reduce((sum, factor) => {
@@ -1070,7 +1103,7 @@ export const listPerformanceEvaluations = async (
         .select(
           'employeeId evaluatorId evaluationType status dueDate lastReminderSentAt ' +
           'scores totalScore overallRating disposition strengths progress mistakes corrections ' +
-          'remarks developmentNotes employeeComment factorComments ' +
+          'remarks developmentNotes employeeComment factorComments supervisorFactorComments ' +
           'underReviewAt discussionScheduledAt discussionScheduledBy discussionLocation discussionNotes ' +
           'discussionDoneAt discussionDoneBy scoresLockedAt selfRatedAt supervisorRatedAt acknowledgedAt acknowledgedBy'
         )
@@ -1276,7 +1309,8 @@ export const getPerformanceEvaluationById = async (
     const pe = await PerformanceEvaluation.findById(peId)
       .populate('employeeId',
         'personalInfo email department positionTitle ' +
-        'employmentType'
+        'employmentType employmentStatus employmentInfo ' +
+        'dateOfEmployment hireDate dateHired classification'
       )
       .populate('evaluatorId',
           'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'

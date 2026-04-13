@@ -2,6 +2,7 @@ import express from 'express';
 import { verifyToken, requireRole } from '../../middleware/auth.js';
 import {
   getMyOnboardingController,
+  getEmployeeOnboardingAdmin,
   getMyNopaController,
   getOnboardingOverviewController,
   getOnboardingSummaryController,
@@ -39,6 +40,8 @@ router.get(
   requireRole(['employee', 'admin', 'super-admin', 'hr']),
   getMyNopaController
 );
+
+router.get('/employee/:employeeId', verifyToken, requireRole(['admin', 'super-admin', 'hr']), getEmployeeOnboardingAdmin);
 
 router.get(
   '/',

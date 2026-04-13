@@ -17,32 +17,35 @@ export default function EmployeePerformance() {
   const [toast, setToast] = useState(null);
 
   const [selfScores, setSelfScores] = useState({
-    productivity: '',
-    quality: '',
+    kpi1: '',
+    kpi2: '',
+    teamKpi: '',
     mvvEmbrace: '',
-    initiative: '',
-    attendance: '',
     adherenceCRR: '',
     humanRelations: '',
+    attendance: '',
+    quality: '',
   });
   const [selfComments, setSelfComments] = useState({
-    productivity: '',
-    quality: '',
+    kpi1: '',
+    kpi2: '',
+    teamKpi: '',
     mvvEmbrace: '',
-    initiative: '',
     humanRelations: '',
+    quality: '',
   });
   const [comment, setComment] = useState('');
   const [updatingDisposition, setUpdatingDisposition] = useState(false);
 
   const factors = [
-    { key: 'productivity', label: 'Productivity', max: 20 },
-    { key: 'quality', label: 'Quality', max: 20 },
-    { key: 'mvvEmbrace', label: 'MVV Embrace', max: 10 },
-    { key: 'initiative', label: 'Initiative/Creativity', max: 10 },
-    { key: 'attendance', label: 'Attendance & Punctuality', max: 18 },
-    { key: 'adherenceCRR', label: 'Adherence to CR&R', max: 12 },
+    { key: 'kpi1', label: 'KPI 1', max: 20 },
+    { key: 'kpi2', label: 'KPI 2', max: 20 },
+    { key: 'teamKpi', label: 'Team KPI', max: 10 },
+    { key: 'mvvEmbrace', label: 'Core Values (MVP)', max: 10 },
+    { key: 'adherenceCRR', label: 'Compliance (CR&R)', max: 10 },
     { key: 'humanRelations', label: 'Human Relations', max: 10 },
+    { key: 'attendance', label: 'Attendance & Punctuality', max: 10 },
+    { key: 'quality', label: 'Quality', max: 10 },
   ];
 
   useEffect(() => {
@@ -98,22 +101,17 @@ export default function EmployeePerformance() {
         return;
       }
 
-      // Validate S or A ratings have comments
-      for (const factor of rateableFactors) {
-        const score = selfScores[factor];
-        const selectedOption = PE_CRITERIA[factor].options.find((o) => o.score === parseInt(score));
-        const grade = selectedOption?.grade;
-
-        if (grade === 'S' || grade === 'A') {
-          if (!selfComments[factor] || selfComments[factor].trim() === '') {
-            setToast({
-              message: `Comment required for ${grade === 'S' ? 'Excellent (S)' : 'Very Good (A)'} rating on ${PE_CRITERIA[factor].label}`,
-              type: 'error',
-            });
-            setSubmitting(false);
-            return;
-          }
-        }
+      // Validate comments are provided for all rateable factors
+      const missingComment = rateableFactors.find(
+        (factor) => !selfComments[factor] || selfComments[factor].trim() === ''
+      );
+      if (missingComment) {
+        setToast({
+          message: `Comment required for ${PE_CRITERIA[missingComment].label}`,
+          type: 'error',
+        });
+        setSubmitting(false);
+        return;
       }
 
       // Validate employee comment is not empty
@@ -192,12 +190,28 @@ export default function EmployeePerformance() {
       const res = await api.get(`/performance/${peId}/export`, {
         responseType: 'blob',
       });
+      const evaluation = pes.find((item) => item._id === peId) || selectedPE;
+      const emp = evaluation?.employeeId || {};
+      const nameSource = (
+        emp?.personalInfo?.givenName ||
+        emp?.personalInfo?.firstName ||
+        emp?.personalInfo?.fullName ||
+        emp?.firstName ||
+        emp?.name ||
+        'Employee'
+      );
+      const cleanName = (
+        nameSource
+      ).replace(/\s+/g, '_');
+      const cleanType = evaluation?.evaluationType?.replace(/-/g, '_') || 'Evaluation';
+      const year = new Date().getFullYear();
+      const filename = `PE_${cleanName}_${cleanType}_${year}.pdf`;
       const url = URL.createObjectURL(
         new Blob([res.data], { type: 'application/pdf' })
       );
       const link = document.createElement('a');
       link.href = url;
-      link.download = `PE-${peId}.pdf`;
+      link.download = filename;
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -276,6 +290,11 @@ export default function EmployeePerformance() {
                       '—'
                     )}
                   </div>
+                  {pe.status === 'acknowledged' && pe.acknowledgedAt ? (
+                    <div className="text-[11px] text-gray-500 mb-3">
+                      Acknowledged on {new Date(pe.acknowledgedAt).toLocaleDateString('en-PH')}
+                    </div>
+                  ) : null}
 
                   <div className="flex flex-wrap items-center gap-4">
                     {liveTotal !== null ? (
@@ -519,33 +538,23 @@ export default function EmployeePerformance() {
                               )
                             })}
                           </div>
-                          {/* Conditional comment textarea for S/A ratings */}
-                          {(() => {
-                            const selectedOption = factor.options.find(o => o.score === selected)
-                            const isHighRating = selectedOption && (selectedOption.grade === 'S' || selectedOption.grade === 'A')
-                            return isHighRating ? (
-                              <div className="border-t border-green-100 px-4 py-3 bg-green-50">
-                                <label className="block text-[12px] font-medium text-gray-700 mb-2">
-                                  Comment Required for{' '}
-                                  <span className="text-green-700">
-                                    {selectedOption.grade === 'S' ? 'Excellent (S)' : 'Very Good (A)'}
-                                  </span>
-                                  {' '}<span className="text-red-500">*</span>
-                                </label>
-                                <textarea
-                                  value={selfComments[key] || ''}
-                                  onChange={(e) => setSelfComments(f => ({
-                                    ...f, [key]: e.target.value
-                                  }))}
-                                  placeholder={`Provide specific examples that justify your rating for ${factor.label}...`}
-                                  className="w-full h-[80px] px-3 py-2 border border-green-200 rounded-md text-[12px] focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
-                                />
-                                {(!selfComments[key] || selfComments[key].trim() === '') ? (
-                                  <p className="text-[11px] text-red-600 mt-1">Comment is required</p>
-                                ) : null}
-                              </div>
-                            ) : null
-                          })()} 
+                          {/* Comment textarea required for all ratings */}
+                          <div className="border-t border-blue-100 px-4 py-3 bg-blue-50">
+                            <label className="block text-[12px] font-medium text-gray-700 mb-2">
+                              Comment Required <span className="text-red-500">*</span>
+                            </label>
+                            <textarea
+                              value={selfComments[key] || ''}
+                              onChange={(e) => setSelfComments(f => ({
+                                ...f, [key]: e.target.value
+                              }))}
+                              placeholder={`Provide specific examples that justify your rating for ${factor.label}...`}
+                              className="w-full h-[80px] px-3 py-2 border border-blue-200 rounded-md text-[12px] focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
+                            />
+                            {(!selfComments[key] || selfComments[key].trim() === '') ? (
+                              <p className="text-[11px] text-red-600 mt-1">Comment is required</p>
+                            ) : null}
+                          </div>
                         </div>
                       )
                     })}
@@ -557,7 +566,7 @@ export default function EmployeePerformance() {
                           Your Total Score
                         </span>
                         <p className="text-[11px] text-gray-300 mt-1">
-                          Self-rated subtotal (5 of 7 factors) · Supervisor will complete Attendance and CR&R
+                          Self-rated subtotal (6 of 8 factors) · Supervisor will complete Attendance and CR&R
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
@@ -737,6 +746,16 @@ export default function EmployeePerformance() {
                                       <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
                                         {selfOption.text}
                                       </p>
+                                      {selectedPE?.factorComments?.[key] ? (
+                                        <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
+                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                                            Your Comment
+                                          </div>
+                                          <p className="text-[11px] text-blue-800 italic">
+                                            "{selectedPE.factorComments[key]}"
+                                          </p>
+                                        </div>
+                                      ) : null}
                                     </div>
                                   ) : null}
                                 </div>
@@ -771,6 +790,16 @@ export default function EmployeePerformance() {
                                       <p className="text-[11px] text-gray-700 bg-green-50 border border-green-200 rounded px-2 py-1.5">
                                         {supervisorOption.text}
                                       </p>
+                                      {selectedPE?.supervisorFactorComments?.[key] ? (
+                                        <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
+                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
+                                            Supervisor Comment
+                                          </div>
+                                          <p className="text-[11px] text-emerald-800 italic">
+                                            "{selectedPE.supervisorFactorComments[key]}"
+                                          </p>
+                                        </div>
+                                      ) : null}
                                     </div>
                                   ) : null}
                                 </div>

@@ -39,6 +39,30 @@ export const getMyOnboardingController = async (req, res, next) => {
   }
 };
 
+export const getEmployeeOnboardingAdmin = async (req, res, next) => {
+  try {
+    const result = await User.findOne({ _id: req.params.employeeId })
+      .select('dateOfEmployment onboardingChecklist onboardingStatus onboardingPhase')
+      .lean();
+
+    if (!result) {
+      return res.status(404).json({ error: 'Employee not found' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        onboardingChecklist: result.onboardingChecklist,
+        onboardingStatus: result.onboardingStatus,
+        onboardingPhase: result.onboardingPhase,
+        dateOfEmployment: result.dateOfEmployment,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export const getMyNopaController = async (req, res, next) => {
   try {
     const result = await getMyNopa(req.user.id);
