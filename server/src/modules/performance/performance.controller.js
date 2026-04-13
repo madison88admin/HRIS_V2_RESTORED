@@ -429,10 +429,9 @@ export const exportPEPdfController =
              .text('madison88', logoX, startY + 9, { width: logoW, align: 'center' })
         }
 
-        doc.font('Helvetica').fontSize(7.5).fillColor(MUTED)
-           .text('Design. Develop. Manufacture.', MARGIN, startY + logoH + 4, {
+        doc.font('Helvetica').fontSize(7.5).fillColor(MUTED), MARGIN, startY + logoH + 4, {
              width: CONTENT_W, align: 'center',
-           })
+           }
 
         const titleBarY = startY + logoH + 18
         doc.rect(MARGIN, titleBarY, CONTENT_W, 24).fillAndStroke(NAVY, NAVY)
