@@ -9,6 +9,7 @@ import {
 } from '../onboarding/onboardingTemplate.js';
 import { logger } from '../../utils/logger.js';
 import { sendRejectionEmail, sendWelcomeEmail } from '../../utils/email.js';
+import { decrypt } from '../../utils/encrypt.js';
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -16,6 +17,30 @@ const createError = (status, message) => {
   const err = new Error(message);
   err.status = status;
   return err;
+};
+
+// Helper: convert email-like fullName to a proper name
+const normalizeFullName = (fullName, email) => {
+  // If fullName is empty, null, or is an email address, extract from email
+  if (!fullName || typeof fullName !== 'string' || fullName.includes('@')) {
+    const emailParts = email.split('@')[0];
+    return emailParts
+      .split(/[._-]/)
+      .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ');
+  }
+  return fullName;
+};
+
+// Helper: decrypt phone if it's in encrypted format (contains ':')
+const decryptPhoneIfNeeded = (phone) => {
+  if (!phone || typeof phone !== 'string') return phone;
+  try {
+    return phone.includes(':') ? decrypt(phone) : phone;
+  } catch (err) {
+    logger.error(`Failed to decrypt phone: ${err.message}`);
+    return phone;
+  }
 };
 
 const COMPANY_EMAIL_DOMAIN =
@@ -167,7 +192,7 @@ export const getApplications = async (filters = {}, pagination = {}) => {
     }
 
     const total = await Applicant.countDocuments(query);
-    const data = await Applicant.aggregate([
+    let data = await Applicant.aggregate([
       { $match: query },
       { $sort: { createdAt: -1 } },
       { $skip: (page - 1) * limit },
@@ -182,11 +207,68 @@ export const getApplications = async (filters = {}, pagination = {}) => {
         },
       },
       {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'userProfile',
+          pipeline: [{ $project: { 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
+        },
+      },
+      {
         $addFields: {
           jobId: { $arrayElemAt: ['$jobId', 0] },
+          userProfile: { $arrayElemAt: ['$userProfile', 0] },
+        },
+      },
+      {
+        $addFields: {
+          // Use user profile name if available, otherwise normalize from fullName
+          displayName: {
+            $cond: [
+              {
+                $and: [
+                  { $ne: ['$userProfile.personalInfo.givenName', null] },
+                  { $ne: ['$userProfile.personalInfo.givenName', undefined] },
+                ],
+              },
+              {
+                $concat: [
+                  '$userProfile.personalInfo.givenName',
+                  ' ',
+                  { $ifNull: ['$userProfile.personalInfo.surname', ''] },
+                ],
+              },
+              '$fullName',
+            ],
+          },
+        },
+      },
+      {
+        $project: {
+          jobId: 1,
+          fullName: '$displayName',
+          email: 1,
+          phone: 1,
+          coverLetter: 1,
+          resumeUrl: 1,
+          userId: 1,
+          stage: 1,
+          status: 1,
+          notes: 1,
+          stageHistory: 1,
+          createdAt: 1,
+          updatedAt: 1,
         },
       },
     ]);
+
+    // Decrypt phone numbers and normalize fullNames since aggregation bypasses schema hooks
+    data = data.map(applicant => ({
+      ...applicant,
+      fullName: normalizeFullName(applicant.fullName, applicant.email),
+      phone: decryptPhoneIfNeeded(applicant.phone),
+    }));
 
     return {
       data,
@@ -696,6 +778,39 @@ export const getApplicationsByStage = async (jobId = null) => {
     const pipeline = [
       { $match: query },
       {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'userProfile',
+          pipeline: [{ $project: { 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
+        },
+      },
+      {
+        $addFields: {
+          userProfile: { $arrayElemAt: ['$userProfile', 0] },
+          // Use user profile name if available, otherwise keep fullName
+          displayName: {
+            $cond: [
+              {
+                $and: [
+                  { $ne: ['$userProfile.personalInfo.givenName', null] },
+                  { $ne: ['$userProfile.personalInfo.givenName', undefined] },
+                ],
+              },
+              {
+                $concat: [
+                  '$userProfile.personalInfo.givenName',
+                  ' ',
+                  { $ifNull: ['$userProfile.personalInfo.surname', ''] },
+                ],
+              },
+              '$fullName',
+            ],
+          },
+        },
+      },
+      {
         $group: {
           _id: '$stage',
           count: { $sum: 1 },
@@ -705,7 +820,18 @@ export const getApplicationsByStage = async (jobId = null) => {
       { $sort: { _id: 1 } },
     ];
 
-    const result = await Applicant.aggregate(pipeline);
+    let result = await Applicant.aggregate(pipeline);
+    
+    // Update fullName in applicants to use displayName from pipeline
+    result = result.map(group => ({
+      ...group,
+      applicants: group.applicants.map(app => ({
+        ...app,
+        fullName: app.displayName || app.fullName,
+        phone: decryptPhoneIfNeeded(app.phone),
+      })),
+    }));
+    
     return result;
   } catch (error) {
     logger.error(`Get applications by stage error: ${error.message}`);
@@ -721,13 +847,20 @@ export const getMyApplications = async (userId) => {
     // Filter applications by userId directly
     if (!userId) throw createError(400, 'User ID is required');
 
-    const applications = await Applicant.find({ userId })
+    let applications = await Applicant.find({ userId })
       .populate({
         path: 'jobId',
         select: 'title department location employmentType description status',
       })
       .sort({ createdAt: -1 })
       .lean();
+
+    // Decrypt phone numbers and normalize fullNames since .lean() bypasses schema hooks
+    applications = applications.map(app => ({
+      ...app,
+      fullName: normalizeFullName(app.fullName, app.email),
+      phone: decryptPhoneIfNeeded(app.phone),
+    }));
 
     // Filter out applications where the job was deleted (populate sets it to null)
     return applications.filter(a => a.jobId !== null);

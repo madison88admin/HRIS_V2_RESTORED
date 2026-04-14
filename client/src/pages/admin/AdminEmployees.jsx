@@ -740,11 +740,11 @@ export default function Employees() {
                       { label: 'Last Name', value: selectedEmployee.personalInfo?.lastName || selectedEmployee.personalInfo?.surname },
                       { label: 'Middle Name', value: selectedEmployee.personalInfo?.middleName },
                       { label: 'Date of Birth', value: selectedEmployee.personalInfo?.dateOfBirth },
-                      { label: 'Gender', value: selectedEmployee.personalInfo?.gender },
+                      { label: 'Gender', value: selectedEmployee.personalInfo?.sex },
                       { label: 'Civil Status', value: selectedEmployee.personalInfo?.civilStatus },
                       { label: 'Religion', value: selectedEmployee.personalInfo?.religion },
-                      { label: 'Blood Type', value: selectedEmployee.bloodType || selectedEmployee.personalInfo?.bloodType },
-                      { label: 'Willing to Donate', value: selectedEmployee.bloodDonorConsent ? 'Yes' : 'No' },
+                      { label: 'Blood Type', value: selectedEmployee.hmoInfo?.bloodType },
+                      { label: 'Willing to Donate', value: selectedEmployee.hmoInfo?.bloodDonationConsent ? 'Yes' : 'No' },
                       { label: 'Nationality', value: selectedEmployee.personalInfo?.nationality },
                     ].map(field => (
                       <div key={field.label} className="bg-white rounded-lg px-4 py-3 border border-gray-100">
@@ -765,7 +765,7 @@ export default function Employees() {
                           { label: 'Personal Email', value: selectedEmployee.personalInfo?.email || selectedEmployee.contactInfo?.personalEmail },
                           { label: 'Company Email', value: selectedEmployee.email },
                           { label: 'Main Contact No', value: selectedEmployee.contactInfo?.mainContactNo },
-                          { label: 'Alternative Contact No', value: selectedEmployee.contactInfo?.alternativeContactNo },
+                          { label: 'Alternative Contact No', value: selectedEmployee.contactInfo?.emergencyContactNo },
                           { label: 'Address Line', value: selectedEmployee.contactInfo?.address?.addressLine },
                           { label: 'City', value: selectedEmployee.contactInfo?.address?.city },
                           { label: 'Province', value: selectedEmployee.contactInfo?.address?.province },

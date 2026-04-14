@@ -255,13 +255,14 @@ export const updateEmployee = async (id, data = {}) => {
     if (data.personalInfo) updateData.personalInfo = data.personalInfo;
 
     // Contact
-    if (data.contact) updateData.contact = data.contact;
+    if (data.contactInfo) updateData.contactInfo = data.contactInfo;
 
     // Education
     if (data.education) updateData.education = data.education;
 
-    // License
+    // License / Licenses
     if (data.license) updateData.license = data.license;
+    if (data.licenses) updateData.licenses = data.licenses;
 
     // Blood type
     if (data.bloodType !== undefined) updateData.bloodType = data.bloodType;
@@ -330,6 +331,20 @@ export const updateEmployee = async (id, data = {}) => {
     // Admin-only fields
     if (data.department) updateData.department = data.department;
     if (data.position) updateData.positionTitle = data.position;
+
+    // Fetch existing employee to merge nested objects properly (don't overwrite partial updates)
+    const existingEmployee = await User.findOne({ _id: id, role: { $in: ['employee', 'hr'] } });
+    if (!existingEmployee) {
+      throw createError(404, 'Employee not found');
+    }
+
+    // Merge hmoInfo to preserve fields updated separately (bloodType vs provider/cardNumber)
+    if (data.hmoInfo) {
+      updateData.hmoInfo = {
+        ...existingEmployee.hmoInfo?.toObject?.() || {},
+        ...data.hmoInfo,
+      };
+    }
 
     const employee = await User.findOneAndUpdate(
       { _id: id, role: { $in: ['employee', 'hr'] } },

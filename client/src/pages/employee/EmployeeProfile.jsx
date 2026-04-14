@@ -679,11 +679,12 @@ export default function EmployeeProfile() {
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
             >
               <option value="">Select Attainment</option>
-              <option value="Elementary">Elementary</option>
               <option value="High School">High School</option>
-              <option value="College">College</option>
               <option value="Vocational">Vocational</option>
-              <option value="Post-grad">Post-grad</option>
+              <option value="Associate">Associate</option>
+              <option value="Bachelor's">Bachelor's</option>
+              <option value="Master's">Master's</option>
+              <option value="Doctoral">Doctoral</option>
             </select>
             <input
               type="text"
@@ -717,16 +718,23 @@ export default function EmployeeProfile() {
             </div>
             <div className="flex gap-2 pt-4">
               <button
-                onClick={() =>
+                onClick={() => {
+                  if (!educationForm.attainment || !educationForm.school || !educationForm.degree) {
+                    toast({ type: 'error', message: 'Please fill in all required education fields' });
+                    return;
+                  }
+                  const yearGrad = educationForm.yearStarted && educationForm.yearEnded
+                    ? `${educationForm.yearStarted} - ${educationForm.yearEnded}`
+                    : '';
                   saveSection('education', {
                     education: {
                       attainment: educationForm.attainment,
                       schoolName: educationForm.school,
                       course: educationForm.degree,
-                      yearGraduated: educationForm.yearEnded,
+                      yearGraduated: yearGrad,
                     },
-                  })
-                }
+                  });
+                }}
                 disabled={isSavingSection === 'education'}
                 className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
               >

@@ -144,11 +144,23 @@ export const submitApplicationController = async (req, res, next) => {
 
     if (isModalFlow) {
       // Modal flow: user is authenticated, pull identity from their account
-      // fullName and email come from req.user — not trusted from req.body
-      const resolvedFullName =
-        req.user.personalInfo?.givenName
+      // fullName and email come from req.body or req.user — not blindly trusted
+      const submittedFullName = req.body.fullName ? String(req.body.fullName).trim() : '';
+      
+      let resolvedFullName =
+        submittedFullName ||
+        (req.user.personalInfo?.givenName
           ? `${req.user.personalInfo.givenName} ${req.user.personalInfo.surname || ''}`.trim()
-          : req.user.email;
+          : '');
+      
+      // If we still don't have a proper name, extract from email (e.g., "john.doe@company.com" → "John Doe")
+      if (!resolvedFullName) {
+        const emailParts = req.user.email.split('@')[0]; // Get part before @
+        resolvedFullName = emailParts
+          .split(/[._-]/) // Split on common separators
+          .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+          .join(' ');
+      }
 
       const resolvedEmail = req.user.email;
 

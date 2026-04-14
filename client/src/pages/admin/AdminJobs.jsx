@@ -168,6 +168,9 @@ export default function Jobs() {
     }
 
     const payload = {
+      title: form.title,
+      department: form.department,
+      description: form.description,
       slots: parseInt(form.slots),
       requirements: form.requirements
         .split(',')

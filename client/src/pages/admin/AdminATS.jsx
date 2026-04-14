@@ -755,6 +755,15 @@ export default function ATS() {
                   </div>
                 </Card>
 
+                {selectedApp.coverLetter ? (
+                  <Card className="bg-slate-50 border border-slate-200 shadow-none">
+                    <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-3">Cover Letter</p>
+                    <p className="text-sm text-slate-700 whitespace-pre-wrap line-clamp-4">{selectedApp.coverLetter}</p>
+                  </Card>
+                ) : null}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Card className="bg-slate-50 border border-slate-200 shadow-none">
                   <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-3">Update stage</p>
                   {TERMINAL_STAGES.includes(selectedApp.stage) ? (

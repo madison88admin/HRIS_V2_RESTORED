@@ -718,15 +718,25 @@ export default function Applicants() {
                 ) : activeDetailTab === 'documents' ? (
                   <div className="space-y-3">
                     <h4 className="text-xs font-semibold uppercase tracking-wider text-brand-primary">Documents</h4>
-                    {selectedApplicant.resumeUrl ? (
-                      <a
-                        href={selectedApplicant.resumeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 text-sm font-medium text-brand-accent hover:underline"
-                      >
-                        View Resume
-                      </a>
+                    {selectedApplicant.resumeUrl || selectedApplicant.coverLetter ? (
+                      <div className="space-y-2">
+                        {selectedApplicant.resumeUrl ? (
+                          <a
+                            href={selectedApplicant.resumeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 text-sm font-medium text-brand-accent hover:underline"
+                          >
+                            View Resume
+                          </a>
+                        ) : null}
+                        {selectedApplicant.coverLetter ? (
+                          <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-brand-primary mb-2">Cover Letter</p>
+                            <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApplicant.coverLetter}</p>
+                          </div>
+                        ) : null}
+                      </div>
                     ) : (
                       <p className="text-sm text-gray-600">No documents available.</p>
                     )}

@@ -15,6 +15,7 @@ const extractErrorMessage = (error) => {
 
 const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false }) => {
   // ALL hooks declared first (useState, useEffect, useAuthStore, useNavigate)
+  const [fullName,     setFullName]     = useState('')
   const [coverLetter,  setCoverLetter]  = useState('')
   const [phone,        setPhone]        = useState('')
   const [resumeFile,   setResumeFile]   = useState(null)
@@ -34,8 +35,16 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
       setPhone('')
       setResumeFile(null)
       setSubmitted(false)
+      
+      // Pre-populate fullName from user profile
+      if (user) {
+        const profileName = user.personalInfo?.givenName 
+          ? `${user.personalInfo.givenName} ${user.personalInfo.surname || ''}`.trim()
+          : '';
+        setFullName(profileName)
+      }
     }
-  }, [isOpen])
+  }, [isOpen, user])
 
   // Early returns AFTER all hooks are declared
   if (!isOpen || !job) return null
@@ -142,12 +151,14 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
 
       await api.post('/applications', {
         jobId:       job._id,
+        fullName:    fullName.trim() || undefined,  // allow server to use user profile if not provided
         coverLetter: coverLetter.trim(),
         resumeUrl,
         phone:       phone.trim() || '',
       })
 
       setSubmitted(true)
+      setFullName('')
       setCoverLetter('')
       setPhone('')
       setResumeFile(null)
@@ -197,6 +208,20 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
         ) : null}
 
         <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Full Name
+            </label>
+            <input
+              type="text"
+              placeholder="e.g., John Doe"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              disabled={isSubmitting}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
+            />
+          </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Cover Letter <span className="text-red-500">*</span>
