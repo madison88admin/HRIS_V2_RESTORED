@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.5.0 | **Last Updated:** April 8, 2026
+**Version:** v3.5.2 | **Last Updated:** April 17, 2026
 **Status:** ✅ Production-Ready
 
 ---
@@ -52,8 +52,15 @@ All critical data flow validations implemented and verified:
 
 ---
 
-## Recent Implementation Updates (April 4-7, 2026)
+## Recent Implementation Updates
 
+### April 13-16, 2026
+- **Performance Evaluation Restructure:** Refactored PE model with `kpi1`, `kpi2`, `teamKpi` factors; enhanced classification logic to prioritize `employmentStatus`; introduced required comments validation for self/supervisor ratings; added `supervisorFactorComments` to model.
+- **Applicant Enhancement:** Full name pre-population in apply flow; cover letter display in admin views; new migration script `migrateApplicantNames.js` for legacy data.
+- **Employment Info Migration:** Added `migrateEmploymentInfo.js` script to migrate legacy employment fields to canonical structure.
+- **Asset/Code Organization:** Consolidated logo assets; restructured file paths for improved maintainability.
+
+### April 4-7, 2026
 - Added cache utility and cache-first controller reads with invalidation on write paths (`getCache`, `setCache`, `clearCache`).
 - Added `GET /api/reports/hiring-velocity` with monthly trend metrics and 5-minute cache TTL.
 - Hardened job lifecycle handling with `closingDate`, `slotsFilled` synchronization, auto-close on capacity, and public filtering for full jobs.
@@ -61,6 +68,12 @@ All critical data flow validations implemented and verified:
 - Added Pending Actions urgency tiers to support operational prioritization (`immediate`, `due-soon`, informational all-clear chips).
 - Improved applicant/admin UX consistency (standardized admin action controls, richer applicant details and sorting).
 - Improved admin employee and regularization date rendering so hire dates resolve from multiple source fields and tenure shows day precision for recent hires.
+
+## Recent Auth & Session Fixes (April 17, 2026)
+
+- **Auth race condition fixed:** Added `authReady` flag to store; `PrivateRoute` now waits for `initAuth()` to restore user from localStorage before routing decisions. Prevents immediate logout on page refresh.
+- **Token expiry handling improved:** Interceptor now catches both 401 and 403 status codes for proper logout on expired/invalid tokens.
+- **State declarations added:** Fixed missing `toastMessage` and `toastType` state in `EmployeeContactHR.jsx` (40+ calls to unused setters).
 
 ---
 

@@ -1,8 +1,8 @@
 # Madison 88 HRIS/ATS - System Reference
 
-**Last Updated:** April 8, 2026
-**Version:** v3.5.0
-**Status:** Production-ready — all critical gaps resolved
+**Last Updated:** April 17, 2026
+**Version:** v3.5.2
+**Status:** Production-ready — all critical gaps resolved (updated for Apr 13-16 implementations + Apr 17 auth fixes)
 
 ---
 
