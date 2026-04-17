@@ -38,8 +38,8 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
       
       // Pre-populate fullName from user profile
       if (user) {
-        const profileName = user.personalInfo?.givenName 
-          ? `${user.personalInfo.givenName} ${user.personalInfo.surname || ''}`.trim()
+        const profileName = user.personalInfo?.firstName
+          ? `${user.personalInfo.firstName} ${user.personalInfo.lastName || ''}`.trim()
           : '';
         setFullName(profileName)
       }
