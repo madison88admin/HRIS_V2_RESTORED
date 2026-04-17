@@ -24,10 +24,17 @@ const maskValue = (value) => {
   return strVal.length > 4 ? `****-${strVal.slice(-4)}` : '****-****';
 };
 
+const formatDisplayDate = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+};
+
 export default function EmployeeProfile() {
   const { user } = useAuthStore();
   const { toast } = useToast();
   const [employee, setEmployee] = useState(null);
+  // TODO: Inconsistent: personalInfo.firstName, personalInfo.lastName, etc. (should use canonical EMPLOYEE_FIELDS)
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [revealedFields, setRevealedFields] = useState({});
@@ -88,7 +95,7 @@ export default function EmployeeProfile() {
     switch (section) {
       case 'personal':
         setPersonalForm({
-          firstName: employee.personalInfo?.givenName || '',
+          firstName: employee.personalInfo?.firstName || '',
           lastName: employee.personalInfo?.lastName || '',
           middleName: employee.personalInfo?.middleName || '',
           suffix: employee.personalInfo?.suffix || '',
@@ -103,8 +110,8 @@ export default function EmployeeProfile() {
         setContactForm({
           personalEmail: employee.contactInfo?.personalEmail || '',
           companyEmail: employee.contactInfo?.companyEmail || '',
-          mainPhone: employee.contactInfo?.mainContactNo || '',
-          altPhone: employee.contactInfo?.emergencyContactNo || '',
+          mainPhone: employee.contactInfo?.mainPhone || employee.contactInfo?.mainContactNo || '',
+          altPhone: employee.contactInfo?.altPhone || employee.contactInfo?.emergencyContactNo || '',
           addressLine: employee.contactInfo?.address?.addressLine || '',
           city: employee.contactInfo?.address?.city || '',
           province: employee.contactInfo?.address?.province || '',
@@ -116,8 +123,8 @@ export default function EmployeeProfile() {
       case 'education':
         setEducationForm({
           attainment: employee.education?.attainment || '',
-          school: employee.education?.schoolName || '',
-          degree: employee.education?.course || '',
+          school: employee.education?.school || employee.education?.schoolName || '',
+          degree: employee.education?.degree || employee.education?.course || '',
           yearStarted: employee.education?.yearGraduated ? employee.education.yearGraduated.split(' - ')[0] : '',
           yearEnded: employee.education?.yearGraduated ? employee.education.yearGraduated.split(' - ')[1] : '',
         });
@@ -138,7 +145,7 @@ export default function EmployeeProfile() {
         setEmergencyForm({
           emergencyContactName: employee.emergencyContact?.name || '',
           emergencyContactRelationship: employee.emergencyContact?.relationship || '',
-          emergencyContactPhone: employee.emergencyContact?.contact || '',
+          emergencyContactPhone: employee.emergencyContact?.phone || employee.emergencyContact?.contact || '',
           emergencyContactAddress: employee.emergencyContact?.address?.addressLine || '',
         });
         setIsEditingEmergency(true);
@@ -155,9 +162,9 @@ export default function EmployeeProfile() {
         setGovIDsForm({
           ssn: employee.governmentIds?.ssn || '',
           tin: employee.governmentIds?.tin || '',
-          philHealth: employee.governmentIds?.philhealth || '',
+          philHealth: employee.governmentIds?.philhealth || employee.governmentIds?.philHealth || '',
           sss: employee.governmentIds?.sss || '',
-          hdmf: employee.governmentIds?.pagIbig || '',
+          hdmf: employee.governmentIds?.pagIbig || employee.governmentIds?.hdmf || '',
         });
         setIsEditingGovIDs(true);
         break;
@@ -455,7 +462,7 @@ export default function EmployeeProfile() {
                 onClick={() =>
                   saveSection('personal', {
                     personalInfo: {
-                      givenName: personalForm.firstName,
+                      firstName: personalForm.firstName,
                       lastName: personalForm.lastName,
                       middleName: personalForm.middleName,
                       suffix: personalForm.suffix,
@@ -483,7 +490,7 @@ export default function EmployeeProfile() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-sm text-gray-600">First Name</p>
-              <p className="font-medium text-gray-900">{employee?.personalInfo?.givenName || '—'}</p>
+              <p className="font-medium text-gray-900">{employee?.personalInfo?.firstName || '—'}</p>
             </div>
             <div>
               <p className="text-sm text-gray-600">Last Name</p>
@@ -500,7 +507,9 @@ export default function EmployeeProfile() {
             <div>
               <p className="text-sm text-gray-600">Birthdate</p>
               <p className="font-medium text-gray-900">
-                {employee?.personalInfo?.dateOfBirth ? new Date(employee.personalInfo.dateOfBirth).toLocaleDateString() : '—'}
+                {employee?.personalInfo?.dateOfBirth
+                  ? new Date(employee.personalInfo.dateOfBirth).toLocaleDateString()
+                  : '—'}
               </p>
             </div>
             <div>
@@ -642,11 +651,11 @@ export default function EmployeeProfile() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-sm text-gray-600">Main Phone</p>
-                <p className="font-medium text-gray-900">{employee?.contactInfo?.mainContactNo || '—'}</p>
+                <p className="font-medium text-gray-900">{employee?.contactInfo?.mainPhone || employee?.contactInfo?.mainContactNo || '—'}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-600">Emergency Phone</p>
-                <p className="font-medium text-gray-900">{employee?.contactInfo?.emergencyContactNo || '—'}</p>
+                <p className="font-medium text-gray-900">{employee?.contactInfo?.altPhone || employee?.contactInfo?.emergencyContactNo || '—'}</p>
               </div>
             </div>
             <div>
@@ -756,11 +765,11 @@ export default function EmployeeProfile() {
             </div>
             <div>
               <p className="text-sm text-gray-600">School</p>
-              <p className="font-medium text-gray-900">{employee?.education?.schoolName || '—'}</p>
+              <p className="font-medium text-gray-900">{employee?.education?.school || employee?.education?.schoolName || '—'}</p>
             </div>
             <div>
               <p className="text-sm text-gray-600">Degree</p>
-              <p className="font-medium text-gray-900">{employee?.education?.course || '—'}</p>
+              <p className="font-medium text-gray-900">{employee?.education?.degree || employee?.education?.course || '—'}</p>
             </div>
             <div>
               <p className="text-sm text-gray-600">Year Graduated</p>
@@ -1287,6 +1296,54 @@ export default function EmployeeProfile() {
       </Card>
 
 
+
+      {/* Section 9: Employment Info */}
+      <Card className="border border-gray-200">
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-xl font-bold text-gray-900">Employment Info</h2>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <p className="text-sm text-gray-600">Department</p>
+            <p className="font-medium text-gray-900">{employee?.employmentInfo?.department || '—'}</p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-600">Position</p>
+            <p className="font-medium text-gray-900">{employee?.employmentInfo?.position || '—'}</p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-600">Classification</p>
+            <p className="font-medium text-gray-900">{employee?.employmentInfo?.classification || '—'}</p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-600">Role</p>
+            <p className="font-medium text-gray-900">{employee?.role || '—'}</p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-600">Hire Date</p>
+            <p className="font-medium text-gray-900">{formatDisplayDate(employee?.employmentInfo?.hireDate)}</p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-600">Years of Service</p>
+            <p className="font-medium text-gray-900">
+              {(() => {
+                const hireDate = employee?.employmentInfo?.hireDate;
+                if (!hireDate) return '-';
+                const startDate = new Date(hireDate);
+                if (Number.isNaN(startDate.getTime())) return '-';
+                const now = new Date();
+                let years = now.getFullYear() - startDate.getFullYear();
+                const monthDiff = now.getMonth() - startDate.getMonth();
+                if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < startDate.getDate())) {
+                  years -= 1;
+                }
+                return years >= 0 ? String(years) : '-';
+              })()}
+            </p>
+          </div>
+        </div>
+      </Card>
 
       {/* Section 10: Profile Picture */}
       <Card className="border border-gray-200">

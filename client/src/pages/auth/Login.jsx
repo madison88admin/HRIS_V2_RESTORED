@@ -71,7 +71,7 @@ export default function Login() {
 
       // Redirect based on role
       if (['admin', 'super-admin', 'hr'].includes(role)) navigate('/admin/dashboard');
-      else if (role === 'employee')                       navigate('/employee/profile');
+      else if (role === 'employee')                       navigate('/employee/dashboard');
       else if (role === 'applicant')                      navigate('/applicant/dashboard');
       else                                                navigate('/pending');
     } catch (err) {
