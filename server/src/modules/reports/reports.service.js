@@ -533,13 +533,31 @@ export const getEmployeeStatusReport = async (filters = {}) => {
       .select('personalInfo department positionTitle isActive dateOfEmployment')
       .lean();
 
-    const employeeList = employees.map((emp) => ({
-      name: `${emp.personalInfo?.givenName || ''} ${emp.personalInfo?.lastName || ''}`.trim(),
-      department: emp.department || 'Unassigned',
-      position: emp.positionTitle || 'Not Set',
-      status: emp.isActive ? 'Active' : 'Inactive',
-      startDate: emp.dateOfEmployment ? new Date(emp.dateOfEmployment).toLocaleDateString() : 'N/A',
-    }));
+    const employeeList = employees.map((emp) => {
+      let startDate = 'N/A';
+      let rawDate = emp.dateOfEmployment;
+      if (rawDate) {
+        // Handle MongoDB $date object
+        if (typeof rawDate === 'object' && rawDate.$date) {
+          rawDate = rawDate.$date;
+        }
+        const date = new Date(rawDate);
+        if (rawDate === '' || Number.isNaN(date.getTime())) {
+          startDate = 'N/A';
+        } else if (date > new Date()) {
+          startDate = `Pending (${date.toLocaleDateString('en-PH')})`;
+        } else {
+          startDate = date.toLocaleDateString('en-PH');
+        }
+      }
+      return {
+        name: `${emp.personalInfo?.givenName || ''} ${emp.personalInfo?.lastName || ''}`.trim(),
+        department: emp.department || 'Unassigned',
+        position: emp.positionTitle || 'Not Set',
+        status: emp.isActive ? 'Active' : 'Inactive',
+        startDate,
+      };
+    });
 
     return {
       stats: {
@@ -1094,16 +1112,19 @@ export const getGlobalKpi = async () => {
         .lean(),
     ]);
 
-    // Average tenure in years
-    let avgTenureYears = '0.0';
-    if (employees.length > 0) {
-      const totalDays = employees.reduce((sum, emp) => {
-        if (!emp.dateOfEmployment) return sum;
-        const diff = now - new Date(emp.dateOfEmployment);
-        return sum + diff / (1000 * 60 * 60 * 24);
-      }, 0);
-      avgTenureYears = (totalDays / employees.length / 365).toFixed(1);
-    }
+    // Average tenure in years (only valid past dates)
+    let totalDays = 0;
+    let validCount = 0;
+    employees.forEach(emp => {
+      if (!emp.dateOfEmployment) return;
+      const hireDate = new Date(emp.dateOfEmployment);
+      if (Number.isNaN(hireDate.getTime()) || hireDate >= now) return;
+      totalDays += (now - hireDate) / (1000 * 60 * 60 * 24); // ms to days
+      validCount++;
+    });
+    const avgTenureYears = validCount > 0 
+      ? Math.max(0, (totalDays / validCount / 365.25)).toFixed(1) 
+      : 'N/A';
 
     const activePercent = totalEmployees > 0
       ? `${((activeHeadcount / totalEmployees) * 100).toFixed(1)}%`
