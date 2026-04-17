@@ -54,6 +54,7 @@ const extractErrorMessage = (error, fallback) => {
 };
 
 export default function ContactHR() {
+  // TODO: Review for inconsistent employee field usage (status, department, etc.)
   const [activeTab, setActiveTab] = useState('meeting');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
@@ -61,6 +62,8 @@ export default function ContactHR() {
   const [isLoadingReqs, setIsLoadingReqs] = useState(false);
   const [reqError, setReqError] = useState('');
   const [expandedId, setExpandedId] = useState(null);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState('success');
 
   // Meeting Request State
   const [meetingForm, setMeetingForm] = useState({

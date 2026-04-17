@@ -63,7 +63,9 @@ import EmployeePerformance from '../pages/employee/EmployeePerformance';
 
 // Protect routes by auth + role.
 const PrivateRoute = ({ children, roles }) => {
-  const { user } = useAuthStore();
+  const { user, authReady } = useAuthStore();
+
+  if (!authReady) return null;
 
   if (!user)
     return <Navigate to="/login" replace />;
