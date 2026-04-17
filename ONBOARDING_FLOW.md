@@ -2,7 +2,7 @@
 
 Canonical reference for post-hire employee onboarding, performance evaluations, and employment progression.
 
-**Last Audited:** April 8, 2026 | **Audit Source:** Actual source code
+**Last Audited:** April 17, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure)
 
 ---
 
@@ -106,15 +106,17 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 
 **PE Workflow:**
 1. Created (auto by cron or manually by admin)
-2. Employee submits self-rating
-3. Supervisor submits rating
+2. Employee submits self-rating (includes KPI factors: `kpi1`, `kpi2`, `teamKpi` — Apr 13 restructure)
+3. Supervisor submits rating with required comments (`supervisorFactorComments` field mandatory)
 4. PE enters `under-review` and admin schedules the discussion meeting
 5. Discussion is marked done, HR remarks are saved, and disposition is prepared
 6. Employee acknowledges the evaluation
 7. On acknowledgement: checklist item auto-marked, next PE scheduled or outcome triggered
 
 **PE Gates (all enforced in `performance.service.js`):**
-- Classification must match PE type (Probationary → 1st/3rd/5th-month; Regular → annual)
+- Classification evaluated via `employmentStatus` priority (Apr 13 restructure)
+- KPI factors (`kpi1`, `kpi2`, `teamKpi`) rated separately from main score
+- Supervisor comments required for all rating factors
 - No duplicate active PEs of same type per employee
 - Employee must be active (`isActive: true`)
 - No fiscal year duplicate for annual PEs

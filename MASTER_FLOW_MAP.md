@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Master Flow Map
-**Date:** April 8, 2026 | **Version:** v3.5.0 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
-**Last Audited:** April 8, 2026 against actual source code in client/ and server/
+**Date:** April 17, 2026 | **Version:** v3.5.2 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
+**Last Audited:** April 17, 2026 against actual source code in client/ and server/
 
 ---
 

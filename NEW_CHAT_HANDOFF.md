@@ -1,7 +1,7 @@
 # New Chat Handoff
 
 **Project:** Madison 88 HRIS/ATS
-**Last Updated:** April 2026 (Post-Audit)
+**Last Updated:** April 17, 2026 (Apr 13-16 Implementations + Auth Fixes)
 
 ---
 
@@ -23,6 +23,30 @@ The system is production-ready. All core HRIS modules are implemented (frontend 
 | Auth | JWT (JTI blacklist), Supabase Auth |
 | Email | Brevo (non-blocking, fire-and-forget) |
 | Tests | Vitest + Supertest (22 files, 140 tests) |
+
+---
+
+## Recent Implementations (April 13-16, 2026)
+
+### Performance Evaluation Restructure (Apr 13)
+- Refactored PE model with KPI factor structure (`kpi1`, `kpi2`, `teamKpi`)
+- Classification logic now prioritizes `employmentStatus` over `employmentType`
+- Required comments validation for self/supervisor ratings
+- Added `supervisorFactorComments` field to PE model
+- Admin and employee forms updated
+
+### Applicant Enhancement (Apr 14)
+- Full name pre-population in application modal
+- Cover letter display in admin ATS/applicant views
+- New migration script for legacy applicant names
+
+### Employment Migration (Apr 16)
+- Migration script for legacy employment fields to canonical structure
+
+### Auth Session Fixes (Apr 17)
+- Fixed race condition logout on refresh with `authReady` flag
+- Interceptor now catches 401 AND 403 for proper token expiry handling
+- Added missing state declarations in `EmployeeContactHR.jsx`
 
 ---
 
@@ -80,6 +104,24 @@ The system is production-ready. All core HRIS modules are implemented (frontend 
 - `/admin/logs`
 - `/admin/onboarding-surveys` ✅ (in sidebar)
 - `/admin/settings`
+
+---
+
+## Authentication & Session Management (Updated April 17, 2026)
+
+### Auth Flow
+- **Login:** `/login` → issues JWT with 8-hour expiry
+- **Restore on refresh:** `App.jsx` calls `initAuth()` → restores user + token from localStorage
+- **Race condition fix:** `authReady` flag prevents `PrivateRoute` from redirecting before restoration completes
+- **Token validation:** Interceptor catches both **401** (missing/blacklisted) and **403** (expired/invalid) → logs out + redirects to `/login`
+
+### Key Files
+- `client/src/store/authStore.js` — auth state with `authReady` gate
+- `client/src/lib/api.js` — request/response interceptors for JWT + logout handling
+- `client/src/router/AppRouter.jsx` — `PrivateRoute` waits for `authReady === true`
+
+### Common Issue
+If user is logged out immediately on refresh after 8+ hours, token is genuinely expired. Browser `console > Application > Storage` shows `hris_token` in localStorage but backend rejects it as expired. Fix: User must re-login to get a fresh token.
 
 ---
 
