@@ -1,6 +1,6 @@
 ﻿# Known Issues
 
-**Status Date:** April 2026 (Audit Pass — Gap Fixes Applied)
+**Status Date:** April 17, 2026 (Apr 13-16 Implementations + Auth Session Fixes)
 **Audited Against:** Actual source code in client/ and server/
 
 ---
@@ -111,6 +111,56 @@ No active issues.
 - **Was:** `pe_rejected` enum existed in `notification.model.js` but was never emitted
 - **Fix:** `sendFailDispositionNotifications()` in `performance.service.js` now calls `createNotificationSafe` with type `pe_rejected` for the employee when disposition is `fail`. Covers both `updateDisposition()` and `acknowledgePE()` paths.
 - **File changed:** `server/src/modules/performance/performance.service.js`
+
+### Performance Evaluation Structure Refactor — Implemented (April 13, 2026)
+- **What:** Complete refactor of PE model and flow
+- **Changes:**
+  - Added KPI factor structure (`kpi1`, `kpi2`, `teamKpi`) to replace flat structure
+  - Enhanced classification logic to prioritize `employmentStatus` over `employmentType`
+  - Introduced required comments validation for self-rating and supervisor rating
+  - Added `supervisorFactorComments` field to model
+  - Updated admin and employee PE forms to reflect new structure
+- **Files changed:** 
+  - `server/src/modules/performance/performanceEvaluation.model.js` (schema refactor)
+  - `server/src/modules/performance/performance.controller.js` (948 lines restructured)
+  - `server/src/modules/performance/performance.service.js` (64 lines updated)
+  - `client/src/constants/peCriteria.js` (PE criteria redesigned)
+  - `client/src/pages/admin/AdminPerformance.jsx`, `client/src/pages/employee/EmployeePerformance.jsx` (forms updated)
+
+### Applicant Enhancement — Implemented (April 14, 2026)
+- **What:** Improved applicant experience with pre-population and visibility
+- **Changes:**
+  - Full name pre-population in ApplyModal during job application
+  - Cover letter display in admin ATS and applicant views
+  - New migration script `migrateApplicantNames.js` to backfill applicant names from legacy data
+- **Files changed:**
+  - `client/src/components/ui/ApplyModal.jsx` (name pre-fill logic)
+  - `server/src/modules/applications/applications.service.js` (cover letter retrieval)
+  - `server/src/scripts/migrateApplicantNames.js` (NEW: migration script)
+  - Admin pages updated: `AdminATS.jsx`, `AdminApplicants.jsx`, `AdminEmployees.jsx`, `AdminJobs.jsx`
+
+### Employment Info Migration Script — Added (April 16, 2026)
+- **What:** Migration to canonical employment field structure
+- **Changes:**
+  - Added `server/src/scripts/migrateEmploymentInfo.js` to migrate legacy employment fields to canonical structure
+  - Aligns with User model source-of-truth policy for employment metadata
+- **Files changed:** `server/src/scripts/migrateEmploymentInfo.js` (NEW: 59 lines)
+
+### Auth Session — Race Condition + Token Expiry Handling — Fixed (April 17, 2026)
+- **Was:** User logged out immediately on page refresh even with valid token in localStorage. Two root causes:
+  1. PrivateRoute checked `!user` before `initAuth()` finished restoring from localStorage (race condition)
+  2. Backend returns 403 for expired/invalid tokens, but interceptor only caught 401
+- **Additionally:** Missing state declarations in `EmployeeContactHR.jsx` (40+ calls to unused `setToastMessage()` and `setToastType()`)
+- **Fixes applied:**
+  1. Added `authReady: false` field to auth store; set to `true` at end of `initAuth()`
+  2. Updated `PrivateRoute` to check `if (!authReady) return null;` before routing decisions
+  3. Expanded interceptor to catch both 401 and 403 status codes for logout + redirect
+  4. Added missing state declarations to `EmployeeContactHR.jsx`
+- **Files changed:** 
+  - `client/src/store/authStore.js` (added authReady flag)
+  - `client/src/router/AppRouter.jsx` (PrivateRoute now waits for authReady)
+  - `client/src/lib/api.js` (401 OR 403 check)
+  - `client/src/pages/employee/EmployeeContactHR.jsx` (state declarations)
 
 ### ApplyForm.jsx — Confirmed non-issue
 - **Was:** Listed as dead code cleanup candidate

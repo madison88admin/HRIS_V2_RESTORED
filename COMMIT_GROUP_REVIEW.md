@@ -1,8 +1,21 @@
 # Commit Group Review
 
-**Last Updated:** April 2026 (Post-Audit)
+**Last Updated:** April 17, 2026 (Apr 13-16 Implementations + Auth Fixes)
 
 Repo-grounded grouping for UI/system audit follow-up work. Groups commits so they stay scoped, reviewable, and aligned with `MASTER_FLOW_MAP.md`, `ONBOARDING_FLOW.md`, `HIRE_PIPELINE.md`, and `DEVELOPMENT.md`.
+
+---
+
+## Completed Items (April 13-16, 2026)
+
+| Commit | Item | Status | Notes |
+|--------|------|--------|-------|
+| `62564d1` | Performance Evaluation Restructure | ✅ SHIPPED | Refactored PE model with KPI factors, enhanced classification logic, required comments validation |
+| `66040a4` | Applicants Enhancement | ✅ SHIPPED | Full name pre-population, cover letter display, new migration script |
+| `17a0430` | Employment Info Migration | ✅ SHIPPED | Script to migrate legacy fields to canonical structure |
+| `d37e592` + `e7e6e22` | Asset & Code Organization | ✅ SHIPPED | Logo assets consolidated, file structure optimized |
+| **Apr 17** | Auth Session Race Condition | ✅ SHIPPED | `authReady` flag added to prevent logout-on-refresh |
+| **Apr 17** | Token Expiry Handling (401/403) | ✅ SHIPPED | Interceptor catches both status codes |
 
 ---
 

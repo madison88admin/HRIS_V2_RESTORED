@@ -2,7 +2,7 @@
 
 Canonical reference for the applicant-to-employee hire flow. All stages, gates, and automation are documented here.
 
-**Last Audited:** April 8, 2026 | **Audit Source:** Actual source code
+**Last Audited:** April 17, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement)
 
 ---
 
@@ -10,7 +10,7 @@ Canonical reference for the applicant-to-employee hire flow. All stages, gates, 
 
 | # | Stage | Status | Description |
 |---|-------|--------|-------------|
-| 1 | **Applied** | ✅ Done | Applicant submits application via job board (`JobBoard.jsx` + `ApplyModal.jsx`). Resume uploaded to Supabase Storage. |
+| 1 | **Applied** | ✅ Done | Applicant submits application via job board (`JobBoard.jsx` + `ApplyModal.jsx`). Full name pre-populated from resume. Cover letter collected. Resume uploaded to Supabase Storage. (Apr 14 enhancement: pre-population + display) |
 | 2 | **Screening** | ✅ Done | Admin reviews application in ATS pipeline (`AdminATS.jsx`, `AdminApplicants.jsx`). Stage moved via `PATCH /api/applications/:id/stage`. |
 | 3 | **Interview** | ✅ Done | Interview scheduled via `AdminInterviews.jsx`. Applicant email notification sent via Brevo (non-blocking). Timezone picker UI implemented. |
 | 4 | **Pre-Employment** | ✅ Done | Applicant uploads documents via `ApplicantPreEmployment.jsx`. Admin reviews in `AdminPreEmployment.jsx`. All items must be approved before hire. |

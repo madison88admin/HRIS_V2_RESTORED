@@ -1,8 +1,8 @@
 # Madison 88 HRIS/ATS - Validation Status and Gaps Analysis
 
-**Date:** April 8, 2026
-**Version:** v3.5.0
-**Note:** Updated to reflect actual source code state. Training expiry email confirmed implemented.
+**Date:** April 17, 2026
+**Version:** v3.5.2
+**Note:** Updated to reflect Apr 13-16 implementations (PE restructure, applicant enhancements, employment migration) + Apr 17 auth fixes.
 
 ---
 
@@ -34,6 +34,8 @@
 | Item | Status | Details | Blocker |
 |------|--------|---------|---------|
 | Application creation | FIXED | Core flow working | No |
+| Full name pre-population (Apr 14) | FIXED | ApplyModal now pre-fills full name on apply | No |
+| Cover letter display (Apr 14) | FIXED | Cover letter shown in admin ATS/applicant views | No |
 | Stage progression | FIXED | Ordered transitions enforced | No |
 | Interview scheduling gate | FIXED | Stage validation enforced | No |
 | Pre-employment approval gate | FIXED | Hire requires approved pre-employment | No |
@@ -46,6 +48,9 @@
 
 | Item | Status | Details | Blocker |
 |------|--------|---------|---------|
+| PE model restructure (Apr 13) | FIXED | Refactored with KPI factors (`kpi1`, `kpi2`, `teamKpi`); added `supervisorFactorComments` | No |
+| PE classification by employmentStatus (Apr 13) | FIXED | Classification now prioritizes `employmentStatus` over `employmentType` | No |
+| PE comments validation (Apr 13) | FIXED | Required comments for self-rating and supervisor rating enforced | No |
 | PE duplicate prevention | FIXED | Same type + same employee active PE blocked | No |
 | PE classification validation | FIXED | Classification rules enforced | No |
 | Threshold enforcement | FIXED | Role-based thresholds enforced | No |
@@ -102,6 +107,8 @@
 | Role-based protection | FIXED | Working | No |
 | Token blacklist on logout | FIXED | Working | No |
 | Backward compatibility | FIXED | Working | No |
+| Auth state restoration on refresh | FIXED (Apr 17, 2026) | `authReady` flag prevents race condition redirect | No |
+| Token expiry handling | FIXED (Apr 17, 2026) | Interceptor catches 401 and 403 status codes | No |
 | Token rotation | BACKLOG | Nice-to-have | No |
 
 ---
