@@ -32,6 +32,42 @@ const normalizeFullName = (fullName, email) => {
   return fullName;
 };
 
+const getApplicantNameParts = (applicantData = {}) => {
+  let firstName =
+    applicantData.firstName ??
+    applicantData.givenName ??
+    applicantData.personalInfo?.firstName ??
+    applicantData.personalInfo?.givenName ??
+    '';
+
+  let lastName =
+    applicantData.lastName ??
+    applicantData.surname ??
+    applicantData.personalInfo?.lastName ??
+    applicantData.personalInfo?.surname ??
+    '';
+
+  const rawFullName = String(applicantData.fullName || '').trim();
+
+  if ((!firstName || !lastName) && rawFullName) {
+    const parts = rawFullName.split(/\s+/).filter(Boolean);
+    if (!firstName && parts.length > 0) {
+      firstName = parts[0];
+    }
+    if (!lastName && parts.length > 1) {
+      lastName = parts.slice(1).join(' ');
+    }
+  }
+
+  const fallbackFullName = [firstName, lastName].filter(Boolean).join(' ').trim();
+
+  return {
+    firstName: String(firstName || '').trim(),
+    lastName: String(lastName || '').trim(),
+    fullName: normalizeFullName(applicantData.fullName || fallbackFullName, applicantData.email || ''),
+  };
+};
+
 // Helper: decrypt phone if it's in encrypted format (contains ':')
 const decryptPhoneIfNeeded = (phone) => {
   if (!phone || typeof phone !== 'string') return phone;
@@ -64,12 +100,16 @@ const getNamePartsForCompanyEmail = (applicant, user) => {
   const firstName =
     profile.firstName ??
     profile.givenName ??
+    applicant?.firstName ??
+    applicant?.givenName ??
     applicant?.fullName?.split(' ')[0] ??
     '';
 
   const lastName =
     profile.lastName ??
     profile.surname ??
+    applicant?.lastName ??
+    applicant?.surname ??
     applicant?.fullName?.split(' ').slice(1).join(' ') ??
     '';
 
@@ -139,10 +179,12 @@ export const submitApplication = async (jobId, applicantData, resumeUrl = null) 
       throw createError(409, 'You have already applied for this job');
     }
 
+    const applicantName = getApplicantNameParts(applicantData);
+
     // Create applicant with all fields
     const applicant = new Applicant({
       jobId,
-      fullName: applicantData.fullName,
+      fullName: applicantName.fullName,
       email: applicantData.email,
       phone: applicantData.phone || '',
       coverLetter: applicantData.coverLetter || '',
@@ -494,11 +536,9 @@ export const updateStage = async (
           isActive: true,
           status: 'active',
           personalInfo: {
-            fullName: applicant.fullName ?? '',
-            firstName: applicant.fullName
-              ?.split(' ')[0] ?? '',
-            lastName: applicant.fullName
-              ?.split(' ').slice(1).join(' ') ?? '',
+            firstName: getApplicantNameParts(applicant).firstName,
+            lastName: getApplicantNameParts(applicant).lastName,
+            fullName: normalizeFullName(applicant.fullName, applicant.email),
           },
         })
 
@@ -561,10 +601,17 @@ export const updateStage = async (
             : null;
           if (job) {
             // Set both root-level and nested paths for compatibility
+            const employmentInfo = {
+              ...(hiredUser.employmentInfo?.toObject?.() || hiredUser.employmentInfo || {}),
+              department: job.department,
+              position: job.title,
+              hireDate: hiredUser.employmentInfo?.hireDate || hiredUser.dateOfEmployment || new Date(),
+              classification: hiredUser.employmentInfo?.classification || hiredUser.classification || 'Probationary',
+            };
+
             updates.department = job.department;
             updates.positionTitle = job.title;
-            updates['employmentInfo.position'] = job.title;
-            updates['employmentInfo.department'] = job.department;
+            updates.employmentInfo = employmentInfo;
           } else {
             logger.warn(
               `[HIRE] Job lookup failed for applicant ${applicant._id} ` +

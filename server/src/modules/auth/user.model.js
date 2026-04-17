@@ -61,15 +61,19 @@ const userSchema = new mongoose.Schema(
     },
     terminatedAt: Date,
 
-    // Basic Employment
-    dateOfEmployment: Date,
-    classification: {
-      type: String,
-      enum: ['Regular', 'Probationary', 'Fixed-term', 'Intern'],
+    // Employment Info (canonical)
+    employmentInfo: {
+      hireDate: { type: Date },
+      department: { type: String },
+      classification: {
+        type: String,
+        enum: ['Regular', 'Probationary', 'Fixed-term', 'Intern'],
+      },
+      position: { type: String },
     },
 
     // Onboarding lifecycle (Sprint 0 addition)
-    employmentStatus: {
+    status: {
       type: String,
       enum: EMPLOYMENT_STATUS_VALUES,
       default: 'probationary',
@@ -113,7 +117,11 @@ const userSchema = new mongoose.Schema(
       enum: ['Philippines', 'USA', 'Indonesia'],
       default: 'Philippines',
     },
+    // Legacy employment fields retained temporarily for compatibility.
     positionTitle: String,
+    classification: String,
+    dateOfEmployment: Date,
+    // positionTitle moved to employmentInfo.position
     department: String,
     directSupervisor: String,
     reportsTo: {
@@ -130,7 +138,7 @@ const userSchema = new mongoose.Schema(
 
     // Personal Info
     personalInfo: {
-      givenName: String,
+      firstName: String, // renamed from givenName
       middleName: String,
       lastName: String,
       suffix: String,
@@ -277,6 +285,22 @@ const userSchema = new mongoose.Schema(
 
 userSchema.pre('save', async function preSave(next) {
   try {
+    this.employmentInfo = this.employmentInfo || {};
+
+    // Keep canonical employmentInfo populated from legacy fields during transition.
+    if (!this.employmentInfo.department && this.department) {
+      this.employmentInfo.department = this.department;
+    }
+    if (!this.employmentInfo.position && this.positionTitle) {
+      this.employmentInfo.position = this.positionTitle;
+    }
+    if (!this.employmentInfo.classification && this.classification) {
+      this.employmentInfo.classification = this.classification;
+    }
+    if (!this.employmentInfo.hireDate && this.dateOfEmployment) {
+      this.employmentInfo.hireDate = this.dateOfEmployment;
+    }
+
     if (this.isModified('password')) {
       this.password = await bcryptjs.hash(this.password, 10);
     }
@@ -318,6 +342,7 @@ userSchema.methods.comparePassword = async function comparePassword(plainPasswor
 
 userSchema.index({ role: 1, onboardingStatus: 1 });
 userSchema.index({ role: 1, department: 1 });
+userSchema.index({ role: 1, 'employmentInfo.department': 1 });
 userSchema.index({ role: 1, createdAt: -1 });
 
 export default mongoose.model('User', userSchema);

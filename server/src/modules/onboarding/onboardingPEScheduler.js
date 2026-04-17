@@ -37,21 +37,9 @@ const toValidDate = (value) => {
 };
 
 const resolveEmploymentStartDate = (employee) => {
-  const candidates = [
-    employee?.dateOfEmployment,
-    employee?.hireDate,
-    employee?.employmentInfo?.dateOfEmployment,
-    employee?.employmentInfo?.hireDate,
-    employee?.employmentInfo?.dateHired,
-    employee?.employmentInfo?.startDate,
-    employee?.createdAt,
-  ];
-
-  for (const candidate of candidates) {
-    const parsed = toValidDate(candidate);
-    if (parsed) return parsed;
-  }
-
+  const canonical = employee?.employmentInfo?.hireDate ?? employee?.createdAt;
+  const parsed = toValidDate(canonical);
+  if (parsed) return parsed;
   return null;
 };
 
@@ -111,7 +99,7 @@ const checkOnboardingSurveyReminders = async () => {
     logger.info('Running onboarding survey reminder check...');
 
     const employees = await User.find({ role: 'employee', isActive: true })
-      .select('onboardingChecklist dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt')
+      .select('onboardingChecklist employmentInfo.hireDate createdAt')
       .lean();
 
     const now = new Date();
@@ -164,7 +152,7 @@ const scheduledOnboardingPEs = async () => {
     const now = new Date();
 
     const employees = await User.find({ employmentStatus: 'probationary' })
-      .select('_id dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt classification personalInfo')
+      .select('_id employmentInfo.hireDate createdAt classification personalInfo')
       .lean();
 
     let counted = 0;

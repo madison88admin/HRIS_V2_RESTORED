@@ -68,21 +68,9 @@ const TENURE_GATED_STEP_DAYS = {
 
 
 const resolveEmploymentStartDate = (employee) => {
-  const candidates = [
-    employee?.dateOfEmployment,
-    employee?.hireDate,
-    employee?.employmentInfo?.dateOfEmployment,
-    employee?.employmentInfo?.hireDate,
-    employee?.employmentInfo?.dateHired,
-    employee?.employmentInfo?.startDate,
-    employee?.createdAt,
-  ];
-
-  for (const candidate of candidates) {
-    const parsed = toValidDate(candidate);
-    if (parsed) return parsed;
-  }
-
+  const canonical = employee?.employmentInfo?.hireDate ?? employee?.createdAt;
+  const parsed = toValidDate(canonical);
+  if (parsed) return parsed;
   return null;
 };
 
@@ -221,8 +209,8 @@ export const getMyOnboarding = async (employeeId) => {
       onboardingChecklist,
       onboardingStatus,
       onboardingPhase: user.onboardingPhase || deriveCurrentPhase(onboardingChecklist),
-      dateOfEmployment: user.dateOfEmployment || null,
-      createdAt: user.createdAt || null,
+      dateOfEmployment: user?.employmentInfo?.hireDate ?? user?.createdAt ?? null,
+      createdAt: user?.createdAt ?? null,
     };
   } catch (error) {
     logger.error(`getMyOnboarding error: ${error.message}`);
@@ -243,7 +231,7 @@ export const getMyNopa = async (employeeId) => {
     }
 
     return {
-      employmentStatus: user.employmentStatus || 'probationary',
+      employmentStatus: user.status || 'probationary',
       issuedAt: user.nopa?.issuedAt || null,
       peId: user.nopa?.peId || null,
       regularizationDate: user.nopa?.regularizationDate || null,
@@ -634,7 +622,7 @@ export const getOnboardingOverview = async (query = {}) => {
           || row.email,
         email: row.email,
         department: row.department || '',
-        positionTitle: row.positionTitle || '',
+        position: row.employmentInfo?.position || '',
         currentPhase,
         onboardingStatus: row.onboardingStatus || getOnboardingStatusFromChecklist(checklist),
         preEmploymentStatus,
@@ -908,9 +896,7 @@ export async function resolvePIP(employeeId, outcome, recordedBy) {
 
     if (outcome === 'fail') {
       // Terminate employee
-      user.employmentStatus = 'terminated';
-      user.isActive = false;
-      user.terminatedAt = new Date();
+      user.status = 'terminated';
       logger.info(`PIP failed; terminating employee ${employeeId}`);
     } else {
       // PIP passed — PE schedule continues (cron will trigger next PE)
@@ -994,8 +980,8 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
     };
 
     // Update employment status
-    user.employmentStatus = 'regular';
-    user.classification = 'Regular';
+    user.status = 'regular';
+    user.employmentInfo.classification = 'Regular';
     user.onboardingPhase = 'complete';
 
     await user.save();

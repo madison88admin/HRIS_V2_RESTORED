@@ -173,11 +173,13 @@ export const login = async (email, password) => {
       user: {
         id: user._id,
         email: user.email,
-        firstName: user.personalInfo?.givenName || '',
-        lastName: user.personalInfo?.lastName || '',
         role: user.role,
         isVerified: user.isVerified,
-        isActive: user.isActive,
+        status: user.status,
+        personalInfo: {
+          firstName: user.personalInfo?.firstName || user.personalInfo?.givenName || '',
+          lastName: user.personalInfo?.lastName || '',
+        },
       },
     };
   } catch (error) {
@@ -259,7 +261,7 @@ export const registerApplicant = async ({ firstName, lastName, email, password }
 
     // Do NOT call bcrypt.hash here — password is hashed in the User pre-save hook
     const user = await User.create({
-      personalInfo: { givenName: firstName, surname: lastName },
+      personalInfo: { firstName, lastName },
       email: normalizedEmail,
       password,
       role: 'applicant',
