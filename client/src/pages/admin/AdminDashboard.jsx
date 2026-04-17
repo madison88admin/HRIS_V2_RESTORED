@@ -100,11 +100,7 @@ export default function AdminDashboard() {
   const { user } = useAuthStore();
   const cancelledRef = useRef(false);
 
-  const adminFirstName =
-    user?.name?.given_name ||
-    user?.personalInfo?.givenName ||
-    user?.firstName ||
-    'Admin';
+  const adminFirstName = user?.personalInfo?.firstName || user?.firstName || 'Admin';
 
   useEffect(() => {
     cancelledRef.current = false;
