@@ -51,9 +51,9 @@ export default function Employees() {
   const [isTerminating, setIsTerminating] = useState(false);
 
   const getEmployeeName = (employee) => {
-    const givenName = employee?.personalInfo?.firstName || employee?.personalInfo?.givenName || '';
-    const familyName = employee?.name?.family_name || employee?.personalInfo?.lastName || '';
-    const fullName = employee?.personalInfo?.fullName || `${givenName} ${familyName}`.trim();
+    const firstName = employee?.personalInfo?.firstName || '';
+    const lastName = employee?.personalInfo?.lastName || '';
+    const fullName = `${firstName} ${lastName}`.trim();
     return fullName || employee?.email || 'Unknown';
   };
 
@@ -91,16 +91,15 @@ export default function Employees() {
     return Number.isNaN(date.getTime()) ? null : date;
   };
 
-  const getHireDateValue = (employee) => (
-    employee?.dateOfEmployment
-    || employee?.hireDate
-    || employee?.employmentInfo?.dateOfEmployment
-    || employee?.employmentInfo?.hireDate
-    || employee?.employmentInfo?.dateHired
-    || employee?.employmentInfo?.startDate
-    || employee?.createdAt
-    || null
-  );
+  // Handles MongoDB $date object or plain string/date
+  const getHireDateValue = (employee) => {
+    const value = employee?.employmentInfo?.hireDate;
+    if (!value) return null;
+    if (typeof value === 'object' && value.$date) {
+      return new Date(value.$date);
+    }
+    return new Date(value);
+  };
 
   const getYearsOfService = (employee) => {
     const startDate = toValidDate(getHireDateValue(employee));
@@ -172,8 +171,7 @@ export default function Employees() {
   const normalizeStatus = (emp) => {
     if (!emp) return emp;
     if (emp.status) return emp;
-    if (emp.terminatedAt) return { ...emp, status: 'terminated' };
-    return { ...emp, status: emp.isActive ? 'active' : 'inactive' };
+    return emp;
   };
 
   const openDetail = async (employee) => {
@@ -534,7 +532,7 @@ export default function Employees() {
             ) : (
               employees.map((emp) => {
                 const displayName = getEmployeeName(emp);
-                const initials = `${emp?.personalInfo?.firstName?.[0] || emp?.personalInfo?.givenName?.[0] || ''}${emp?.personalInfo?.lastName?.[0] || ''}`;
+                const initials = `${emp?.personalInfo?.firstName?.[0] || ''}${emp?.personalInfo?.lastName?.[0] || ''}`;
                 return (
                   <tr key={emp._id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors last:border-b-0">
                     <td className="px-4 py-3">
@@ -552,12 +550,12 @@ export default function Employees() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.department || emp.employmentInfo?.department || '—'}</td>
-                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.positionTitle || emp.employmentInfo?.position || '—'}</td>
-                    <td className="px-4 py-3 text-[13px] text-gray-500">{formatDisplayDate(getHireDateValue(emp))}</td>
-                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.classification || emp.employmentType || '—'}</td>
+                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.employmentInfo?.department || emp.department || '—'}</td>
+                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.employmentInfo?.position || emp.position || '—'}</td>
+                    <td className="px-4 py-3 text-[13px] text-gray-500">{formatDisplayDate(emp.employmentInfo?.hireDate || emp.hireDate || null)}</td>
+                    <td className="px-4 py-3 text-[13px] text-gray-700">{emp.employmentInfo?.classification || emp.classification || '—'}</td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={emp.status || emp.employmentStatus || (emp.isActive ? 'active' : 'inactive')} />
+                      <StatusBadge status={emp.status} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex gap-1 flex-wrap">
@@ -619,7 +617,7 @@ export default function Employees() {
                     <img src={selectedEmployee.profilePicUrl} alt={getEmployeeName(selectedEmployee)} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full bg-brand-highlight flex items-center justify-center text-white text-2xl font-bold">
-                      {(selectedEmployee.personalInfo?.givenName || 'E').charAt(0).toUpperCase()}
+                      {(selectedEmployee.personalInfo?.firstName || 'E').charAt(0).toUpperCase()}
                     </div>
                   )}
                 </div>
@@ -627,7 +625,7 @@ export default function Employees() {
                 {/* Name + email + status */}
                 <p className="text-white font-semibold text-[13px] text-center leading-snug">{getEmployeeName(selectedEmployee)}</p>
                 <p className="text-white/50 text-xs text-center mt-0.5 mb-2">{selectedEmployee.email}</p>
-                <StatusBadge status={selectedEmployee.status || (selectedEmployee.isActive ? 'active' : 'inactive')} />
+                <StatusBadge status={selectedEmployee.status} />
 
                 {/* Divider */}
                 <div className="w-full border-t border-white/10 mb-2" />
@@ -640,11 +638,11 @@ export default function Employees() {
                   </div>
                   <div>
                     <p className="text-white/40 text-[10px] uppercase tracking-widest">Position</p>
-                    <p className="text-white text-[12px] font-medium">{selectedEmployee.positionTitle || selectedEmployee.position || '-'}</p>
+                    <p className="text-white text-[12px] font-medium">{selectedEmployee.employmentInfo?.position || '-'}</p>
                   </div>
                   <div>
                     <p className="text-white/40 text-[10px] uppercase tracking-widest">Classification</p>
-                    <p className="text-white text-[12px] font-medium">{selectedEmployee.classification || '-'}</p>
+                    <p className="text-white text-[12px] font-medium">{selectedEmployee.employmentInfo?.classification || '-'}</p>
                   </div>
                   <div>
                     <p className="text-white/40 text-[10px] uppercase tracking-widest">Role</p>
@@ -736,8 +734,8 @@ export default function Employees() {
                 {profileTab === 'personal' && (
                   <div className="grid grid-cols-2 gap-x-10 gap-y-6">
                     {[
-                      { label: 'Given Name', value: selectedEmployee.personalInfo?.givenName },
-                      { label: 'Last Name', value: selectedEmployee.personalInfo?.lastName || selectedEmployee.personalInfo?.surname },
+                      { label: 'First Name', value: selectedEmployee.personalInfo?.firstName },
+                      { label: 'Last Name', value: selectedEmployee.personalInfo?.lastName },
                       { label: 'Middle Name', value: selectedEmployee.personalInfo?.middleName },
                       { label: 'Date of Birth', value: selectedEmployee.personalInfo?.dateOfBirth },
                       { label: 'Gender', value: selectedEmployee.personalInfo?.sex },
@@ -805,8 +803,8 @@ export default function Employees() {
                   <div className="grid grid-cols-2 gap-x-10 gap-y-4">
                     {[
                       { label: 'Department', value: selectedEmployee.department },
-                      { label: 'Position', value: selectedEmployee.positionTitle || selectedEmployee.position },
-                      { label: 'Classification', value: selectedEmployee.classification },
+                      { label: 'Position', value: selectedEmployee.employmentInfo?.position },
+                      { label: 'Classification', value: selectedEmployee.employmentInfo?.classification },
                       { label: 'Role', value: selectedEmployee.role },
                       { label: 'Hire Date', value: formatDisplayDate(getHireDateValue(selectedEmployee)) },
                       { label: 'Years of Service', value: getYearsOfService(selectedEmployee) },

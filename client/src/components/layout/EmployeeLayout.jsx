@@ -159,7 +159,7 @@ export default function EmployeeLayout() {
           {/* Center: Welcome message */}
           <div className="hidden md:block">
             <p className="text-[13px] text-gray-700">
-              Welcome, {user?.name || user?.firstName || 'Employee'}
+              Welcome, {user?.personalInfo?.firstName || 'Employee'}
             </p>
           </div>
 
