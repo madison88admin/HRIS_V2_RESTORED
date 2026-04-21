@@ -5,6 +5,17 @@ This document is the implementation handoff for splitting HRIS V2 into one front
 
 P5, P6, and P7 are future tracks and are not part of the near-term rollout.
 
+## Quick Read
+If you want the shortest version, follow this:
+1. Keep one frontend.
+2. Put all browser traffic through one gateway.
+3. Split the backend into separate repos with separate databases.
+4. Use shared contracts for APIs and events.
+5. Use BullMQ + Redis for async work.
+6. Move code one domain at a time.
+7. Do not delete monolith code until parity, reconciliation, and rollback checks pass.
+8. Treat this as a migration plan until the new repos are actually built and deployed.
+
 ## Current Scope
 - One frontend client only.
 - One public gateway/BFF only.
@@ -50,6 +61,8 @@ P5, P6, and P7 are future tracks and are not part of the near-term rollout.
 - All cross-service communication must use versioned API or event contracts.
 - Service-to-service auth must be enforced, preferably with mTLS.
 - JWT claim shape, token storage key, and auth response format must be frozen on Day 1.
+- Canonical JWT claim for new tokens: `{ sub, role, isActive, iat, exp, jti }`.
+- Transition rule: tokens without `jti` are accepted only for backward compatibility during migration; newly issued tokens must include `jti`.
 - CORS must allow only the frontend origin at the gateway layer.
 - Secrets must come from a managed vault or KMS, not shared static `.env` values.
 - Egress must be deny-by-default with explicit allowlists.
@@ -57,13 +70,47 @@ P5, P6, and P7 are future tracks and are not part of the near-term rollout.
 - Every cutover must have rollback, reconciliation, and monitoring in place.
 
 ## Phase Map
-- P1 Core: auth, admins, employees, settings, notifications, logs, uploads.
+- P1 Core: auth, admins, employees, requests, settings, notifications, logs, uploads.
 - P2 Performance: performance module, PE scheduler, PIP, regularization.
 - P3 L&D: training module and expiry notifications.
-- P4 Talent Acquisition: jobs, applications, interviews, requests, pre-employment.
+- P4 Talent Acquisition: jobs, applications, interviews, pre-employment.
 - P5 Time Keeping: future track only.
 - P6 Payroll Integration: future track only.
 - P7 Migration/Optimization/Decommissioning: future track only.
+
+## Canonical Ownership Matrix (Validated)
+Use this matrix as the single ownership source when any section appears to overlap.
+
+### Move to hris-core (P1)
+- auth
+- admins
+- employees
+- requests
+- settings
+- notifications
+- logs
+- upload
+
+### Move to hris-ta (P4)
+- jobs
+- applications
+- interviews
+- preEmployment
+
+### Move to hris-ld (P3)
+- training
+- trainingExpiryJob
+
+### Move to hris-performance (P2)
+- performance
+- PE scheduler/background job
+
+### Stay in monolith until post Gate 7 review
+- onboarding
+- reports
+- offboarding
+- inquiries
+- announcements
 
 ## Detailed Phase Flow
 ### P1 Core
@@ -73,7 +120,7 @@ P5, P6, and P7 are future tracks and are not part of the near-term rollout.
 - Treat notifications, logs, settings, and upload as shared infrastructure concerns in the first split wave; decide later whether any of them should become separate services.
 
 ### P4 Talent Acquisition
-- Own job posting, applicant lifecycle, interview scheduling, employee requests, and pre-employment records.
+- Own job posting, applicant lifecycle, interview scheduling, and pre-employment records.
 - Emit hire and pre-employment approval events.
 - Use a saga for hire flow so partial failures can be compensated.
 - Saga ownership for hire flow:
@@ -144,6 +191,7 @@ P5, P6, and P7 are future tracks and are not part of the near-term rollout.
 - Sensitive fields are redacted from logs and notifications.
 - Onboarding and performance cross-repo integration is covered by an event contract before P2 moves.
 - JWT schema is unchanged after the split starts unless the shared contracts package is version-bumped first.
+- `jti` is required on newly issued tokens to support revocation; acceptance of non-`jti` tokens is temporary compatibility mode only.
 
 ## What To Avoid
 - Do not split the frontend.
@@ -174,6 +222,66 @@ P5, P6, and P7 are future tracks and are not part of the near-term rollout.
 5. `hris-ld` fifth.
 6. `hris-performance` sixth.
 
+## Coding Structure Indicator
+Use the existing monolith as the structural template until each domain is extracted.
+
+### Backend file pattern
+For each domain repo, keep the same internal shape the monolith already uses:
+1. Routes in `*.routes.js`
+2. Controllers in `*.controller.js`
+3. Services in `*.service.js`
+4. Models in `*.model.js`
+5. Jobs or schedulers in `jobs/` or domain-owned job files
+
+### Frontend file pattern
+Keep the current React SPA structure:
+1. Pages in `client/src/pages/`
+2. Shared UI in `client/src/components/`
+3. Auth state in `client/src/store/`
+4. API calls in `client/src/lib/api.js`
+5. Route protection in `client/src/router/`
+
+### Rule of thumb
+If a file already exists in the monolith, copy its shape first and only change the placement, not the business flow.
+
+## Coding Rules
+These rules apply while the split is being built and after each repo is extracted.
+
+### Backend rules
+1. Use ES modules only: `import` and `export`, never `require`.
+2. Keep route, controller, service, and model layers separate.
+3. Put business logic in services, not in routes.
+4. Use `try/catch` around async handlers and return `{ error: "string" }` on failure.
+5. Read `req.user.id` for authenticated user identity, never trust request-body user IDs.
+6. Keep JWT, auth, and role checks in middleware or auth services only.
+7. Use Winston logger calls only; do not use `console.log`.
+8. Keep MongoDB models and hooks inside the domain that owns the data.
+9. Use least-privilege DB users per repo.
+10. Keep event emission in service-layer code, not in controllers.
+
+### Frontend rules
+1. Use React with `import React from "react"` at the top of every JSX file.
+2. Use the shared API client only; do not call backend services directly.
+3. Use Zustand for auth state and React hooks for local component state.
+4. Prefer controlled inputs and explicit loading/error state.
+5. Use ternary rendering instead of `&&` short-circuit rendering.
+6. Keep protected routing inside the router layer, not inside pages.
+7. Use Tailwind classes for layout and styling.
+
+### Data and API rules
+1. Keep request and response shapes stable until the gateway cutover is complete.
+2. Version every shared contract before breaking changes.
+3. Keep event names, payloads, and consumers aligned with `hris-contracts`.
+4. Never share one database user across services.
+5. Never let the browser talk to internal services directly.
+
+### Change-management rules
+1. Make one bounded change at a time.
+2. Copy existing behavior first, then optimize later.
+3. Do not rewrite working business logic during extraction unless fixing a confirmed bug.
+4. Run parity, reconciliation, and rollback checks before deleting old code.
+5. Keep cleanup PRs separate from feature PRs.
+
 ## First Files To Create
 ### hris-contracts
 - OpenAPI files for core, performance, training, and talent acquisition.
@@ -188,10 +296,10 @@ P5, P6, and P7 are future tracks and are not part of the near-term rollout.
 - Route proxies.
 
 ### hris-core
-- Auth, users, admins, settings, notifications, and logs modules.
+- Auth, users, admins, requests, settings, notifications, and logs modules.
 
 ### hris-ta
-- Jobs, applications, interviews, requests, pre-employment, and hire saga.
+- Jobs, applications, interviews, pre-employment, and hire saga.
 
 ### hris-ld
 - Training module and training expiry job.
@@ -222,6 +330,11 @@ This is the source repo you have today, so the transfer plan must match these re
 - `/api/pre-employment`
 - `/api/settings`
 - `/api/onboarding`
+
+### Status source-of-truth note
+- For migration decisions, treat the live codebase as source-of-truth for module existence.
+- `settings` and `inquiries` are present in the current monolith code and mounted routes.
+- If an older status document marks them as missing, use that document only as historical progress context.
 
 ### Current background jobs and startup behavior
 - `server/src/jobs/trainingExpiryJob.js`
@@ -293,11 +406,12 @@ This handoff is the target split plan. `MASTER_FLOW_MAP.md` remains the current-
 
 ## Recommended Transfer Order From Current Code
 1. Extract `auth` and the identity boundary into `hris-core`.
-2. Extract `jobs`, `applications`, `interviews`, `requests`, and `preEmployment` into `hris-ta`.
-3. Extract `training` and `trainingExpiryJob` into `hris-ld`.
-4. Extract `performance` into `hris-performance`.
-5. Leave `onboarding`, `reports`, `offboarding`, `inquiries`, and `announcements` in the source repo until the new repos are stable.
-6. Keep `notifications`, `settings`, `logs`, and `upload` as shared infrastructure concerns until you decide whether they belong in core or a dedicated shared service.
+2. Extract `requests` into `hris-core`.
+3. Extract `jobs`, `applications`, `interviews`, and `preEmployment` into `hris-ta`.
+4. Extract `training` and `trainingExpiryJob` into `hris-ld`.
+5. Extract `performance` into `hris-performance`.
+6. Leave `onboarding`, `reports`, `offboarding`, `inquiries`, and `announcements` in the source repo until the new repos are stable.
+7. Keep `notifications`, `settings`, `logs`, and `upload` as shared infrastructure concerns until you decide whether they belong in core or a dedicated shared service.
 
 ## Existing Code To Transfer First
 This section maps the current monolith modules to the new repos so the migration stays incremental and does not rewrite business logic.
@@ -306,6 +420,7 @@ This section maps the current monolith modules to the new repos so the migration
 - `server/src/modules/auth`
 - `server/src/modules/admins`
 - `server/src/modules/employees`
+- `server/src/modules/requests`
 - `server/src/modules/settings`
 - `server/src/modules/notifications`
 - `server/src/modules/logs`
@@ -316,7 +431,6 @@ This section maps the current monolith modules to the new repos so the migration
 - `server/src/modules/jobs`
 - `server/src/modules/applications`
 - `server/src/modules/interviews`
-- `server/src/modules/requests`
 - `server/src/modules/preEmployment`
 
 ### Move into hris-ld first
@@ -423,13 +537,13 @@ This appendix is the concrete build checklist for turning the handoff into repos
 6. Add health and smoke test routes.
 
 #### hris-core
-1. Create auth, users, admins, settings, notifications, and logs modules.
+1. Create auth, users, admins, requests, settings, notifications, and logs modules.
 2. Keep JWT issue/revoke and user identity here.
 3. Add DB connection file and environment validation.
 4. Add auth and identity tests first.
 
 #### hris-ta
-1. Create jobs, applications, interviews, requests, and pre-employment modules.
+1. Create jobs, applications, interviews, and pre-employment modules.
 2. Add `hireSaga.js` for the hire flow.
 3. Add pre-employment approval event emission.
 4. Add hire, interview, and pre-employment tests.
@@ -482,3 +596,66 @@ This appendix is the concrete build checklist for turning the handoff into repos
 5. Merge `hris-ld` fifth.
 6. Merge `hris-performance` sixth.
 7. Only then start removing monolith routes one by one.
+
+## Concrete No-Leftover Code Plan
+Use this section to prevent abandoned routes, dead modules, and hidden dependencies during extraction.
+
+### Mandatory tracking artifacts (create before Sprint 1)
+1. Route Ownership Registry: one row per monolith route with columns: current owner, target repo, migration sprint, cutover date, monolith removal PR, status.
+2. Module Ownership Registry: one row per module folder with the same fields.
+3. Deferred List: explicit list of modules intentionally kept in monolith, with review date.
+4. Decommission Checklist: required checks before deleting old code.
+
+### No-leftover migration rule
+For every route moved out of monolith, complete all steps in order:
+1. Add target implementation in new repo.
+2. Pass parity tests (request/response, auth, role checks).
+3. Switch gateway route to target repo.
+4. Run reconciliation check.
+5. Keep monolith compatibility shim for one observation window.
+6. Remove monolith route in a dedicated cleanup PR.
+7. Mark route as removed in Route Ownership Registry.
+
+If step 6 is skipped, the route is considered unfinished.
+
+### Monolith cleanup cadence
+1. End of each sprint: open one cleanup PR containing only dead route/module removals.
+2. Never mix cleanup with feature changes.
+3. Require a checklist sign-off in the cleanup PR description.
+
+### Definition of done for each extracted domain
+1. Gateway points only to the new service for that domain.
+2. Monolith routes for that domain are deleted or explicitly shimmed with retirement date.
+3. Reconciliation report attached.
+4. Rollback drill result attached.
+5. Registry updated to `completed`.
+
+## Event Bus and Cache Decision (MERN)
+This project should use one Redis-based backbone to avoid operational sprawl.
+
+### Recommended default
+1. Use BullMQ + Redis as the event and job transport for service-to-service async workflows.
+2. Use the same Redis provider for short-lived cache keys where needed.
+3. Keep HTTP callbacks only for synchronous gateway-to-service request paths, not for saga/event transport.
+
+### Why this is the best fit here
+1. Node.js native ecosystem and simple developer ergonomics.
+2. Supports retries, backoff, and dead-letter patterns needed for hire saga and PE/onboarding events.
+3. Avoids adding a second database technology just for queues.
+
+### Provider guidance
+1. Production: managed Redis (Upstash or equivalent).
+2. Local development: Docker Redis container.
+3. Keep queue names, event names, and payload schemas aligned with `hris-contracts`.
+
+### When to use raw Redis cache only
+Use raw Redis cache for read acceleration only (for example, expensive GET responses) where cache invalidation rules are clear.
+
+### When graphile-worker is appropriate
+Only consider graphile-worker if PostgreSQL is already an approved and permanent part of the architecture. For this Mongo-first split, adding Postgres only for queues increases complexity without clear benefit.
+
+## Hard Preconditions Before Sprint 1
+1. Monolith feature freeze is active.
+2. Event transport decision is recorded: BullMQ + Redis.
+3. Route and Module Ownership registries exist.
+4. Cleanup cadence and decommission checklist are approved.
