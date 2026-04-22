@@ -111,6 +111,8 @@ const performanceEvaluationSchema = new mongoose.Schema({
     default: null,
   },
   lastReminderSentAt: { type: Date, default: null },
+  lastReminderSentAtEmployee: { type: Date, default: null },
+  lastReminderSentAtSupervisor: { type: Date, default: null },
   dueDate: { type: Date, default: null },
 }, { timestamps: true })
 

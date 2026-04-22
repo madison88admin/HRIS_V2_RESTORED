@@ -36,6 +36,13 @@ const getDispositionLabel = (disposition) => {
   return 'Pending'
 }
 
+const getRequiredPreviousEvaluationType = (evaluationType) => {
+  if (evaluationType === '3rd-month') return '1st-month'
+  if (evaluationType === '5th-month') return '3rd-month'
+  if (evaluationType === 'annual') return '5th-month'
+  return null
+}
+
 const getUserDisplayName = (user, fallback = 'User') => {
   const givenName = user?.personalInfo?.givenName ?? user?.personalInfo?.firstName ?? ''
   const lastName = user?.personalInfo?.lastName ?? ''
@@ -275,6 +282,62 @@ export const createPerformanceEvaluation = async (data) => {
         new Error('Cannot create Performance Evaluation for an employee with active offboarding'),
         { status: 400 }
       );
+    }
+
+    const requiredPreviousEvaluationType =
+      getRequiredPreviousEvaluationType(evaluationType)
+
+    if (requiredPreviousEvaluationType) {
+      const previousEvaluation = await PerformanceEvaluation.findOne({
+        employeeId,
+        evaluationType: requiredPreviousEvaluationType,
+      })
+        .sort({ createdAt: -1 })
+        .lean()
+
+      if (!previousEvaluation) {
+        throw Object.assign(
+          new Error(
+            `Cannot create ${evaluationType} evaluation before ${requiredPreviousEvaluationType} exists`
+          ),
+          { status: 400 }
+        )
+      }
+
+      if (previousEvaluation.status !== 'acknowledged') {
+        throw Object.assign(
+          new Error(
+            `Cannot create ${evaluationType} evaluation before ${requiredPreviousEvaluationType} is acknowledged`
+          ),
+          { status: 400 }
+        )
+      }
+
+      if (
+        evaluationType === 'annual' &&
+        previousEvaluation.disposition !== 'regularize'
+      ) {
+        throw Object.assign(
+          new Error(
+            'Cannot create annual evaluation until 5th-month evaluation is acknowledged with regularize disposition'
+          ),
+          { status: 400 }
+        )
+      }
+    }
+
+    const existingBlockingPE = await PerformanceEvaluation.findOne({
+      employeeId,
+      status: { $in: ['self-rating', 'supervisor-rating', 'under-review', 'completed'] },
+    }).lean()
+
+    if (existingBlockingPE) {
+      throw Object.assign(
+        new Error(
+          'Cannot create a new Performance Evaluation while another evaluation is still active'
+        ),
+        { status: 409 }
+      )
     }
 
     if (evaluationType === 'annual') {
@@ -1169,11 +1232,32 @@ export const sendReminder = async (evaluationId, target) => {
       throw Object.assign(new Error('Performance evaluation not found'), { status: 404 })
     }
 
+    // Stage-aware reminder validation so reminders match the active workflow step.
+    if (normalizedTarget === 'employee' && pe.status !== 'self-rating') {
+      throw Object.assign(
+        new Error('Employee reminders are only allowed while PE status is self-rating'),
+        { status: 400 }
+      )
+    }
+
+    if (normalizedTarget === 'supervisor' && pe.status !== 'supervisor-rating') {
+      throw Object.assign(
+        new Error('Supervisor reminders are only allowed while PE status is supervisor-rating'),
+        { status: 400 }
+      )
+    }
+
     const now = new Date()
     const twentyFourHoursAgo = new Date(now.getTime() - (24 * 60 * 60 * 1000))
-    if (pe.lastReminderSentAt && new Date(pe.lastReminderSentAt) > twentyFourHoursAgo) {
+    const targetReminderField = normalizedTarget === 'employee'
+      ? 'lastReminderSentAtEmployee'
+      : 'lastReminderSentAtSupervisor'
+
+    const lastTargetReminder = pe[targetReminderField]
+
+    if (lastTargetReminder && new Date(lastTargetReminder) > twentyFourHoursAgo) {
       throw Object.assign(
-        new Error('A reminder was already sent today. Please try again tomorrow.'),
+        new Error(`A ${normalizedTarget} reminder was already sent today. Please try again tomorrow.`),
         { status: 429 }
       )
     }
@@ -1269,10 +1353,11 @@ export const sendReminder = async (evaluationId, target) => {
         ? `Your ${evaluationTypeLabel} self-rating is pending.`
         : `${evaluationTypeLabel} supervisor rating for ${employeeName} is pending.`,
       link: normalizedTarget === 'employee' ? '/employee/performance' : '/admin/performance',
-      eventKey: buildNotificationEventKey('pe_due_soon', pe._id, String(targetUser._id)),
+      eventKey: buildNotificationEventKey('pe_due_soon', pe._id, `${normalizedTarget}_${String(targetUser._id)}_${pe.status}`),
     })
 
     pe.lastReminderSentAt = now
+    pe[targetReminderField] = now
     await pe.save()
 
     logger.info(`Performance reminder sent (${normalizedTarget}) for evaluation ${evaluationId}`)

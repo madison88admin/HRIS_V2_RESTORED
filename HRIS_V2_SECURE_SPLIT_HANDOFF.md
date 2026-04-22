@@ -33,15 +33,37 @@ If you want the shortest version, follow this:
 - `hris-ld` - P3 learning and development.
 - `hris-ta` - P4 talent acquisition.
 
+## Current Frontend Reality Check
+This repo already contains the one-client frontend, so the handoff must reflect both client progress and backend split progress.
+
+### Frontend surface already present
+- Public pages: Home, AboutUs, ContactUs, Careers, JobBoard, MeetingCalendar.
+- Auth pages: Login, Signup, PendingApproval.
+- Applicant pages: ApplicantDashboard, ApplicantInterviews, ApplicantPreEmployment, ApplicantSavedJobs, MyApplications, ApplicantLayout.
+- Employee pages: EmployeeDashboard, EmployeeProfile, EmployeeTraining, EmployeePerformance, EmployeeOnboarding, EmployeeDocuments, EmployeeSettings, EmployeeContactHR, EmployeeAnnouncements.
+- Admin pages: AdminDashboard, AdminJobs, AdminApplicants, AdminInterviews, AdminPreEmployment, AdminPerformance, AdminPIPs, AdminRegularization, AdminTraining, AdminRequests, AdminReports, AdminOnboarding, AdminOnboardingSurveys, AdminOffboarding, AdminAnnouncements, AdminEmployees, AdminInquiries, AdminSettings, AdminActivityLogs, AdminList, AdminATS.
+
+### Frontend progress already made
+- Auth restore flow exists in the client store.
+- Private route / router guard flow exists in the client router.
+- Shared API client is already used for backend requests.
+- Employee Contact HR state issue was already fixed in the frontend.
+
+### Frontend alignment rule
+- Keep the frontend as the single client in this repo.
+- The frontend must always route through `hris-gateway` once Sprint 1 starts.
+- Any future microservice split must preserve the current frontend routes and user flows.
+
 ## System Flow
 1. User opens the single frontend client.
 2. Frontend calls only `hris-gateway`.
 3. Gateway verifies JWT and origin, applies rate limits, then routes internally.
 4. P1 issues and revokes identity tokens.
-5. P4 handles job, applicant, interview, request, and pre-employment workflows.
-6. P3 handles training and expiry workflows.
-7. P2 handles evaluations, PE outcomes, and PIP/regularization logic.
-8. Domain services communicate through versioned contracts and events, not direct browser access.
+5. P4 handles job, applicant, interview, and pre-employment workflows.
+6. P1 handles employee requests and identity-bound employee operations.
+7. P3 handles training and expiry workflows.
+8. P2 handles evaluations, PE outcomes, and PIP/regularization logic.
+9. Domain services communicate through versioned contracts and events, not direct browser access.
 
 ## Implementation Order
 1. Lock P1 auth and token authority first.
@@ -50,7 +72,7 @@ If you want the shortest version, follow this:
 4. Extract P4 first because it has the cleanest business boundary.
 5. Extract P3 next because it is mostly isolated.
 6. Extract P2 after event handling is stable because it is tightly coupled to onboarding.
-7. Keep P1 as the core authority and harden it last.
+7. Keep P1 as the core authority and continue hardening it across all phases.
 8. Leave P5-P7 for later once P1-P4 are stable.
 
 ## Required Rules Before Any Split
@@ -80,6 +102,11 @@ If you want the shortest version, follow this:
 
 ## Canonical Ownership Matrix (Validated)
 Use this matrix as the single ownership source when any section appears to overlap.
+
+### Final Decision Lock
+- `requests` belongs to `hris-core`.
+- `announcements` stays in the monolith until post Gate 7 review.
+- `hireSaga` belongs to `hris-ta` and is implemented during extraction (it does not exist as a standalone saga in the monolith today).
 
 ### Move to hris-core (P1)
 - auth
@@ -296,7 +323,7 @@ These rules apply while the split is being built and after each repo is extracte
 - Route proxies.
 
 ### hris-core
-- Auth, users, admins, requests, settings, notifications, and logs modules.
+- Auth, users, employees, admins, requests, settings, notifications, logs, and upload modules.
 
 ### hris-ta
 - Jobs, applications, interviews, pre-employment, and hire saga.
@@ -354,6 +381,10 @@ This is the source repo you have today, so the transfer plan must match these re
 - `server/src/modules/training`
 - `server/src/jobs/trainingExpiryJob.js`
 - `server/src/modules/performance`
+
+#### Transfer clarification for move-first set
+- `server/src/modules/requests` moves with `hris-core`.
+- `server/src/modules/jobs`, `server/src/modules/applications`, `server/src/modules/interviews`, and `server/src/modules/preEmployment` move with `hris-ta`.
 
 #### Keep in the monolith until P1-P4 are stable
 - `server/src/modules/onboarding`
@@ -537,7 +568,7 @@ This appendix is the concrete build checklist for turning the handoff into repos
 6. Add health and smoke test routes.
 
 #### hris-core
-1. Create auth, users, admins, requests, settings, notifications, and logs modules.
+1. Create auth, users, employees, admins, requests, settings, notifications, logs, and upload modules.
 2. Keep JWT issue/revoke and user identity here.
 3. Add DB connection file and environment validation.
 4. Add auth and identity tests first.
