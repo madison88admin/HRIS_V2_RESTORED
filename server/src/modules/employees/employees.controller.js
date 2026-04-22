@@ -2,6 +2,9 @@ import * as employeeService from './employees.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import multer from 'multer';
 import User from '../auth/user.model.js';
+import { createNotification } from '../notifications/notification.service.js';
+import { logger } from '../../utils/logger.js';
+import { sendEmail } from '../../utils/email.js';
 import {
   uploadEmployeeDocument,
   deleteEmployeeDocument,
@@ -69,6 +72,7 @@ export const getEmployeeByIdController = async (req, res, next) => {
 
 export const updateEmployeeController = async (req, res, next) => {
   try {
+    const { id } = req.params;
     const isSelf = String(req.user.id) === String(req.params.id);
     const isAdminOrHR = ['admin', 'super-admin', 'hr'].includes(req.user.role);
 
@@ -84,6 +88,27 @@ export const updateEmployeeController = async (req, res, next) => {
       'employee',
       id
     );
+
+    if (typeof req.body?.role === 'string' && req.body.role.trim()) {
+      createNotification(
+        employee._id,
+        'employee_role_updated',
+        'Role Updated',
+        `Your role was updated to ${req.body.role}`,
+        '/employee/profile',
+        `employee_role_updated_${employee._id}_${String(req.body.role).toLowerCase()}`
+      ).catch((notifErr) => logger.error(`Employee role notification failed: ${notifErr.message}`));
+
+      sendEmail({
+        to: employee.email,
+        subject: 'Your role has been updated',
+        html: `
+          <h2>Role Update Notice</h2>
+          <p>Your role has been updated to <strong>${req.body.role}</strong>.</p>
+          <p>If this change was unexpected, please contact HR immediately.</p>
+        `,
+      }).catch((emailErr) => logger.error(`Employee role email failed: ${emailErr.message}`));
+    }
 
     res.status(200).json({
       success: true,
@@ -114,6 +139,25 @@ export const setEmployeeStatusController = async (req, res, next) => {
       id
     );
 
+    createNotification(
+      employee._id,
+      'employee_status_updated',
+      'Employment Access Updated',
+      `Your account was ${isActive ? 'activated' : 'deactivated'}`,
+      '/employee/profile',
+      `employee_status_updated_${employee._id}_${isActive}`
+    ).catch((notifErr) => logger.error(`Employee status notification failed: ${notifErr.message}`));
+
+    sendEmail({
+      to: employee.email,
+      subject: 'Your account status has been updated',
+      html: `
+        <h2>Account Status Update</h2>
+        <p>Your account was ${isActive ? 'activated' : 'deactivated'}.</p>
+        <p>If this change was unexpected, please contact HR immediately.</p>
+      `,
+    }).catch((emailErr) => logger.error(`Employee status email failed: ${emailErr.message}`));
+
     res.status(200).json({
       success: true,
       message: 'Employee status updated',
@@ -138,6 +182,25 @@ export const terminateEmployeeController = async (req, res, next) => {
       'employee',
       id
     );
+
+    createNotification(
+      employee._id,
+      'employee_terminated',
+      'Employment Status Updated',
+      'Your employment status has been updated to terminated.',
+      '/employee/profile',
+      `employee_terminated_${employee._id}`
+    ).catch((notifErr) => logger.error(`Employee termination notification failed: ${notifErr.message}`));
+
+    sendEmail({
+      to: employee.email,
+      subject: 'Termination Notice',
+      html: `
+        <h2>Employment Termination Notice</h2>
+        <p>Your employment status has been updated to terminated.</p>
+        <p>Please coordinate with HR for final clearance and next steps.</p>
+      `,
+    }).catch((emailErr) => logger.error(`Employee termination email failed: ${emailErr.message}`));
 
     res.status(200).json({
       success: true,
@@ -175,6 +238,25 @@ export const updateEmployeeStatusController = async (req, res, next) => {
       'employee',
       id
     );
+
+    createNotification(
+      id,
+      'employee_status_changed',
+      'Employment Status Changed',
+      `Your employment status is now ${status}`,
+      '/employee/profile',
+      `employee_status_changed_${id}_${String(status).toLowerCase()}`
+    ).catch((notifErr) => logger.error(`Employee lifecycle status notification failed: ${notifErr.message}`));
+
+    sendEmail({
+      to: updatedEmployee?.email,
+      subject: 'Employment status change notice',
+      html: `
+        <h2>Employment Status Update</h2>
+        <p>Your employment status is now <strong>${status}</strong>.</p>
+        <p>If this change was unexpected, please contact HR immediately.</p>
+      `,
+    }).catch((emailErr) => logger.error(`Employee lifecycle status email failed: ${emailErr.message}`));
 
     res.status(200).json({
       success: true,

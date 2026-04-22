@@ -1,5 +1,8 @@
 import * as jobService from './job.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
+import User from '../auth/user.model.js';
+import { createNotification } from '../notifications/notification.service.js';
+import { logger } from '../../utils/logger.js';
 
 // Smart GET /api/jobs — Returns all jobs if admin, active jobs if public
 export const getSmartJobsController = async (req, res, next) => {
@@ -72,6 +75,26 @@ export const createJobController = async (req, res, next) => {
     } catch (logErr) {
       // Never allow logging to break the request
     }
+
+    User.find({
+      role: { $in: ['admin', 'super-admin', 'hr'] },
+      isActive: true,
+    }).select('_id').lean()
+      .then((admins) =>
+        Promise.allSettled(
+          admins.map((admin) =>
+            createNotification(
+              admin._id,
+              'job_created',
+              'Job Created',
+              `Job posting created: ${job.title}`,
+              '/admin/jobs',
+              `job_created_${job._id}_${admin._id}`
+            )
+          )
+        )
+      )
+      .catch((err) => logger.error(`Job create notification failed: ${err.message}`));
 
     res.status(201).json({
       success: true,
@@ -186,6 +209,26 @@ export const updateJobController = async (req, res, next) => {
       // Never allow logging to break the request
     }
 
+    User.find({
+      role: { $in: ['admin', 'super-admin', 'hr'] },
+      isActive: true,
+    }).select('_id').lean()
+      .then((admins) =>
+        Promise.allSettled(
+          admins.map((admin) =>
+            createNotification(
+              admin._id,
+              'job_updated',
+              'Job Updated',
+              `Job posting updated: ${job.title}`,
+              '/admin/jobs',
+              `job_updated_${job._id}_${admin._id}`
+            )
+          )
+        )
+      )
+      .catch((err) => logger.error(`Job update notification failed: ${err.message}`));
+
     res.status(200).json({
       success: true,
       message: 'Job updated successfully',
@@ -204,12 +247,33 @@ export const deleteJobController = async (req, res, next) => {
   try {
     const { id } = req.params;
 
+    const deletedJob = await jobService.getJobById(id);
     await jobService.deleteJob(id);
     try {
       await logActivity(req, `Job deleted: ${id}`, 'job', id);
     } catch (logErr) {
       // Never allow logging to break the request
     }
+
+    User.find({
+      role: { $in: ['admin', 'super-admin', 'hr'] },
+      isActive: true,
+    }).select('_id').lean()
+      .then((admins) =>
+        Promise.allSettled(
+          admins.map((admin) =>
+            createNotification(
+              admin._id,
+              'job_deleted',
+              'Job Deleted',
+              `Job posting deleted: ${deletedJob?.title || id}`,
+              '/admin/jobs',
+              `job_deleted_${id}_${admin._id}`
+            )
+          )
+        )
+      )
+      .catch((err) => logger.error(`Job delete notification failed: ${err.message}`));
 
     res.status(200).json({
       success: true,

@@ -1,5 +1,9 @@
 import { getAdmins, getEvaluators, createAdmin, updateAdmin, setAdminStatus } from './admins.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
+import User from '../auth/user.model.js';
+import { createNotification } from '../notifications/notification.service.js';
+import { sendEmail } from '../../utils/email.js';
+import { logger } from '../../utils/logger.js';
 
 export const getEvaluatorsController = async (req, res, next) => {
   try {
@@ -49,6 +53,37 @@ export const createAdminController = async (req, res, next) => {
       'admin',
       result._id
     );
+
+    User.find({
+      role: { $in: ['admin', 'super-admin', 'hr'] },
+      isActive: true,
+    }).select('_id').lean()
+      .then((admins) =>
+        Promise.allSettled(
+          admins.map((admin) =>
+            createNotification(
+              admin._id,
+              'admin_account_created',
+              'Admin Account Created',
+              `New admin account created: ${result.email}`,
+              '/admin/admins',
+              `admin_account_created_${result._id}_${admin._id}`
+            )
+          )
+        )
+      )
+      .catch((err) => logger.error(`Admin create notification failed: ${err.message}`));
+
+    sendEmail({
+      to: result.email,
+      subject: 'Your admin account has been created',
+      html: `
+        <h2>Admin Account Created</h2>
+        <p>Your admin account is now active in Madison 88 HRIS.</p>
+        <p>You can now sign in using your registered email address.</p>
+      `,
+    }).catch((err) => logger.error(`Admin create email failed: ${err.message}`));
+
     res.status(201).json({
       success: true,
       data: result,
@@ -73,6 +108,37 @@ export const updateAdminController = async (req, res, next) => {
       'admin',
       id
     );
+
+    User.find({
+      role: { $in: ['admin', 'super-admin', 'hr'] },
+      isActive: true,
+    }).select('_id').lean()
+      .then((admins) =>
+        Promise.allSettled(
+          admins.map((admin) =>
+            createNotification(
+              admin._id,
+              'admin_account_updated',
+              'Admin Account Updated',
+              `Admin account updated: ${updated.email}`,
+              '/admin/admins',
+              `admin_account_updated_${id}_${admin._id}`
+            )
+          )
+        )
+      )
+      .catch((err) => logger.error(`Admin update notification failed: ${err.message}`));
+
+    sendEmail({
+      to: updated.email,
+      subject: 'Your admin account was updated',
+      html: `
+        <h2>Admin Account Updated</h2>
+        <p>Your admin account details were updated in Madison 88 HRIS.</p>
+        <p>If this change was not expected, please contact a super-admin immediately.</p>
+      `,
+    }).catch((err) => logger.error(`Admin update email failed: ${err.message}`));
+
     res.status(200).json({
       success: true,
       data: updated,
@@ -98,6 +164,36 @@ export const setAdminStatusController = async (req, res, next) => {
       'admin',
       id
     );
+
+    User.find({
+      role: { $in: ['admin', 'super-admin', 'hr'] },
+      isActive: true,
+    }).select('_id').lean()
+      .then((admins) =>
+        Promise.allSettled(
+          admins.map((admin) =>
+            createNotification(
+              admin._id,
+              'admin_status_updated',
+              'Admin Status Updated',
+              `${updated.email} was ${updated.isActive ? 'activated' : 'deactivated'}`,
+              '/admin/admins',
+              `admin_status_updated_${id}_${updated.isActive}_${admin._id}`
+            )
+          )
+        )
+      )
+      .catch((err) => logger.error(`Admin status notification failed: ${err.message}`));
+
+    sendEmail({
+      to: updated.email,
+      subject: `Your admin account was ${updated.isActive ? 'activated' : 'deactivated'}`,
+      html: `
+        <h2>Admin Account Status Updated</h2>
+        <p>Your admin account has been ${updated.isActive ? 'activated' : 'deactivated'}.</p>
+      `,
+    }).catch((err) => logger.error(`Admin status email failed: ${err.message}`));
+
     res.status(200).json({
       success: true,
       data: updated,

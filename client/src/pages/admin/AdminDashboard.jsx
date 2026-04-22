@@ -486,6 +486,13 @@ export default function AdminDashboard() {
       .sort((a, b) => new Date(b.scheduledAt) - new Date(a.scheduledAt));
   }, [interviewsData]);
   const missedInterviewsDerivedCount = missedInterviewsRows.length;
+  const needsSchedulingInterviewsRows = useMemo(() => interviewsData
+    .filter((item) => {
+      const status = String(item?.status || '').toLowerCase();
+      const isNeedsSchedulingStatus = status === 'pending' || status === 'needs scheduling';
+      return isNeedsSchedulingStatus && !item?.scheduledAt;
+    }), [interviewsData]);
+  const needsSchedulingInterviewsDerivedCount = needsSchedulingInterviewsRows.length;
   const urgentAnnouncementsCount = announcementsData.filter((item) => {
     const priority = String(item?.priority || '').toLowerCase();
     const isActive = item?.isActive !== false;
@@ -503,6 +510,7 @@ export default function AdminDashboard() {
     { singular: 'training overdue', plural: 'training overdue', count: expired },
     { singular: 'training due soon', plural: 'training due soon', count: trainingDueSoonCount },
     { singular: 'missed interview', plural: 'missed interviews', count: missedInterviewsDerivedCount },
+    { singular: 'interview needs scheduling', plural: 'interviews need scheduling', count: needsSchedulingInterviewsDerivedCount },
     { singular: 'PE overdue', plural: 'PE overdue', count: pendingPEOverdueCount },
     { singular: 'PE due soon', plural: 'PE due soon', count: pendingPEDueSoonCount },
     { singular: 'PIP due', plural: 'PIP due', count: pipDueCount },
@@ -537,6 +545,7 @@ export default function AdminDashboard() {
     expired,
     trainingDueSoonCount,
     missedInterviewsDerivedCount,
+    needsSchedulingInterviewsDerivedCount,
     pendingPEDueSoonCount,
     pendingPEOverdueCount,
     pipDueCount,
@@ -700,6 +709,15 @@ export default function AdminDashboard() {
     const missedInterviewsCount = missedInterviewsCandidates.length > 0
       ? Math.max(...missedInterviewsCandidates)
       : 0;
+    const needsSchedulingInterviewCandidates = [
+      toNumber(statsSafe?.interviews?.needsScheduling),
+      toNumber(statsSafe?.interviews?.needsSchedulingCount),
+      toNumber(statsSafe?.interviews?.unscheduled),
+      toNumber(needsSchedulingInterviewsDerivedCount),
+    ].filter((value) => value !== null);
+    const needsSchedulingInterviewsCount = needsSchedulingInterviewCandidates.length > 0
+      ? Math.max(...needsSchedulingInterviewCandidates)
+      : 0;
 
     // --- Tier 2 counts ---
     // Use local derived count — inquiries filtered by status
@@ -753,6 +771,12 @@ export default function AdminDashboard() {
     const missedInterviewsSubtitle = missedCandidateName
       ? `Last: ${missedCandidateName}`
       : 'Needs immediate rescheduling';
+    const needsSchedulingName =
+      needsSchedulingInterviewsRows?.[0]?.applicantId?.fullName ||
+      needsSchedulingInterviewsRows?.[0]?.applicantId?.email;
+    const needsSchedulingInterviewsSubtitle = needsSchedulingName
+      ? `Waiting: ${needsSchedulingName}`
+      : 'Pending interviews without schedule';
 
     const preEmpSubtitle = normalPreEmpInProgress > 0 && normalPreEmpNotStarted > 0
       ? `${normalPreEmpInProgress} in progress, ${normalPreEmpNotStarted} not started`
@@ -766,6 +790,7 @@ export default function AdminDashboard() {
       pendingRequestsCount,
       expiredTrainingsCount,
       missedInterviewsCount,
+      needsSchedulingInterviewsCount,
       unreadInquiriesCount,
       overdueOffboardingCount,
       preEmploymentCount,
@@ -783,6 +808,7 @@ export default function AdminDashboard() {
         pendingRequests: pendingRequestsSubtitle,
         expiredTrainings: 'Certifications past expiry date',
         missedInterviews: missedInterviewsSubtitle,
+        needsSchedulingInterviews: needsSchedulingInterviewsSubtitle,
         unreadInquiries: 'From public contact form',
         overdueOffboarding: 'Clearance checklists stalled',
         preEmployment: preEmpSubtitle,
@@ -796,7 +822,8 @@ export default function AdminDashboard() {
   }, [
     statsSafe, requestsPending, pendingRequestTypes, expired, inquiriesPendingCount,
     offboardingData, normalPreEmp, preEmpPending, activePIPs, surveyOverdueCount, draftJobsCount,
-    missedInterviewsDerivedCount, missedInterviewsRows, normalPerf,
+    missedInterviewsDerivedCount, missedInterviewsRows, needsSchedulingInterviewsDerivedCount,
+    needsSchedulingInterviewsRows, normalPerf,
     pendingPEDueSoonCount, pendingPEOverdueCount,
     onboardingChecklistDueSoonCount, onboardingChecklistOverdueCount,
     trainingDueSoonCount,
@@ -1335,7 +1362,8 @@ export default function AdminDashboard() {
               </div>
               <div className="bg-gray-100 p-5 rounded-2xl">
                 <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">New Hires</p>
-                <p className="text-2xl font-black text-green-600">{Number(statsSafe.employees?.newHiresThisMonth || 0).toLocaleString()}</p>
+                <p className="text-2xl font-black text-green-600">{Number(statsSafe.employees?.newHiresLast6Months || 0).toLocaleString()}</p>
+                <p className="text-[10px] text-slate-500 mt-1">Last 6 months</p>
               </div>
             </div>
           )}

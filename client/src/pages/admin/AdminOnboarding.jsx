@@ -188,6 +188,54 @@ export default function AdminOnboarding() {
   }, [attentionBreakdown]);
   const showOnboardingAttentionBanner = /^\/admin\/onboarding(?:\/|$)/.test(location.pathname);
 
+  const overviewSummary = useMemo(() => {
+    const total = Number.isFinite(summary?.total) ? summary.total : rows.length;
+    const pending = Number.isFinite(summary?.pending)
+      ? summary.pending
+      : rows.filter((row) => String(row?.onboardingStatus || '').toLowerCase() === 'pending').length;
+    const inProgress = Number.isFinite(summary?.inProgress)
+      ? summary.inProgress
+      : rows.filter((row) => String(row?.onboardingStatus || '').toLowerCase() === 'in-progress').length;
+    const completed = Number.isFinite(summary?.completed)
+      ? summary.completed
+      : rows.filter((row) => String(row?.onboardingStatus || '').toLowerCase() === 'completed').length;
+
+    const checklistTotals = rows.reduce(
+      (acc, row) => {
+        const checklist = Array.isArray(row?.checklist) ? row.checklist : [];
+        const rowTotal = Number.isFinite(row?.checklistTotal) ? row.checklistTotal : checklist.length;
+        const rowCompleted = Number.isFinite(row?.checklistCompleted)
+          ? row.checklistCompleted
+          : checklist.filter((item) => String(item?.status || '').toLowerCase() === 'completed').length;
+        return {
+          total: acc.total + rowTotal,
+          completed: acc.completed + rowCompleted,
+        };
+      },
+      { total: 0, completed: 0 }
+    );
+
+    const checklistCompletionRate = checklistTotals.total > 0
+      ? Math.round((checklistTotals.completed / checklistTotals.total) * 100)
+      : 0;
+
+    const summaryCompletionRate = Number.isFinite(summary?.completionRate)
+      ? summary.completionRate
+      : 0;
+
+    const completionRate = checklistTotals.total > 0
+      ? checklistCompletionRate
+      : summaryCompletionRate;
+
+    return {
+      total,
+      pending,
+      inProgress,
+      completed,
+      completionRate,
+    };
+  }, [summary, rows]);
+
   const buildParams = () => ({
     ...(search ? { search } : {}),
     ...(status ? { status } : {}),
@@ -350,27 +398,27 @@ export default function AdminOnboarding() {
         null
       )}
 
-      {summary ? (
+      {overviewSummary ? (
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Total</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{summary.total || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.total || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Pending</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{summary.pending || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.pending || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">In Progress</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{summary.inProgress || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.inProgress || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Completed</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{summary.completed || 0}</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.completed || 0}</p>
           </Card>
           <Card className="border border-gray-200">
             <p className="text-[12px] text-gray-500">Completion Rate</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{summary.completionRate || 0}%</p>
+            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.completionRate || 0}%</p>
           </Card>
         </div>
       ) : (

@@ -442,34 +442,30 @@ export const createPerformanceEvaluation = async (data) => {
       `${employee.personalInfo?.firstName ?? ''} ${employee.personalInfo?.lastName ?? ''}`.trim() ??
       employee.email
 
-    try {
-      const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
-      const dueDate = pe.periodTo
-        ? new Date(pe.periodTo).toLocaleDateString('en-PH', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        })
-        : null
-
-      await sendEmail({
-        to: employee.email,
-        subject: 'Performance Evaluation Created',
-        html: `
-          <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
-            <h2 style="color:#1a3a5c">Performance Evaluation Created</h2>
-            <p style="color:#4b5563;line-height:1.6">Dear ${empName},</p>
-            <p style="color:#4b5563;line-height:1.6">A new <strong>${evaluationTypeLabel}</strong> performance evaluation has been created for you.</p>
-            ${dueDate ? `<p style="color:#4b5563;line-height:1.6"><strong>Due Date:</strong> ${dueDate}</p>` : ''}
-            <p style="color:#4b5563;line-height:1.6">Please log in and complete your self-rating.</p>
-            <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Go to My Performance</a>
-            <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
-          </div>
-        `,
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+    const dueDate = pe.periodTo
+      ? new Date(pe.periodTo).toLocaleDateString('en-PH', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
       })
-    } catch (err) {
-      logger.error(`PE notification email error: ${err.message}`)
-    }
+      : null
+
+    sendEmail({
+      to: employee.email,
+      subject: 'Performance Evaluation Created',
+      html: `
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+          <h2 style="color:#1a3a5c">Performance Evaluation Created</h2>
+          <p style="color:#4b5563;line-height:1.6">Dear ${empName},</p>
+          <p style="color:#4b5563;line-height:1.6">A new <strong>${evaluationTypeLabel}</strong> performance evaluation has been created for you.</p>
+          ${dueDate ? `<p style="color:#4b5563;line-height:1.6"><strong>Due Date:</strong> ${dueDate}</p>` : ''}
+          <p style="color:#4b5563;line-height:1.6">Please log in and complete your self-rating.</p>
+          <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Go to My Performance</a>
+          <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+        </div>
+      `,
+    }).catch((err) => logger.error(`PE notification email error: ${err.message}`))
 
     // Fire-and-forget in-app notification (silent fail)
     createNotification(
@@ -569,7 +565,7 @@ export const submitSelfRating = async (
             employee?.email ??
             'Employee'
 
-          await sendEmail({
+          sendEmail({
             to: evaluator.email,
             subject: 'Self-Rating Submitted — Action Required',
             html: `
@@ -581,12 +577,14 @@ export const submitSelfRating = async (
                 <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
               </div>
             `,
-          })
+          }).catch((emailErr) =>
+            logger.error(`PE self-rating email error for ${peId}: ${emailErr.message}`)
+          )
         }
       }
     } catch (emailErr) {
       logger.error(
-        `PE self-rating email error for ${peId}: ${emailErr.message}`
+        `PE self-rating recipient lookup error for ${peId}: ${emailErr.message}`
       )
     }
 
@@ -723,7 +721,7 @@ export const submitSupervisorRating = async (
         .select('_id email personalInfo contactInfo')
         .lean()
 
-      await notifyUsersWithEmail({
+      notifyUsersWithEmail({
         users: admins,
         notificationType: 'pe_under_review',
         title: 'Supervisor Rating Submitted',
@@ -737,10 +735,14 @@ export const submitSupervisorRating = async (
           buttonLabel: 'Open Performance Module',
           buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
         }),
+      }).catch((emailErr) => {
+        logger.error(
+          `PE under-review notification error for ${peId}: ${emailErr.message}`
+        )
       })
     } catch (emailErr) {
       logger.error(
-        `PE under-review notification error for ${peId}: ${emailErr.message}`
+        `PE under-review recipient lookup error for ${peId}: ${emailErr.message}`
       )
     }
 
@@ -855,7 +857,7 @@ export const acknowledgePE = async (peId, userId) => {
           array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
         ))
 
-      await notifyUsersWithEmail({
+      notifyUsersWithEmail({
         users: recipients,
         notificationType: 'pe_acknowledged',
         title: 'Performance Evaluation Acknowledged',
@@ -869,10 +871,14 @@ export const acknowledgePE = async (peId, userId) => {
           buttonLabel: 'Open Performance Module',
           buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
         }),
+      }).catch((emailErr) => {
+        logger.error(
+          `PE acknowledge email error for ${peId}: ${emailErr.message}`
+        )
       })
     } catch (emailErr) {
       logger.error(
-        `PE acknowledge email error for ${peId}: ${emailErr.message}`
+        `PE acknowledge recipient lookup error for ${peId}: ${emailErr.message}`
       )
     }
 
@@ -955,7 +961,7 @@ export const updateDisposition = async (
         array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
       ))
 
-      await notifyUsersWithEmail({
+      notifyUsersWithEmail({
         users: recipients,
         notificationType: 'pe_disposition',
         title: 'Performance Evaluation Disposition Updated',
@@ -969,9 +975,11 @@ export const updateDisposition = async (
           buttonLabel: 'Open Performance Module',
           buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
         }),
+      }).catch((notifyErr) => {
+        logger.error(`PE disposition notification error for ${peId}: ${notifyErr.message}`)
       })
     } catch (notifyErr) {
-      logger.error(`PE disposition notification error for ${peId}: ${notifyErr.message}`)
+      logger.error(`PE disposition recipient lookup error for ${peId}: ${notifyErr.message}`)
     }
 
     sendFailDispositionNotifications(pe)
@@ -1062,7 +1070,7 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
         array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
       ))
 
-    await notifyUsersWithEmail({
+    notifyUsersWithEmail({
       users: recipients,
       notificationType: 'pe_discussion_scheduled',
       title: 'Performance Evaluation Discussion Scheduled',
@@ -1076,6 +1084,8 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
         buttonLabel: 'Open Performance Module',
         buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
       }),
+    }).catch((notifyErr) => {
+      logger.error(`PE discussion scheduled notification error for ${peId}: ${notifyErr.message}`)
     })
 
     await pe.populate('discussionScheduledBy', 'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role')
@@ -1119,7 +1129,7 @@ export const markDiscussionDone = async (peId, doneBy) => {
         array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
       ))
 
-    await notifyUsersWithEmail({
+    notifyUsersWithEmail({
       users: employeeRecipients,
       notificationType: 'pe_discussion_done',
       title: 'Performance Evaluation Discussion Complete',
@@ -1133,6 +1143,8 @@ export const markDiscussionDone = async (peId, doneBy) => {
         buttonLabel: 'Open My Performance',
         buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
       }),
+    }).catch((notifyErr) => {
+      logger.error(`PE discussion completion notification error for ${peId}: ${notifyErr.message}`)
     })
 
     logger.info(`Discussion marked done for PE ${peId} by user ${doneBy}`)

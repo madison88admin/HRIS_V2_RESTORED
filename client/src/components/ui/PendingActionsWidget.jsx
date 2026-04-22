@@ -74,6 +74,7 @@ export function PendingActionsCard({ data, isLoading }) {
     data.pendingPEOverdueCount > 0;
 
   const hasTier2Items =
+    data.needsSchedulingInterviewsCount > 0 ||
     data.unreadInquiriesCount > 0 ||
     data.overdueOffboardingCount > 0 ||
     data.preEmploymentCount > 0 ||
@@ -154,6 +155,16 @@ export function PendingActionsCard({ data, isLoading }) {
       iconBg: 'bg-amber-50',
       iconStroke: '#854f0b',
       icon: 'requests',
+    },
+    {
+      key: 'needsSchedulingInterviews',
+      label: 'Needs Scheduling',
+      subtitle: data.subtitles.needsSchedulingInterviews,
+      count: data.needsSchedulingInterviewsCount,
+      href: '/admin/interviews',
+      iconBg: 'bg-amber-50',
+      iconStroke: '#854f0b',
+      icon: 'interviews',
     },
     {
       key: 'unreadInquiries',

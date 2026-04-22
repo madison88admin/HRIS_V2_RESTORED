@@ -76,27 +76,26 @@ export const createApplicationController = async (req, res) => {
     clearCache()
 
     // Notify all admin/hr users of new application (silent fail)
-    try {
-      const adminUsers = await User.find({
-        role: { $in: ['admin', 'super-admin', 'hr'] },
-      })
-        .select('_id')
-        .lean();
+    User.find({
+      role: { $in: ['admin', 'super-admin', 'hr'] },
+    })
+      .select('_id')
+      .lean()
+      .then((adminUsers) => {
+        const adminIds = adminUsers.map((u) => u._id)
+        if (adminIds.length === 0) return null
 
-      const adminIds = adminUsers.map((u) => u._id);
-
-      if (adminIds.length > 0) {
-        await createBulkNotifications(
+        return createBulkNotifications(
           adminIds,
           'application_received',
           'New Application Received',
           `${application.fullName} applied for ${application.jobId?.title || 'a position'}`,
           '/admin/applicants'
-        );
-      }
-    } catch (notifErr) {
-      logger.error('Notification error:', notifErr);
-    }
+        )
+      })
+      .catch((notifErr) => {
+        logger.error(`Application notification error: ${notifErr.message}`)
+      })
 
     return res.status(201).json({
       success: true,
@@ -381,19 +380,17 @@ export const updateStageController = async (req, res, next) => {
     );
 
     // Notify applicant of stage change (silent fail)
-    try {
-      if (applicant.userId) {
-        await createNotification(
-          applicant.userId,
-          'stage_changed',
-          'Application Update',
-          `Your application for ${applicant.jobId?.title || 'a position'} has moved to ${newStage}`,
-          '/applicant/applications',
-          `stage_changed_${applicant.userId}_${applicant._id ?? id}`
-        );
-      }
-    } catch (notifErr) {
-      logger.error('Notification error:', notifErr);
+    if (applicant.userId) {
+      createNotification(
+        applicant.userId,
+        'stage_changed',
+        'Application Update',
+        `Your application for ${applicant.jobId?.title || 'a position'} has moved to ${newStage}`,
+        '/applicant/applications',
+        `stage_changed_${applicant.userId}_${applicant._id ?? id}`
+      ).catch((notifErr) => {
+        logger.error(`Application stage notification error: ${notifErr.message}`)
+      })
     }
 
     clearCache()

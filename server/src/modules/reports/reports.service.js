@@ -206,6 +206,10 @@ export const getHiringVelocityMetrics = async () => {
 export const getDashboardStats = async (filters = {}) => {
   try {
     const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const sixMonthsAgo = new Date(now);
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
     const employeeBaseFilter = {
       role: 'employee',
       ...buildDateRangeFilter(filters),
@@ -249,6 +253,32 @@ export const getDashboardStats = async (filters = {}) => {
       { $sort: { department: 1 } },
     ]);
 
+    const employeeHireDateExpr = {
+      $ifNull: [
+        '$employmentInfo.hireDate',
+        { $ifNull: ['$dateOfEmployment', '$createdAt'] },
+      ],
+    };
+
+    const newHiresThisMonthQuery = User.countDocuments({
+      role: 'employee',
+      ...(filters.department ? { department: filters.department } : {}),
+      $expr: {
+        $and: [
+          { $gte: [employeeHireDateExpr, monthStart] },
+          { $lt: [employeeHireDateExpr, nextMonthStart] },
+        ],
+      },
+    });
+
+    const newHiresLast6MonthsQuery = User.countDocuments({
+      role: 'employee',
+      ...(filters.department ? { department: filters.department } : {}),
+      $expr: {
+        $gte: [employeeHireDateExpr, sixMonthsAgo],
+      },
+    });
+
     const jobsTotalQuery = Job.countDocuments({});
     const jobsActiveQuery = Job.countDocuments({ status: 'active' });
     const jobsDraftQuery = Job.countDocuments({ status: 'draft' });
@@ -282,6 +312,8 @@ export const getDashboardStats = async (filters = {}) => {
       jobsActive,
       jobsDraft,
       jobsClosed,
+      newHiresThisMonth,
+      newHiresLast6Months,
       applicationsTotal,
       ...rest
     ] = await Promise.all([
@@ -291,6 +323,8 @@ export const getDashboardStats = async (filters = {}) => {
       jobsActiveQuery,
       jobsDraftQuery,
       jobsClosedQuery,
+      newHiresThisMonthQuery,
+      newHiresLast6MonthsQuery,
       applicationsTotalQuery,
       ...stageCountQueries,
       upcomingInterviewsQuery,
@@ -334,6 +368,8 @@ export const getDashboardStats = async (filters = {}) => {
         total: employeeTotal,
         active: employeeActive,
         inactive: employeeInactive,
+        newHiresThisMonth,
+        newHiresLast6Months,
       },
       jobs: {
         total: jobsTotal,

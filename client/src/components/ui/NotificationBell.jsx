@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import api from '../../lib/api';
 
@@ -10,6 +10,7 @@ export default function NotificationBell({ notifications: propNotifications, unr
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Sync props if provided externally
   useEffect(() => {
@@ -154,6 +155,9 @@ export default function NotificationBell({ notifications: propNotifications, unr
   };
 
   const badgeLabel = unreadCount > 9 ? '9+' : unreadCount;
+  const viewAllPath = location.pathname.startsWith('/employee')
+    ? '/employee/notifications'
+    : '/admin/notifications';
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -234,7 +238,7 @@ export default function NotificationBell({ notifications: propNotifications, unr
             <button
               onClick={() => {
                 setIsOpen(false);
-                navigate('/admin/notifications');
+                navigate(viewAllPath);
               }}
               className="text-xs text-brand-accent hover:text-brand-primary font-medium py-1"
             >

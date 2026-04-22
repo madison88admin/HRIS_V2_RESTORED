@@ -49,6 +49,7 @@ const ROUTE_TITLE_MAP = {
   '/admin/logs': 'Activity Logs',
   '/admin/announcements': 'Announcements',
   '/admin/reports': 'Reports',
+  '/admin/notifications': 'Notifications',
   '/admin/settings': 'Settings',
 };
 
@@ -151,7 +152,7 @@ export default function AdminLayout() {
           setIsSidebarOpen(false);
         }}
         title={isCollapsed ? item.label : undefined}
-        className={`w-full flex items-center h-8 rounded-md text-[13px] transition-colors ${
+        className={`w-full flex items-center h-8 rounded-md text-[13px] transition-colors overflow-hidden ${
           isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
         } ${
           active
@@ -160,7 +161,7 @@ export default function AdminLayout() {
         }`}
       >
         <Icon size={18} className="shrink-0" />
-        {!isCollapsed && <span>{item.label}</span>}
+        {!isCollapsed && <span className="flex-1 min-w-0 whitespace-nowrap text-[12px] text-left">{item.label}</span>}
       </button>
     );
   };
@@ -175,14 +176,14 @@ export default function AdminLayout() {
           navigate(item.path);
           setIsSidebarOpen(false);
         }}
-        className={`w-full flex items-center h-7 rounded-md text-[12px] transition-colors gap-2 pl-10 pr-3 ${
+        className={`w-full flex items-center min-w-0 h-7 rounded-md text-[12px] transition-colors gap-2 pl-8 pr-2 overflow-hidden ${
           active
             ? 'bg-brand-accent/20 text-white font-medium'
             : 'text-slate-300 hover:bg-slate-700 hover:text-white'
         }`}
       >
-        <Icon size={14} className="shrink-0" />
-        <span>{item.label}</span>
+        <Icon size={13} className="shrink-0" />
+        <span className="flex-1 min-w-0 whitespace-nowrap text-[11px] text-left">{item.label}</span>
       </button>
     );
   };
@@ -269,7 +270,7 @@ export default function AdminLayout() {
     <div className="flex h-screen overflow-hidden bg-gray-50">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 bg-brand-primary transform transition-all duration-300 flex flex-col
+        className={`fixed inset-y-0 left-0 z-50 bg-brand-primary transform transition-all duration-300 flex flex-col shrink-0
           ${isCollapsed ? 'lg:w-16' : 'lg:w-64'}
           ${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0'}
           lg:static lg:transform-none`}
@@ -385,7 +386,7 @@ export default function AdminLayout() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-h-0 bg-gray-50">
+      <div className="flex-1 min-w-0 flex flex-col min-h-0 bg-gray-50">
         {/* Top Navbar */}
         <header className="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-6">
           {/* Left: Toggle & Page Title */}

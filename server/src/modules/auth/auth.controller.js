@@ -1,6 +1,7 @@
 import { signup, login, getProfile, logout, registerApplicant, saveJob, unsaveJob, getSavedJobs } from './auth.service.js';
 import { logger } from '../../utils/logger.js';
 import { logActivity } from '../../middleware/activityLogger.js';
+import { sendEmail } from '../../utils/email.js';
 
 /**
  * POST /api/auth/signup
@@ -31,6 +32,17 @@ export const signupController = async (req, res, next) => {
     }
 
     const result = await signup({ email, password, role, ...allFormData });
+
+    sendEmail({
+      to: result?.user?.email || email,
+      subject: 'Account registration successful',
+      html: `
+        <h2>Welcome to Madison 88 HRIS</h2>
+        <p>Your account registration is complete.</p>
+        <p>For your security, keep your password private and update it immediately if you suspect any compromise.</p>
+      `,
+    }).catch((emailErr) => logger.error(`Signup email failed: ${emailErr.message}`));
+
     res.status(201).json(result);
   } catch (error) {
     next(error);
@@ -115,6 +127,17 @@ export const registerApplicantController = async (req, res, next) => {
 
   try {
     const { user, token } = await registerApplicant({ firstName, lastName, email, password });
+
+    sendEmail({
+      to: user?.email || email,
+      subject: 'Applicant account created',
+      html: `
+        <h2>Application Portal Access Ready</h2>
+        <p>Hi ${firstName}, your applicant account has been created successfully.</p>
+        <p>Please keep your password secure and do not share it.</p>
+      `,
+    }).catch((emailErr) => logger.error(`Applicant registration email failed: ${emailErr.message}`));
+
     return res.status(201).json({ success: true, data: { user, token } });
   } catch (error) {
     if (error.message === 'EMAIL_EXISTS' || error.status === 409)

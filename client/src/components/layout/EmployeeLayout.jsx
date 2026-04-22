@@ -26,6 +26,7 @@ const ROUTE_TITLE_MAP = {
   '/employee/documents': 'Documents',
   '/employee/announcements': 'Announcements',
   '/employee/contact-hr': 'Contact HR',
+  '/employee/notifications': 'Notifications',
   '/employee/settings': 'Settings',
 };
 

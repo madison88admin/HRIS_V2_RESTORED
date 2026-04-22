@@ -1,0 +1,200 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import api from '../../lib/api';
+import { Button, Card, LoadingSpinner, PageHeader } from '../../components/ui';
+
+const extractErrorMessage = (err, fallback) => {
+  const message = err?.response?.data?.error;
+  if (typeof message === 'string') return message;
+  if (typeof message?.message === 'string') return message.message;
+  return fallback;
+};
+
+const timeAgo = (dateStr) => {
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return '';
+
+  const diff = Date.now() - parsed.getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+};
+
+const getTypeColor = (type) => {
+  const colors = {
+    stage_changed: 'bg-info-bg text-info-text',
+    interview_scheduled: 'bg-brand-highlight/10 text-brand-highlight',
+    request_updated: 'bg-success-bg text-success-text',
+    announcement_posted: 'bg-warning-bg text-warning-text',
+    training_expiry: 'bg-danger-bg text-danger-text',
+    training_expiry_warning: 'bg-danger-bg text-danger-text',
+    pip_resolved: 'bg-success-bg text-success-text',
+    application_received: 'bg-info-bg text-info-text',
+    new_application: 'bg-info-bg text-info-text',
+    request_submitted: 'bg-brand-highlight/10 text-brand-highlight',
+    pe_due_soon: 'bg-warning-bg text-warning-text',
+    pe_under_review: 'bg-amber-50 text-amber-700',
+    pe_discussion_scheduled: 'bg-amber-50 text-amber-700',
+    pe_discussion_done: 'bg-green-50 text-green-700',
+    pe_disposition: 'bg-purple-50 text-purple-700',
+    survey_due_soon: 'bg-info-bg text-info-text',
+  };
+  return colors[type] || 'bg-gray-100 text-gray-600';
+};
+
+const getTypeIcon = (type) => {
+  const icons = {
+    stage_changed: '📋',
+    interview_scheduled: '📅',
+    request_updated: '✅',
+    announcement_posted: '📢',
+    training_expiry: '⚠️',
+    training_expiry_warning: '⚠️',
+    pip_resolved: '✅',
+    application_received: '👤',
+    new_application: '👤',
+    request_submitted: '📝',
+    pe_due_soon: '⏰',
+    pe_under_review: '📋',
+    pe_discussion_scheduled: '📅',
+    pe_discussion_done: '✅',
+    pe_disposition: '🧭',
+    survey_due_soon: '📝',
+  };
+  return icons[type] || '🔔';
+};
+
+export default function NotificationsCenter() {
+  const navigate = useNavigate();
+  const [notifications, setNotifications] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
+  const [error, setError] = useState('');
+
+  const unreadCount = useMemo(
+    () => notifications.filter((notification) => notification?.isRead !== true).length,
+    [notifications],
+  );
+
+  const fetchNotifications = async () => {
+    try {
+      setIsLoading(true);
+      setError('');
+      const response = await api.get('/notifications');
+      const data = response.data?.data || response.data || [];
+      setNotifications(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to load notifications'));
+      setNotifications([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+  }, []);
+
+  const handleMarkAllRead = async () => {
+    try {
+      setIsMarkingAll(true);
+      await api.patch('/notifications/read-all');
+      setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+    } catch {
+      // Keep UI state unchanged on failure.
+    } finally {
+      setIsMarkingAll(false);
+    }
+  };
+
+  const handleItemClick = async (notification) => {
+    const targetLink = notification?.link || '';
+
+    try {
+      if (notification?.isRead !== true) {
+        await api.patch(`/notifications/${notification._id}/read`);
+        setNotifications((prev) => prev.map((item) => (
+          item._id === notification._id ? { ...item, isRead: true } : item
+        )));
+      }
+    } catch {
+      // Navigate even if mark-as-read fails.
+    }
+
+    if (targetLink) {
+      navigate(targetLink);
+    }
+  };
+
+  return (
+    <div className="w-full min-h-full bg-gray-50 px-6 py-5">
+      <PageHeader
+        title="Notifications"
+        subtitle={unreadCount > 0 ? `${unreadCount} unread notifications` : 'All caught up'}
+      />
+
+      <Card elevation="sm" className="rounded-xl mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <p className="text-[12px] font-semibold text-brand-primary uppercase tracking-wider">Latest Notifications</p>
+          <Button
+            onClick={handleMarkAllRead}
+            isLoading={isMarkingAll}
+            isDisabled={isMarkingAll || unreadCount === 0}
+          >
+            Mark all as read
+          </Button>
+        </div>
+
+        {error ? (
+          <div className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-[12px] text-danger-text mb-3">
+            {error}
+          </div>
+        ) : null}
+
+        {isLoading ? (
+          <div className="h-32 flex items-center justify-center">
+            <LoadingSpinner size="sm" />
+          </div>
+        ) : notifications.length === 0 ? (
+          <div className="h-28 flex flex-col items-center justify-center text-center">
+            <p className="text-2xl mb-1">🔔</p>
+            <p className="text-[13px] text-gray-500">No notifications yet</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {notifications.map((notification) => (
+              <button
+                key={notification._id}
+                onClick={() => handleItemClick(notification)}
+                className={`w-full text-left border rounded-lg px-3 py-2.5 transition-colors ${
+                  notification.isRead
+                    ? 'border-gray-200 bg-gray-50 hover:bg-gray-100'
+                    : 'border-brand-accent/30 bg-white hover:bg-gray-50'
+                }`}
+              >
+                <div className="flex gap-3 items-start">
+                  <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(notification.type)}`}>
+                    {getTypeIcon(notification.type)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <p className={`text-[13px] truncate ${notification.isRead ? 'font-medium text-gray-700' : 'font-semibold text-gray-800'}`}>
+                        {notification.title || 'Notification'}
+                      </p>
+                      {notification.isRead ? null : <span className="w-2 h-2 rounded-full bg-brand-accent flex-shrink-0" />}
+                    </div>
+                    <p className="text-[12px] text-gray-500 mt-0.5 line-clamp-2">{notification.message || ''}</p>
+                    <p className="text-[10px] text-gray-400 mt-1">{timeAgo(notification.createdAt)}</p>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
