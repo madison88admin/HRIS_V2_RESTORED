@@ -14,9 +14,23 @@ const onboardingSurveySchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    dueDate: {
+      type: Date,
+      default: null,
+    },
+    status: {
+      type: String,
+      enum: ['pending', 'submitted'],
+      default: 'pending',
+      index: true,
+    },
     submittedAt: {
       type: Date,
-      default: Date.now,
+      default: null,
+    },
+    lastReminderSentAt: {
+      type: Date,
+      default: null,
     },
     rating: {
       type: Number,
@@ -35,4 +49,5 @@ const onboardingSurveySchema = new mongoose.Schema(
 
 onboardingSurveySchema.index({ employeeId: 1, surveyType: 1 }, { unique: true });
 
-export default mongoose.model('OnboardingSurvey', onboardingSurveySchema);
+export default mongoose.model('OnboardingSurveys', onboardingSurveySchema);
+

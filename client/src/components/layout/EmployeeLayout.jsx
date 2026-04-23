@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Settings,
   ClipboardCheck,
+  ClipboardList,
   LogOut,
   Menu,
   X,
@@ -21,6 +22,7 @@ const ROUTE_TITLE_MAP = {
   '/employee/dashboard': 'Dashboard',
   '/employee/profile': 'My Profile',
   '/employee/onboarding': 'Onboarding',
+  '/employee/onboarding-surveys': 'Onboarding Surveys',
   '/employee/training': 'Training',
   '/employee/performance': 'Performance',
   '/employee/documents': 'Documents',
@@ -38,6 +40,7 @@ const navigationItems = [
   { label: 'Training', path: '/employee/training', icon: GraduationCap },
   { label: 'Performance', path: '/employee/performance', icon: BarChart3 },
   { label: 'Onboarding', path: '/employee/onboarding', icon: ClipboardCheck },
+  { label: 'Onboarding Surveys', path: '/employee/onboarding-surveys', icon: ClipboardList, parent: '/employee/onboarding' },
   { label: 'Documents', path: '/employee/documents', icon: FileText },
   { label: 'Settings', path: '/employee/settings', icon: Settings },
 ];
@@ -96,6 +99,7 @@ export default function EmployeeLayout() {
             {navigationItems.map((item) => {
               const Icon = item.icon;
               const active = location.pathname === item.path;
+              const isChildItem = item.parent === '/employee/onboarding';
               return (
                 <Link
                   key={item.path}
@@ -103,7 +107,7 @@ export default function EmployeeLayout() {
                   onClick={() => setIsSidebarOpen(false)}
                   title={isCollapsed ? item.label : undefined}
                   className={`flex items-center h-[36px] rounded-md text-[13px] transition-colors ${
-                    isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
+                    isCollapsed ? 'justify-center px-2' : `gap-3 ${isChildItem ? 'px-8' : 'px-4'}`
                   } ${
                     active
                       ? 'bg-brand-accent text-white font-medium'

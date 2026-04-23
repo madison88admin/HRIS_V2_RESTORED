@@ -1208,7 +1208,7 @@ export default function AdminPerformance() {
   const pendingPE = pes.filter((row) => ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'pending', 'in-progress'].includes(row.status)).length;
   const underReviewPE = pes.filter((row) => row.status === 'under-review').length;
   const passPE = pes.filter((row) => row.disposition === 'pass').length;
-  const attentionItems = pes.filter((p) => ['self-rating', 'supervisor-rating', 'under-review', 'completed'].includes(p.status || p._status));
+  const attentionItems = pes.filter((p) => ['self-rating', 'supervisor-rating', 'under-review', 'completed'].includes(p.status));
   const activePathname = typeof window !== 'undefined' ? window.location.pathname : location.pathname;
   const showPEAttentionBanner =
     /^\/admin\/performance(?:\/|$)/.test(activePathname)
@@ -1233,7 +1233,7 @@ export default function AdminPerformance() {
           <span className="ml-1">— {attentionItems.length === 1
             ? (() => {
               const p = attentionItems[0];
-              const status = p.status || p._status;
+              const status = p.status;
               const typeLabel = formatEvaluationTypeLabel(p.evaluationType || p.type);
               const name = p.employeeId?.personalInfo?.givenName
                 ? `${p.employeeId.personalInfo.givenName} ${p.employeeId.personalInfo.lastName || ''}`.trim()

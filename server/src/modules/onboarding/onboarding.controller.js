@@ -1,8 +1,11 @@
 import {
   getMyOnboarding,
+  getMyOnboardingSurveys,
   getMyNopa,
+  getOnboardingSurveys,
   getOnboardingOverview,
   getOnboardingSummary,
+  sendOnboardingSurveyReminder,
   updateOnboardingChecklistItem,
   backfillOnboardingChecklistTemplate,
   markStepComplete,
@@ -18,6 +21,7 @@ import {
   resolvePIP,
   getActivePIPs,
 } from './onboarding.service.js';
+import { assignSurvey } from '../onboardingSurveys/onboardingSurveys.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
 import { sendEmail } from '../../utils/email.js';
@@ -29,7 +33,6 @@ const invalidateOnboardingCache = () => clearCache();
 export const getMyOnboardingController = async (req, res, next) => {
   try {
     const result = await getMyOnboarding(req.user.id);
-
     return res.status(200).json({
       success: true,
       data: result,
@@ -70,6 +73,67 @@ export const getMyNopaController = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getOnboardingSurveysController = async (req, res, next) => {
+  try {
+    const { employeeId, surveyType, page = 1, limit = 50 } = req.query;
+    const result = await getOnboardingSurveys({ employeeId, surveyType, page, limit });
+    return res.status(200).json({
+      success: true,
+      data: result.data,
+      total: result.total,
+      page: result.page,
+      totalPages: result.totalPages,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getMyOnboardingSurveysController = async (req, res, next) => {
+  try {
+    const result = await getMyOnboardingSurveys(req.user.id);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const assignOnboardingSurveyController = async (req, res, next) => {
+  try {
+    const { employeeId, surveyType, dueDate } = req.body;
+
+    if (!employeeId || !surveyType || !dueDate) {
+      return res.status(400).json({ error: 'employeeId, surveyType, and dueDate are required' });
+    }
+
+    const survey = await assignSurvey({ employeeId, surveyType, dueDate });
+
+    invalidateOnboardingCache();
+
+    return res.status(201).json({
+      success: true,
+      data: survey,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const remindOnboardingSurveyController = async (req, res, next) => {
+  try {
+    const survey = await sendOnboardingSurveyReminder({ surveyId: req.params.id });
+    return res.status(200).json({
+      success: true,
+      data: survey,
     });
   } catch (error) {
     return next(error);
@@ -467,9 +531,9 @@ export const completeHROrientationSubItemController = async (req, res, next) => 
  */
 export const submit30DaySurveyController = async (req, res, next) => {
   try {
-    const { responses } = req.body;
+    const { rating, responses } = req.body;
 
-    const survey = await submit30DaySurvey(req.user.id, responses);
+    const survey = await submit30DaySurvey(req.user.id, { rating, responses });
 
     logActivity(req, 'Submitted 30-day survey', 'onboarding', req.user.id);
 
@@ -490,9 +554,9 @@ export const submit30DaySurveyController = async (req, res, next) => {
  */
 export const submit90DaySurveyController = async (req, res, next) => {
   try {
-    const { responses } = req.body;
+    const { rating, responses } = req.body;
 
-    const survey = await submit90DaySurvey(req.user.id, responses);
+    const survey = await submit90DaySurvey(req.user.id, { rating, responses });
 
     logActivity(req, 'Submitted 90-day survey', 'onboarding', req.user.id);
 
@@ -513,9 +577,9 @@ export const submit90DaySurveyController = async (req, res, next) => {
  */
 export const submit120DaySurveyController = async (req, res, next) => {
   try {
-    const { responses } = req.body;
+    const { rating, responses } = req.body;
 
-    const survey = await submit120DaySurvey(req.user.id, responses);
+    const survey = await submit120DaySurvey(req.user.id, { rating, responses });
 
     logActivity(req, 'Submitted 120-day survey', 'onboarding', req.user.id);
 
