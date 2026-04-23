@@ -1,8 +1,9 @@
 # Madison 88 HRIS/ATS - Validation Status and Gaps Analysis
 
-**Date:** April 17, 2026
-**Version:** v3.5.2
-**Note:** Updated to reflect Apr 13-16 implementations (PE restructure, applicant enhancements, employment migration) + Apr 17 auth fixes.
+**Date:** April 23, 2026
+**Version:** v3.5.2 (Current Monolith) → v4.0.0 (Split Target)
+**Note:** Updated to reflect Apr 13-16 implementations (PE restructure, applicant enhancements, employment migration) + Apr 17 auth fixes + Apr 23 split architecture clarifications.
+**Architecture:** See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for P1-P4 split readiness gates and module ownership.
 
 ---
 
@@ -24,6 +25,47 @@
 | Section 12 | Weekly change digest (Apr 4-7) |
 | Section 13 | Procedure map by module |
 | Section 14 | Historical coverage scope (day 1 onward) |
+
+---
+
+## Section 0: P1-P4 Split Architecture Readiness (April 23, 2026)
+
+### Split Status Summary
+
+| Item | Status | Details |
+|------|--------|---------|
+| Frontend Reality Check | ✅ COMPLETE | Single React SPA with all pages/routes already built |
+| Final Decision Lock | ✅ COMPLETE | `requests`→P1 \| `announcements`→deferred \| `hireSaga`→P4 |
+| Module Ownership | ✅ VALIDATED | All modules assigned to P1-P4 or deferred list |
+| Current Monolith | ✅ PRODUCTION | All business flows working, tests green (22 files, 140 tests) |
+| Gateway Design | 🔲 TODO | hris-gateway routing + auth verification layer |
+| Contracts Package | 🔲 TODO | hris-contracts OpenAPI + event schemas |
+| P1 Extraction | 🔲 TODO | Extract auth, employees, admins, requests, settings, notifications, logs, upload |
+| P4 Extraction | 🔲 TODO | Extract jobs, applications, interviews, preEmployment, hire saga |
+| P3 Extraction | 🔲 TODO | Extract training + trainingExpiryJob |
+| P2 Extraction | 🔲 TODO | Extract performance (after onboarding contracts stable) |
+
+### Preconditions Before Sprint 1
+
+From `HRIS_V2_SECURE_SPLIT_HANDOFF.md`:
+
+- [ ] Monolith feature freeze is active
+- [ ] Event transport decision recorded: BullMQ + Redis
+- [ ] Route and Module Ownership registries created
+- [ ] Cleanup cadence and decommission checklist approved
+- [ ] P1-P4 go/no-go gates defined and understood
+
+### Implementation Gates (From Split Handoff)
+
+| Gate | Pass Criteria | Status |
+|------|--------------|--------|
+| Gate 1 | P1 auth and gateway contract approved | 🔲 TODO |
+| Gate 2 | Shared contracts package approved | 🔲 TODO |
+| Gate 3 | P4 extraction design approved | 🔲 TODO |
+| Gate 4 | P4 cutover rehearsal passes | 🔲 TODO |
+| Gate 5 | P3 readiness passes | 🔲 TODO |
+| Gate 6 | P2 readiness passes | 🔲 TODO |
+| Gate 7 | P1-P4 stability review passes | 🔲 TODO |
 
 ---
 
@@ -513,6 +555,16 @@ This section provides an execution-oriented flow per module for operational walk
 4. Tenure-gated steps are blocked before due day windows.
 5. PE-linked checklist items require acknowledged PE records.
 6. PIP and regularization branches are triggered by PE outcomes.
+7. Survey submissions now auto-complete related checklist items (week 1, 30-day, 90-day, 120-day). ✅ (Apr 22-23)
+7. Survey submissions auto-complete related checklist items (week 1, 30-day, 90-day, 120-day). ✅ (Apr 22-23)
+
+### Onboarding Surveys module (Apr 22-23)
+1. Admin assigns surveys to employees with due dates.
+2. Employee submits survey with rating, responses, and submitted status.
+3. Submission emits notification to admin and employee (fire-and-forget).
+4. Email reminder notifications at assignment and pre-due intervals.
+5. Sequencing gate: surveys follow tenure-based windows (match onboarding phases).
+6. Routes: `/api/onboarding/surveys` (employee list/submit) and `/api/admin/onboarding-surveys` (admin CRUD).
 
 ### Performance module
 1. PE creation validates employee status, classification, period, overlap, and annual uniqueness.

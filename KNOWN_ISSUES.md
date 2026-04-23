@@ -1,6 +1,6 @@
 ﻿# Known Issues
 
-**Status Date:** April 17, 2026 (Apr 13-16 Implementations + Auth Session Fixes)
+**Status Date:** April 23, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 22-23 Surveys/Notifications)
 **Audited Against:** Actual source code in client/ and server/
 
 ---
@@ -10,6 +10,36 @@
 - Open known issues: `0`
 - Critical known issues: `0`
 - Blocking known issues: `0`
+
+---
+
+## April 22-23 Implementations — Status Verified
+
+### OnboardingSurveys Module (Apr 22-23)
+- **Status:** ✅ STABLE
+- **Backend:** `server/src/modules/onboardingSurveys/` with CRUD, assignment, reminders
+- **Frontend:** `AdminOnboardingSurveys.jsx` (admin panel), `EmployeeOnboardingSurveys.jsx` (employee page)
+- **Integration:** Survey submissions auto-complete related onboarding checklist items
+- **Notifications:** Fire-and-forget email + in-app patterns implemented with error logging
+- **Known patterns:** Sequencing gate enforces tenure-based survey windows (day 7, 30, 90, 120)
+
+### Unified Notifications Center (Apr 22)
+- **Status:** ✅ STABLE
+- **Component:** `NotificationsCenter.jsx` for centralized admin + employee notifications
+- **Integration:** NotificationBell in AdminLayout and EmployeeLayout
+- **Pattern:** Fire-and-forget email + in-app notifications across all modules (admins, applications, employees, jobs, offboarding, performance)
+- **Known pattern:** Non-blocking with improved error logging in service layer
+
+### Dashboard Enhancements (Apr 22)
+- **Status:** ✅ STABLE
+- **AdminDashboard:** \"Needs Scheduling\" interviews, \"New Hires Last 6 Months\" stats cards
+- **Reports:** New endpoint `GET /api/reports/new-hires-6-months` with 6-month rolling window
+- **Known pattern:** Cache invalidation on write paths (reports.service.js)
+
+### Performance Evaluation Enhancements (Apr 21)
+- **Status:** ✅ STABLE
+- **Features:** Previous evaluation checks, duplicate active PE prevention per type, reminder tracking
+- **Known pattern:** Classification prioritizes `employmentStatus` over `employmentType`
 
 ---
 

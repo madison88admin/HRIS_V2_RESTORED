@@ -3,6 +3,7 @@
 Canonical reference for the applicant-to-employee hire flow. All stages, gates, and automation are documented here.
 
 **Last Audited:** April 17, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement)
+**Architecture Note:** Currently in monolith. Target split: Jobs, applications, interviews, pre-employment → P4 (hris-ta); hire saga implemented in P4 during extraction. User activation → P1. (See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
 

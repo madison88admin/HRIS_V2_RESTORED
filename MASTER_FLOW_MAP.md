@@ -1,6 +1,7 @@
 # Madison 88 HRIS/ATS — Master Flow Map
-**Date:** April 17, 2026 | **Version:** v3.5.2 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
+**Date:** April 17, 2026 (Current Monolith) | **Version:** v3.5.2 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
 **Last Audited:** April 17, 2026 against actual source code in client/ and server/
+**Note:** This document describes the current integrated monolith flows. See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for target P1-P4 microservices architecture.
 
 ---
 
@@ -147,6 +148,7 @@ PHASE 2: ONBOARDING (EMPLOYEE BECOMES PRODUCTIVE)
       ├─ Employee actions: Attend sessions, complete callbacks, submit survey
       ├─ Admin actions: Schedule, mark complete, collect feedback
       ├─ Surveys: Triggered at day 7 (tenure-gated)
+      ├─ Surveys Module (Apr 22-23): New dedicated `onboardingSurveys` module. Admin assigns surveys via `AdminOnboardingSurveys.jsx`. Employee submits via `EmployeeOnboardingSurveys.jsx`. Submissions auto-complete related checklist items. Fire-and-forget notifications on assignment + reminders.
       ├─ Notifications: Survey due-soon (T-3 days, cron 7AM daily)
       └─ Status: pending → in-progress → completed
       

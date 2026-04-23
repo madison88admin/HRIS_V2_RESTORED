@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Copilot Instructions
 > Stack: React 18 + Vite | Node/Express | MongoDB | JWT+AES-256 | Brevo | Supabase
-> Version: v3.2.0 | HEAD: a1c2d3e | System Integrity: ✅ COMPLETE (7 critical validations)
+> Version: v3.5.2 (Monolith) → v4.0.0 (Split Target) | HEAD: 6f4d8a4 | System Integrity: ✅ COMPLETE (Apr 22-23 surveys + notifications + split architecture)
 
 ---
 
@@ -107,6 +107,84 @@ User.find({
 - Role filter: `['admin', 'super-admin', 'hr']`
 - Link always points to admin review page
 
+## NEW MODULES — April 22-23, 2026
+
+### OnboardingSurveys Module
+- **Location:** `server/src/modules/onboardingSurveys/` (backend) | `AdminOnboardingSurveys.jsx` + `EmployeeOnboardingSurveys.jsx` (frontend)
+- **Routes:** `POST /api/onboarding/surveys/submit` (employee submit) | `GET /api/admin/onboarding-surveys` (admin list)
+- **Key behavior:**
+  - Admin assigns surveys with `dueDate` to employees
+  - Employee submits with `rating`, `responses`, `submittedAt` timestamp
+  - Submission auto-completes related onboarding checklist items (`survey-week-1`, `survey-30-day`, `survey-90-day`, `survey-120-day`)
+  - Fire-and-forget notifications on assignment + pre-due reminder emails (24h before)
+- **Idempotency:** Survey submission is idempotent — multiple POSTs for same survey update submission, not duplicate
+
+### NotificationsCenter Component
+- **Location:** `client/src/pages/common/NotificationsCenter.jsx`
+- **Routes:** `/admin/notifications` (admin) | `/employee/notifications` (employee)
+- **Pattern:** Centralized in-app notification UI (replacing per-page notification lists)
+- **Backend trigger:** All modules emit notifications via `createNotification()` (fire-and-forget)
+- **NotificationBell UI:** Integrated in AdminLayout and EmployeeLayout navbars
+- **Unread tracking:** Notifications marked read on view; unread count persists in component state
+
+## FIRE-AND-FORGET PATTERN — Detailed Rules (Apr 22-23)
+
+### Email Notifications
+```javascript
+// Pattern: Non-blocking in service layer
+try {
+  // Main API logic first
+  const result = await saveMainEntity(data);
+  
+  // AFTER success, send email/notification (never block response)
+  sendEmail({ to, subject, html })
+    .catch(err => logger.error(`Email failed: ${err.message}`)); // Log, never throw
+  
+  // Return response immediately (don't await email)
+  res.json({ success: true, data: result });
+} catch (err) {
+  next(err);
+}
+```
+
+### In-App Notifications
+```javascript
+// Pattern: Use createNotification() in service layer
+User.find({ role: { $in: ['admin', 'super-admin'] } })
+  .select('_id').lean()
+  .then(admins =>
+    Promise.allSettled(
+      admins.map(admin =>
+        createNotification(admin._id, 'event_type', 'Title', 'Message', '/admin/link')
+      )
+    )
+  )
+  .catch(err => logger.error(`Notification error: ${err.message}`));
+```
+
+### Key Rules
+- **Never await** in API response path — use `.then().catch()` only
+- **Always wrap in try/catch** at call site — never let fire-and-forget fail the main request
+- **Log errors**, don't throw — `logger.error()` with message
+- **Idempotent keys:** Use `eventKey` deduplication in notification.service to prevent duplicate alerts
+- **No response blocking:** Main API response resolves before notification completes
+
+## P1-P4 SPLIT ARCHITECTURE REFERENCE
+
+See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for complete split roadmap. Key points:
+
+### Current Module Ownership (Split Target)
+- **P1 Core (hris-core):** auth, employees, admins, requests, settings, notifications, logs, upload
+- **P2 Performance (hris-performance):** performance module, PE scheduler, PIP, regularization
+- **P3 L&D (hris-ld):** training module, trainingExpiryJob
+- **P4 Talent Acquisition (hris-ta):** jobs, applications, interviews, preEmployment, **hire saga** (new)
+
+### Current Status (Monolith)
+- OnboardingSurveys and NotificationsCenter remain in monolith until P1-P4 extraction complete
+- Onboarding, reports, offboarding, inquiries, announcements deferred until Gate 7 review
+- All modules will route through `hris-gateway` once split begins
+
 ## BACKLOG — DO NOT TOUCH WITHOUT EXPLICIT INSTRUCTION
 - Offer letter PDF generation
 - Token blacklist / JTI
+- P1-P4 service extraction (planned — see HRIS_V2_SECURE_SPLIT_HANDOFF.md)
