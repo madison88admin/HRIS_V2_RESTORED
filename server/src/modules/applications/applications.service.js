@@ -254,7 +254,7 @@ export const getApplications = async (filters = {}, pagination = {}) => {
           localField: 'userId',
           foreignField: '_id',
           as: 'userProfile',
-          pipeline: [{ $project: { 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
+          pipeline: [{ $project: { 'personalInfo.firstName': 1, 'personalInfo.lastName': 1, 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
         },
       },
       {
@@ -265,24 +265,41 @@ export const getApplications = async (filters = {}, pagination = {}) => {
       },
       {
         $addFields: {
-          // Use user profile name if available, otherwise normalize from fullName
+          // Use user profile name if available, supporting both firstName/lastName and givenName/surname.
           displayName: {
-            $cond: [
-              {
-                $and: [
-                  { $ne: ['$userProfile.personalInfo.givenName', null] },
-                  { $ne: ['$userProfile.personalInfo.givenName', undefined] },
+            $let: {
+              vars: {
+                profileFirstName: {
+                  $ifNull: [
+                    '$userProfile.personalInfo.firstName',
+                    '$userProfile.personalInfo.givenName',
+                  ],
+                },
+                profileLastName: {
+                  $ifNull: [
+                    '$userProfile.personalInfo.lastName',
+                    '$userProfile.personalInfo.surname',
+                  ],
+                },
+              },
+              in: {
+                $cond: [
+                  { $ne: ['$$profileFirstName', null] },
+                  {
+                    $trim: {
+                      input: {
+                        $concat: [
+                          '$$profileFirstName',
+                          ' ',
+                          { $ifNull: ['$$profileLastName', ''] },
+                        ],
+                      },
+                    },
+                  },
+                  '$fullName',
                 ],
               },
-              {
-                $concat: [
-                  '$userProfile.personalInfo.givenName',
-                  ' ',
-                  { $ifNull: ['$userProfile.personalInfo.surname', ''] },
-                ],
-              },
-              '$fullName',
-            ],
+            },
           },
         },
       },
@@ -830,30 +847,47 @@ export const getApplicationsByStage = async (jobId = null) => {
           localField: 'userId',
           foreignField: '_id',
           as: 'userProfile',
-          pipeline: [{ $project: { 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
+          pipeline: [{ $project: { 'personalInfo.firstName': 1, 'personalInfo.lastName': 1, 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
         },
       },
       {
         $addFields: {
           userProfile: { $arrayElemAt: ['$userProfile', 0] },
-          // Use user profile name if available, otherwise keep fullName
+          // Use user profile name if available, supporting both firstName/lastName and givenName/surname.
           displayName: {
-            $cond: [
-              {
-                $and: [
-                  { $ne: ['$userProfile.personalInfo.givenName', null] },
-                  { $ne: ['$userProfile.personalInfo.givenName', undefined] },
+            $let: {
+              vars: {
+                profileFirstName: {
+                  $ifNull: [
+                    '$userProfile.personalInfo.firstName',
+                    '$userProfile.personalInfo.givenName',
+                  ],
+                },
+                profileLastName: {
+                  $ifNull: [
+                    '$userProfile.personalInfo.lastName',
+                    '$userProfile.personalInfo.surname',
+                  ],
+                },
+              },
+              in: {
+                $cond: [
+                  { $ne: ['$$profileFirstName', null] },
+                  {
+                    $trim: {
+                      input: {
+                        $concat: [
+                          '$$profileFirstName',
+                          ' ',
+                          { $ifNull: ['$$profileLastName', ''] },
+                        ],
+                      },
+                    },
+                  },
+                  '$fullName',
                 ],
               },
-              {
-                $concat: [
-                  '$userProfile.personalInfo.givenName',
-                  ' ',
-                  { $ifNull: ['$userProfile.personalInfo.surname', ''] },
-                ],
-              },
-              '$fullName',
-            ],
+            },
           },
         },
       },

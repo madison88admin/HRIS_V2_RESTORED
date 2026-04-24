@@ -39,6 +39,19 @@ const requestSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    approvedBy: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    approvedByRole: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    approvedAt: {
+      type: Date,
+    },
   },
   { timestamps: true }
 );

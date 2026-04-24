@@ -18,9 +18,15 @@ import { Check, X } from 'lucide-react';
 const STATUS_STYLES = {
   'not-started': 'bg-gray-100 text-gray-700',
   'in-progress': 'bg-yellow-100 text-yellow-800',
+  'under-review': 'bg-amber-100 text-amber-800',
   submitted: 'bg-blue-100 text-blue-700',
   approved: 'bg-green-100 text-success-text',
   rejected: 'bg-red-100 text-danger-text',
+};
+
+const formatOverallStatus = (value) => {
+  if (value === 'under-review') return 'Under Review';
+  return value;
 };
 
 const extractErrorMessage = (error, fallback) => {
@@ -75,6 +81,7 @@ export default function AdminPreEmployment() {
   const [page, setPage] = useState(1);
   const limit = 10;
   const [pendingReviewAction, setPendingReviewAction] = useState(null);
+  const [rejectionNote, setRejectionNote] = useState('');
 
   const fetchRecords = useCallback(async () => {
     try {
@@ -95,11 +102,12 @@ export default function AdminPreEmployment() {
     fetchRecords();
   }, [fetchRecords]);
 
-  const handleReview = async (recordId, itemKey, status) => {
+  const handleReview = async (recordId, itemKey, status, adminNote = '') => {
     try {
       setIsReviewing(`${recordId}:${itemKey}:${status}`);
       const response = await api.patch(`/pre-employment/${recordId}/items/${itemKey}/review`, {
         status,
+        adminNote,
       });
       const updated = response.data?.data;
       if (!updated?._id) {
@@ -129,17 +137,28 @@ export default function AdminPreEmployment() {
 
   const openReviewConfirmation = (recordId, itemKey, status) => {
     setPendingReviewAction({ recordId, itemKey, status });
+    setRejectionNote('');
   };
 
   const closeReviewConfirmation = () => {
     setPendingReviewAction(null);
+    setRejectionNote('');
   };
 
   const confirmReviewAction = async () => {
     if (!pendingReviewAction) return;
     const { recordId, itemKey, status } = pendingReviewAction;
+    const note = rejectionNote.trim();
+
+    if (status === 'rejected' && !note) {
+      setToastType('error');
+      setToastMessage('Rejection reason is required');
+      return;
+    }
+
     setPendingReviewAction(null);
-    await handleReview(recordId, itemKey, status);
+    setRejectionNote('');
+    await handleReview(recordId, itemKey, status, note);
   };
 
   const columns = useMemo(
@@ -159,7 +178,7 @@ export default function AdminPreEmployment() {
         label: 'Overall Status',
         render: (row) => (
           <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[row.overallStatus] || STATUS_STYLES['not-started']}`}>
-            {row.overallStatus}
+            {formatOverallStatus(row.overallStatus)}
           </span>
         ),
       },
@@ -253,10 +272,30 @@ export default function AdminPreEmployment() {
         confirmLabel={pendingReviewAction?.status === 'approved' ? 'Yes, Approve' : 'Yes, Reject'}
         cancelLabel="Cancel"
         confirmLeftIcon={pendingReviewAction?.status === 'approved' ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+        confirmDisabled={pendingReviewAction?.status === 'rejected' && !rejectionNote.trim()}
         isLoading={pendingReviewAction
           ? isReviewing === `${pendingReviewAction.recordId}:${pendingReviewAction.itemKey}:${pendingReviewAction.status}`
           : false}
-      />
+      >
+        {pendingReviewAction?.status === 'rejected' ? (
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700" htmlFor="rejectionNote">
+              Rejection Reason *
+            </label>
+            <textarea
+              id="rejectionNote"
+              rows={4}
+              value={rejectionNote}
+              onChange={(e) => setRejectionNote(e.target.value)}
+              placeholder="Type the reason for rejecting this item"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent resize-none"
+            />
+            <p className="text-xs text-gray-500">
+              This note will be saved on the item and shown to the applicant.
+            </p>
+          </div>
+        ) : null}
+      </ConfirmDialog>
 
       <FiltersBar
         onReset={() => {
@@ -284,6 +323,7 @@ export default function AdminPreEmployment() {
               { value: 'all', label: 'All Statuses' },
               { value: 'not-started', label: 'Not Started' },
               { value: 'in-progress', label: 'In Progress' },
+              { value: 'under-review', label: 'Under Review' },
               { value: 'submitted', label: 'Submitted' },
               { value: 'approved', label: 'Approved' },
               { value: 'rejected', label: 'Rejected' },
@@ -309,7 +349,7 @@ export default function AdminPreEmployment() {
               <p className="text-[13px] text-gray-700">Position: {selectedRecord.position || '—'}</p>
             </div>
             <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[selectedRecord.overallStatus] || STATUS_STYLES['not-started']}`}>
-              {selectedRecord.overallStatus}
+              {formatOverallStatus(selectedRecord.overallStatus)}
             </span>
           </div>
 

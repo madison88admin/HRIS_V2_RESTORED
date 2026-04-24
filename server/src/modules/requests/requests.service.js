@@ -73,15 +73,29 @@ export const getAllRequests = async ({ type, status }) => {
 
 export const updateRequestStatus = async (
   requestId,
-  { status, adminNote }
+  { status, adminNote, reviewer }
 ) => {
   try {
     const validStatuses = ['pending', 'reviewed', 'approved', 'rejected'];
     if (!validStatuses.includes(status))
       throw createError(400, 'Invalid status');
+
+    const reviewerName = reviewer?.personalInfo?.fullName
+      || [reviewer?.personalInfo?.firstName, reviewer?.personalInfo?.lastName].filter(Boolean).join(' ')
+      || reviewer?.email
+      || reviewer?.id
+      || '';
+    const reviewerRole = reviewer?.role || '';
+
     const updated = await Request.findByIdAndUpdate(
       requestId,
-      { status, ...(adminNote ? { adminNote } : {}) },
+      {
+        status,
+        ...(adminNote ? { adminNote } : {}),
+        ...(status === 'approved'
+          ? { approvedBy: reviewerName, approvedByRole: reviewerRole, approvedAt: new Date() }
+          : {}),
+      },
       { new: true, runValidators: true }
     );
     if (!updated) throw createError(404, 'Request not found');
@@ -111,6 +125,9 @@ export const updateRequestStatus = async (
           const adminNoteSection = fullRequest.adminNote
             ? `<p><strong>Admin Notes:</strong> ${fullRequest.adminNote}</p>`
             : '';
+          const approvalSection = fullRequest.approvedBy
+            ? `<p><strong>Approved By:</strong> ${fullRequest.approvedBy}${fullRequest.approvedAt ? ` on ${new Date(fullRequest.approvedAt).toLocaleString()}` : ''}</p>`
+            : '';
 
           const html = `
             <h2>${subject}</h2>
@@ -122,6 +139,7 @@ export const updateRequestStatus = async (
               <li><strong>Status:</strong> ${status.charAt(0).toUpperCase() + status.slice(1)}</li>
             </ul>
             ${adminNoteSection}
+            ${approvalSection}
             <p>Please contact HR if you have any questions about this decision.</p>
           `;
 

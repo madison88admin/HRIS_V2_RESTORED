@@ -1185,7 +1185,7 @@ export const listPerformanceEvaluations = async (
         .populate('employeeId',
           'personalInfo.fullName personalInfo.givenName personalInfo.firstName ' +
           'personalInfo.lastName email department ' +
-          'positionTitle'
+          'positionTitle employmentInfo.hireDate dateOfEmployment'
         )
         .populate('evaluatorId',
           'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email role positionTitle'

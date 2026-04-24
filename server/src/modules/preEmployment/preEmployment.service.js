@@ -115,12 +115,11 @@ const calculateOverallStatus = (items) => {
   const requiredItems = safeItems.filter(
     (item) => item.required && !GOV_ID_FALLBACK_KEYS.includes(item.key)
   );
+  const approvedCount = requiredItems.filter((item) => item.status === 'approved').length;
+  const submittedOrApprovedCount = requiredItems.filter((item) => ['submitted', 'approved'].includes(item.status)).length;
+  const hasBlockingRejection = requiredItems.some((item) => item.status === 'rejected') || governmentIdHasBlockingRejection(safeItems);
 
   if (requiredItems.length === 0) return 'not-started';
-
-  if (requiredItems.some((item) => item.status === 'rejected') || governmentIdHasBlockingRejection(safeItems)) {
-    return 'rejected';
-  }
 
   if (
     requiredItems.every((item) => item.status === 'approved')
@@ -133,7 +132,14 @@ const calculateOverallStatus = (items) => {
     requiredItems.every((item) => item.status === 'submitted' || item.status === 'approved')
     && governmentIdPathSatisfied(safeItems, ['submitted', 'approved'])
   ) {
-    return 'submitted';
+    return 'under-review';
+  }
+
+  if (hasBlockingRejection) {
+    if (approvedCount >= Math.max(0, requiredItems.length - 1)) {
+      return 'under-review';
+    }
+    return submittedOrApprovedCount > 0 ? 'under-review' : 'in-progress';
   }
 
   const govHasProgress = [UNIFIED_ID_KEY, ...GOV_ID_FALLBACK_KEYS].some((key) => {
@@ -280,6 +286,10 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
       throw createError(400, 'status must be approved or rejected');
     }
 
+    if (status === 'rejected' && !adminNote?.trim()) {
+      throw createError(400, 'Rejection note is required');
+    }
+
     const record = await PreEmployment.findById(recordId)
       .populate('userId', 'email personalInfo.givenName personalInfo.lastName role');
 
@@ -324,8 +334,22 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
     await record.save();
 
     clearCache();
+
+    if (status === 'rejected') {
+      createNotification(
+        record.userId,
+        'preemployment_item_rejected',
+        'Pre-employment item needs attention',
+        `${item.label} was rejected${item.adminNote ? `: ${item.adminNote}` : ''}`,
+        '/applicant/pre-employment',
+        `preemployment_item_rejected_${record.userId}_${record._id}_${item.key}`
+      ).catch((notifErr) =>
+        logger.error(`Pre-employment rejection notification failed: ${notifErr.message}`)
+      );
+    }
+
     // Cross-module event: if pre-employment is no longer approved, undo dependent onboarding items
-    if (prevOverallStatus === 'approved' && record.overallStatus === 'rejected') {
+    if (prevOverallStatus === 'approved' && record.overallStatus !== 'approved') {
       import('../onboarding/onboarding.service.js')
         .then(async ({ updateOnboardingChecklistItem }) => {
           const onboardingResetKeys = ['document-requirements', 'm88-email-it-request'];

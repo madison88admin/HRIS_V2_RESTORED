@@ -369,19 +369,6 @@ export default function AdminOnboardingSurveys() {
     totalPages: surveysTotalPages,
   };
 
-  const employeeSurveyCounts = useMemo(() => {
-    const counts = new Map();
-    allSurveys.forEach((survey) => {
-      const employeeKey = String(survey.employeeId?._id ?? survey.employeeId ?? '');
-      if (!employeeKey) return;
-      const current = counts.get(employeeKey) ?? { assigned: new Set(), submitted: 0 };
-      current.assigned.add(survey.surveyType);
-      if (survey.status === 'submitted') current.submitted += 1;
-      counts.set(employeeKey, current);
-    });
-    return counts;
-  }, [allSurveys]);
-
   // Banner attention uses hire-date-based due windows across employees.
   const bannerAttention = useMemo(() => {
     const employeeSurveyMap = new Map();
@@ -431,42 +418,78 @@ export default function AdminOnboardingSurveys() {
   }, [allEmployees, allSurveys]);
 
   const allExpectedStats = useMemo(() => {
-    let total = 0;
-    let pending = 0;
+    let actionableNow = 0;
+    let pendingResponse = 0;
     let overdue = 0;
     let dueSoon = 0;
     let submitted = 0;
 
+    const surveyByKey = new Map();
+    allSurveys.forEach((survey) => {
+      const employeeKey = String(survey.employeeId?._id ?? survey.employeeId ?? '');
+      if (!employeeKey || !survey?.surveyType) return;
+      const key = `${employeeKey}:${survey.surveyType}`;
+      const existing = surveyByKey.get(key);
+      if (!existing) {
+        surveyByKey.set(key, survey);
+        return;
+      }
+      const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
+      const currentTime = new Date(survey.updatedAt || survey.createdAt || 0).getTime();
+      if (currentTime >= existingTime) {
+        surveyByKey.set(key, survey);
+      }
+    });
+
+    // Pending Response: manually created survey records awaiting employee submission.
+    surveyByKey.forEach((survey) => {
+      if (survey?.status !== 'submitted') {
+        pendingResponse += 1;
+      }
+      if (survey?.status === 'submitted') {
+        submitted += 1;
+      }
+    });
+
     allEmployees.forEach((emp) => {
       const hireDate = getHireDateValue(emp);
+      if (!hireDate) return;
+
       SURVEY_TYPES.forEach((type) => {
-        total += 1;
-        const isSubmitted = allSurveys.some((s) =>
-          String(s.employeeId?._id ?? s.employeeId) === String(emp._id)
-          && s.surveyType === type
-          && s.status === 'submitted'
-        );
-        if (isSubmitted) {
-          submitted += 1;
-          return;
-        }
-        pending += 1;
-        if (!hireDate) return;
         const dueDate = getSurveyDueDate(type, hireDate);
         if (!dueDate) return;
-        const status = getStatus(dueDate.toISOString());
-        if (status === 'overdue') overdue += 1;
-        else if (status === 'due-soon') dueSoon += 1;
+
+        const dueStatus = getStatus(dueDate.toISOString());
+        // Actionable window means the survey should already be attended now.
+        if (dueStatus === 'upcoming') return;
+
+        const key = `${String(emp._id)}:${type}`;
+        const survey = surveyByKey.get(key);
+        const isResolved = survey?.status === 'submitted';
+
+        // Overdue / due-soon cards represent all unresolved items,
+        // whether a manual survey has been created or not.
+        if (!isResolved) {
+          if (dueStatus === 'overdue') overdue += 1;
+          else if (dueStatus === 'due-soon') dueSoon += 1;
+        }
+
+        const hasManualSurvey = Boolean(survey);
+        if (hasManualSurvey) return;
       });
     });
 
+    actionableNow = overdue + dueSoon;
+
     return {
-      total,
-      pending,
+      actionableNow,
+      pendingResponse,
       overdue,
       dueSoon,
       submitted,
-      completionRate: total > 0 ? Math.round((submitted / total) * 100) : 0,
+      completionRate: pendingResponse + submitted > 0
+        ? Math.round((submitted / (pendingResponse + submitted)) * 100)
+        : 0,
     };
   }, [allEmployees, allSurveys]);
 
@@ -487,25 +510,10 @@ export default function AdminOnboardingSurveys() {
       key: 'surveys',
       label: 'Current Survey',
       render: (row) => (
-        <span className="inline-flex text-[10px] px-2 py-0.5 rounded-full font-medium bg-green-100 text-success-text">
+        <span className="inline-flex text-[10px] px-2 py-0.5 rounded-full font-medium border bg-info-bg text-info-text border-info-border">
           {formatSurveyTypeLabel(row.surveyType)}
         </span>
       ),
-    },
-    {
-      key: 'count',
-      label: 'Count',
-      render: (row) => {
-        const employeeKey = String(row.employeeId?._id ?? row.employeeId ?? '');
-        const surveyCounts = employeeSurveyCounts.get(employeeKey);
-        const submittedCount = surveyCounts?.submitted ?? 0;
-        const assignedCount = surveyCounts?.assigned.size ?? 0;
-        return (
-          <span className="text-[13px] text-gray-700 font-medium">
-            {submittedCount} / {assignedCount}
-          </span>
-        );
-      },
     },
     {
       key: 'dueDate',
@@ -537,25 +545,15 @@ export default function AdminOnboardingSurveys() {
       key: 'status',
       label: 'Status',
       render: (row) => {
-        if (row.status === 'submitted') {
-          return <StatusBadge status="submitted" />;
-        }
-        const ds = getStatus(row.dueDate);
-        return (
-          <div className="flex flex-col gap-1">
-            <StatusBadge status={row.status} />
-            {ds === 'overdue' && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-red-100 text-red-700 w-fit">
-                Overdue
-              </span>
-            )}
-            {ds === 'due-soon' && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700 w-fit">
-                Due Soon
-              </span>
-            )}
-          </div>
-        );
+        const dueStatus = getStatus(row.dueDate);
+        const displayStatus = row.status === 'submitted'
+          ? 'submitted'
+          : dueStatus === 'overdue'
+            ? 'overdue'
+            : dueStatus === 'due-soon'
+              ? 'due-soon'
+              : 'pending';
+        return <StatusBadge status={displayStatus} />;
       },
     },
     {
@@ -924,12 +922,12 @@ export default function AdminOnboardingSurveys() {
         {/* Stats Cards */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total Surveys</p>
-            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.total}</p>
+            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Actionable Now</p>
+            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.actionableNow}</p>
           </div>
           <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Pending</p>
-            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.pending}</p>
+            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Pending Response</p>
+            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.pendingResponse}</p>
           </div>
           <div className="bg-white border border-gray-200 rounded-lg p-4">
             <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Overdue</p>

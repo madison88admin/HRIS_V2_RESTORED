@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   LoadingSpinner,
+  Toast,
   PageHeader,
 } from '../../components/ui';
 import { useToast } from '../../hooks/useToast';
@@ -74,6 +75,7 @@ export default function ContactHR() {
     subject: '',
     agenda: '',
     preparation: '',
+    otherType: '',
   });
 
   // TARF Request State
@@ -99,6 +101,7 @@ export default function ContactHR() {
     immediateActions: '',
     reporterName: '',
     reporterContact: '',
+    otherIncidentType: '',
   });
 
   // Incident Report State
@@ -115,6 +118,7 @@ export default function ContactHR() {
     preventiveMeasures: '',
     reporterName: '',
     reporterContact: '',
+    otherIncidentType: '',
   });
 
   const fetchMyRequests = useCallback(async () => {
@@ -156,13 +160,21 @@ export default function ContactHR() {
       setToastType('error');
       return;
     }
+    if (meetingForm.type === 'other' && !meetingForm.otherType.trim()) {
+      setToastMessage('Please specify the meeting type');
+      setToastType('error');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
+      const meetingTypeLabel = meetingForm.type === 'other'
+        ? `Other: ${meetingForm.otherType.trim()}`
+        : meetingForm.type;
       await api.post('/requests', {
         type: 'meeting',
-        subject: `Meeting Request - ${meetingForm.preferredDate}`,
-        message: meetingForm.agenda || meetingForm.subject,
+        subject: `Meeting Request - ${meetingTypeLabel} - ${meetingForm.preferredDate}`,
+        message: `Meeting Type: ${meetingTypeLabel}\nLocation: ${meetingForm.location}\nAgenda: ${meetingForm.agenda || meetingForm.subject}\n${meetingForm.preparation ? `Preparation: ${meetingForm.preparation}` : ''}`.trim(),
         date: meetingForm.preferredDate || undefined,
         priority: 'normal',
       });
@@ -178,6 +190,7 @@ export default function ContactHR() {
         subject: '',
         agenda: '',
         preparation: '',
+        otherType: '',
       });
     } catch (err) {
       setToastType('error');
@@ -278,13 +291,21 @@ export default function ContactHR() {
       setToastType('error');
       return;
     }
+    if (oshaForm.incidentType === 'other' && !oshaForm.otherIncidentType.trim()) {
+      setToastMessage('Please specify the OSHA incident type');
+      setToastType('error');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
+      const oshaTypeLabel = oshaForm.incidentType === 'other'
+        ? `Other: ${oshaForm.otherIncidentType.trim()}`
+        : oshaForm.incidentType;
       await api.post('/requests', {
         type: 'incident',
-        subject: `OSHA Report - ${oshaForm.incidentDate}`,
-        message: oshaForm.description,
+        subject: `OSHA Report - ${oshaTypeLabel} - ${oshaForm.incidentDate}`,
+        message: `Incident Type: ${oshaTypeLabel}\nLocation: ${oshaForm.location}\nDescription: ${oshaForm.description}\nEmployees Involved: ${oshaForm.employeesInvolved || 'N/A'}\nInjuries: ${oshaForm.injuries}\nImmediate Actions: ${oshaForm.immediateActions}\nReported To: ${oshaForm.reporterName}\nContact: ${oshaForm.reporterContact}`,
         date: oshaForm.incidentDate || undefined,
         priority: 'urgent',
       });
@@ -303,6 +324,7 @@ export default function ContactHR() {
         immediateActions: '',
         reporterName: '',
         reporterContact: '',
+        otherIncidentType: '',
       });
     } catch (err) {
       setToastType('error');
@@ -319,13 +341,21 @@ export default function ContactHR() {
       setToastType('error');
       return;
     }
+    if (incidentForm.incidentType === 'other' && !incidentForm.otherIncidentType.trim()) {
+      setToastMessage('Please specify the incident type');
+      setToastType('error');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
+      const incidentTypeLabel = incidentForm.incidentType === 'other'
+        ? `Other: ${incidentForm.otherIncidentType.trim()}`
+        : incidentForm.incidentType;
       await api.post('/requests', {
         type: 'incident',
-        subject: `Incident Report - ${incidentForm.incidentType} - ${incidentForm.incidentDate}`,
-        message: incidentForm.description,
+        subject: `Incident Report - ${incidentTypeLabel} - ${incidentForm.incidentDate}`,
+        message: `Incident Type: ${incidentTypeLabel}\nSeverity: ${incidentForm.severity}\nLocation: ${incidentForm.location}\nDescription: ${incidentForm.description}\nWitnesses: ${incidentForm.witnesses || 'N/A'}\nImmediate Actions: ${incidentForm.immediateActions}\nReported To: ${incidentForm.reporterName || 'N/A'}\nContact: ${incidentForm.reporterContact || 'N/A'}`,
         date: incidentForm.incidentDate || undefined,
         priority: incidentForm.severity === 'critical' || incidentForm.severity === 'high' ? 'urgent' : 'normal',
       });
@@ -346,6 +376,7 @@ export default function ContactHR() {
         preventiveMeasures: '',
         reporterName: '',
         reporterContact: '',
+        otherIncidentType: '',
       });
     } catch (err) {
       setToastType('error');
@@ -422,6 +453,21 @@ export default function ContactHR() {
                     ))}
                   </select>
                 </div>
+
+                {meetingForm.type === 'other' ? (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Specify Meeting Type *
+                    </label>
+                    <input
+                      type="text"
+                      value={meetingForm.otherType}
+                      onChange={(e) => setMeetingForm({ ...meetingForm, otherType: e.target.value })}
+                      placeholder="Enter the meeting type"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    />
+                  </div>
+                ) : null}
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -700,6 +746,21 @@ export default function ContactHR() {
                   </select>
                 </div>
 
+                {oshaForm.incidentType === 'other' ? (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Specify OSHA Incident Type *
+                    </label>
+                    <input
+                      type="text"
+                      value={oshaForm.otherIncidentType}
+                      onChange={(e) => setOshaForm({ ...oshaForm, otherIncidentType: e.target.value })}
+                      placeholder="Enter the incident type"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    />
+                  </div>
+                ) : null}
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Incident Date *
@@ -885,6 +946,21 @@ export default function ContactHR() {
                     <option value="other">Other</option>
                   </select>
                 </div>
+
+                {incidentForm.incidentType === 'other' ? (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Specify Incident Type *
+                    </label>
+                    <input
+                      type="text"
+                      value={incidentForm.otherIncidentType}
+                      onChange={(e) => setIncidentForm({ ...incidentForm, otherIncidentType: e.target.value })}
+                      placeholder="Enter the incident type"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    />
+                  </div>
+                ) : null}
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">

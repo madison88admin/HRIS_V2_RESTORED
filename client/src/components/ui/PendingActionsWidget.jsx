@@ -71,7 +71,8 @@ export function PendingActionsCard({ data, isLoading }) {
     data.expiredTrainingsCount > 0 ||
     data.missedInterviewsCount > 0 ||
     data.onboardingChecklistOverdueCount > 0 ||
-    data.pendingPEOverdueCount > 0;
+    data.pendingPEOverdueCount > 0 ||
+    data.surveysOverdueCount > 0;
 
   const hasTier2Items =
     data.needsSchedulingInterviewsCount > 0 ||
@@ -82,13 +83,12 @@ export function PendingActionsCard({ data, isLoading }) {
     data.trainingDueSoonCount > 0 ||
     data.onboardingChecklistDueSoonCount > 0 ||
     data.pendingPEDueSoonCount > 0 ||
-    data.onboardingChecklistCount > 0;
+    data.surveysDueSoonCount > 0;
 
   const tier3Items = [
     { key: 'leaveRequests', label: 'Leave Requests', count: data.leaveRequestsCount },
     { key: 'draftJobs', label: 'Draft Jobs', count: data.draftJobsCount },
     { key: 'activePips', label: 'Active PIPs', count: data.activePipsCount },
-    { key: 'surveysOverdue', label: 'Surveys Overdue', count: data.surveysOverdueCount },
   ].filter((item) => item.count === 0);
 
   const allSystemsClear =
@@ -97,7 +97,8 @@ export function PendingActionsCard({ data, isLoading }) {
     data.leaveRequestsCount === 0 &&
     data.draftJobsCount === 0 &&
     data.activePipsCount === 0 &&
-    data.surveysOverdueCount === 0;
+    data.surveysOverdueCount === 0 &&
+    data.surveysDueSoonCount === 0;
 
   const tier1Items = [
     {
@@ -141,6 +142,17 @@ export function PendingActionsCard({ data, isLoading }) {
       iconBg: 'bg-red-50',
       iconStroke: '#a32d2d',
       icon: 'performance',
+      urgency: 'overdue',
+    },
+    {
+      key: 'surveysOverdue',
+      label: 'Surveys Overdue',
+      subtitle: data.subtitles.surveysOverdue || 'Surveys past due date',
+      count: data.surveysOverdueCount,
+      href: '/admin/onboarding-surveys',
+      iconBg: 'bg-red-50',
+      iconStroke: '#a32d2d',
+      icon: 'onboarding',
       urgency: 'overdue',
     },
   ];
@@ -229,13 +241,24 @@ export function PendingActionsCard({ data, isLoading }) {
       icon: 'performance',
       urgency: 'due-soon',
     },
+    {
+      key: 'surveysDueSoon',
+      label: 'Surveys Due Soon',
+      subtitle: data.subtitles.surveysDueSoon || 'Surveys due within 3 days',
+      count: data.surveysDueSoonCount,
+      href: '/admin/onboarding-surveys',
+      iconBg: 'bg-amber-50',
+      iconStroke: '#854f0b',
+      icon: 'onboarding',
+      urgency: 'due-soon',
+    },
   ];
 
   return (
     <>
       {hasTier1Items && (
         <div className="mb-3">
-          <p className="text-[9px] font-bold uppercase tracking-wider text-red-500 mb-1.5">
+          <p className="text-[10.5px] font-extrabold uppercase tracking-[0.10em] text-red-600 mb-1.5">
             Needs immediate attention
           </p>
           <div className="space-y-1.5">
@@ -248,7 +271,7 @@ export function PendingActionsCard({ data, isLoading }) {
 
       {hasTier2Items && (
         <div className="mb-3">
-          <p className="text-[9px] font-bold uppercase tracking-wider text-amber-600 mb-1.5">
+          <p className="text-[10.5px] font-extrabold uppercase tracking-[0.10em] text-amber-700 mb-1.5">
             Also needs attention
           </p>
           <div className="space-y-1.5">

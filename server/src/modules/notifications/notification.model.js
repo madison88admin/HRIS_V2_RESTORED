@@ -32,6 +32,8 @@ const notificationSchema = new mongoose.Schema(
         // Requests / inquiries
         'request_approved', 'request_denied', 'request_submitted', 'request_updated',
         'inquiry_received', 'new_inquiry',
+        // Compliance
+        'compliance_assigned', 'compliance_submission', 'compliance_reminder', 'compliance_next_cycle', 'compliance_review',
         // Announcements
         'announcement_posted',
         // Generic fallback

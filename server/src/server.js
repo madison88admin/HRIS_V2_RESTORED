@@ -29,6 +29,7 @@ import preEmploymentRoutes from './modules/preEmployment/preEmployment.routes.js
 import settingsRoutes from './modules/settings/settings.routes.js';
 import onboardingRoutes from './modules/onboarding/onboarding.routes.js';
 import onboardingSurveysRoutes from './modules/onboardingSurveys/onboardingSurveys.routes.js';
+import complianceRoutes from './modules/compliance/compliance.routes.js';
 
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
 import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPEScheduler.js';
@@ -113,6 +114,7 @@ app.use('/api/pre-employment', preEmploymentRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/onboarding', onboardingRoutes);
 app.use('/api/onboardingSurveys', onboardingSurveysRoutes);
+app.use('/api/compliance', complianceRoutes);
 
 
 // 404 handler

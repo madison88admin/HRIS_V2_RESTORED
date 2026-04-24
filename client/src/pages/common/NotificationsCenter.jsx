@@ -23,7 +23,13 @@ const timeAgo = (dateStr) => {
   return `${Math.floor(hrs / 24)}d ago`;
 };
 
-const getTypeColor = (type) => {
+const getTypeColor = (notification) => {
+  if (notification.type === 'compliance_review') {
+    return notification.title?.includes('Rejected')
+      ? 'bg-danger-bg text-danger-text'
+      : 'bg-success-bg text-success-text';
+  }
+
   const colors = {
     stage_changed: 'bg-info-bg text-info-text',
     interview_scheduled: 'bg-brand-highlight/10 text-brand-highlight',
@@ -42,10 +48,14 @@ const getTypeColor = (type) => {
     pe_disposition: 'bg-purple-50 text-purple-700',
     survey_due_soon: 'bg-info-bg text-info-text',
   };
-  return colors[type] || 'bg-gray-100 text-gray-600';
+  return colors[notification.type] || 'bg-gray-100 text-gray-600';
 };
 
-const getTypeIcon = (type) => {
+const getTypeIcon = (notification) => {
+  if (notification.type === 'compliance_review') {
+    return notification.title?.includes('Rejected') ? '❌' : '✅';
+  }
+
   const icons = {
     stage_changed: '📋',
     interview_scheduled: '📅',
@@ -64,7 +74,7 @@ const getTypeIcon = (type) => {
     pe_disposition: '🧭',
     survey_due_soon: '📝',
   };
-  return icons[type] || '🔔';
+  return icons[notification.type] || '🔔';
 };
 
 export default function NotificationsCenter() {
@@ -176,8 +186,8 @@ export default function NotificationsCenter() {
                 }`}
               >
                 <div className="flex gap-3 items-start">
-                  <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(notification.type)}`}>
-                    {getTypeIcon(notification.type)}
+                  <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(notification)}`}>
+                    {getTypeIcon(notification)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">

@@ -40,6 +40,7 @@ import AdminOnboarding from '../pages/admin/AdminOnboarding';
 import AdminOnboardingSurveys from '../pages/admin/AdminOnboardingSurveys';
 import AdminPIPs from '../pages/admin/AdminPIPs';
 import AdminRegularization from '../pages/admin/AdminRegularization';
+import AdminCompliance from '../pages/admin/AdminCompliance';
 import NotificationsCenter from '../pages/common/NotificationsCenter';
 
 // Pages - Employee
@@ -62,6 +63,7 @@ import ApplicantPreEmployment from '../pages/applicant/ApplicantPreEmployment';
 import PendingApproval from '../pages/auth/PendingApproval';
 import EmployeePerformance from '../pages/employee/EmployeePerformance';
 import EmployeeOnboardingSurveys from '../pages/employee/EmployeeOnboardingSurveys';
+import EmployeeCompliance from '../pages/employee/EmployeeCompliance';
 
 // Protect routes by auth + role.
 const PrivateRoute = ({ children, roles }) => {
@@ -178,6 +180,7 @@ export default function AppRouter() {
           <Route path="onboarding" element={<AdminOnboarding />} />
           <Route path="pips" element={<AdminPIPs />} />
           <Route path="regularization" element={<AdminRegularization />} />
+          <Route path="compliance" element={<AdminCompliance />} />
           <Route path="reports" element={<Reports />} />
           <Route path="announcements" element={<Announcements />} />
           <Route path="admins" element={<AdminList />} />
@@ -211,6 +214,7 @@ export default function AppRouter() {
           <Route path="settings" element={<EmployeeSettings />} />
           <Route path="onboarding" element={<EmployeeOnboarding />} />
           <Route path="onboarding-surveys" element={<EmployeeOnboardingSurveys />} />
+          <Route path="compliance" element={<EmployeeCompliance />} />
 
         </Route>
 

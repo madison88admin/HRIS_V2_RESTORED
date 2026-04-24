@@ -32,6 +32,8 @@ export default function ConfirmDialog({
   tone = 'warning',
   messageSecondary = '',
   confirmLeftIcon = null,
+  confirmDisabled = false,
+  children = null,
 }) {
   const bannerClasses = tone === 'success'
     ? 'rounded-xl border border-green-200 bg-green-50 px-4 py-4 text-left'
@@ -54,7 +56,7 @@ export default function ConfirmDialog({
             variant={variant === 'danger' ? 'danger' : 'primary'}
             onClick={onConfirm}
             isLoading={isLoading}
-            isDisabled={isLoading}
+            isDisabled={isLoading || confirmDisabled}
             leftIcon={confirmLeftIcon}
           >
             {confirmLabel}
@@ -78,6 +80,11 @@ export default function ConfirmDialog({
               <p className="mt-1 text-xs leading-5 text-gray-500">
                 {messageSecondary}
               </p>
+            ) : null}
+            {children ? (
+              <div className="mt-4">
+                {children}
+              </div>
             ) : null}
           </div>
         </div>

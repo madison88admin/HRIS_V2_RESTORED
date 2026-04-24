@@ -553,8 +553,12 @@ export const getEmployeeStatusReport = async (filters = {}) => {
       ...buildDateRangeFilter(filters),
     };
 
+    // Support both legacy and canonical department fields
     if (filters.department) {
-      baseFilter.department = filters.department;
+      baseFilter.$or = [
+        { department: filters.department },
+        { 'employmentInfo.department': filters.department },
+      ];
     }
 
     const total = await User.countDocuments(baseFilter);
@@ -566,19 +570,31 @@ export const getEmployeeStatusReport = async (filters = {}) => {
     });
 
     const employees = await User.find(baseFilter)
-      .select('personalInfo department positionTitle isActive dateOfEmployment')
+      .select('personalInfo employmentInfo department positionTitle isActive dateOfEmployment')
       .lean();
 
     const employeeList = employees.map((emp) => {
+      // Use canonical firstName from personalInfo, fallback to legacy givenName
+      const firstName = emp.personalInfo?.firstName || emp.personalInfo?.givenName || '';
+      const lastName = emp.personalInfo?.lastName || '';
+      
+      // Use canonical employmentInfo.department first, then legacy department
+      const department = emp.employmentInfo?.department || emp.department || 'Unassigned';
+      
+      // Use canonical employmentInfo.position first, then legacy positionTitle
+      const position = emp.employmentInfo?.position || emp.positionTitle || 'Not Set';
+      
+      // Use canonical employmentInfo.hireDate first, then legacy dateOfEmployment
+      let hireDate = emp.employmentInfo?.hireDate || emp.dateOfEmployment;
+      
       let startDate = 'N/A';
-      let rawDate = emp.dateOfEmployment;
-      if (rawDate) {
+      if (hireDate) {
         // Handle MongoDB $date object
-        if (typeof rawDate === 'object' && rawDate.$date) {
-          rawDate = rawDate.$date;
+        if (typeof hireDate === 'object' && hireDate.$date) {
+          hireDate = hireDate.$date;
         }
-        const date = new Date(rawDate);
-        if (rawDate === '' || Number.isNaN(date.getTime())) {
+        const date = new Date(hireDate);
+        if (hireDate === '' || Number.isNaN(date.getTime())) {
           startDate = 'N/A';
         } else if (date > new Date()) {
           startDate = `Pending (${date.toLocaleDateString('en-PH')})`;
@@ -586,10 +602,11 @@ export const getEmployeeStatusReport = async (filters = {}) => {
           startDate = date.toLocaleDateString('en-PH');
         }
       }
+      
       return {
-        name: `${emp.personalInfo?.givenName || ''} ${emp.personalInfo?.lastName || ''}`.trim(),
-        department: emp.department || 'Unassigned',
-        position: emp.positionTitle || 'Not Set',
+        name: `${firstName} ${lastName}`.trim(),
+        department,
+        position,
         status: emp.isActive ? 'Active' : 'Inactive',
         startDate,
       };
@@ -968,12 +985,16 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
     }
 
     const query = { role: 'employee', isActive: true };
-    if (department) query.department = department;
+    if (department) query.$or = [{ department: department }, { 'employmentInfo.department': department }];
     if (countryOfEmployment) query.countryOfEmployment = countryOfEmployment;
     if (fromDate || toDate) {
-      query.dateOfEmployment = {};
-      if (fromDate) query.dateOfEmployment.$gte = fromDate;
-      if (toDate) query.dateOfEmployment.$lte = toDate;
+      query.$or = query.$or ? [...query.$or, ...([
+        { dateOfEmployment: { ...(fromDate ? { $gte: fromDate } : {}), ...(toDate ? { $lte: toDate } : {}) } },
+        { 'employmentInfo.hireDate': { ...(fromDate ? { $gte: fromDate } : {}), ...(toDate ? { $lte: toDate } : {}) } },
+      ])] : [
+        { dateOfEmployment: { ...(fromDate ? { $gte: fromDate } : {}), ...(toDate ? { $lte: toDate } : {}) } },
+        { 'employmentInfo.hireDate': { ...(fromDate ? { $gte: fromDate } : {}), ...(toDate ? { $lte: toDate } : {}) } },
+      ];
     }
 
     const employees = await User.find(query)
@@ -993,10 +1014,10 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
       fields.forEach((field) => {
         switch (field) {
           case 'Full Name':
-            row[field] = `${emp.personalInfo?.givenName || ''} ${emp.personalInfo?.lastName || ''}`.trim() || '-';
+            row[field] = `${emp.personalInfo?.firstName || ''} ${emp.personalInfo?.lastName || ''}`.trim() || '-';
             break;
           case 'Given Name':
-            row[field] = emp.personalInfo?.givenName || '-';
+            row[field] = emp.personalInfo?.firstName || '-';
             break;
           case 'Last Name':
             row[field] = emp.personalInfo?.lastName || '-';
@@ -1037,19 +1058,20 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
             ].filter(Boolean).join(', ') || '-';
             break;
           case 'Department':
-            row[field] = emp.department || '-';
+            row[field] = emp.employmentInfo?.department || emp.department || '-';
             break;
           case 'Position':
-            row[field] = emp.positionTitle || '-';
+            row[field] = emp.employmentInfo?.position || emp.positionTitle || '-';
             break;
           case 'Classification':
-            row[field] = emp.classification || '-';
+            row[field] = emp.employmentInfo?.classification || emp.classification || '-';
             break;
           case 'Country of Employment':
             row[field] = emp.countryOfEmployment || '-';
             break;
           case 'Date of Employment':
-            row[field] = emp.dateOfEmployment ? new Date(emp.dateOfEmployment).toLocaleDateString() : '-';
+            const hireDate = emp.employmentInfo?.hireDate || emp.dateOfEmployment;
+            row[field] = hireDate ? new Date(hireDate).toLocaleDateString() : '-';
             break;
           case 'Blood Type':
             row[field] = emp.hmoInfo?.bloodType || '-';
@@ -1085,7 +1107,7 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
             row[field] = emp.payrollInfo?.bankName || '-';
             break;
           case 'Account Name':
-            row[field] = emp.payrollInfo?.accountName || '-';
+            row[field] = emp.payrollInfo?.accountNumber || emp.payrollInfo?.accountName || '-';
             break;
           case 'School':
             row[field] = emp.education?.schoolName || '-';

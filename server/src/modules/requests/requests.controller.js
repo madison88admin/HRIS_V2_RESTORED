@@ -95,6 +95,7 @@ export const updateRequestStatusController = async (req, res, next) => {
     const updated = await requestService.updateRequestStatus(id, {
       status,
       adminNote,
+      reviewer: req.user,
     });
 
     try {

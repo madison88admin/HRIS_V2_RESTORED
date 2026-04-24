@@ -110,7 +110,13 @@ export default function NotificationBell({ notifications: propNotifications, unr
     return `${Math.floor(hrs / 24)}d ago`;
   };
 
-  const getTypeColor = (type) => {
+  const getTypeColor = (notification) => {
+    if (notification.type === 'compliance_review') {
+      return notification.title?.includes('Rejected')
+        ? 'bg-danger-bg text-danger-text'
+        : 'bg-success-bg text-success-text';
+    }
+
     const colors = {
       stage_changed: 'bg-info-bg text-info-text',
       interview_scheduled: 'bg-brand-highlight/10 text-brand-highlight',
@@ -128,11 +134,19 @@ export default function NotificationBell({ notifications: propNotifications, unr
       survey_due_soon: 'bg-info-bg text-info-text',
       pip_resolved: 'bg-success-bg text-success-text',
       training_expiry_warning: 'bg-danger-bg text-danger-text',
+      compliance_assigned: 'bg-brand-highlight/10 text-brand-highlight',
+      compliance_submission: 'bg-info-bg text-info-text',
+      compliance_reminder: 'bg-warning-bg text-warning-text',
+      compliance_next_cycle: 'bg-brand-highlight/10 text-brand-highlight',
     };
-    return colors[type] || 'bg-gray-100 text-gray-600';
+    return colors[notification.type] || 'bg-gray-100 text-gray-600';
   };
 
-  const getTypeIcon = (type) => {
+  const getTypeIcon = (notification) => {
+    if (notification.type === 'compliance_review') {
+      return notification.title?.includes('Rejected') ? '❌' : '✅';
+    }
+
     const icons = {
       stage_changed: '📋',
       interview_scheduled: '📅',
@@ -150,8 +164,12 @@ export default function NotificationBell({ notifications: propNotifications, unr
       pe_discussion_done: '✅',
       pe_disposition: '🧭',
       survey_due_soon: '📝',
+      compliance_assigned: '📌',
+      compliance_submission: '📨',
+      compliance_reminder: '⏰',
+      compliance_next_cycle: '🔄',
     };
-    return icons[type] || '🔔';
+    return icons[notification.type] || '🔔';
   };
 
   const badgeLabel = unreadCount > 9 ? '9+' : unreadCount;
@@ -210,9 +228,9 @@ export default function NotificationBell({ notifications: propNotifications, unr
                   }`}
                 >
                   <span
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(notification.type)}`}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(notification)}`}
                   >
-                    {getTypeIcon(notification.type)}
+                    {getTypeIcon(notification)}
                   </span>
                   <div className="flex-1 min-w-0">
                     <p
