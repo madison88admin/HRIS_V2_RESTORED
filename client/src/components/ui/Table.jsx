@@ -13,8 +13,8 @@ export default function Table({
   const rowClickable = onRowClick ? 'cursor-pointer hover:bg-gray-50' : 'hover:bg-gray-50';
 
   return (
-    <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
+    <div className="bg-white border border-gray-200 rounded-lg">
+      <div className="overflow-visible">
         <table className="w-full min-w-full">
           <thead className={stickyHeader ? 'sticky top-0 z-10' : ''}>
             <tr>

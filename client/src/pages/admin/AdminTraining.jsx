@@ -512,14 +512,12 @@ export default function AdminTraining() {
       </FiltersBar>
 
       {/* Table */}
-      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <Table
-          columns={columns}
-          data={filteredRecords}
-          isLoading={loading}
-          emptyMessage="No training records found"
-        />
-      </div>
+      <Table
+        columns={columns}
+        data={filteredRecords}
+        isLoading={loading}
+        emptyMessage="No training records found"
+      />
 
       {/* Pagination */}
       {pagination ? (
