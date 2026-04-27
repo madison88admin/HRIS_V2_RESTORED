@@ -1,5 +1,41 @@
+export const deactivateRequirement = async (requirementId) => {
+  if (!mongoose.Types.ObjectId.isValid(requirementId)) {
+    throw createError(400, 'Invalid requirement ID');
+  }
+  const updated = await ComplianceDocument.findByIdAndUpdate(
+    requirementId,
+    { isActive: false },
+    { new: true }
+  );
+  if (!updated) throw createError(404, 'Compliance requirement not found');
+  return updated;
+};
+
+export const reactivateRequirement = async (requirementId) => {
+  if (!mongoose.Types.ObjectId.isValid(requirementId)) {
+    throw createError(400, 'Invalid requirement ID');
+  }
+  const updated = await ComplianceDocument.findByIdAndUpdate(
+    requirementId,
+    { isActive: true },
+    { new: true }
+  );
+  if (!updated) throw createError(404, 'Compliance requirement not found');
+  return updated;
+};
+
+export const deleteRequirement = async (requirementId) => {
+  if (!mongoose.Types.ObjectId.isValid(requirementId)) {
+    throw createError(400, 'Invalid requirement ID');
+  }
+  const deleted = await ComplianceDocument.findByIdAndDelete(requirementId);
+  if (!deleted) throw createError(404, 'Compliance requirement not found');
+  return deleted;
+};
 import mongoose from 'mongoose';
-import { ComplianceDocument, ComplianceSubmission } from './compliance.model.js';
+import ComplianceDocument from './compliance.model.js';
+import ComplianceAssignment from './complianceAssignment.model.js';
+import ComplianceSubmission from './complianceSubmission.model.js';
 import User from '../auth/user.model.js';
 import { sendEmail } from '../../utils/email.js';
 import { createNotification } from '../notifications/notification.service.js';
@@ -17,6 +53,12 @@ const addMonths = (date, months) => {
   return next;
 };
 
+const toValidDate = (value) => {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
 const getEmployeeName = (employee) => {
   const first = employee?.personalInfo?.firstName || employee?.personalInfo?.givenName || '';
   const last = employee?.personalInfo?.lastName || employee?.personalInfo?.surname || '';
@@ -24,268 +66,80 @@ const getEmployeeName = (employee) => {
   return fullName || employee?.email || 'Employee';
 };
 
-const getEligibleEmployees = async (ids = null) => {
-  const query = {
-    role: 'employee',
-    isActive: true,
-    $or: [{ terminatedAt: null }, { terminatedAt: { $exists: false } }],
-  };
-
-  if (Array.isArray(ids) && ids.length > 0) {
-    query._id = { $in: ids };
-  }
-
-  return User.find(query)
-    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
-    .lean();
-};
-
-const resolveRequirementEmployees = async (requirement) => {
-  if (!requirement) return [];
-
-  if (requirement.assignedTo === 'all') {
-    return getEligibleEmployees();
-  }
-
-  if (!Array.isArray(requirement.assignedTo) || requirement.assignedTo.length === 0) {
-    return [];
-  }
-
-  return getEligibleEmployees(requirement.assignedTo);
-};
-
-const sendRequirementAssignedEmails = async (requirement, employees) => {
-  const due = new Date(requirement.dueDate).toLocaleDateString('en-US', {
+const notifyAssignedEmployee = (employee, requirement, assignment) => {
+  const dueLabel = new Date(assignment.dueDate).toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
   });
 
-  await Promise.allSettled(
-    employees.map((employee) =>
-      sendEmail({
-        to: employee.email,
-        subject: `New compliance requirement: ${requirement.title}`,
-        html: `<p>Hello ${getEmployeeName(employee)},</p>
-          <p>A new compliance requirement has been assigned to you:</p>
-          <ul>
-            <li><strong>Title:</strong> ${requirement.title}</li>
-            <li><strong>Due Date:</strong> ${due}</li>
-          </ul>
-          <p>Please upload your document in the employee compliance page.</p>`,
-      })
-    )
-  );
+  sendEmail({
+    to: employee.email,
+    subject: `New compliance requirement: ${requirement.title}`,
+    html: `<p>Hello ${getEmployeeName(employee)},</p>
+      <p>You have a new compliance requirement: <strong>${requirement.title}</strong>.</p>
+      <p><strong>Due Date:</strong> ${dueLabel}</p>
+      <p>Please upload your document in the employee compliance page.</p>`,
+  }).catch((err) => logger.error(`[Compliance] assignment email error: ${err.message}`));
+
+  createNotification(
+    employee._id,
+    'compliance_assigned',
+    'New Compliance Requirement',
+    `You have a new compliance requirement: ${requirement.title}. Due: ${dueLabel}.`,
+    '/employee/compliance',
+    `compliance-assigned-${assignment._id}-${new Date(assignment.dueDate).toISOString().slice(0, 10)}`
+  ).catch((err) => logger.error(`[Compliance] assignment notification error: ${err.message}`));
 };
 
-const sendSubmissionNotificationsToAdmins = async (requirement, employee) => {
-  const admins = await User.find({ role: { $in: ['admin', 'super-admin', 'hr'] } })
-    .select('email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
-    .lean();
-
-  await Promise.allSettled(
-    admins.map((admin) =>
-      sendEmail({
-        to: admin.email,
-        subject: `Compliance submission received: ${requirement.title}`,
-        html: `<p>Hello ${getEmployeeName(admin)},</p>
-          <p>${getEmployeeName(employee)} submitted a compliance document.</p>
-          <ul>
-            <li><strong>Requirement:</strong> ${requirement.title}</li>
-            <li><strong>Employee:</strong> ${getEmployeeName(employee)}</li>
-          </ul>
-          <p>Please review it in the admin compliance page.</p>`,
-      })
-    )
-  );
+const getAssignmentStatus = (assignment, submission) => {
+  if (submission?.status === 'compliant') return 'compliant';
+  if (submission?.status === 'rejected') return 'rejected';
+  if (!submission?.fileUrl) return 'pending';
+  return assignment?.status || 'pending';
 };
 
-const ensurePendingSubmissions = async (requirement, employees) => {
-  if (!employees.length) return;
-
-  const bulk = employees.map((employee) => ({
-    updateOne: {
-      filter: { complianceDocumentId: requirement._id, employeeId: employee._id },
-      update: {
-        $setOnInsert: {
-          complianceDocumentId: requirement._id,
-          employeeId: employee._id,
-          status: 'pending',
-        },
-      },
-      upsert: true,
-    },
-  }));
-
-  await ComplianceSubmission.bulkWrite(bulk, { ordered: false });
+const getAssignmentDetailStatus = (submission) => {
+  if (!submission?.fileUrl) return 'not-submitted';
+  if (submission?.status === 'compliant') return 'compliant';
+  if (submission?.status === 'rejected') return 'rejected';
+  return 'pending';
 };
 
-const maybeCreateNextCycleRequirement = async (requirement) => {
-  if (!requirement?.isRecurring || !requirement.recurrenceMonths) return;
-
-  const employees = await resolveRequirementEmployees(requirement);
-  if (!employees.length) return;
-
-  const employeeIds = employees.map((e) => e._id);
-  const submissions = await ComplianceSubmission.find({
-    complianceDocumentId: requirement._id,
-    employeeId: { $in: employeeIds },
-  })
-    .select('status')
-    .lean();
-
-  const hasIncomplete = submissions.length < employeeIds.length || submissions.some((s) => s.status !== 'compliant');
-  if (hasIncomplete) return;
-
-  const nextDueDate = addMonths(requirement.dueDate, requirement.recurrenceMonths);
-
-  const existing = await ComplianceDocument.findOne({
-    title: requirement.title,
-    createdBy: requirement.createdBy,
-    dueDate: nextDueDate,
-  })
-    .select('_id')
-    .lean();
-
-  if (existing) return;
-
-  const nextCycle = await ComplianceDocument.create({
-    title: requirement.title,
-    description: requirement.description,
-    isRecurring: requirement.isRecurring,
-    recurrenceMonths: requirement.recurrenceMonths,
-    dueDate: nextDueDate,
-    assignedTo: requirement.assignedTo,
-    createdBy: requirement.createdBy,
+const sendReminderToAssignment = async (assignment, requirement, employee) => {
+  const dueLabel = new Date(assignment.dueDate).toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
   });
 
-  await ensurePendingSubmissions(nextCycle, employees);
-
-  await Promise.allSettled(
-    employees.map((employee) =>
-      sendEmail({
-        to: employee.email,
-        subject: `New compliance cycle: ${nextCycle.title}`,
-        html: `<p>Hello ${getEmployeeName(employee)},</p>
-          <p>A new cycle for <strong>${nextCycle.title}</strong> has been created.</p>
-          <p><strong>Due Date:</strong> ${new Date(nextCycle.dueDate).toLocaleDateString('en-US')}</p>
-          <p>Please upload your document in the employee compliance page.</p>`,
-      })
-    )
-  );
-
-  User.find({ _id: { $in: employees.map((e) => e._id) } })
-    .select('_id')
-    .lean()
-    .then((emps) =>
-      Promise.allSettled(
-        emps.map((emp) =>
-          createNotification(
-            emp._id,
-            'compliance_next_cycle',
-            'New Compliance Cycle',
-            `A new cycle for ${nextCycle.title} has been created`,
-            '/employee/compliance',
-            `compliance-next-cycle-${nextCycle._id}-${emp._id}`
-          )
-        )
-      )
-    )
-    .catch((err) => logger.error(`[Compliance] next cycle notification error: ${err.message}`));
-};
-
-const sendDueSoonReminders = async (requirements) => {
-  if (!requirements.length) return;
-
-  const now = new Date();
-  const sevenDays = new Date();
-  sevenDays.setDate(sevenDays.getDate() + 7);
-
-  const dueSoon = requirements.filter((requirement) => {
-    const dueDate = new Date(requirement.dueDate);
-    return dueDate >= now && dueDate <= sevenDays;
+  await sendEmail({
+    to: employee.email,
+    subject: `Reminder: ${requirement.title} is due on ${dueLabel}`,
+    html: `<p>Hello ${getEmployeeName(employee)},</p>
+      <p>Reminder: <strong>${requirement.title}</strong> is due on <strong>${dueLabel}</strong>.</p>
+      <p>Please submit your document in the employee compliance page.</p>`,
   });
 
-  for (const requirement of dueSoon) {
-    const employees = await resolveRequirementEmployees(requirement);
-    if (!employees.length) continue;
-
-    const submissions = await ComplianceSubmission.find({
-      complianceDocumentId: requirement._id,
-      employeeId: { $in: employees.map((e) => e._id) },
-    })
-      .select('employeeId status')
-      .lean();
-
-    const byEmployee = new Map(submissions.map((submission) => [String(submission.employeeId), submission]));
-
-    const remindTargets = employees.filter((employee) => {
-      const submission = byEmployee.get(String(employee._id));
-      return !submission || submission.status !== 'compliant';
-    });
-
-    await Promise.allSettled(
-      remindTargets.map((employee) =>
-        sendEmail({
-          to: employee.email,
-          subject: `Reminder: ${requirement.title} is due soon`,
-          html: `<p>Hello ${getEmployeeName(employee)},</p>
-            <p>This is a reminder that <strong>${requirement.title}</strong> is due on <strong>${new Date(requirement.dueDate).toLocaleDateString('en-US')}</strong>.</p>
-            <p>Please upload your document in the employee compliance page.</p>`,
-        })
-      )
-    );
-
-    User.find({ _id: { $in: remindTargets.map((e) => e._id) } })
-      .select('_id')
-      .lean()
-      .then((emps) =>
-        Promise.allSettled(
-          emps.map((emp) =>
-            createNotification(
-              emp._id,
-              'compliance_reminder',
-              'Compliance Due Soon',
-              `Reminder: ${requirement.title} is due on ${new Date(requirement.dueDate).toLocaleDateString('en-US')}`,
-              '/employee/compliance',
-              `compliance-reminder-${requirement._id}-${emp._id}`
-            )
-          )
-        )
-      )
-      .catch((err) => logger.error(`[Compliance] reminder notification error: ${err.message}`));
-  }
-};
-
-const runComplianceAutomation = async () => {
-  const requirements = await ComplianceDocument.find({}).select('_id').lean();
-  if (!requirements.length) return;
-
-  const fullRequirements = await ComplianceDocument.find({ _id: { $in: requirements.map((r) => r._id) } }).lean();
-
-  await sendDueSoonReminders(fullRequirements);
-  await Promise.allSettled(fullRequirements.map((requirement) => maybeCreateNextCycleRequirement(requirement)));
+  await createNotification(
+    employee._id,
+    'compliance_reminder',
+    'Compliance Reminder',
+    `Reminder: ${requirement.title} is due on ${dueLabel}. Please submit your document.`,
+    '/employee/compliance',
+    `compliance-assignment-reminder-${assignment._id}-${new Date().toISOString().slice(0, 10)}`
+  );
 };
 
 export const createRequirement = async (payload, user) => {
   const title = String(payload.title || '').trim();
   const description = String(payload.description || '').trim();
-  const dueDate = payload.dueDate ? new Date(payload.dueDate) : null;
   const isRecurring = Boolean(payload.isRecurring);
   const recurrenceMonths = Number(payload.recurrenceMonths || 0);
 
   if (!title) throw createError(400, 'Title is required');
-  if (!dueDate || Number.isNaN(dueDate.getTime())) throw createError(400, 'Valid due date is required');
   if (isRecurring && recurrenceMonths <= 0) {
     throw createError(400, 'Recurring requirements must have recurrence months greater than 0');
-  }
-
-  let assignedTo = 'all';
-  if (Array.isArray(payload.assignedTo) && payload.assignedTo.length > 0) {
-    const ids = payload.assignedTo
-      .filter((id) => mongoose.Types.ObjectId.isValid(id))
-      .map((id) => new mongoose.Types.ObjectId(id));
-    assignedTo = ids.length ? ids : 'all';
   }
 
   const requirement = await ComplianceDocument.create({
@@ -293,145 +147,270 @@ export const createRequirement = async (payload, user) => {
     description,
     isRecurring,
     recurrenceMonths,
-    dueDate,
-    assignedTo,
     createdBy: user.id,
   });
-
-  const employees = await resolveRequirementEmployees(requirement);
-  await ensurePendingSubmissions(requirement, employees);
-
-  sendRequirementAssignedEmails(requirement, employees)
-    .catch((err) => logger.error(`[Compliance] requirement assignment notification/email error: ${err.message}`));
-
-  User.find({ _id: { $in: employees.map((e) => e._id) } })
-    .select('_id')
-    .lean()
-    .then((emps) =>
-      Promise.allSettled(
-        emps.map((emp) =>
-          createNotification(
-            emp._id,
-            'compliance_assigned',
-            'New Compliance Requirement',
-            `You have been assigned: ${requirement.title}`,
-            '/employee/compliance',
-            `compliance-assigned-${requirement._id}-${emp._id}`
-          )
-        )
-      )
-    )
-    .catch((err) => logger.error(`[Compliance] assignment notification error: ${err.message}`));
 
   return requirement;
 };
 
-export const getAllRequirements = async () => {
-  runComplianceAutomation().catch((err) => logger.error(`[Compliance] automation error: ${err.message}`));
+export const updateRequirement = async (requirementId, payload) => {
+  if (!mongoose.Types.ObjectId.isValid(requirementId)) {
+    throw createError(400, 'Invalid requirement ID');
+  }
 
-  const requirements = await ComplianceDocument.find({})
-    .populate('createdBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
-    .sort({ dueDate: 1, createdAt: -1 })
-    .lean();
+  const title = String(payload.title || '').trim();
+  const description = String(payload.description || '').trim();
+  const isRecurring = Boolean(payload.isRecurring);
+  const recurrenceMonths = Number(payload.recurrenceMonths || 0);
 
-  if (!requirements.length) return [];
+  if (!title) throw createError(400, 'Title is required');
+  if (isRecurring && recurrenceMonths <= 0) {
+    throw createError(400, 'Recurring requirements must have recurrence months greater than 0');
+  }
 
-  const submissions = await ComplianceSubmission.find({
-    complianceDocumentId: { $in: requirements.map((r) => r._id) },
-  })
-    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
-    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
-    .lean();
+  const updated = await ComplianceDocument.findByIdAndUpdate(
+    requirementId,
+    {
+      title,
+      description,
+      isRecurring,
+      recurrenceMonths,
+    },
+    { new: true, runValidators: true }
+  );
 
-  const byRequirement = new Map();
-  submissions.forEach((submission) => {
-    const key = String(submission.complianceDocumentId);
-    if (!byRequirement.has(key)) byRequirement.set(key, []);
-    byRequirement.get(key).push(submission);
-  });
-
-  return Promise.all(requirements.map(async (requirement) => {
-    const requirementEmployees = await resolveRequirementEmployees(requirement);
-    const requirementSubmissions = byRequirement.get(String(requirement._id)) || [];
-    const compliant = requirementSubmissions.filter((submission) => submission.status === 'compliant').length;
-    const rejected = requirementSubmissions.filter((submission) => submission.status === 'rejected').length;
-    const pending = Math.max(requirementEmployees.length - compliant - rejected, 0);
-
-    return {
-      ...requirement,
-      counts: {
-        compliant,
-        pending,
-        rejected,
-        total: requirementEmployees.length,
-      },
-    };
-  }));
+  if (!updated) throw createError(404, 'Compliance requirement not found');
+  return updated;
 };
 
-export const getRequirementSubmissions = async (requirementId) => {
+export const assignRequirement = async (requirementId, payload, user) => {
+  if (!mongoose.Types.ObjectId.isValid(requirementId)) {
+    throw createError(400, 'Invalid requirement ID');
+  }
+
   const requirement = await ComplianceDocument.findById(requirementId).lean();
   if (!requirement) throw createError(404, 'Compliance requirement not found');
 
-  const employees = await resolveRequirementEmployees(requirement);
-  const submissions = await ComplianceSubmission.find({ complianceDocumentId: requirement._id })
-    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
-    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+  const employeesPayload = Array.isArray(payload.employees) ? payload.employees : [];
+  if (employeesPayload.length === 0) {
+    throw createError(400, 'At least one employee assignment is required');
+  }
+
+  const defaultDueDate = toValidDate(payload.defaultDueDate);
+  const employeeIds = employeesPayload
+    .map((item) => item?.employeeId)
+    .filter((id) => mongoose.Types.ObjectId.isValid(id));
+
+  if (employeeIds.length === 0) {
+    throw createError(400, 'Valid employeeId values are required');
+  }
+
+  const employees = await User.find({
+    _id: { $in: employeeIds },
+    role: 'employee',
+    isActive: true,
+  })
+    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
     .lean();
 
-  const byEmployee = new Map(submissions.map((submission) => [String(submission.employeeId?._id || submission.employeeId), submission]));
+  if (employees.length === 0) {
+    throw createError(404, 'No active employees found for assignment');
+  }
 
-  return employees.map((employee) => {
-    const submission = byEmployee.get(String(employee._id));
-    if (!submission) {
-      return {
-        _id: `virtual-${requirement._id}-${employee._id}`,
-        complianceDocumentId: requirement._id,
-        employeeId: employee,
-        status: 'pending',
-        fileUrl: '',
-        submittedAt: null,
-        reviewedAt: null,
-        reviewedBy: null,
-        rejectionReason: '',
-      };
+  const employeeById = new Map(employees.map((employee) => [String(employee._id), employee]));
+  const operations = [];
+
+  for (const item of employeesPayload) {
+    const employeeId = String(item?.employeeId || '');
+    if (!employeeById.has(employeeId)) continue;
+
+    const overrideDueDate = toValidDate(item?.dueDate);
+    const dueDate = overrideDueDate || defaultDueDate;
+
+    if (!dueDate) {
+      throw createError(400, 'Each assignment needs a dueDate or a valid defaultDueDate');
     }
 
-    return submission;
+    operations.push({
+      updateOne: {
+        filter: {
+          complianceDocumentId: requirement._id,
+          employeeId,
+        },
+        update: {
+          $set: {
+            dueDate,
+          },
+          $setOnInsert: {
+            complianceDocumentId: requirement._id,
+            employeeId,
+            status: 'pending',
+            createdBy: user.id,
+          },
+        },
+        upsert: true,
+      },
+    });
+  }
+
+  if (operations.length === 0) {
+    throw createError(400, 'No valid employees to assign');
+  }
+
+  await ComplianceAssignment.bulkWrite(operations, { ordered: false });
+
+  const assignedEmployeeIds = operations.map((op) => String(op.updateOne.filter.employeeId));
+  const assignments = await ComplianceAssignment.find({
+    complianceDocumentId: requirement._id,
+    employeeId: { $in: assignedEmployeeIds },
+  }).lean();
+
+  assignments.forEach((assignment) => {
+    const employee = employeeById.get(String(assignment.employeeId));
+    if (!employee?.email) return;
+    notifyAssignedEmployee(employee, requirement, assignment);
+  });
+
+  return assignments;
+};
+
+export const getAllRequirements = async (showInactive = false) => {
+  const filter = showInactive ? {} : { isActive: { $ne: false } };
+  return ComplianceDocument.find(filter)
+    .populate('createdBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .sort({ createdAt: -1 })
+    .lean();
+};
+
+export const getAllAssignments = async () => {
+  const assignments = await ComplianceAssignment.find({})
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .populate('complianceDocumentId', 'title description isRecurring recurrenceMonths')
+    .populate('createdBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  if (!assignments.length) return [];
+
+  const assignmentIds = assignments.map((assignment) => assignment._id);
+  const submissions = await ComplianceSubmission.find({
+    complianceAssignmentId: { $in: assignmentIds },
+  })
+    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+    .sort({ submittedAt: -1, updatedAt: -1 })
+    .lean();
+
+  const latestByAssignment = new Map();
+  submissions.forEach((submission) => {
+    const key = String(submission.complianceAssignmentId);
+    if (!latestByAssignment.has(key)) {
+      latestByAssignment.set(key, submission);
+    }
+  });
+
+  return assignments.map((assignment) => {
+    const latestSubmission = latestByAssignment.get(String(assignment._id)) || null;
+    return {
+      ...assignment,
+      status: getAssignmentStatus(assignment, latestSubmission),
+      latestSubmission,
+    };
   });
 };
 
-export const getEmployeeCompliance = async (employeeId) => {
-  runComplianceAutomation().catch((err) => logger.error(`[Compliance] automation error: ${err.message}`));
+export const getRequirementAssignments = async (requirementId) => {
+  if (!mongoose.Types.ObjectId.isValid(requirementId)) {
+    throw createError(400, 'Invalid requirement ID');
+  }
 
-  const allOrAssigned = await ComplianceDocument.find({
-    $or: [
-      { assignedTo: 'all' },
-      { assignedTo: new mongoose.Types.ObjectId(employeeId) },
-    ],
-  })
+  const requirement = await ComplianceDocument.findById(requirementId)
+    .select('title description isRecurring recurrenceMonths')
+    .lean();
+
+  if (!requirement) throw createError(404, 'Compliance requirement not found');
+
+  const assignments = await ComplianceAssignment.find({ complianceDocumentId: requirementId })
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
     .sort({ dueDate: 1, createdAt: -1 })
     .lean();
 
-  if (!allOrAssigned.length) return [];
+  if (!assignments.length) return [];
 
+  const assignmentIds = assignments.map((assignment) => assignment._id);
   const submissions = await ComplianceSubmission.find({
-    employeeId,
-    complianceDocumentId: { $in: allOrAssigned.map((doc) => doc._id) },
+    complianceAssignmentId: { $in: assignmentIds },
+  })
+    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+    .sort({ submittedAt: -1, updatedAt: -1 })
+    .lean();
+
+  const latestByAssignment = new Map();
+  submissions.forEach((submission) => {
+    const key = String(submission.complianceAssignmentId);
+    if (!latestByAssignment.has(key)) {
+      latestByAssignment.set(key, submission);
+    }
+  });
+
+  return assignments.map((assignment) => {
+    const latestSubmission = latestByAssignment.get(String(assignment._id)) || null;
+    return {
+      ...assignment,
+      requirement,
+      status: getAssignmentDetailStatus(latestSubmission),
+      latestSubmission: latestSubmission
+        ? {
+            _id: latestSubmission._id,
+            fileUrl: latestSubmission.fileUrl || '',
+            submittedAt: latestSubmission.submittedAt || null,
+            rejectionReason: latestSubmission.rejectionReason || '',
+            reviewedBy: latestSubmission.reviewedBy || null,
+            reviewedAt: latestSubmission.reviewedAt || null,
+          }
+        : null,
+    };
+  });
+};
+
+export const getRecentSubmissions = async () => {
+  return ComplianceSubmission.find({})
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+    .populate('complianceDocumentId', 'title description isRecurring recurrenceMonths')
+    .populate('complianceAssignmentId', 'dueDate status')
+    .sort({ submittedAt: -1, createdAt: -1 })
+    .lean();
+};
+
+export const getEmployeeCompliance = async (employeeId) => {
+  const assignments = await ComplianceAssignment.find({ employeeId })
+    .populate('complianceDocumentId', 'title description isRecurring recurrenceMonths')
+    .sort({ dueDate: 1, createdAt: -1 })
+    .lean();
+
+  if (!assignments.length) return [];
+
+  const assignmentIds = assignments.map((assignment) => assignment._id);
+  const submissions = await ComplianceSubmission.find({
+    complianceAssignmentId: { $in: assignmentIds },
   }).lean();
 
-  const byRequirement = new Map(submissions.map((submission) => [String(submission.complianceDocumentId), submission]));
+  const submissionByAssignment = new Map(
+    submissions.map((submission) => [String(submission.complianceAssignmentId), submission])
+  );
 
-  return allOrAssigned.map((requirement) => {
-    const submission = byRequirement.get(String(requirement._id));
+  return assignments.map((assignment) => {
+    const requirement = assignment.complianceDocumentId;
+    const submission = submissionByAssignment.get(String(assignment._id));
 
     return {
-      complianceDocumentId: requirement._id,
-      title: requirement.title,
-      description: requirement.description,
-      dueDate: requirement.dueDate,
-      isRecurring: requirement.isRecurring,
-      recurrenceMonths: requirement.recurrenceMonths,
+      complianceDocumentId: requirement?._id,
+      complianceAssignmentId: assignment._id,
+      title: requirement?.title || 'Compliance Requirement',
+      description: requirement?.description || '',
+      dueDate: assignment.dueDate,
+      isRecurring: Boolean(requirement?.isRecurring),
+      recurrenceMonths: Number(requirement?.recurrenceMonths || 0),
       submission: submission || {
         status: 'pending',
         fileUrl: '',
@@ -445,14 +424,19 @@ export const getEmployeeCompliance = async (employeeId) => {
 };
 
 export const submitDocument = async (documentId, employeeId, payload) => {
+  if (!mongoose.Types.ObjectId.isValid(documentId)) {
+    throw createError(400, 'Invalid requirement ID');
+  }
+
   const requirement = await ComplianceDocument.findById(documentId).lean();
   if (!requirement) throw createError(404, 'Compliance requirement not found');
 
-  const isAssignedToAll = requirement.assignedTo === 'all';
-  const isDirectlyAssigned = Array.isArray(requirement.assignedTo)
-    && requirement.assignedTo.some((id) => String(id) === String(employeeId));
+  const assignment = await ComplianceAssignment.findOne({
+    complianceDocumentId: requirement._id,
+    employeeId,
+  }).lean();
 
-  if (!isAssignedToAll && !isDirectlyAssigned) {
+  if (!assignment) {
     throw createError(403, 'You are not assigned to this compliance requirement');
   }
 
@@ -460,34 +444,52 @@ export const submitDocument = async (documentId, employeeId, payload) => {
   if (!fileUrl) throw createError(400, 'fileUrl is required');
 
   const submission = await ComplianceSubmission.findOneAndUpdate(
-    { complianceDocumentId: requirement._id, employeeId },
+    { complianceAssignmentId: assignment._id },
     {
       $set: {
+        complianceDocumentId: requirement._id,
+        employeeId,
         fileUrl,
         status: 'pending',
         rejectionReason: '',
         submittedAt: new Date(),
       },
       $setOnInsert: {
-        complianceDocumentId: requirement._id,
-        employeeId,
+        complianceAssignmentId: assignment._id,
       },
     },
     { upsert: true, new: true, runValidators: true }
   ).lean();
 
+  await ComplianceAssignment.findByIdAndUpdate(assignment._id, {
+    $set: { status: 'pending' },
+  });
+
   const employee = await User.findById(employeeId)
     .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
     .lean();
 
-  sendSubmissionNotificationsToAdmins(requirement, employee)
-    .catch((err) => logger.error(`[Compliance] submission admin notification error: ${err.message}`));
-
   User.find({ role: { $in: ['admin', 'super-admin', 'hr'] } })
-    .select('_id')
+    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
     .lean()
-    .then((admins) =>
+    .then((admins) => {
       Promise.allSettled(
+        admins.map((admin) =>
+          sendEmail({
+            to: admin.email,
+            subject: `Compliance submission received: ${requirement.title}`,
+            html: `<p>Hello ${getEmployeeName(admin)},</p>
+              <p>${getEmployeeName(employee)} submitted a compliance document.</p>
+              <ul>
+                <li><strong>Requirement:</strong> ${requirement.title}</li>
+                <li><strong>Employee:</strong> ${getEmployeeName(employee)}</li>
+              </ul>
+              <p>Please review it in the admin compliance page.</p>`,
+          })
+        )
+      ).catch((err) => logger.error(`[Compliance] submission admin email error: ${err.message}`));
+
+      return Promise.allSettled(
         admins.map((admin) =>
           createNotification(
             admin._id,
@@ -495,12 +497,12 @@ export const submitDocument = async (documentId, employeeId, payload) => {
             'Compliance Submission Received',
             `${getEmployeeName(employee)} submitted a document for ${requirement.title}`,
             '/admin/compliance',
-            `compliance-submission-${requirement._id}-${employee._id}`
+            `compliance-submission-${submission._id}-${admin._id}`
           )
         )
-      )
-    )
-    .catch((err) => logger.error(`[Compliance] submission notification error: ${err.message}`));
+      );
+    })
+    .catch((err) => logger.error(`[Compliance] submission admin notification error: ${err.message}`));
 
   return submission;
 };
@@ -519,19 +521,25 @@ export const reviewSubmission = async (submissionId, payload, reviewer) => {
   const submission = await ComplianceSubmission.findById(submissionId);
   if (!submission) throw createError(404, 'Compliance submission not found');
 
+  const requirement = await ComplianceDocument.findById(submission.complianceDocumentId).lean();
+  if (!requirement) throw createError(404, 'Compliance requirement not found');
+
+  const assignment = await ComplianceAssignment.findById(submission.complianceAssignmentId);
+  if (!assignment) throw createError(404, 'Compliance assignment not found');
+
   submission.status = status;
   submission.reviewedAt = new Date();
   submission.reviewedBy = reviewer.id;
   submission.rejectionReason = status === 'rejected' ? rejectionReason : '';
 
-  const requirement = await ComplianceDocument.findById(submission.complianceDocumentId).lean();
-  if (!requirement) throw createError(404, 'Compliance requirement not found');
-
   if (status === 'compliant' && requirement.isRecurring && requirement.recurrenceMonths > 0) {
-    submission.nextDueDate = addMonths(requirement.dueDate, requirement.recurrenceMonths);
+    submission.nextDueDate = addMonths(assignment.dueDate, requirement.recurrenceMonths);
   }
 
   await submission.save();
+
+  assignment.status = status;
+  await assignment.save();
 
   const notificationTitle = status === 'compliant' ? 'Compliance Approved' : 'Compliance Rejected';
   const notificationMessage = status === 'compliant'
@@ -544,13 +552,86 @@ export const reviewSubmission = async (submissionId, payload, reviewer) => {
     notificationTitle,
     notificationMessage,
     '/employee/compliance',
-    `compliance-review-${submission._id}`
+    `compliance-review-${submission._id}-${status}`
   ).catch((err) => logger.error(`[Compliance] review notification error: ${err.message}`));
 
-  if (status === 'compliant' && requirement.isRecurring && requirement.recurrenceMonths > 0) {
-    maybeCreateNextCycleRequirement(requirement)
-      .catch((err) => logger.error(`[Compliance] recurring cycle creation error: ${err.message}`));
+  return submission.toObject();
+};
+
+export const remindAssignment = async (assignmentId) => {
+  if (!mongoose.Types.ObjectId.isValid(assignmentId)) {
+    throw createError(400, 'Invalid assignment ID');
   }
 
-  return submission.toObject();
+  const assignment = await ComplianceAssignment.findById(assignmentId)
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .populate('complianceDocumentId', 'title')
+    .lean();
+
+  if (!assignment) throw createError(404, 'Compliance assignment not found');
+
+  const latestSubmission = await ComplianceSubmission.findOne({ complianceAssignmentId: assignment._id })
+    .sort({ submittedAt: -1, updatedAt: -1 })
+    .lean();
+
+  const status = getAssignmentDetailStatus(latestSubmission);
+  if (status === 'compliant') {
+    throw createError(400, 'Cannot send reminder for compliant assignment');
+  }
+
+  await sendReminderToAssignment(assignment, assignment.complianceDocumentId, assignment.employeeId);
+
+  return {
+    sent: true,
+    assignmentId: assignment._id,
+    employeeId: assignment.employeeId?._id,
+  };
+};
+
+export const remindAllForRequirement = async (requirementId) => {
+  if (!mongoose.Types.ObjectId.isValid(requirementId)) {
+    throw createError(400, 'Invalid requirement ID');
+  }
+
+  const requirement = await ComplianceDocument.findById(requirementId)
+    .select('title')
+    .lean();
+
+  if (!requirement) throw createError(404, 'Compliance requirement not found');
+
+  const assignments = await ComplianceAssignment.find({ complianceDocumentId: requirementId })
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .lean();
+
+  if (!assignments.length) {
+    return { sent: 0 };
+  }
+
+  const assignmentIds = assignments.map((assignment) => assignment._id);
+  const submissions = await ComplianceSubmission.find({
+    complianceAssignmentId: { $in: assignmentIds },
+  })
+    .sort({ submittedAt: -1, updatedAt: -1 })
+    .lean();
+
+  const latestByAssignment = new Map();
+  submissions.forEach((submission) => {
+    const key = String(submission.complianceAssignmentId);
+    if (!latestByAssignment.has(key)) {
+      latestByAssignment.set(key, submission);
+    }
+  });
+
+  const targets = assignments.filter((assignment) => {
+    const latestSubmission = latestByAssignment.get(String(assignment._id));
+    return getAssignmentDetailStatus(latestSubmission) !== 'compliant';
+  });
+
+  await Promise.allSettled(
+    targets.map((assignment) =>
+      sendReminderToAssignment(assignment, requirement, assignment.employeeId)
+    )
+  );
+
+  return { sent: targets.length };
 };
