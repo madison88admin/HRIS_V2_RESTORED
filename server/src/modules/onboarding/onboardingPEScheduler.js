@@ -11,6 +11,12 @@ const PE_THRESHOLDS = [
   { monthsAfterHire: 5, peType: '5th-month' },
 ];
 
+const getRequiredPreviousEvaluationType = (peType) => {
+  if (peType === '3rd-month') return '1st-month';
+  if (peType === '5th-month') return '3rd-month';
+  return null;
+};
+
 const SURVEY_REMINDER_STEPS = [
   { key: 'survey-week-1', dueInDays: 7 },
   { key: 'survey-30-day', dueInDays: 30 },
@@ -37,21 +43,9 @@ const toValidDate = (value) => {
 };
 
 const resolveEmploymentStartDate = (employee) => {
-  const candidates = [
-    employee?.dateOfEmployment,
-    employee?.hireDate,
-    employee?.employmentInfo?.dateOfEmployment,
-    employee?.employmentInfo?.hireDate,
-    employee?.employmentInfo?.dateHired,
-    employee?.employmentInfo?.startDate,
-    employee?.createdAt,
-  ];
-
-  for (const candidate of candidates) {
-    const parsed = toValidDate(candidate);
-    if (parsed) return parsed;
-  }
-
+  const canonical = employee?.employmentInfo?.hireDate ?? employee?.createdAt;
+  const parsed = toValidDate(canonical);
+  if (parsed) return parsed;
   return null;
 };
 
@@ -111,7 +105,7 @@ const checkOnboardingSurveyReminders = async () => {
     logger.info('Running onboarding survey reminder check...');
 
     const employees = await User.find({ role: 'employee', isActive: true })
-      .select('onboardingChecklist dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt')
+      .select('onboardingChecklist employmentInfo.hireDate createdAt')
       .lean();
 
     const now = new Date();
@@ -164,7 +158,7 @@ const scheduledOnboardingPEs = async () => {
     const now = new Date();
 
     const employees = await User.find({ employmentStatus: 'probationary' })
-      .select('_id dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt classification personalInfo')
+      .select('_id employmentInfo.hireDate createdAt classification personalInfo')
       .lean();
 
     let counted = 0;
@@ -172,11 +166,49 @@ const scheduledOnboardingPEs = async () => {
       const startDate = resolveEmploymentStartDate(emp);
       if (!startDate) continue;
 
+      const existingEvaluations = await PerformanceEvaluation.find({
+        employeeId: emp._id,
+      })
+        .select('evaluationType status disposition createdAt')
+        .sort({ createdAt: -1 })
+        .lean();
+
+      const latestByType = new Map();
+      for (const evaluation of existingEvaluations) {
+        if (!latestByType.has(evaluation.evaluationType)) {
+          latestByType.set(evaluation.evaluationType, evaluation);
+        }
+      }
+
       for (const threshold of PE_THRESHOLDS) {
         const dueDate = new Date(startDate);
         dueDate.setMonth(dueDate.getMonth() + threshold.monthsAfterHire);
 
         if (now >= dueDate) {
+          const requiredPreviousType =
+            getRequiredPreviousEvaluationType(threshold.peType);
+
+          if (requiredPreviousType) {
+            const previousEvaluation = latestByType.get(requiredPreviousType);
+            if (!previousEvaluation || previousEvaluation.status !== 'acknowledged') {
+              logger.info(
+                `Skipping ${threshold.peType} PE for ${emp._id}: ${requiredPreviousType} is not acknowledged yet`
+              );
+              continue;
+            }
+          }
+
+          const hasBlockingEvaluation = existingEvaluations.some((evaluation) =>
+            ['self-rating', 'supervisor-rating', 'under-review', 'completed'].includes(evaluation.status)
+          );
+
+          if (hasBlockingEvaluation) {
+            logger.info(
+              `Skipping ${threshold.peType} PE for ${emp._id}: active PE is still in progress`
+            );
+            continue;
+          }
+
           try {
             const periodFrom = new Date(startDate);
             periodFrom.setMonth(periodFrom.getMonth() + threshold.monthsAfterHire - 1);

@@ -64,7 +64,7 @@ const preEmploymentSchema = new mongoose.Schema(
     },
     overallStatus: {
       type: String,
-      enum: ['not-started', 'in-progress', 'submitted', 'approved', 'rejected'],
+      enum: ['not-started', 'in-progress', 'submitted', 'under-review', 'approved', 'rejected'],
       default: 'not-started',
     },
     items: {

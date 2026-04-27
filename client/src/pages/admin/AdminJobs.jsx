@@ -423,7 +423,7 @@ export default function Jobs() {
   ];
 
   return (
-    <div className="w-full px-6 sm:px-8 py-6 flex flex-col space-y-6">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       {/* PAGE HEADER */}
       <PageHeader
         title="Job Postings"

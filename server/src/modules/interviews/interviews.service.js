@@ -165,6 +165,9 @@ export const createInterview = async ({
 
         const subject = 'Your Interview Has Been Scheduled';
         const timezoneDisplay = timezone || DEFAULT_TIMEZONE;
+        const defaultTeamsNote = interview.meetingLink
+          ? '<p><strong>Note:</strong> Please use Microsoft Teams and create an account to attend the interview.</p>'
+          : '';
         const html = `
           <h2>${subject}</h2>
           <p>Hi ${receiverName || 'Candidate'},</p>
@@ -174,7 +177,7 @@ export const createInterview = async ({
             <li><strong>Time:</strong> ${formattedTime} (${timezoneDisplay})</li>
           </ul>
           ${interview.meetingLink ? `<p><strong>Meeting Link:</strong> <a href="${interview.meetingLink}">${interview.meetingLink}</a></p>` : ''}
-          ${interview.notes ? `<p><strong>Notes:</strong> ${interview.notes}</p>` : ''}
+          ${interview.notes ? `<p><strong>Notes:</strong> ${interview.notes}</p>` : defaultTeamsNote}
           <p>Please confirm your attendance and prepare accordingly.</p>
           <p>Contact HR if you have any questions.</p>
         `;
@@ -251,7 +254,7 @@ export const updateInterviewStatus = async (interviewId, status) => {
   }
 };
 
-export const scheduleInterview = async (interviewId, { scheduledAt, timezone, meetingLink }) => {
+export const scheduleInterview = async (interviewId, { scheduledAt, timezone, meetingLink, notes }) => {
   try {
     if (!scheduledAt) {
       throw createError(400, 'scheduledAt is required');
@@ -268,6 +271,7 @@ export const scheduleInterview = async (interviewId, { scheduledAt, timezone, me
         scheduledAt: parsedDate,
         timezone: timezone || DEFAULT_TIMEZONE,
         meetingLink: meetingLink || null,
+        notes: notes || null,
         status: 'scheduled',
       },
       { new: true, runValidators: true }
@@ -305,6 +309,9 @@ export const scheduleInterview = async (interviewId, { scheduledAt, timezone, me
 
         const subject = 'Your Interview Has Been Scheduled';
         const timezoneDisplay = updated.timezone || DEFAULT_TIMEZONE;
+        const defaultTeamsNote = updated.meetingLink
+          ? '<p><strong>Note:</strong> Please use Microsoft Teams to attend the interview.</p>'
+          : '';
         const html = `
           <h2>${subject}</h2>
           <p>Hi ${updated.receiverName || 'Candidate'},</p>
@@ -314,7 +321,7 @@ export const scheduleInterview = async (interviewId, { scheduledAt, timezone, me
             <li><strong>Time:</strong> ${formattedTime} (${timezoneDisplay})</li>
           </ul>
           ${updated.meetingLink ? `<p><strong>Meeting Link:</strong> <a href="${updated.meetingLink}">${updated.meetingLink}</a></p>` : ''}
-          ${updated.notes ? `<p><strong>Notes:</strong> ${updated.notes}</p>` : ''}
+          ${updated.notes ? `<p><strong>Notes:</strong> ${updated.notes}</p>` : defaultTeamsNote}
           <p>Please confirm your attendance and prepare accordingly.</p>
           <p>Contact HR if you have any questions.</p>
         `;

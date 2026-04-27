@@ -140,7 +140,7 @@ export default function AdminSettings() {
       <PageHeader title="Settings" subtitle="Manage application settings" />
 
       {/* Form Container */}
-      <div className="bg-white rounded-lg border border-gray-200 p-6 mt-6 max-w-2xl">
+      <div className="bg-white rounded-lg border border-gray-200 p-6 mt-6 w-full">
         <div className="space-y-6">
           {/* Site Name */}
           <div>
@@ -247,7 +247,7 @@ export default function AdminSettings() {
         </div>
       </div>
 
-      <div className="bg-white rounded-lg border border-gray-200 p-6 mt-6 max-w-2xl">
+      <div className="bg-white rounded-lg border border-gray-200 p-6 mt-6 w-full">
         <h2 className="text-[14px] font-semibold text-brand-primary mb-4">Change Password</h2>
 
         <div className="space-y-4">

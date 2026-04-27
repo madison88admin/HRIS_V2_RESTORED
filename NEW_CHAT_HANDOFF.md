@@ -1,22 +1,29 @@
 # New Chat Handoff
 
 **Project:** Madison 88 HRIS/ATS
-**Last Updated:** April 17, 2026 (Apr 13-16 Implementations + Auth Fixes)
+**Last Updated:** April 23, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 23 Split Architecture)
+**Architecture:** Monolith currently production-ready. Split roadmap active (P1-P4 microservices). See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`.
 
 ---
 
 ## Current System State
 
-The system is production-ready. All core HRIS modules are implemented (frontend + backend). The codebase has been audited against actual source files.
+**Monolith Status:** ✅ Production-ready. All core HRIS modules implemented (frontend + backend).
 
-**Authority rule:** Current repo files and docs override older pasted AI notes when they conflict.
+**Split Architecture Status:** 📋 In planning/design phase.
+- ✅ Frontend Reality Check: Single React SPA with all pages/routes already built
+- ✅ Final Decision Lock: `requests`→P1, `announcements`→deferred, `hireSaga`→P4
+- ✅ Module ownership validated
+- 📋 P1-P4 repo scaffolding next
+
+**Authority rule:** Current repo files and docs override older pasted AI notes when they conflict. See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for split implementation details.
 
 ---
 
-## Stack
+## Current Stack (Monolith)
 
 | Layer | Technology |
-|-------|-----------|
+|-------|----------|
 | Frontend | React 18, Vite, Tailwind CSS, React Router |
 | Backend | Node.js, Express, MongoDB, Mongoose |
 | Storage | Supabase Storage (file uploads) |
@@ -24,9 +31,43 @@ The system is production-ready. All core HRIS modules are implemented (frontend 
 | Email | Brevo (non-blocking, fire-and-forget) |
 | Tests | Vitest + Supertest (22 files, 140 tests) |
 
+## Target Stack (P1-P4 Split)
+
+| Component | Technology | Repo |
+|-----------|-----------|------|
+| Frontend (unchanged) | React 18, Vite, Tailwind CSS, React Router | `hris-client` |
+| Gateway/BFF | Node.js, Express (routing + auth) | `hris-gateway` |
+| P1 Core | Node.js, Express, MongoDB, JWT authority | `hris-core` |
+| P2 Performance | Node.js, Express, MongoDB | `hris-performance` |
+| P3 L&D | Node.js, Express, MongoDB | `hris-ld` |
+| P4 Talent Acq | Node.js, Express, MongoDB, Hire Saga | `hris-ta` |
+| Contracts | OpenAPI + Event Schemas | `hris-contracts` |
+| Transport | BullMQ + Redis | Shared infrastructure |
+
 ---
 
-## Recent Implementations (April 13-16, 2026)
+## Recent Implementations (April 22-23, 2026 — Latest)
+
+### Onboarding Surveys Management (Apr 22-23)
+- **New Backend Module:** `onboardingSurveys` with CRUD, assignment, reminder endpoints
+- **Frontend:** `AdminOnboardingSurveys.jsx` (admin panel) + `EmployeeOnboardingSurveys.jsx` (employee page)
+- **Integration:** Survey submissions mark onboarding checklist items complete
+- **Notifications:** Email + in-app notifications for assignment and reminders
+
+### Unified Notifications Center (Apr 22)
+- **NotificationsCenter.jsx:** Centralized notification UI for admin and employee roles
+- **NotificationBell:** Integrated into layout navbars
+- **Backend:** Notification/email triggers added across all major modules (fire-and-forget pattern)
+
+### Dashboard & Reports (Apr 22)
+- **AdminDashboard:** "Needs Scheduling" interviews, "New Hires Last 6 Months" card
+- **Reports:** New endpoint `GET /api/reports/new-hires-6-months`
+
+### Performance Evaluation (Apr 21)
+- **Previous Evaluation Checks:** Duplicate active PE prevention per type
+- **Reminder Tracking:** Enhanced validation and comparison logic
+
+## Earlier Implementations (April 13-16, 2026)
 
 ### Performance Evaluation Restructure (Apr 13)
 - Refactored PE model with KPI factor structure (`kpi1`, `kpi2`, `teamKpi`)
@@ -47,6 +88,14 @@ The system is production-ready. All core HRIS modules are implemented (frontend 
 - Fixed race condition logout on refresh with `authReady` flag
 - Interceptor now catches 401 AND 403 for proper token expiry handling
 - Added missing state declarations in `EmployeeContactHR.jsx`
+
+## Current Router State (Updated Apr 22-23)
+
+### New Routes Added
+- `/employee/onboarding-surveys` → EmployeeOnboardingSurveys.jsx (survey submission)
+- `/employee/notifications` → NotificationsCenter.jsx (employee notifications)
+- `/admin/notifications` → NotificationsCenter.jsx (admin notifications)
+- `/admin/onboarding-surveys` → AdminOnboardingSurveys.jsx (admin survey management)
 
 ---
 

@@ -36,6 +36,13 @@ const getDispositionLabel = (disposition) => {
   return 'Pending'
 }
 
+const getRequiredPreviousEvaluationType = (evaluationType) => {
+  if (evaluationType === '3rd-month') return '1st-month'
+  if (evaluationType === '5th-month') return '3rd-month'
+  if (evaluationType === 'annual') return '5th-month'
+  return null
+}
+
 const getUserDisplayName = (user, fallback = 'User') => {
   const givenName = user?.personalInfo?.givenName ?? user?.personalInfo?.firstName ?? ''
   const lastName = user?.personalInfo?.lastName ?? ''
@@ -277,6 +284,62 @@ export const createPerformanceEvaluation = async (data) => {
       );
     }
 
+    const requiredPreviousEvaluationType =
+      getRequiredPreviousEvaluationType(evaluationType)
+
+    if (requiredPreviousEvaluationType) {
+      const previousEvaluation = await PerformanceEvaluation.findOne({
+        employeeId,
+        evaluationType: requiredPreviousEvaluationType,
+      })
+        .sort({ createdAt: -1 })
+        .lean()
+
+      if (!previousEvaluation) {
+        throw Object.assign(
+          new Error(
+            `Cannot create ${evaluationType} evaluation before ${requiredPreviousEvaluationType} exists`
+          ),
+          { status: 400 }
+        )
+      }
+
+      if (previousEvaluation.status !== 'acknowledged') {
+        throw Object.assign(
+          new Error(
+            `Cannot create ${evaluationType} evaluation before ${requiredPreviousEvaluationType} is acknowledged`
+          ),
+          { status: 400 }
+        )
+      }
+
+      if (
+        evaluationType === 'annual' &&
+        previousEvaluation.disposition !== 'regularize'
+      ) {
+        throw Object.assign(
+          new Error(
+            'Cannot create annual evaluation until 5th-month evaluation is acknowledged with regularize disposition'
+          ),
+          { status: 400 }
+        )
+      }
+    }
+
+    const existingBlockingPE = await PerformanceEvaluation.findOne({
+      employeeId,
+      status: { $in: ['self-rating', 'supervisor-rating', 'under-review', 'completed'] },
+    }).lean()
+
+    if (existingBlockingPE) {
+      throw Object.assign(
+        new Error(
+          'Cannot create a new Performance Evaluation while another evaluation is still active'
+        ),
+        { status: 409 }
+      )
+    }
+
     if (evaluationType === 'annual') {
       const fiscalYear = normalizedPeriodFrom.getUTCFullYear()
       const fiscalYearStart = new Date(Date.UTC(fiscalYear, 0, 1, 0, 0, 0, 0))
@@ -379,34 +442,30 @@ export const createPerformanceEvaluation = async (data) => {
       `${employee.personalInfo?.firstName ?? ''} ${employee.personalInfo?.lastName ?? ''}`.trim() ??
       employee.email
 
-    try {
-      const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
-      const dueDate = pe.periodTo
-        ? new Date(pe.periodTo).toLocaleDateString('en-PH', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        })
-        : null
-
-      await sendEmail({
-        to: employee.email,
-        subject: 'Performance Evaluation Created',
-        html: `
-          <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
-            <h2 style="color:#1a3a5c">Performance Evaluation Created</h2>
-            <p style="color:#4b5563;line-height:1.6">Dear ${empName},</p>
-            <p style="color:#4b5563;line-height:1.6">A new <strong>${evaluationTypeLabel}</strong> performance evaluation has been created for you.</p>
-            ${dueDate ? `<p style="color:#4b5563;line-height:1.6"><strong>Due Date:</strong> ${dueDate}</p>` : ''}
-            <p style="color:#4b5563;line-height:1.6">Please log in and complete your self-rating.</p>
-            <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Go to My Performance</a>
-            <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
-          </div>
-        `,
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+    const dueDate = pe.periodTo
+      ? new Date(pe.periodTo).toLocaleDateString('en-PH', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
       })
-    } catch (err) {
-      logger.error(`PE notification email error: ${err.message}`)
-    }
+      : null
+
+    sendEmail({
+      to: employee.email,
+      subject: 'Performance Evaluation Created',
+      html: `
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+          <h2 style="color:#1a3a5c">Performance Evaluation Created</h2>
+          <p style="color:#4b5563;line-height:1.6">Dear ${empName},</p>
+          <p style="color:#4b5563;line-height:1.6">A new <strong>${evaluationTypeLabel}</strong> performance evaluation has been created for you.</p>
+          ${dueDate ? `<p style="color:#4b5563;line-height:1.6"><strong>Due Date:</strong> ${dueDate}</p>` : ''}
+          <p style="color:#4b5563;line-height:1.6">Please log in and complete your self-rating.</p>
+          <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Go to My Performance</a>
+          <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+        </div>
+      `,
+    }).catch((err) => logger.error(`PE notification email error: ${err.message}`))
 
     // Fire-and-forget in-app notification (silent fail)
     createNotification(
@@ -506,7 +565,7 @@ export const submitSelfRating = async (
             employee?.email ??
             'Employee'
 
-          await sendEmail({
+          sendEmail({
             to: evaluator.email,
             subject: 'Self-Rating Submitted — Action Required',
             html: `
@@ -518,12 +577,14 @@ export const submitSelfRating = async (
                 <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
               </div>
             `,
-          })
+          }).catch((emailErr) =>
+            logger.error(`PE self-rating email error for ${peId}: ${emailErr.message}`)
+          )
         }
       }
     } catch (emailErr) {
       logger.error(
-        `PE self-rating email error for ${peId}: ${emailErr.message}`
+        `PE self-rating recipient lookup error for ${peId}: ${emailErr.message}`
       )
     }
 
@@ -660,7 +721,7 @@ export const submitSupervisorRating = async (
         .select('_id email personalInfo contactInfo')
         .lean()
 
-      await notifyUsersWithEmail({
+      notifyUsersWithEmail({
         users: admins,
         notificationType: 'pe_under_review',
         title: 'Supervisor Rating Submitted',
@@ -674,10 +735,14 @@ export const submitSupervisorRating = async (
           buttonLabel: 'Open Performance Module',
           buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
         }),
+      }).catch((emailErr) => {
+        logger.error(
+          `PE under-review notification error for ${peId}: ${emailErr.message}`
+        )
       })
     } catch (emailErr) {
       logger.error(
-        `PE under-review notification error for ${peId}: ${emailErr.message}`
+        `PE under-review recipient lookup error for ${peId}: ${emailErr.message}`
       )
     }
 
@@ -792,7 +857,7 @@ export const acknowledgePE = async (peId, userId) => {
           array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
         ))
 
-      await notifyUsersWithEmail({
+      notifyUsersWithEmail({
         users: recipients,
         notificationType: 'pe_acknowledged',
         title: 'Performance Evaluation Acknowledged',
@@ -806,10 +871,14 @@ export const acknowledgePE = async (peId, userId) => {
           buttonLabel: 'Open Performance Module',
           buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
         }),
+      }).catch((emailErr) => {
+        logger.error(
+          `PE acknowledge email error for ${peId}: ${emailErr.message}`
+        )
       })
     } catch (emailErr) {
       logger.error(
-        `PE acknowledge email error for ${peId}: ${emailErr.message}`
+        `PE acknowledge recipient lookup error for ${peId}: ${emailErr.message}`
       )
     }
 
@@ -892,7 +961,7 @@ export const updateDisposition = async (
         array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
       ))
 
-      await notifyUsersWithEmail({
+      notifyUsersWithEmail({
         users: recipients,
         notificationType: 'pe_disposition',
         title: 'Performance Evaluation Disposition Updated',
@@ -906,9 +975,11 @@ export const updateDisposition = async (
           buttonLabel: 'Open Performance Module',
           buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
         }),
+      }).catch((notifyErr) => {
+        logger.error(`PE disposition notification error for ${peId}: ${notifyErr.message}`)
       })
     } catch (notifyErr) {
-      logger.error(`PE disposition notification error for ${peId}: ${notifyErr.message}`)
+      logger.error(`PE disposition recipient lookup error for ${peId}: ${notifyErr.message}`)
     }
 
     sendFailDispositionNotifications(pe)
@@ -999,7 +1070,7 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
         array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
       ))
 
-    await notifyUsersWithEmail({
+    notifyUsersWithEmail({
       users: recipients,
       notificationType: 'pe_discussion_scheduled',
       title: 'Performance Evaluation Discussion Scheduled',
@@ -1013,6 +1084,8 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
         buttonLabel: 'Open Performance Module',
         buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
       }),
+    }).catch((notifyErr) => {
+      logger.error(`PE discussion scheduled notification error for ${peId}: ${notifyErr.message}`)
     })
 
     await pe.populate('discussionScheduledBy', 'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role')
@@ -1056,7 +1129,7 @@ export const markDiscussionDone = async (peId, doneBy) => {
         array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
       ))
 
-    await notifyUsersWithEmail({
+    notifyUsersWithEmail({
       users: employeeRecipients,
       notificationType: 'pe_discussion_done',
       title: 'Performance Evaluation Discussion Complete',
@@ -1070,6 +1143,8 @@ export const markDiscussionDone = async (peId, doneBy) => {
         buttonLabel: 'Open My Performance',
         buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
       }),
+    }).catch((notifyErr) => {
+      logger.error(`PE discussion completion notification error for ${peId}: ${notifyErr.message}`)
     })
 
     logger.info(`Discussion marked done for PE ${peId} by user ${doneBy}`)
@@ -1110,7 +1185,7 @@ export const listPerformanceEvaluations = async (
         .populate('employeeId',
           'personalInfo.fullName personalInfo.givenName personalInfo.firstName ' +
           'personalInfo.lastName email department ' +
-          'positionTitle'
+          'positionTitle employmentInfo.hireDate dateOfEmployment'
         )
         .populate('evaluatorId',
           'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email role positionTitle'
@@ -1169,11 +1244,32 @@ export const sendReminder = async (evaluationId, target) => {
       throw Object.assign(new Error('Performance evaluation not found'), { status: 404 })
     }
 
+    // Stage-aware reminder validation so reminders match the active workflow step.
+    if (normalizedTarget === 'employee' && pe.status !== 'self-rating') {
+      throw Object.assign(
+        new Error('Employee reminders are only allowed while PE status is self-rating'),
+        { status: 400 }
+      )
+    }
+
+    if (normalizedTarget === 'supervisor' && pe.status !== 'supervisor-rating') {
+      throw Object.assign(
+        new Error('Supervisor reminders are only allowed while PE status is supervisor-rating'),
+        { status: 400 }
+      )
+    }
+
     const now = new Date()
     const twentyFourHoursAgo = new Date(now.getTime() - (24 * 60 * 60 * 1000))
-    if (pe.lastReminderSentAt && new Date(pe.lastReminderSentAt) > twentyFourHoursAgo) {
+    const targetReminderField = normalizedTarget === 'employee'
+      ? 'lastReminderSentAtEmployee'
+      : 'lastReminderSentAtSupervisor'
+
+    const lastTargetReminder = pe[targetReminderField]
+
+    if (lastTargetReminder && new Date(lastTargetReminder) > twentyFourHoursAgo) {
       throw Object.assign(
-        new Error('A reminder was already sent today. Please try again tomorrow.'),
+        new Error(`A ${normalizedTarget} reminder was already sent today. Please try again tomorrow.`),
         { status: 429 }
       )
     }
@@ -1269,10 +1365,11 @@ export const sendReminder = async (evaluationId, target) => {
         ? `Your ${evaluationTypeLabel} self-rating is pending.`
         : `${evaluationTypeLabel} supervisor rating for ${employeeName} is pending.`,
       link: normalizedTarget === 'employee' ? '/employee/performance' : '/admin/performance',
-      eventKey: buildNotificationEventKey('pe_due_soon', pe._id, String(targetUser._id)),
+      eventKey: buildNotificationEventKey('pe_due_soon', pe._id, `${normalizedTarget}_${String(targetUser._id)}_${pe.status}`),
     })
 
     pe.lastReminderSentAt = now
+    pe[targetReminderField] = now
     await pe.save()
 
     logger.info(`Performance reminder sent (${normalizedTarget}) for evaluation ${evaluationId}`)

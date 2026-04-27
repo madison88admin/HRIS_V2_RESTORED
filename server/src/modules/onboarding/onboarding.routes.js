@@ -2,10 +2,13 @@ import express from 'express';
 import { verifyToken, requireRole } from '../../middleware/auth.js';
 import {
   getMyOnboardingController,
+  getMyOnboardingSurveysController,
   getEmployeeOnboardingAdmin,
   getMyNopaController,
+  getOnboardingSurveysController,
   getOnboardingOverviewController,
   getOnboardingSummaryController,
+  assignOnboardingSurveyController,
   updateOnboardingChecklistItemController,
   backfillOnboardingChecklistTemplateController,
   markStepCompleteController,
@@ -20,11 +23,16 @@ import {
   submit30DaySurveyController,
   submit90DaySurveyController,
   submit120DaySurveyController,
+  remindOnboardingSurveyController,
   resolvePIPController,
   getActivePIPsController,
-} from './onboarding.controller.js';
 
+
+} from './onboarding.controller.js';
 const router = express.Router();
+
+
+
 
 // 1. Static GET routes
 router.get(
@@ -41,6 +49,13 @@ router.get(
   getMyNopaController
 );
 
+router.get(
+  '/my-surveys',
+  verifyToken,
+  requireRole(['employee', 'admin', 'super-admin', 'hr']),
+  getMyOnboardingSurveysController
+);
+
 router.get('/employee/:employeeId', verifyToken, requireRole(['admin', 'super-admin', 'hr']), getEmployeeOnboardingAdmin);
 
 router.get(
@@ -55,6 +70,13 @@ router.get(
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
   getOnboardingSummaryController
+);
+
+router.get(
+  '/surveys',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  getOnboardingSurveysController
 );
 
 // 2. Static POST/PATCH routes (no params) — BEFORE parameterized routes
@@ -86,6 +108,13 @@ router.post(
 );
 
 router.post(
+  '/survey/assign',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  assignOnboardingSurveyController
+);
+
+router.post(
   '/survey/week-1',
   verifyToken,
   requireRole(['employee', 'admin', 'super-admin', 'hr']),
@@ -109,6 +138,16 @@ router.post(
   verifyToken,
   submit120DaySurveyController
 );
+
+router.post(
+  '/survey/:id/remind',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  remindOnboardingSurveyController
+);
+
+
+
 
 // 3. Parameterized routes — AFTER all static routes
 router.patch(

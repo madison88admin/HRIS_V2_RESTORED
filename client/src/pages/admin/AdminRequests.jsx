@@ -39,6 +39,18 @@ const PRIORITY_STYLES = {
   low: 'bg-green-100 text-success-text',
 };
 
+const ROLE_LABELS = {
+  admin: 'Admin',
+  'super-admin': 'Super Admin',
+  hr: 'HR Manager',
+};
+
+const formatApproverLabel = (name, role) => {
+  if (!name) return '—';
+  const roleLabel = ROLE_LABELS[String(role || '').toLowerCase()] || role || '—';
+  return `${name} · ${roleLabel}`;
+};
+
 export default function AdminRequests() {
   const [activeTab, setActiveTab] = useState('all');
   const [requests, setRequests] = useState([]);
@@ -237,6 +249,21 @@ export default function AdminRequests() {
                       <div className="bg-blue-50 border border-blue-100 rounded-lg p-3">
                         <p className="text-[14px] font-medium text-brand-primary mb-1">Previous HR Response</p>
                         <p className="text-[13px] text-gray-700">{req.adminNote}</p>
+                      </div>
+                    ) : null}
+
+                    {req.status === 'approved' && req.approvedBy ? (
+                      <div className="bg-green-50 border border-green-100 rounded-lg p-3">
+                        <p className="text-[14px] font-medium text-green-800 mb-1">Approved by:</p>
+                        <p className="text-[13px] text-green-800">
+                          {formatApproverLabel(req.approvedBy, req.approvedByRole)}
+                          {req.approvedAt ? ` · ${new Date(req.approvedAt).toLocaleString()}` : ''}
+                        </p>
+                      </div>
+                    ) : req.status === 'approved' ? (
+                      <div className="bg-green-50 border border-green-100 rounded-lg p-3">
+                        <p className="text-[14px] font-medium text-green-800 mb-1">Approved by:</p>
+                        <p className="text-[13px] text-green-800">—</p>
                       </div>
                     ) : null}
 

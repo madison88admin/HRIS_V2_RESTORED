@@ -206,6 +206,10 @@ export const getHiringVelocityMetrics = async () => {
 export const getDashboardStats = async (filters = {}) => {
   try {
     const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const sixMonthsAgo = new Date(now);
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
     const employeeBaseFilter = {
       role: 'employee',
       ...buildDateRangeFilter(filters),
@@ -249,6 +253,32 @@ export const getDashboardStats = async (filters = {}) => {
       { $sort: { department: 1 } },
     ]);
 
+    const employeeHireDateExpr = {
+      $ifNull: [
+        '$employmentInfo.hireDate',
+        { $ifNull: ['$dateOfEmployment', '$createdAt'] },
+      ],
+    };
+
+    const newHiresThisMonthQuery = User.countDocuments({
+      role: 'employee',
+      ...(filters.department ? { department: filters.department } : {}),
+      $expr: {
+        $and: [
+          { $gte: [employeeHireDateExpr, monthStart] },
+          { $lt: [employeeHireDateExpr, nextMonthStart] },
+        ],
+      },
+    });
+
+    const newHiresLast6MonthsQuery = User.countDocuments({
+      role: 'employee',
+      ...(filters.department ? { department: filters.department } : {}),
+      $expr: {
+        $gte: [employeeHireDateExpr, sixMonthsAgo],
+      },
+    });
+
     const jobsTotalQuery = Job.countDocuments({});
     const jobsActiveQuery = Job.countDocuments({ status: 'active' });
     const jobsDraftQuery = Job.countDocuments({ status: 'draft' });
@@ -282,6 +312,8 @@ export const getDashboardStats = async (filters = {}) => {
       jobsActive,
       jobsDraft,
       jobsClosed,
+      newHiresThisMonth,
+      newHiresLast6Months,
       applicationsTotal,
       ...rest
     ] = await Promise.all([
@@ -291,6 +323,8 @@ export const getDashboardStats = async (filters = {}) => {
       jobsActiveQuery,
       jobsDraftQuery,
       jobsClosedQuery,
+      newHiresThisMonthQuery,
+      newHiresLast6MonthsQuery,
       applicationsTotalQuery,
       ...stageCountQueries,
       upcomingInterviewsQuery,
@@ -334,6 +368,8 @@ export const getDashboardStats = async (filters = {}) => {
         total: employeeTotal,
         active: employeeActive,
         inactive: employeeInactive,
+        newHiresThisMonth,
+        newHiresLast6Months,
       },
       jobs: {
         total: jobsTotal,
@@ -517,8 +553,12 @@ export const getEmployeeStatusReport = async (filters = {}) => {
       ...buildDateRangeFilter(filters),
     };
 
+    // Support both legacy and canonical department fields
     if (filters.department) {
-      baseFilter.department = filters.department;
+      baseFilter.$or = [
+        { department: filters.department },
+        { 'employmentInfo.department': filters.department },
+      ];
     }
 
     const total = await User.countDocuments(baseFilter);
@@ -530,16 +570,47 @@ export const getEmployeeStatusReport = async (filters = {}) => {
     });
 
     const employees = await User.find(baseFilter)
-      .select('personalInfo department positionTitle isActive dateOfEmployment')
+      .select('personalInfo employmentInfo department positionTitle isActive dateOfEmployment')
       .lean();
 
-    const employeeList = employees.map((emp) => ({
-      name: `${emp.personalInfo?.givenName || ''} ${emp.personalInfo?.lastName || ''}`.trim(),
-      department: emp.department || 'Unassigned',
-      position: emp.positionTitle || 'Not Set',
-      status: emp.isActive ? 'Active' : 'Inactive',
-      startDate: emp.dateOfEmployment ? new Date(emp.dateOfEmployment).toLocaleDateString() : 'N/A',
-    }));
+    const employeeList = employees.map((emp) => {
+      // Use canonical firstName from personalInfo, fallback to legacy givenName
+      const firstName = emp.personalInfo?.firstName || emp.personalInfo?.givenName || '';
+      const lastName = emp.personalInfo?.lastName || '';
+      
+      // Use canonical employmentInfo.department first, then legacy department
+      const department = emp.employmentInfo?.department || emp.department || 'Unassigned';
+      
+      // Use canonical employmentInfo.position first, then legacy positionTitle
+      const position = emp.employmentInfo?.position || emp.positionTitle || 'Not Set';
+      
+      // Use canonical employmentInfo.hireDate first, then legacy dateOfEmployment
+      let hireDate = emp.employmentInfo?.hireDate || emp.dateOfEmployment;
+      
+      let startDate = 'N/A';
+      if (hireDate) {
+        // Handle MongoDB $date object
+        if (typeof hireDate === 'object' && hireDate.$date) {
+          hireDate = hireDate.$date;
+        }
+        const date = new Date(hireDate);
+        if (hireDate === '' || Number.isNaN(date.getTime())) {
+          startDate = 'N/A';
+        } else if (date > new Date()) {
+          startDate = `Pending (${date.toLocaleDateString('en-PH')})`;
+        } else {
+          startDate = date.toLocaleDateString('en-PH');
+        }
+      }
+      
+      return {
+        name: `${firstName} ${lastName}`.trim(),
+        department,
+        position,
+        status: emp.isActive ? 'Active' : 'Inactive',
+        startDate,
+      };
+    });
 
     return {
       stats: {
@@ -914,12 +985,16 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
     }
 
     const query = { role: 'employee', isActive: true };
-    if (department) query.department = department;
+    if (department) query.$or = [{ department: department }, { 'employmentInfo.department': department }];
     if (countryOfEmployment) query.countryOfEmployment = countryOfEmployment;
     if (fromDate || toDate) {
-      query.dateOfEmployment = {};
-      if (fromDate) query.dateOfEmployment.$gte = fromDate;
-      if (toDate) query.dateOfEmployment.$lte = toDate;
+      query.$or = query.$or ? [...query.$or, ...([
+        { dateOfEmployment: { ...(fromDate ? { $gte: fromDate } : {}), ...(toDate ? { $lte: toDate } : {}) } },
+        { 'employmentInfo.hireDate': { ...(fromDate ? { $gte: fromDate } : {}), ...(toDate ? { $lte: toDate } : {}) } },
+      ])] : [
+        { dateOfEmployment: { ...(fromDate ? { $gte: fromDate } : {}), ...(toDate ? { $lte: toDate } : {}) } },
+        { 'employmentInfo.hireDate': { ...(fromDate ? { $gte: fromDate } : {}), ...(toDate ? { $lte: toDate } : {}) } },
+      ];
     }
 
     const employees = await User.find(query)
@@ -939,10 +1014,10 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
       fields.forEach((field) => {
         switch (field) {
           case 'Full Name':
-            row[field] = `${emp.personalInfo?.givenName || ''} ${emp.personalInfo?.lastName || ''}`.trim() || '-';
+            row[field] = `${emp.personalInfo?.firstName || ''} ${emp.personalInfo?.lastName || ''}`.trim() || '-';
             break;
           case 'Given Name':
-            row[field] = emp.personalInfo?.givenName || '-';
+            row[field] = emp.personalInfo?.firstName || '-';
             break;
           case 'Last Name':
             row[field] = emp.personalInfo?.lastName || '-';
@@ -983,19 +1058,20 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
             ].filter(Boolean).join(', ') || '-';
             break;
           case 'Department':
-            row[field] = emp.department || '-';
+            row[field] = emp.employmentInfo?.department || emp.department || '-';
             break;
           case 'Position':
-            row[field] = emp.positionTitle || '-';
+            row[field] = emp.employmentInfo?.position || emp.positionTitle || '-';
             break;
           case 'Classification':
-            row[field] = emp.classification || '-';
+            row[field] = emp.employmentInfo?.classification || emp.classification || '-';
             break;
           case 'Country of Employment':
             row[field] = emp.countryOfEmployment || '-';
             break;
           case 'Date of Employment':
-            row[field] = emp.dateOfEmployment ? new Date(emp.dateOfEmployment).toLocaleDateString() : '-';
+            const hireDate = emp.employmentInfo?.hireDate || emp.dateOfEmployment;
+            row[field] = hireDate ? new Date(hireDate).toLocaleDateString() : '-';
             break;
           case 'Blood Type':
             row[field] = emp.hmoInfo?.bloodType || '-';
@@ -1031,7 +1107,7 @@ export const getCustomReportData = async (fields = [], filters = {}) => {
             row[field] = emp.payrollInfo?.bankName || '-';
             break;
           case 'Account Name':
-            row[field] = emp.payrollInfo?.accountName || '-';
+            row[field] = emp.payrollInfo?.accountNumber || emp.payrollInfo?.accountName || '-';
             break;
           case 'School':
             row[field] = emp.education?.schoolName || '-';
@@ -1094,16 +1170,19 @@ export const getGlobalKpi = async () => {
         .lean(),
     ]);
 
-    // Average tenure in years
-    let avgTenureYears = '0.0';
-    if (employees.length > 0) {
-      const totalDays = employees.reduce((sum, emp) => {
-        if (!emp.dateOfEmployment) return sum;
-        const diff = now - new Date(emp.dateOfEmployment);
-        return sum + diff / (1000 * 60 * 60 * 24);
-      }, 0);
-      avgTenureYears = (totalDays / employees.length / 365).toFixed(1);
-    }
+    // Average tenure in years (only valid past dates)
+    let totalDays = 0;
+    let validCount = 0;
+    employees.forEach(emp => {
+      if (!emp.dateOfEmployment) return;
+      const hireDate = new Date(emp.dateOfEmployment);
+      if (Number.isNaN(hireDate.getTime()) || hireDate >= now) return;
+      totalDays += (now - hireDate) / (1000 * 60 * 60 * 24); // ms to days
+      validCount++;
+    });
+    const avgTenureYears = validCount > 0 
+      ? Math.max(0, (totalDays / validCount / 365.25)).toFixed(1) 
+      : 'N/A';
 
     const activePercent = totalEmployees > 0
       ? `${((activeHeadcount / totalEmployees) * 100).toFixed(1)}%`

@@ -1,8 +1,9 @@
 # Madison 88 HRIS/ATS - System Reference
 
-**Last Updated:** April 17, 2026
-**Version:** v3.5.2
-**Status:** Production-ready — all critical gaps resolved (updated for Apr 13-16 implementations + Apr 17 auth fixes)
+**Last Updated:** April 23, 2026
+**Version:** v3.5.2 (Monolith) → v4.0.0 (Split Architecture Target)
+**Status:** Production-ready (current monolith) | Split roadmap in progress
+**Architecture:** Currently one integrated system. Target: P1-P4 microservices split (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
 
@@ -10,7 +11,8 @@
 
 | Document | Purpose | Best Use |
 |----------|---------|----------|
-| `MASTER_FLOW_MAP.md` | End-to-end workflows, validation gates, integrations | Full system walkthrough |
+| `HRIS_V2_SECURE_SPLIT_HANDOFF.md` | **Microservices split roadmap & implementation plan** | **Architecture transformation (P1-P4 split)** |
+| `MASTER_FLOW_MAP.md` | End-to-end workflows, validation gates, integrations | Full system walkthrough (current monolith) |
 | `VALIDATION_AND_GAPS.md` | Validation status, readiness scoring, remaining backlog | Delivery and risk review |
 | `SYSTEM_REFERENCE.md` | High-level current-state reference | Executive summary |
 | `HIRE_PIPELINE.md` | Applicant-to-employee lifecycle | Hiring deep dive |
@@ -25,19 +27,34 @@
 
 ### Core status
 
-- All major HRIS/ATS workflows are implemented and operating (frontend + backend).
+- All major HRIS/ATS workflows are implemented and operating (frontend + backend) **in single monolith**.
 - All five critical validation gaps are fixed and covered by tests.
 - Notification enum coverage is complete for all system event types.
 - Training expiry email is now confirmed implemented in `trainingExpiryJob.js` (30/14/7 day intervals).
 - Company email auto-assign confirmed working on hire.
 - Admin employee views now resolve hire dates from multiple source fields and show day-level service duration for recent hires.
-- Current production readiness: **Production Ready**
+- Current production readiness: **Production Ready (monolith)**
+
+### Architecture Transformation (April 23, 2026)
+
+- **Target split:** P1 (Core/Identity), P2 (Performance), P3 (L&D), P4 (Talent Acquisition)
+- **Frontend Reality Check:** Single React SPA with all pages/routes already implemented
+- **Final Decision Lock:** `requests` → P1 | `announcements` → deferred | `hireSaga` → P4
+- **Module ownership validated:** See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` Section "Canonical Ownership Matrix"
 
 ### Test status
 
 - Test suite is complete and green.
 - Current test count: `22` test files, `140` tests passing.
 - Run: `cd server && npx vitest run`
+
+### New Implementations (Apr 22-23, 2026 — Latest)
+
+- **OnboardingSurveys Module:** New dedicated backend module with survey CRUD, assignment, reminders. Frontend: `AdminOnboardingSurveys.jsx` (admin panel), `EmployeeOnboardingSurveys.jsx` (employee page). Survey submissions auto-complete related onboarding checklist items.
+- **Unified Notifications Center:** `NotificationsCenter.jsx` for both admin and employee with centralized UI. NotificationBell integrated into AdminLayout and EmployeeLayout.
+- **Dashboard Enhancements:** \"Needs Scheduling\" interviews, \"New Hires Last 6 Months\" stats cards on AdminDashboard. New report metric: `GET /api/reports/new-hires-6-months`.
+- **Backend Notification Triggers:** Fire-and-forget email + in-app notifications across all major modules (admins, applications, employees, jobs, offboarding, performance) with improved error logging.
+- **Performance Evaluation:** Previous evaluation checks, duplicate active PE prevention per type, reminder tracking enhancements.
 
 ---
 

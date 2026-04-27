@@ -1,3 +1,237 @@
+/**
+ * Fetch all onboarding surveys (admin/HR view)
+ * Supports optional filters: employeeId, surveyType
+ */
+const SURVEY_DUE_OFFSETS = {
+  'pre-joining': -1,
+  'week-1': 7,
+  '30-day': 30,
+  '90-day': 90,
+  '120-day': 120,
+};
+
+const getEmployeeHireDate = (employee) =>
+  employee?.employmentInfo?.hireDate
+  ?? employee?.hireDate
+  ?? employee?.dateOfEmployment
+  ?? employee?.createdAt
+  ?? null;
+
+const deriveSurveyDueDate = (surveyType, employee) => {
+  const hireDate = getEmployeeHireDate(employee);
+  const offset = SURVEY_DUE_OFFSETS[surveyType];
+  if (!hireDate || !Number.isFinite(offset)) return null;
+  const baseDate = new Date(hireDate);
+  if (Number.isNaN(baseDate.getTime())) return null;
+  baseDate.setDate(baseDate.getDate() + offset);
+  return baseDate;
+};
+
+const getSurveyStatus = (survey) => survey?.status || (survey?.submittedAt ? 'submitted' : 'pending');
+
+const normalizeSurveyRecord = (surveyDoc) => {
+  const survey = typeof surveyDoc?.toObject === 'function' ? surveyDoc.toObject() : surveyDoc;
+  const status = getSurveyStatus(survey);
+  const derivedDueDate = survey?.dueDate || deriveSurveyDueDate(survey?.surveyType, survey?.employeeId);
+  return {
+    ...survey,
+    status,
+    dueDate: derivedDueDate || null,
+    isDerivedDueDate: !survey?.dueDate && Boolean(derivedDueDate),
+  };
+};
+
+export async function getOnboardingSurveys({ employeeId, surveyType, page = 1, limit = 50 } = {}) {
+  const query = {};
+  if (employeeId) query.employeeId = employeeId;
+  if (surveyType) query.surveyType = surveyType;
+  const skip = (Number(page) - 1) * Number(limit);
+  const [surveys, total] = await Promise.all([
+    OnboardingSurvey.find(query)
+      .populate('employeeId', 'personalInfo firstName lastName email employmentInfo department positionTitle hireDate dateOfEmployment createdAt onboardingPhase onboardingStatus')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(Number(limit)),
+    OnboardingSurvey.countDocuments(query),
+  ]);
+  const normalizedSurveys = surveys.map(normalizeSurveyRecord);
+
+  return {
+    data: normalizedSurveys,
+    total,
+    page: Number(page),
+    totalPages: Math.ceil(total / Number(limit)),
+  };
+}
+
+export async function getMyOnboardingSurveys(employeeId) {
+  const employee = await User.findOne({ _id: employeeId, role: 'employee' })
+    .select('personalInfo email employmentInfo department positionTitle hireDate dateOfEmployment createdAt')
+    .lean();
+
+  if (!employee) {
+    const err = new Error('Employee not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const surveys = await OnboardingSurvey.find({ employeeId })
+    .sort({ dueDate: 1, createdAt: 1 })
+    .lean();
+
+  return {
+    employee,
+    surveys: surveys.map(normalizeSurveyRecord),
+  };
+}
+
+export async function notifyOnboardingSurveyAssigned(surveyId) {
+  const survey = await OnboardingSurvey.findById(surveyId)
+    .populate('employeeId', 'personalInfo email')
+    .lean();
+
+  if (!survey?.employeeId?._id || !survey.employeeId.email) {
+    return { notified: false, emailed: false };
+  }
+
+  const employee = survey.employeeId;
+  const employeeName = getEmployeeSurveyDisplayName(employee);
+  const surveyLabel = SURVEY_LABELS[survey.surveyType] || survey.surveyType;
+  const eventKey = buildNotificationEventKey('survey_assigned', survey._id);
+
+  let notified = false;
+  let emailed = false;
+
+  try {
+    await createNotification(
+      employee._id,
+      'general',
+      'Onboarding Survey Assigned',
+      `A ${surveyLabel} onboarding survey has been assigned to you.`,
+      ONBOARDING_SURVEYS_LINK,
+      eventKey
+    );
+    notified = true;
+  } catch (error) {
+    if (error?.code !== 11000) {
+      logger.error(`notifyOnboardingSurveyAssigned notification error: ${error.message}`);
+    }
+  }
+
+  try {
+    await sendEmail({
+      to: employee.email,
+      subject: `New ${surveyLabel} onboarding survey assigned`,
+      html: `
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+          <h2 style="color:#1a3a5c;margin-bottom:8px">A new onboarding survey is ready</h2>
+          <p style="color:#4b5563;line-height:1.6;margin-bottom:16px">
+            Hi ${employeeName},
+          </p>
+          <p style="color:#4b5563;line-height:1.6;margin-bottom:16px">
+            Your <strong>${surveyLabel}</strong> onboarding survey has been assigned.
+          </p>
+          <p style="color:#4b5563;line-height:1.6;margin-bottom:24px">
+            Please log in to the HRIS portal and complete it on time.
+          </p>
+          <a href="${process.env.FRONTEND_URL}${ONBOARDING_SURVEYS_LINK}"
+            style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px">
+            Open My Surveys
+          </a>
+          <p style="color:#9ca3af;font-size:12px;margin-top:24px">
+            Madison 88 HR Team
+          </p>
+        </div>
+      `,
+    });
+    emailed = true;
+  } catch (error) {
+    logger.error(`notifyOnboardingSurveyAssigned email error: ${error.message}`);
+  }
+
+  return { notified, emailed };
+}
+
+export async function sendOnboardingSurveyReminder({ surveyId }) {
+  const survey = await OnboardingSurvey.findById(surveyId)
+    .populate('employeeId', 'personalInfo email')
+    .exec();
+
+  if (!survey) {
+    const err = new Error('Survey not found');
+    err.status = 404;
+    throw err;
+  }
+
+  if (!survey.employeeId?._id || !survey.employeeId?.email) {
+    const err = new Error('Employee contact details not found for this survey');
+    err.status = 400;
+    throw err;
+  }
+
+  if (getSurveyStatus(survey) === 'submitted') {
+    const err = new Error('Cannot send a reminder for a submitted survey');
+    err.status = 400;
+    throw err;
+  }
+
+  if (survey.lastReminderSentAt && isSameCalendarDay(survey.lastReminderSentAt)) {
+    const err = new Error('A reminder was already sent today. Please try again tomorrow.');
+    err.status = 400;
+    throw err;
+  }
+
+  const employee = survey.employeeId;
+  const employeeName = getEmployeeSurveyDisplayName(employee);
+  const surveyLabel = SURVEY_LABELS[survey.surveyType] || survey.surveyType;
+  const now = new Date();
+
+  try {
+    await createNotification(
+      employee._id,
+      'general',
+      'Onboarding Survey Reminder',
+      `Reminder: your ${surveyLabel} onboarding survey is still pending.`,
+      ONBOARDING_SURVEYS_LINK,
+      buildNotificationEventKey('survey_reminder', survey._id, now.toISOString().slice(0, 10))
+    );
+  } catch (error) {
+    if (error?.code !== 11000) {
+      logger.error(`sendOnboardingSurveyReminder notification error: ${error.message}`);
+    }
+  }
+
+  await sendEmail({
+    to: employee.email,
+    subject: `Reminder: complete your ${surveyLabel} onboarding survey`,
+    html: `
+      <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+        <h2 style="color:#1a3a5c;margin-bottom:8px">Onboarding survey reminder</h2>
+        <p style="color:#4b5563;line-height:1.6;margin-bottom:16px">
+          Hi ${employeeName},
+        </p>
+        <p style="color:#4b5563;line-height:1.6;margin-bottom:16px">
+          This is a reminder that your <strong>${surveyLabel}</strong> onboarding survey is still pending.
+        </p>
+        <p style="color:#4b5563;line-height:1.6;margin-bottom:24px">
+          Please complete it in the employee portal as soon as you can.
+        </p>
+        <a href="${process.env.FRONTEND_URL}${ONBOARDING_SURVEYS_LINK}"
+          style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px">
+          Open My Surveys
+        </a>
+        <p style="color:#9ca3af;font-size:12px;margin-top:24px">
+          Madison 88 HR Team
+        </p>
+      </div>
+    `,
+  });
+
+  survey.lastReminderSentAt = now;
+  await survey.save();
+
+  return normalizeSurveyRecord(survey);
+}
 import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { paginate } from '../../utils/paginate.js';
@@ -5,13 +239,14 @@ import {
   buildDefaultOnboardingChecklist,
   getOnboardingStatusFromChecklist,
 } from './onboardingTemplate.js';
-import OnboardingSurvey from './onboardingSurvey.model.js';
+import OnboardingSurvey from '../onboardingSurveys/onboardingSurveys.model.js';
 import OnboardingCheckin from './onboardingCheckin.model.js';
 import { createTraining } from '../training/training.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import PerformanceEvaluation from '../performance/performanceEvaluation.model.js';
 import PreEmployment from '../preEmployment/preEmployment.model.js';
+import { sendEmail } from '../../utils/email.js';
 
 const buildNotificationEventKey = (type, recordId, suffix = '') => {
   const base = `${type}_${recordId}`;
@@ -19,6 +254,14 @@ const buildNotificationEventKey = (type, recordId, suffix = '') => {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ONBOARDING_SURVEYS_LINK = '/employee/onboarding-surveys';
+const SURVEY_LABELS = {
+  'pre-joining': 'Pre-Joining',
+  'week-1': 'Week 1',
+  '30-day': '30-Day',
+  '90-day': '90-Day',
+  '120-day': '120-Day',
+};
 
 const toUtcDateOnlyTimestamp = (value) => {
   const date = new Date(value);
@@ -41,6 +284,22 @@ const toValidDate = (value) => {
   const date = new Date(normalizedValue);
   return Number.isNaN(date.getTime()) ? null : date;
 };
+
+const isSameCalendarDay = (left, right = new Date()) => {
+  const first = toValidDate(left);
+  const second = toValidDate(right);
+  if (!first || !second) return false;
+  return first.getFullYear() === second.getFullYear()
+    && first.getMonth() === second.getMonth()
+    && first.getDate() === second.getDate();
+};
+
+const getEmployeeSurveyDisplayName = (employee) => (
+  employee?.personalInfo?.fullName
+  || `${employee?.personalInfo?.firstName || employee?.personalInfo?.givenName || ''} ${employee?.personalInfo?.lastName || ''}`.trim()
+  || employee?.email
+  || 'Employee'
+);
 
 const OBJECT_ID_HEX_24 = /^[a-f\d]{24}$/i;
 
@@ -68,21 +327,9 @@ const TENURE_GATED_STEP_DAYS = {
 
 
 const resolveEmploymentStartDate = (employee) => {
-  const candidates = [
-    employee?.dateOfEmployment,
-    employee?.hireDate,
-    employee?.employmentInfo?.dateOfEmployment,
-    employee?.employmentInfo?.hireDate,
-    employee?.employmentInfo?.dateHired,
-    employee?.employmentInfo?.startDate,
-    employee?.createdAt,
-  ];
-
-  for (const candidate of candidates) {
-    const parsed = toValidDate(candidate);
-    if (parsed) return parsed;
-  }
-
+  const canonical = employee?.employmentInfo?.hireDate ?? employee?.createdAt;
+  const parsed = toValidDate(canonical);
+  if (parsed) return parsed;
   return null;
 };
 
@@ -221,8 +468,8 @@ export const getMyOnboarding = async (employeeId) => {
       onboardingChecklist,
       onboardingStatus,
       onboardingPhase: user.onboardingPhase || deriveCurrentPhase(onboardingChecklist),
-      dateOfEmployment: user.dateOfEmployment || null,
-      createdAt: user.createdAt || null,
+      dateOfEmployment: user?.employmentInfo?.hireDate ?? user?.createdAt ?? null,
+      createdAt: user?.createdAt ?? null,
     };
   } catch (error) {
     logger.error(`getMyOnboarding error: ${error.message}`);
@@ -243,7 +490,7 @@ export const getMyNopa = async (employeeId) => {
     }
 
     return {
-      employmentStatus: user.employmentStatus || 'probationary',
+      employmentStatus: user.status || 'probationary',
       issuedAt: user.nopa?.issuedAt || null,
       peId: user.nopa?.peId || null,
       regularizationDate: user.nopa?.regularizationDate || null,
@@ -332,6 +579,7 @@ export async function submitSurvey({ employeeId, surveyType, rating, responses =
       { employeeId, surveyType },
       {
         $set: {
+          status: 'submitted',
           rating,
           responses,
           submittedAt: new Date(),
@@ -357,7 +605,9 @@ export async function submitPreJoiningSurvey({ employeeId, rating, responses = {
 }
 
 export async function submitWeek1Survey({ employeeId, rating, responses = {} }) {
-  return submitSurvey({ employeeId, surveyType: 'week-1', rating, responses });
+  const survey = await submitSurvey({ employeeId, surveyType: 'week-1', rating, responses });
+  await markStepComplete(employeeId, 'survey-week-1', employeeId);
+  return survey;
 }
 
 export async function recordWeeklyCheckin({ employeeId, week, notes = '', recordedBy }) {
@@ -634,7 +884,7 @@ export const getOnboardingOverview = async (query = {}) => {
           || row.email,
         email: row.email,
         department: row.department || '',
-        positionTitle: row.positionTitle || '',
+        position: row.employmentInfo?.position || '',
         currentPhase,
         onboardingStatus: row.onboardingStatus || getOnboardingStatusFromChecklist(checklist),
         preEmploymentStatus,
@@ -908,9 +1158,7 @@ export async function resolvePIP(employeeId, outcome, recordedBy) {
 
     if (outcome === 'fail') {
       // Terminate employee
-      user.employmentStatus = 'terminated';
-      user.isActive = false;
-      user.terminatedAt = new Date();
+      user.status = 'terminated';
       logger.info(`PIP failed; terminating employee ${employeeId}`);
     } else {
       // PIP passed — PE schedule continues (cron will trigger next PE)
@@ -994,8 +1242,8 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
     };
 
     // Update employment status
-    user.employmentStatus = 'regular';
-    user.classification = 'Regular';
+    user.status = 'regular';
+    user.employmentInfo.classification = 'Regular';
     user.onboardingPhase = 'complete';
 
     await user.save();
@@ -1040,13 +1288,14 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
  * @param {Object} responses - survey responses
  * @returns {Object} survey document
  */
-export async function submit30DaySurvey(employeeId, responses = {}) {
+export async function submit30DaySurvey(employeeId, { rating, responses = {} } = {}) {
   try {
     const survey = await OnboardingSurvey.findOneAndUpdate(
       { employeeId, surveyType: '30-day' },
-      { employeeId, surveyType: '30-day', responses, submittedAt: new Date() },
+      { employeeId, surveyType: '30-day', rating, responses, status: 'submitted', submittedAt: new Date() },
       { upsert: true, new: true }
     );
+    await markStepComplete(employeeId, 'survey-30-day', employeeId);
     logger.info(`30-day survey submitted for ${employeeId}`);
     return survey;
   } catch (err) {
@@ -1061,13 +1310,14 @@ export async function submit30DaySurvey(employeeId, responses = {}) {
  * @param {Object} responses - survey responses
  * @returns {Object} survey document
  */
-export async function submit90DaySurvey(employeeId, responses = {}) {
+export async function submit90DaySurvey(employeeId, { rating, responses = {} } = {}) {
   try {
     const survey = await OnboardingSurvey.findOneAndUpdate(
       { employeeId, surveyType: '90-day' },
-      { employeeId, surveyType: '90-day', responses, submittedAt: new Date() },
+      { employeeId, surveyType: '90-day', rating, responses, status: 'submitted', submittedAt: new Date() },
       { upsert: true, new: true }
     );
+    await markStepComplete(employeeId, 'survey-90-day', employeeId);
     logger.info(`90-day survey submitted for ${employeeId}`);
     return survey;
   } catch (err) {
@@ -1082,13 +1332,14 @@ export async function submit90DaySurvey(employeeId, responses = {}) {
  * @param {Object} responses - survey responses
  * @returns {Object} survey document
  */
-export async function submit120DaySurvey(employeeId, responses = {}) {
+export async function submit120DaySurvey(employeeId, { rating, responses = {} } = {}) {
   try {
     const survey = await OnboardingSurvey.findOneAndUpdate(
       { employeeId, surveyType: '120-day' },
-      { employeeId, surveyType: '120-day', responses, submittedAt: new Date() },
+      { employeeId, surveyType: '120-day', rating, responses, status: 'submitted', submittedAt: new Date() },
       { upsert: true, new: true }
     );
+    await markStepComplete(employeeId, 'survey-120-day', employeeId);
     logger.info(`120-day survey submitted for ${employeeId}`);
     return survey;
   } catch (err) {

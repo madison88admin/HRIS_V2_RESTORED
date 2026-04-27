@@ -3,6 +3,7 @@
 Canonical reference for post-hire employee onboarding, performance evaluations, and employment progression.
 
 **Last Audited:** April 17, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure)
+**Architecture Note:** Currently in monolith. Target split: Onboarding remains in monolith until P1-P4 stable + Gate 7 review (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
 
@@ -69,7 +70,7 @@ The onboarding flow begins immediately after an applicant is **hired**. The flow
 | 17 | `employee-handbook` | HR | Handbook review and acknowledgement |
 | 18 | `dept-training-tracking` | Admin | Role-specific training tracked and recorded |
 | 19 | `pre-joining-feedback` | Employee | Employee feedback on pre-hire experience |
-| 20 | `survey-week-1` | Employee | First-week onboarding feedback (tenure-gated: Day 7) |
+| 20 | `survey-week-1` | Employee | First-week onboarding feedback (tenure-gated: Day 7) | ✅ (Apr 22-23: auto-completes on survey submission) |
 | 21 | `monthly-checkin` | HR | 1-on-1 check-in with HR/manager |
 
 **HR Orientation auto-complete:** Once `business-introduction` and `employee-handbook` are both completed, `hr-orientation` auto-completes regardless of sub-item call sequence.
@@ -80,11 +81,11 @@ The onboarding flow begins immediately after an applicant is **hired**. The flow
 
 | # | Step Key | Owner | Gate | Description |
 |---|----------|-------|------|-------------|
-| 22 | `survey-30-day` | Employee | Tenure (Day 30) | Employee feedback at 30-day mark |
+| 22 | `survey-30-day` | Employee | Tenure (Day 30) | Employee feedback at 30-day mark | ✅ (Apr 22-23: auto-completes on survey submission) |
 | 23 | `pe-1st-month` | HR | Auto-scheduled | 1st-Month PE checklist item |
-| 24 | `survey-90-day` | Employee | Tenure (Day 90) | Employee feedback at 90-day mark |
+| 24 | `survey-90-day` | Employee | Tenure (Day 90) | Employee feedback at 90-day mark | ✅ (Apr 22-23: auto-completes on survey submission) |
 | 25 | `pe-3rd-month` | HR | Auto-scheduled | 3rd-Month PE checklist item |
-| 26 | `survey-120-day` | Employee | Tenure (Day 120) | Employee feedback at 120-day mark |
+| 26 | `survey-120-day` | Employee | Tenure (Day 120) | Employee feedback at 120-day mark | ✅ (Apr 22-23: auto-completes on survey submission) |
 | 27 | `pe-5th-month` | HR | Auto-scheduled | 5th-Month PE — **Decisive** |
 | 28 | `pip-flow` | HR | Triggered on PE fail | Performance Improvement Plan (30-day window) |
 | 29 | `regularization-trigger` | HR | Triggered on 5th-PE pass | Convert to regular employment, issue NOPA |

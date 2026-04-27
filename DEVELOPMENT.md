@@ -1,7 +1,7 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.5.2 | **Last Updated:** April 17, 2026
-**Status:** ✅ Production-Ready
+**Version:** v3.5.2 (Monolith) | **Last Updated:** April 23, 2026
+**Status:** ✅ Production-Ready (Current) | 📋 Split Architecture Planned (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
 
@@ -24,8 +24,7 @@ npm run dev
 ## Documentation Navigation
 
 | Document | Purpose |
-|----------|---------|
-| `HIRE_PIPELINE.md` | Applicant stages, pre-employment gate, hire automation |
+|----------|---------|| `HRIS_V2_SECURE_SPLIT_HANDOFF.md` | **Microservices split roadmap: P1-P4 architecture, implementation order, gates, rollback** || `HIRE_PIPELINE.md` | Applicant stages, pre-employment gate, hire automation |
 | `ONBOARDING_FLOW.md` | Phases, PE cycle, PIP/regularization, checklist gates |
 | `MASTER_FLOW_MAP.md` | Complete system flow, validation gates, integration points |
 | `SYSTEM_REFERENCE.md` | High-level current-state reference and sprint status |
@@ -35,7 +34,7 @@ npm run dev
 
 ---
 
-## System Integrity Status
+## System Integrity Status (Current Monolith)
 
 All critical data flow validations implemented and verified:
 
@@ -50,9 +49,47 @@ All critical data flow validations implemented and verified:
 - ✅ Cross-module notification signals complete
 - ✅ JTI-based JWT blacklist with fail-safe logout
 
+### Architecture Transformation Readiness
+
+**For P1-P4 split readiness, see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`:**
+- ✅ Frontend Reality Check: Single SPA with all pages implemented
+- ✅ Final Decision Lock: requests→P1, announcements→deferred, hireSaga→P4
+- ✅ Module ownership clarified per target service
+- 📋 Gateway/BFF design in progress
+- 📋 Shared contracts package in progress
+
 ---
 
 ## Recent Implementation Updates
+
+### April 22-23, 2026 (Latest)
+
+#### Onboarding Surveys Management Module (Apr 22-23)
+- **New Backend Module:** `server/src/modules/onboardingSurveys/` — dedicated survey CRUD, assignment, reminders
+- **Survey Model:** onboardingSurveys schema with rating, responses, submitted status, due date tracking
+- **Frontend Pages:**
+  - `AdminOnboardingSurveys.jsx` — Admin survey assignment, stats, sequencing gate, drawer UI
+  - `EmployeeOnboardingSurveys.jsx` — Employee-facing survey submission page
+- **Integration:** Survey submissions mark related onboarding checklist steps complete (week 1, 30-day, 90-day, 120-day)
+- **Notifications:** Email + in-app assignment and reminder triggers via fire-and-forget pattern
+- **Routes:** `/api/onboarding/surveys` and `/api/admin/onboarding-surveys` for backward compatibility
+
+#### Unified Notifications Center (Apr 22)
+- **New Component:** `NotificationsCenter.jsx` — centralized notification UI for both admin and employee
+- **NotificationBell Integration:** Added to AdminLayout and EmployeeLayout
+- **Backend Enhancements:** Notification/email triggers across admins, employees, jobs, applications, offboarding, performance modules
+- **Fire-and-Forget Pattern:** All email notifications non-blocking with improved error logging
+
+#### Dashboard & Reports Enhancements (Apr 22)
+- **AdminDashboard.jsx:** Added "Needs Scheduling" interviews, "New Hires Last 6 Months" card, stats improvements
+- **PendingActionsWidget.jsx:** Enhanced urgency tiers and stats cards
+- **Reports:** New metric `GET /api/reports/new-hires-6-months` with 6-month rolling window
+- **AdminSettings.jsx:** Layout and summary updates
+
+#### Performance Evaluation Enhancements (Apr 21)
+- **Previous Evaluation Checks:** PE creation now verifies no duplicate active PE for same type per employee
+- **Reminder Tracking:** Added previous evaluation reference and comparison logic
+- **Service Layer:** Enhanced `performance.service.js` with comprehensive validation and reminder paths
 
 ### April 13-16, 2026
 - **Performance Evaluation Restructure:** Refactored PE model with `kpi1`, `kpi2`, `teamKpi` factors; enhanced classification logic to prioritize `employmentStatus`; introduced required comments validation for self/supervisor ratings; added `supervisorFactorComments` to model.
@@ -244,6 +281,7 @@ npx vitest run src/tests/integration/onboarding.test.js
 | performance | ✅ Complete | ✅ Complete | PE workflow, acknowledgement, threshold enforcement, PIP/regularization |
 | training | ✅ Complete | ✅ Complete | CRUD + expiry cron + employee-facing email notifications |
 | onboarding | ✅ Complete | ✅ Complete | Checklist gates, phase logic, PE/survey integration, 32-item template |
+| onboardingSurveys | ✅ Complete | ✅ Complete | Survey CRUD, assignment, reminders; syncs to checklist; email + in-app notifications (Apr 22-23) |
 | offboarding | ✅ Complete | ✅ Complete | Admin-driven, auto-terminates on completion |
 | requests | ✅ Complete | ✅ Complete | Submit + review workflow + email automation |
 | inquiries | ✅ Complete | ✅ Complete | Public submission + admin review + in-app notifications |
@@ -254,6 +292,39 @@ npx vitest run src/tests/integration/onboarding.test.js
 | upload | ✅ Complete | ✅ Complete | Multer + Supabase Storage |
 | admins | ✅ Complete | ✅ Complete | Admin account management |
 | settings | ✅ Complete | ✅ Complete | Singleton settings model, authenticated GET, admin PATCH |
+
+---
+
+## Target P1-P4 Module Ownership (Split Architecture)
+
+**Final Decision Lock** (from `HRIS_V2_SECURE_SPLIT_HANDOFF.md` Apr 23, 2026):
+
+### P1 Core (hris-core)
+- auth, employees, admins, requests, settings, notifications, logs, upload
+- **Owns:** JWT issuance/revocation, user identity, company email assignment
+- **Authority:** Identity source for all other services
+
+### P2 Performance (hris-performance)
+- performance module, PE scheduler, PIP, regularization
+- **Owns:** Performance evaluations, dispositions, engagement lifecycle
+- **Consumes:** Onboarding events from P1/P4 (planned)
+
+### P3 L&D (hris-ld)
+- training module, trainingExpiryJob
+- **Owns:** Training records, expiry triggers
+- **Emits:** Training expiry events
+
+### P4 Talent Acquisition (hris-ta)
+- jobs, applications, interviews, preEmployment, **hire saga** (new)
+- **Owns:** Applicant lifecycle, interview scheduling, pre-employment approval
+- **Emits:** Hire events, pre-employment approval events
+
+### Deferred to Post-Gate-7 (Monolith until stable)
+- onboarding (until P1-P4 stable + event contracts proven)
+- reports (until integration patterns mature)
+- offboarding (until integration patterns mature)
+- inquiries (business logic review needed)
+- announcements (cross-system feature)
 
 ---
 
@@ -290,6 +361,12 @@ npx vitest run src/tests/integration/onboarding.test.js
 - `/employee/performance` → `EmployeePerformance.jsx`
 - `/employee/settings` → `EmployeeSettings.jsx`
 - `/employee/onboarding` → `EmployeeOnboarding.jsx`
+- `/employee/onboarding-surveys` → `EmployeeOnboardingSurveys.jsx` ✅ (Apr 22)
+- `/employee/notifications` → `NotificationsCenter.jsx` ✅ (Apr 22)
+
+**Admin Routes (role: admin/super-admin):**
+- `/admin/notifications` → `NotificationsCenter.jsx` ✅ (Apr 22)
+- `/admin/onboarding-surveys` → `AdminOnboardingSurveys.jsx` (enhanced Apr 22)
 
 **Admin Routes (roles: admin, super-admin, hr):**
 - `/admin/dashboard` → `AdminDashboard.jsx`

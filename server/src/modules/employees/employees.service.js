@@ -67,6 +67,40 @@ const decryptSensitiveFields = (employeeDoc) => {
   return employee;
 };
 
+const normalizeEmployeeShape = (employeeDoc) => {
+  const employee = decryptSensitiveFields(employeeDoc);
+
+  if (!employee) {
+    return employee;
+  }
+
+  const firstName = employee?.personalInfo?.firstName || employee?.personalInfo?.givenName || '';
+  const lastName = employee?.personalInfo?.lastName || '';
+
+  employee.personalInfo = {
+    ...employee.personalInfo,
+    firstName,
+    givenName: employee?.personalInfo?.givenName || firstName,
+    lastName,
+    fullName: employee?.personalInfo?.fullName || `${firstName} ${lastName}`.trim(),
+  };
+
+  employee.employmentInfo = {
+    ...(employee.employmentInfo || {}),
+    department: employee?.employmentInfo?.department || employee?.department || '',
+    position: employee?.employmentInfo?.position || employee?.positionTitle || '',
+    classification: employee?.employmentInfo?.classification || employee?.classification || '',
+    hireDate: employee?.employmentInfo?.hireDate || employee?.dateOfEmployment || null,
+  };
+
+  employee.department = employee.department || employee.employmentInfo.department || '';
+  employee.positionTitle = employee.positionTitle || employee.employmentInfo.position || '';
+  employee.classification = employee.classification || employee.employmentInfo.classification || '';
+  employee.dateOfEmployment = employee.dateOfEmployment || employee.employmentInfo.hireDate || null;
+
+  return employee;
+};
+
 export const getEmployees = async (query = {}) => {
   try {
     const {
@@ -86,7 +120,10 @@ export const getEmployees = async (query = {}) => {
     };
 
     if (department && department !== 'All Departments') {
-      filter.department = department;
+      filter.$or = [
+        { 'employmentInfo.department': department },
+        { department },
+      ];
     }
 
     if (status && status !== 'All Statuses') {
@@ -103,10 +140,18 @@ export const getEmployees = async (query = {}) => {
     }
 
     if (employmentType && employmentType !== 'All Types') {
-      filter.$or = [
-        { employmentType },
+      const employmentTypeFilter = [
+        { 'employmentInfo.classification': employmentType },
         { classification: employmentType },
+        { employmentType },
       ];
+
+      if (filter.$or) {
+        filter.$and = [{ $or: filter.$or }, { $or: employmentTypeFilter }];
+        delete filter.$or;
+      } else {
+        filter.$or = employmentTypeFilter;
+      }
     }
 
     if (query.employmentStatus) {
@@ -128,7 +173,9 @@ export const getEmployees = async (query = {}) => {
         { 'personalInfo.givenName': { $regex: searchTerm, $options: 'i' } },
         { email: { $regex: searchTerm, $options: 'i' } },
         { 'contactInfo.companyEmail': { $regex: searchTerm, $options: 'i' } },
+        { 'employmentInfo.department': { $regex: searchTerm, $options: 'i' } },
         { department: { $regex: searchTerm, $options: 'i' } },
+        { 'employmentInfo.position': { $regex: searchTerm, $options: 'i' } },
         { positionTitle: { $regex: searchTerm, $options: 'i' } },
       ];
 
@@ -151,8 +198,11 @@ export const getEmployees = async (query = {}) => {
       'personalInfo.lastName',
       'personalInfo.firstName',
       'personalInfo.givenName',
+      'employmentInfo.department',
       'department',
+      'employmentInfo.position',
       'positionTitle',
+      'employmentInfo.hireDate',
       'dateOfEmployment',
       'status',
     ];
@@ -188,6 +238,13 @@ export const getEmployees = async (query = {}) => {
 
       return {
         ...emp,
+        employmentInfo: {
+          ...(emp.employmentInfo || {}),
+          department: emp?.employmentInfo?.department || emp?.department || '',
+          position: emp?.employmentInfo?.position || emp?.positionTitle || '',
+          classification: emp?.employmentInfo?.classification || emp?.classification || '',
+          hireDate: emp?.employmentInfo?.hireDate || emp?.dateOfEmployment || null,
+        },
         personalInfo: {
           ...emp.personalInfo,
           firstName,
@@ -204,10 +261,18 @@ export const getEmployees = async (query = {}) => {
     });
 
     // Get unique departments for filter dropdown
-    const departments = await User.distinct('department', {
-      role: 'employee',
-      department: { $exists: true, $nin: [null, ''] },
-    });
+    const [legacyDepartments, canonicalDepartments] = await Promise.all([
+      User.distinct('department', {
+        role: 'employee',
+        department: { $exists: true, $nin: [null, ''] },
+      }),
+      User.distinct('employmentInfo.department', {
+        role: 'employee',
+        'employmentInfo.department': { $exists: true, $nin: [null, ''] },
+      }),
+    ]);
+
+    const departments = Array.from(new Set([...(legacyDepartments || []), ...(canonicalDepartments || [])]));
 
     const totalPages = Math.ceil(total / limitNum);
 
@@ -239,7 +304,7 @@ export const getEmployeeById = async (id) => {
       throw createError(404, 'Employee not found');
     }
 
-    return decryptSensitiveFields(employee);
+    return normalizeEmployeeShape(employee);
   } catch (error) {
     logger.error(`Get employee by id error: ${error.message}`);
     throw error;
@@ -251,57 +316,123 @@ export const updateEmployee = async (id, data = {}) => {
     const updateData = {};
     const allowedOnboardingStatuses = ['pending', 'in-progress', 'completed'];
 
+    // Fetch existing employee to merge nested objects properly (don't overwrite partial updates)
+    const existingEmployee = await User.findOne({ _id: id, role: { $in: ['employee', 'hr'] } });
+    if (!existingEmployee) {
+      throw createError(404, 'Employee not found');
+    }
+
+    const existingPersonalInfo = existingEmployee.personalInfo?.toObject?.() || existingEmployee.personalInfo || {};
+    const existingContactInfo = existingEmployee.contactInfo?.toObject?.() || existingEmployee.contactInfo || {};
+    const existingEmergencyContact = existingEmployee.emergencyContact?.toObject?.() || existingEmployee.emergencyContact || {};
+    const existingHmoInfo = existingEmployee.hmoInfo?.toObject?.() || existingEmployee.hmoInfo || {};
+    const existingGovernmentIds = existingEmployee.governmentIds?.toObject?.() || existingEmployee.governmentIds || {};
+    const existingPayrollInfo = existingEmployee.payrollInfo?.toObject?.() || existingEmployee.payrollInfo || {};
+    const existingEmploymentInfo = existingEmployee.employmentInfo?.toObject?.() || existingEmployee.employmentInfo || {};
+
     // Personal info
-    if (data.personalInfo) updateData.personalInfo = data.personalInfo;
+    if (data.personalInfo) {
+      updateData.personalInfo = {
+        ...existingPersonalInfo,
+        firstName: data.personalInfo.firstName ?? data.personalInfo.givenName ?? existingPersonalInfo.firstName ?? '',
+        middleName: data.personalInfo.middleName ?? existingPersonalInfo.middleName,
+        lastName: data.personalInfo.lastName ?? existingPersonalInfo.lastName,
+        suffix: data.personalInfo.suffix ?? existingPersonalInfo.suffix,
+        dateOfBirth: data.personalInfo.dateOfBirth ?? data.personalInfo.birthdate ?? existingPersonalInfo.dateOfBirth,
+        sex: data.personalInfo.sex ?? data.personalInfo.gender ?? existingPersonalInfo.sex,
+        civilStatus: data.personalInfo.civilStatus ?? existingPersonalInfo.civilStatus,
+        religion: data.personalInfo.religion ?? existingPersonalInfo.religion,
+        nationality: data.personalInfo.nationality ?? existingPersonalInfo.nationality,
+      };
+    }
 
     // Contact
-    if (data.contactInfo) updateData.contactInfo = data.contactInfo;
+    if (data.contactInfo) {
+      const incomingAddress = data.contactInfo.address || {};
+      const existingAddress = existingContactInfo.address || {};
+
+      updateData.contactInfo = {
+        ...existingContactInfo,
+        ...data.contactInfo,
+        mainContactNo: data.contactInfo.mainContactNo ?? data.contactInfo.mainPhone ?? existingContactInfo.mainContactNo,
+        emergencyContactNo: data.contactInfo.emergencyContactNo ?? data.contactInfo.altPhone ?? existingContactInfo.emergencyContactNo,
+        address: {
+          ...existingAddress,
+          ...incomingAddress,
+        },
+      };
+    }
 
     // Education
     if (data.education) updateData.education = data.education;
 
     // License / Licenses
-    if (data.license) updateData.license = data.license;
+    if (data.license) updateData.licenses = data.license;
     if (data.licenses) updateData.licenses = data.licenses;
 
     // Blood type
-    if (data.bloodType !== undefined) updateData.bloodType = data.bloodType;
-    if (data.bloodDonorConsent !== undefined) updateData.bloodDonorConsent = data.bloodDonorConsent;
+    if (data.bloodType !== undefined || data.bloodDonorConsent !== undefined) {
+      updateData.hmoInfo = {
+        ...existingHmoInfo,
+        ...(updateData.hmoInfo || {}),
+        ...(data.bloodType !== undefined ? { bloodType: data.bloodType } : {}),
+        ...(data.bloodDonorConsent !== undefined ? { bloodDonationConsent: data.bloodDonorConsent } : {}),
+      };
+    }
 
     // Emergency contact
-    if (data.emergencyContact) updateData.emergencyContact = data.emergencyContact;
+    if (data.emergencyContact) {
+      const existingEmergencyAddress = existingEmergencyContact.address || {};
+      const incomingEmergencyAddress = data.emergencyContact.address || {};
+
+      updateData.emergencyContact = {
+        ...existingEmergencyContact,
+        ...data.emergencyContact,
+        contact: data.emergencyContact.contact ?? data.emergencyContact.phone ?? existingEmergencyContact.contact,
+        address: {
+          ...existingEmergencyAddress,
+          ...incomingEmergencyAddress,
+        },
+      };
+    }
 
     // HMO
-    if (data.hmoInfo) updateData.hmoInfo = data.hmoInfo;
+    if (data.hmoInfo) {
+      updateData.hmoInfo = {
+        ...existingHmoInfo,
+        ...(updateData.hmoInfo || {}),
+        ...data.hmoInfo,
+      };
+    }
 
     // Government IDs — encrypt before saving
     if (data.governmentIds) {
+      const resolveEncrypted = (incomingValue, currentValue) => {
+        if (incomingValue === undefined) return currentValue;
+        if (!incomingValue) return '';
+        return encrypt(incomingValue);
+      };
+
       updateData.governmentIds = {
-        ssn: data.governmentIds.ssn ? encrypt(data.governmentIds.ssn) : undefined,
-        tin: data.governmentIds.tin ? encrypt(data.governmentIds.tin) : undefined,
-        sss: data.governmentIds.sss ? encrypt(data.governmentIds.sss) : undefined,
-        pagIbig: data.governmentIds.pagIbig ? encrypt(data.governmentIds.pagIbig) : undefined,
-        philhealth: data.governmentIds.philhealth ? encrypt(data.governmentIds.philhealth) : undefined,
+        ...existingGovernmentIds,
+        ssn: resolveEncrypted(data.governmentIds.ssn, existingGovernmentIds.ssn),
+        tin: resolveEncrypted(data.governmentIds.tin, existingGovernmentIds.tin),
+        sss: resolveEncrypted(data.governmentIds.sss, existingGovernmentIds.sss),
+        pagIbig: resolveEncrypted(data.governmentIds.pagIbig ?? data.governmentIds.hdmf, existingGovernmentIds.pagIbig),
+        philhealth: resolveEncrypted(data.governmentIds.philhealth ?? data.governmentIds.philHealth, existingGovernmentIds.philhealth),
       };
     }
 
     // Payroll — encrypt accountNumber
-    if (data.payrollInfo) {
-      updateData.payrollInfo = {
-        ...data.payrollInfo,
-        accountNumber: data.payrollInfo.accountNumber
-          ? encrypt(data.payrollInfo.accountNumber)
-          : undefined,
-      };
-    }
+    if (data.payrollInfo || data.bankDetails) {
+      const payrollPayload = data.payrollInfo || data.bankDetails;
 
-    // Bank details — encrypt accountNumber
-    if (data.bankDetails) {
-      updateData.bankDetails = {
-        ...data.bankDetails,
-        accountNumber: data.bankDetails.accountNumber
-          ? encrypt(data.bankDetails.accountNumber)
-          : undefined,
+      updateData.payrollInfo = {
+        ...existingPayrollInfo,
+        ...payrollPayload,
+        accountNumber: payrollPayload.accountNumber !== undefined
+          ? (payrollPayload.accountNumber ? encrypt(payrollPayload.accountNumber) : '')
+          : existingPayrollInfo.accountNumber,
       };
     }
 
@@ -328,21 +459,47 @@ export const updateEmployee = async (id, data = {}) => {
       updateData.onboardingStatus = data.onboardingStatus;
     }
 
-    // Admin-only fields
-    if (data.department) updateData.department = data.department;
-    if (data.position) updateData.positionTitle = data.position;
+    const employmentInfoFromFlatFields = {
+      ...existingEmploymentInfo,
+      ...(data.department ? { department: data.department } : {}),
+      ...(data.position ? { position: data.position } : {}),
+    };
 
-    // Fetch existing employee to merge nested objects properly (don't overwrite partial updates)
-    const existingEmployee = await User.findOne({ _id: id, role: { $in: ['employee', 'hr'] } });
-    if (!existingEmployee) {
-      throw createError(404, 'Employee not found');
+    // Admin-only fields
+    if (data.department) {
+      updateData.department = data.department;
+    }
+    if (data.position) {
+      updateData.positionTitle = data.position;
     }
 
-    // Merge hmoInfo to preserve fields updated separately (bloodType vs provider/cardNumber)
-    if (data.hmoInfo) {
-      updateData.hmoInfo = {
-        ...existingEmployee.hmoInfo?.toObject?.() || {},
-        ...data.hmoInfo,
+    if (data.department || data.position) {
+      updateData.employmentInfo = {
+        ...(updateData.employmentInfo || {}),
+        ...employmentInfoFromFlatFields,
+      };
+    }
+
+    if (data.employmentInfo) {
+      if (data.employmentInfo.department) {
+        updateData.department = data.employmentInfo.department;
+      }
+      if (data.employmentInfo.position) {
+        updateData.positionTitle = data.employmentInfo.position;
+      }
+
+      if (data.employmentInfo.classification) {
+        updateData.classification = data.employmentInfo.classification;
+      }
+
+      if (data.employmentInfo.hireDate) {
+        updateData.dateOfEmployment = data.employmentInfo.hireDate;
+      }
+
+      updateData.employmentInfo = {
+        ...existingEmploymentInfo,
+        ...(updateData.employmentInfo || {}),
+        ...data.employmentInfo,
       };
     }
 
@@ -356,7 +513,7 @@ export const updateEmployee = async (id, data = {}) => {
       throw createError(404, 'Employee not found');
     }
 
-    return decryptSensitiveFields(employee);
+    return normalizeEmployeeShape(employee);
   } catch (error) {
     logger.error(`Update employee error: ${error.message}`);
     throw error;

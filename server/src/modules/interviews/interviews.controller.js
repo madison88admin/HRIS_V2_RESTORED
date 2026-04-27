@@ -109,12 +109,13 @@ export const updateInterviewStatusController = async (req, res, next) => {
 export const scheduleInterviewController = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { scheduledAt, timezone, meetingLink } = req.body;
+    const { scheduledAt, timezone, meetingLink, notes } = req.body;
 
     const interview = await interviewService.scheduleInterview(id, {
       scheduledAt,
       timezone,
       meetingLink,
+      notes,
     });
 
     res.status(200).json({

@@ -3,6 +3,7 @@ import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
 import { paginate } from '../../utils/paginate.js'
 import { createNotificationSafe } from '../notifications/notification.service.js'
+import { sendEmail } from '../../utils/email.js'
 
 // ── Helper — recompute status ─────────────────────
 const computeStatus = (offboarding) => {
@@ -89,6 +90,19 @@ export const initiateOffboarding = async (
         notes:   data.notes   ?? '',
       },
     })
+
+    sendEmail({
+      to: employee.email,
+      subject: 'Offboarding process initiated',
+      html: `
+        <h2>Offboarding Initiated</h2>
+        <p>Hi ${employee.personalInfo?.fullName ?? employee.email},</p>
+        <p>Your offboarding process has been initiated.</p>
+        <p>Please coordinate with HR for your required clearance steps and final transition details.</p>
+      `,
+    }).catch((emailErr) =>
+      logger.error(`Offboarding initiation email failed: ${emailErr.message}`)
+    )
 
 
     // Notify all admins/HR
@@ -213,6 +227,8 @@ export const updateExitInterview = async (
         { status: 404 }
       )
 
+    const previousStatus = offboarding.status
+
     offboarding.exitInterview = {
       ...offboarding.exitInterview,
       reason:  data.reason  ?? offboarding.exitInterview.reason,
@@ -230,8 +246,26 @@ export const updateExitInterview = async (
     await offboarding.save()
     
     // Auto-terminate employee if offboarding is now completed (non-blocking)
-    if (offboarding.status === 'completed') {
+    if (previousStatus !== 'completed' && offboarding.status === 'completed') {
       autoTerminateEmployee(offboarding.employeeId)
+      User.findById(offboarding.employeeId)
+        .select('email personalInfo.fullName')
+        .lean()
+        .then((employee) => {
+          if (!employee?.email) return null
+          return sendEmail({
+            to: employee.email,
+            subject: 'Offboarding process completed',
+            html: `
+              <h2>Offboarding Completed</h2>
+              <p>Hi ${employee.personalInfo?.fullName ?? employee.email},</p>
+              <p>Your offboarding clearance has been completed.</p>
+            `,
+          })
+        })
+        .catch((emailErr) =>
+          logger.error(`Offboarding closure email failed: ${emailErr.message}`)
+        )
     }
     
     logger.info(`Exit interview updated for offboarding ${id}`)
@@ -263,6 +297,8 @@ export const updateAssetReturn = async (
         { status: 404 }
       )
 
+    const previousStatus = offboarding.status
+
     asset.returned   = returned
     asset.returnedAt = returned ? new Date() : null
     asset.notes      = notes ?? asset.notes
@@ -271,8 +307,26 @@ export const updateAssetReturn = async (
     await offboarding.save()
     
     // Auto-terminate employee if offboarding is now completed (non-blocking)
-    if (offboarding.status === 'completed') {
+    if (previousStatus !== 'completed' && offboarding.status === 'completed') {
       autoTerminateEmployee(offboarding.employeeId)
+      User.findById(offboarding.employeeId)
+        .select('email personalInfo.fullName')
+        .lean()
+        .then((employee) => {
+          if (!employee?.email) return null
+          return sendEmail({
+            to: employee.email,
+            subject: 'Offboarding process completed',
+            html: `
+              <h2>Offboarding Completed</h2>
+              <p>Hi ${employee.personalInfo?.fullName ?? employee.email},</p>
+              <p>Your offboarding clearance has been completed.</p>
+            `,
+          })
+        })
+        .catch((emailErr) =>
+          logger.error(`Offboarding closure email failed: ${emailErr.message}`)
+        )
     }
     
     logger.info(
@@ -299,6 +353,8 @@ export const updateSystemAccess = async (
         { status: 404 }
       )
 
+    const previousStatus = offboarding.status
+
     if (data.emailDisabled !== undefined) {
       offboarding.systemAccess.emailDisabled = data.emailDisabled
       if (data.emailDisabled)
@@ -316,8 +372,26 @@ export const updateSystemAccess = async (
     await offboarding.save()
     
     // Auto-terminate employee if offboarding is now completed (non-blocking)
-    if (offboarding.status === 'completed') {
+    if (previousStatus !== 'completed' && offboarding.status === 'completed') {
       autoTerminateEmployee(offboarding.employeeId)
+      User.findById(offboarding.employeeId)
+        .select('email personalInfo.fullName')
+        .lean()
+        .then((employee) => {
+          if (!employee?.email) return null
+          return sendEmail({
+            to: employee.email,
+            subject: 'Offboarding process completed',
+            html: `
+              <h2>Offboarding Completed</h2>
+              <p>Hi ${employee.personalInfo?.fullName ?? employee.email},</p>
+              <p>Your offboarding clearance has been completed.</p>
+            `,
+          })
+        })
+        .catch((emailErr) =>
+          logger.error(`Offboarding closure email failed: ${emailErr.message}`)
+        )
     }
     
     logger.info(
@@ -344,6 +418,8 @@ export const updateClearance = async (
         { status: 404 }
       )
 
+    const previousStatus = offboarding.status
+
     const clearance = offboarding.clearances.id(clearanceId)
     if (!clearance)
       throw Object.assign(
@@ -360,8 +436,26 @@ export const updateClearance = async (
     await offboarding.save()
     
     // Auto-terminate employee if offboarding is now completed (non-blocking)
-    if (offboarding.status === 'completed') {
+    if (previousStatus !== 'completed' && offboarding.status === 'completed') {
       autoTerminateEmployee(offboarding.employeeId)
+      User.findById(offboarding.employeeId)
+        .select('email personalInfo.fullName')
+        .lean()
+        .then((employee) => {
+          if (!employee?.email) return null
+          return sendEmail({
+            to: employee.email,
+            subject: 'Offboarding process completed',
+            html: `
+              <h2>Offboarding Completed</h2>
+              <p>Hi ${employee.personalInfo?.fullName ?? employee.email},</p>
+              <p>Your offboarding clearance has been completed.</p>
+            `,
+          })
+        })
+        .catch((emailErr) =>
+          logger.error(`Offboarding closure email failed: ${emailErr.message}`)
+        )
     }
     
     logger.info(

@@ -129,6 +129,18 @@ export default function ApplicantPreEmployment() {
               </div>
             ) : null}
 
+            {item.status === 'rejected' ? (
+              <p className="mb-3 text-[12px] font-medium text-red-600">
+                Reason: {item.adminNote || 'Document was rejected. Please re-upload.'}
+                {item.rejectedBy || item.rejectedAt ? (
+                  <span className="text-red-500">
+                    {item.rejectedBy ? ` · Rejected by ${item.rejectedBy}` : ''}
+                    {item.rejectedAt ? ` on ${new Date(item.rejectedAt).toLocaleString()}` : ''}
+                  </span>
+                ) : null}
+              </p>
+            ) : null}
+
             {/* View current file */}
             {item.documentUrl ? (
               <a

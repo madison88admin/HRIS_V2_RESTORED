@@ -32,6 +32,42 @@ const normalizeFullName = (fullName, email) => {
   return fullName;
 };
 
+const getApplicantNameParts = (applicantData = {}) => {
+  let firstName =
+    applicantData.firstName ??
+    applicantData.givenName ??
+    applicantData.personalInfo?.firstName ??
+    applicantData.personalInfo?.givenName ??
+    '';
+
+  let lastName =
+    applicantData.lastName ??
+    applicantData.surname ??
+    applicantData.personalInfo?.lastName ??
+    applicantData.personalInfo?.surname ??
+    '';
+
+  const rawFullName = String(applicantData.fullName || '').trim();
+
+  if ((!firstName || !lastName) && rawFullName) {
+    const parts = rawFullName.split(/\s+/).filter(Boolean);
+    if (!firstName && parts.length > 0) {
+      firstName = parts[0];
+    }
+    if (!lastName && parts.length > 1) {
+      lastName = parts.slice(1).join(' ');
+    }
+  }
+
+  const fallbackFullName = [firstName, lastName].filter(Boolean).join(' ').trim();
+
+  return {
+    firstName: String(firstName || '').trim(),
+    lastName: String(lastName || '').trim(),
+    fullName: normalizeFullName(applicantData.fullName || fallbackFullName, applicantData.email || ''),
+  };
+};
+
 // Helper: decrypt phone if it's in encrypted format (contains ':')
 const decryptPhoneIfNeeded = (phone) => {
   if (!phone || typeof phone !== 'string') return phone;
@@ -64,12 +100,16 @@ const getNamePartsForCompanyEmail = (applicant, user) => {
   const firstName =
     profile.firstName ??
     profile.givenName ??
+    applicant?.firstName ??
+    applicant?.givenName ??
     applicant?.fullName?.split(' ')[0] ??
     '';
 
   const lastName =
     profile.lastName ??
     profile.surname ??
+    applicant?.lastName ??
+    applicant?.surname ??
     applicant?.fullName?.split(' ').slice(1).join(' ') ??
     '';
 
@@ -139,10 +179,12 @@ export const submitApplication = async (jobId, applicantData, resumeUrl = null) 
       throw createError(409, 'You have already applied for this job');
     }
 
+    const applicantName = getApplicantNameParts(applicantData);
+
     // Create applicant with all fields
     const applicant = new Applicant({
       jobId,
-      fullName: applicantData.fullName,
+      fullName: applicantName.fullName,
       email: applicantData.email,
       phone: applicantData.phone || '',
       coverLetter: applicantData.coverLetter || '',
@@ -212,7 +254,7 @@ export const getApplications = async (filters = {}, pagination = {}) => {
           localField: 'userId',
           foreignField: '_id',
           as: 'userProfile',
-          pipeline: [{ $project: { 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
+          pipeline: [{ $project: { 'personalInfo.firstName': 1, 'personalInfo.lastName': 1, 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
         },
       },
       {
@@ -223,24 +265,41 @@ export const getApplications = async (filters = {}, pagination = {}) => {
       },
       {
         $addFields: {
-          // Use user profile name if available, otherwise normalize from fullName
+          // Use user profile name if available, supporting both firstName/lastName and givenName/surname.
           displayName: {
-            $cond: [
-              {
-                $and: [
-                  { $ne: ['$userProfile.personalInfo.givenName', null] },
-                  { $ne: ['$userProfile.personalInfo.givenName', undefined] },
+            $let: {
+              vars: {
+                profileFirstName: {
+                  $ifNull: [
+                    '$userProfile.personalInfo.firstName',
+                    '$userProfile.personalInfo.givenName',
+                  ],
+                },
+                profileLastName: {
+                  $ifNull: [
+                    '$userProfile.personalInfo.lastName',
+                    '$userProfile.personalInfo.surname',
+                  ],
+                },
+              },
+              in: {
+                $cond: [
+                  { $ne: ['$$profileFirstName', null] },
+                  {
+                    $trim: {
+                      input: {
+                        $concat: [
+                          '$$profileFirstName',
+                          ' ',
+                          { $ifNull: ['$$profileLastName', ''] },
+                        ],
+                      },
+                    },
+                  },
+                  '$fullName',
                 ],
               },
-              {
-                $concat: [
-                  '$userProfile.personalInfo.givenName',
-                  ' ',
-                  { $ifNull: ['$userProfile.personalInfo.surname', ''] },
-                ],
-              },
-              '$fullName',
-            ],
+            },
           },
         },
       },
@@ -494,11 +553,9 @@ export const updateStage = async (
           isActive: true,
           status: 'active',
           personalInfo: {
-            fullName: applicant.fullName ?? '',
-            firstName: applicant.fullName
-              ?.split(' ')[0] ?? '',
-            lastName: applicant.fullName
-              ?.split(' ').slice(1).join(' ') ?? '',
+            firstName: getApplicantNameParts(applicant).firstName,
+            lastName: getApplicantNameParts(applicant).lastName,
+            fullName: normalizeFullName(applicant.fullName, applicant.email),
           },
         })
 
@@ -561,10 +618,17 @@ export const updateStage = async (
             : null;
           if (job) {
             // Set both root-level and nested paths for compatibility
+            const employmentInfo = {
+              ...(hiredUser.employmentInfo?.toObject?.() || hiredUser.employmentInfo || {}),
+              department: job.department,
+              position: job.title,
+              hireDate: hiredUser.employmentInfo?.hireDate || hiredUser.dateOfEmployment || new Date(),
+              classification: hiredUser.employmentInfo?.classification || hiredUser.classification || 'Probationary',
+            };
+
             updates.department = job.department;
             updates.positionTitle = job.title;
-            updates['employmentInfo.position'] = job.title;
-            updates['employmentInfo.department'] = job.department;
+            updates.employmentInfo = employmentInfo;
           } else {
             logger.warn(
               `[HIRE] Job lookup failed for applicant ${applicant._id} ` +
@@ -783,30 +847,47 @@ export const getApplicationsByStage = async (jobId = null) => {
           localField: 'userId',
           foreignField: '_id',
           as: 'userProfile',
-          pipeline: [{ $project: { 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
+          pipeline: [{ $project: { 'personalInfo.firstName': 1, 'personalInfo.lastName': 1, 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
         },
       },
       {
         $addFields: {
           userProfile: { $arrayElemAt: ['$userProfile', 0] },
-          // Use user profile name if available, otherwise keep fullName
+          // Use user profile name if available, supporting both firstName/lastName and givenName/surname.
           displayName: {
-            $cond: [
-              {
-                $and: [
-                  { $ne: ['$userProfile.personalInfo.givenName', null] },
-                  { $ne: ['$userProfile.personalInfo.givenName', undefined] },
+            $let: {
+              vars: {
+                profileFirstName: {
+                  $ifNull: [
+                    '$userProfile.personalInfo.firstName',
+                    '$userProfile.personalInfo.givenName',
+                  ],
+                },
+                profileLastName: {
+                  $ifNull: [
+                    '$userProfile.personalInfo.lastName',
+                    '$userProfile.personalInfo.surname',
+                  ],
+                },
+              },
+              in: {
+                $cond: [
+                  { $ne: ['$$profileFirstName', null] },
+                  {
+                    $trim: {
+                      input: {
+                        $concat: [
+                          '$$profileFirstName',
+                          ' ',
+                          { $ifNull: ['$$profileLastName', ''] },
+                        ],
+                      },
+                    },
+                  },
+                  '$fullName',
                 ],
               },
-              {
-                $concat: [
-                  '$userProfile.personalInfo.givenName',
-                  ' ',
-                  { $ifNull: ['$userProfile.personalInfo.surname', ''] },
-                ],
-              },
-              '$fullName',
-            ],
+            },
           },
         },
       },
