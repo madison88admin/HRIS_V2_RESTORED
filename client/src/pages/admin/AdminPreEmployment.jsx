@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../lib/api';
 import {
   Button,
-  Card,
   LoadingSpinner,
   Table,
   Toast,
@@ -12,17 +11,9 @@ import {
   FiltersBar,
   PaginationBar,
   ConfirmDialog,
+  StatusBadge,
 } from '../../components/ui';
 import { Check, X } from 'lucide-react';
-
-const STATUS_STYLES = {
-  'not-started': 'bg-gray-100 text-gray-700',
-  'in-progress': 'bg-yellow-100 text-yellow-800',
-  'under-review': 'bg-amber-100 text-amber-800',
-  submitted: 'bg-blue-100 text-blue-700',
-  approved: 'bg-green-100 text-success-text',
-  rejected: 'bg-red-100 text-danger-text',
-};
 
 const formatOverallStatus = (value) => {
   if (value === 'under-review') return 'Under Review';
@@ -82,6 +73,21 @@ export default function AdminPreEmployment() {
   const limit = 10;
   const [pendingReviewAction, setPendingReviewAction] = useState(null);
   const [rejectionNote, setRejectionNote] = useState('');
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
+
+  const summaryStats = useMemo(() => {
+    const totalApplicants = records.length;
+    const approved = records.filter((record) => record.overallStatus === 'approved').length;
+    const underReview = records.filter((record) => record.overallStatus === 'under-review').length;
+    const rejected = records.filter((record) => record.overallStatus === 'rejected').length;
+
+    return [
+      { label: 'Total Applicants', value: totalApplicants, valueClass: 'text-brand-primary' },
+      { label: 'Approved', value: approved, valueClass: 'text-success-text' },
+      { label: 'Under Review', value: underReview, valueClass: 'text-amber-700' },
+      { label: 'Rejected', value: rejected, valueClass: 'text-danger-text' },
+    ];
+  }, [records]);
 
   const fetchRecords = useCallback(async () => {
     try {
@@ -90,7 +96,6 @@ export default function AdminPreEmployment() {
       const response = await api.get('/pre-employment');
       const list = response.data?.data || [];
       setRecords(list);
-      setSelectedRecord((prev) => prev ?? list[0] ?? null);
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load pre-employment records'));
     } finally {
@@ -145,6 +150,15 @@ export default function AdminPreEmployment() {
     setRejectionNote('');
   };
 
+  const openPanel = (record) => {
+    setSelectedRecord(record);
+    setIsPanelOpen(true);
+  };
+
+  const closePanel = () => {
+    setIsPanelOpen(false);
+  };
+
   const confirmReviewAction = async () => {
     if (!pendingReviewAction) return;
     const { recordId, itemKey, status } = pendingReviewAction;
@@ -177,9 +191,7 @@ export default function AdminPreEmployment() {
         key: 'overallStatus',
         label: 'Overall Status',
         render: (row) => (
-          <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[row.overallStatus] || STATUS_STYLES['not-started']}`}>
-            {formatOverallStatus(row.overallStatus)}
-          </span>
+          <StatusBadge status={row.overallStatus || 'not-started'} size="sm" />
         ),
       },
       {
@@ -192,15 +204,25 @@ export default function AdminPreEmployment() {
         label: 'Progress',
         render: (row) => {
           const approved = (row.items || []).filter((item) => item.status === 'approved').length;
-          return <span className="text-[13px] text-gray-700">{approved} / {(row.items || []).length} approved</span>;
+          const total = (row.items || []).length;
+          const percent = total ? Math.round((approved / total) * 100) : 0;
+          const barColor = approved === total && total > 0 ? 'bg-green-500' : 'bg-brand-primary';
+          return (
+            <div className="flex items-center gap-3">
+              <div className="flex-1 min-w-[120px] h-2 rounded-full bg-gray-200 overflow-hidden">
+                <div className={`${barColor} h-full`} style={{ width: `${percent}%` }} />
+              </div>
+              <div className="text-xs font-medium text-gray-700">{approved}/{total}</div>
+            </div>
+          );
         },
       },
       {
         key: 'action',
         label: 'Action',
         render: (row) => (
-          <Button size="sm" variant="action-blue" onClick={() => setSelectedRecord(row)}>
-            Open
+          <Button size="sm" variant="action-blue" onClick={() => openPanel(row)}>
+            View Details
           </Button>
         ),
       },
@@ -240,7 +262,7 @@ export default function AdminPreEmployment() {
   if (isLoading) return <LoadingSpinner />;
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="relative w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader
         title="Pre-Employment"
         subtitle="Review applicant checklist submissions and approve requirements."
@@ -297,7 +319,17 @@ export default function AdminPreEmployment() {
         ) : null}
       </ConfirmDialog>
 
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {summaryStats.map((stat) => (
+          <div key={stat.label} className="bg-white border border-gray-200 rounded-lg p-4">
+            <div className="text-xs text-gray-500 uppercase tracking-wide mb-2">{stat.label}</div>
+            <div className={`text-2xl font-bold ${stat.valueClass}`}>{stat.value}</div>
+          </div>
+        ))}
+      </div>
+
       <FiltersBar
+        className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center gap-3"
         onReset={() => {
           setSearch('');
           setStatusFilter('all');
@@ -332,102 +364,118 @@ export default function AdminPreEmployment() {
         </div>
       </FiltersBar>
 
-      <Card className="border border-gray-200 p-0 overflow-hidden">
-        <Table data={pagedRecords} columns={columns} emptyMessage="No pre-employment records found." />
-      </Card>
+      <Table
+        data={pagedRecords}
+        columns={columns}
+        emptyMessage="No pre-employment records found."
+        striped
+      />
 
       {pagination.total > 0 ? (
         <PaginationBar pagination={pagination} onPageChange={setPage} />
       ) : null}
 
-      {selectedRecord ? (
-        <Card className="border border-gray-200">
-          <div className="flex items-center justify-between gap-4 flex-wrap mb-4">
-            <div>
-              <h2 className="text-[14px] font-medium text-brand-primary">{getApplicantName(selectedRecord.userId)}</h2>
-              <p className="text-[13px] text-gray-700">{selectedRecord.userId?.email || '—'}</p>
-              <p className="text-[13px] text-gray-700">Position: {selectedRecord.position || '—'}</p>
+      {isPanelOpen && selectedRecord ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-end">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/40"
+            onClick={closePanel}
+          />
+          <div
+            className={`relative h-full w-full max-w-[480px] bg-white shadow-2xl border-l border-gray-200 transform transition-transform duration-300 ease-out flex flex-col ${isPanelOpen ? 'translate-x-0' : 'translate-x-full'}`}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-5 py-4">
+              <div>
+                <h2 className="text-lg font-semibold text-brand-primary">{getApplicantName(selectedRecord.userId)}</h2>
+                <p className="text-sm text-gray-500">{selectedRecord.userId?.email || '—'}</p>
+                <p className="text-sm text-gray-700">Position: {selectedRecord.position || '—'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={closePanel}
+                className="text-gray-500 hover:text-gray-900"
+                aria-label="Close details panel"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[selectedRecord.overallStatus] || STATUS_STYLES['not-started']}`}>
-              {formatOverallStatus(selectedRecord.overallStatus)}
-            </span>
-          </div>
-
-          <div className="space-y-4">
-            {(selectedRecord.items || []).map((item) => (
-              <div key={item.key} className="border border-gray-200 rounded-lg p-4">
-                <div className="flex items-start justify-between gap-4 flex-wrap">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-[14px] font-medium text-brand-primary">{item.label}</h3>
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[item.status] || STATUS_STYLES.pending}`}>
-                        {item.status}
-                      </span>
+            <div className="px-5 pb-4 pt-3">
+              <StatusBadge status={selectedRecord.overallStatus || 'not-started'} size="sm" />
+            </div>
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-6 pt-2">
+              {(selectedRecord.items || []).map((item) => (
+                <div key={item.key} className="border border-gray-200 rounded-lg p-4">
+                  <div className="flex items-start justify-between gap-4 flex-wrap">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-[14px] font-medium text-brand-primary">{item.label}</h3>
+                        <StatusBadge status={item.status || 'pending'} size="sm" />
+                      </div>
+                      {item.originalName ? (
+                        <p className="text-[13px] text-gray-700 mt-1">{item.originalName}</p>
+                      ) : (
+                        <p className="text-[13px] text-gray-700 mt-1">No file uploaded</p>
+                      )}
+                      {item.status === 'approved' && item.approvedBy && item.approvedAt ? (
+                        <p className="text-[11px] text-green-700 mt-1">
+                          Approved by {item.approvedBy} on {formatReviewDateTime(item.approvedAt)}
+                        </p>
+                      ) : item.status === 'rejected' && item.rejectedBy && item.rejectedAt ? (
+                        <p className="text-[11px] text-red-700 mt-1">
+                          Rejected by {item.rejectedBy} on {formatReviewDateTime(item.rejectedAt)}
+                        </p>
+                      ) : null}
+                      {REQUIREMENT_NOTES[item.key] ? (
+                        <p className="text-xs text-gray-500 mt-2">{REQUIREMENT_NOTES[item.key]}</p>
+                      ) : null}
+                      {item.adminNote ? (
+                        <p className="text-[13px] text-gray-700 mt-2">Note: {item.adminNote}</p>
+                      ) : null}
                     </div>
-                    {item.originalName ? (
-                      <p className="text-[13px] text-gray-700 mt-1">{item.originalName}</p>
-                    ) : (
-                      <p className="text-[13px] text-gray-700 mt-1">No file uploaded</p>
-                    )}
-                    {item.status === 'approved' && item.approvedBy && item.approvedAt ? (
-                      <p className="text-[11px] text-green-700 mt-1">
-                        Approved by {item.approvedBy} on {formatReviewDateTime(item.approvedAt)}
-                      </p>
-                    ) : item.status === 'rejected' && item.rejectedBy && item.rejectedAt ? (
-                      <p className="text-[11px] text-red-700 mt-1">
-                        Rejected by {item.rejectedBy} on {formatReviewDateTime(item.rejectedAt)}
-                      </p>
-                    ) : null}
-                    {REQUIREMENT_NOTES[item.key] ? (
-                      <p className="text-xs text-gray-500 mt-2">{REQUIREMENT_NOTES[item.key]}</p>
-                    ) : null}
-                    {item.adminNote ? (
-                      <p className="text-[13px] text-gray-700 mt-2">Note: {item.adminNote}</p>
-                    ) : null}
-                  </div>
-
-                  <div className="flex gap-2 items-center flex-wrap">
-                    {item.documentUrl ? (
-                      <a
-                        href={item.documentUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="h-7 px-3 text-xs font-semibold rounded-md border border-gray-300 inline-flex items-center justify-center text-gray-700 bg-white hover:bg-gray-50"
+                    <div className="flex gap-2 items-center flex-wrap">
+                      {item.documentUrl ? (
+                        <a
+                          href={item.documentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="h-7 px-3 text-xs font-semibold rounded-md border border-gray-300 inline-flex items-center justify-center text-gray-700 bg-white hover:bg-gray-50"
+                        >
+                          View File
+                        </a>
+                      ) : (
+                        <span
+                          className="h-7 px-3 text-xs font-semibold rounded-md border border-gray-300 inline-flex items-center justify-center bg-white text-gray-400 cursor-not-allowed"
+                          aria-disabled="true"
+                        >
+                          No File
+                        </span>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'approved')}
+                        isLoading={isReviewing === `${selectedRecord._id}:${item.key}:approved`}
+                        isDisabled={!item.documentUrl}
+                        title={!item.documentUrl ? 'Upload required before approval' : ''}
                       >
-                        View File
-                      </a>
-                    ) : (
-                      <span
-                        className="h-7 px-3 text-xs font-semibold rounded-md border border-gray-300 inline-flex items-center justify-center bg-white text-gray-400 cursor-not-allowed"
-                        aria-disabled="true"
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger-outline"
+                        onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'rejected')}
+                        isDisabled={isReviewing.length > 0}
                       >
-                        No File
-                      </span>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'approved')}
-                      isLoading={isReviewing === `${selectedRecord._id}:${item.key}:approved`}
-                      isDisabled={!item.documentUrl}
-                      title={!item.documentUrl ? 'Upload required before approval' : ''}
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger-outline"
-                      onClick={() => openReviewConfirmation(selectedRecord._id, item.key, 'rejected')}
-                      isDisabled={isReviewing.length > 0}
-                    >
-                      Reject
-                    </Button>
+                        Reject
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </Card>
+        </div>
       ) : null}
     </div>
   );

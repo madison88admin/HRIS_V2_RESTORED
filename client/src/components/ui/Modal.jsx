@@ -11,7 +11,15 @@ const sizes = {
   '3xl':'max-w-6xl',
 };
 
-export default function Modal({ isOpen, onClose, title, children, footer = null, size = 'md' }) {
+export default function Modal({
+  isOpen,
+  onClose,
+  title,
+  children,
+  footer = null,
+  size = 'md',
+  zIndexClass = 'z-[60]',
+}) {
   const dialogRef = useRef(null);
   const triggerRef = useRef(null);
 
@@ -79,7 +87,7 @@ export default function Modal({ isOpen, onClose, title, children, footer = null,
 
   return (
     <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+      className={`fixed inset-0 bg-black/50 flex items-center justify-center ${zIndexClass} p-4`}
       onClick={onClose}
     >
       <div

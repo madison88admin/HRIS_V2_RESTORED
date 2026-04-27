@@ -355,14 +355,12 @@ export default function AdminOffboarding() {
       </FiltersBar>
 
       {/* Table */}
-      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <Table
-          columns={columns}
-          data={offboardings}
-          isLoading={loading}
-          emptyMessage="No offboarding records found"
-        />
-      </div>
+      <Table
+        columns={columns}
+        data={offboardings}
+        isLoading={loading}
+        emptyMessage="No offboarding records found"
+      />
 
       {/* Pagination */}
       {pagination ? (

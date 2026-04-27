@@ -63,7 +63,7 @@ export default function AdminPIPs() {
   }, []);
 
   return (
-    <div className="p-8">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader title="Active PIPs" />
       {loading ? (
         <LoadingSpinner />
