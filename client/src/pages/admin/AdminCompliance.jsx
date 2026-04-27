@@ -486,20 +486,12 @@ export default function AdminCompliance() {
           return <StatusBadge status="active" size="sm" />;
         },
       },
-{
-  key: 'description',
-  label: 'Description',
-  render: (row) => <span className="text-sm text-gray-600">{row.description || 'No description'}</span>,
-},
       {
-<<<<<<< HEAD
-=======
         key: 'description',
         label: 'Description',
         render: (row) => <span className="text-sm text-gray-600">{row.description || 'No description'}</span>,
       },
       {
->>>>>>> ecd0c90d1ed770320456404420b3cd192ba5d18a
         key: 'actions',
         label: 'Actions',
         render: (row) => (
