@@ -259,7 +259,7 @@ export default function AdminPreEmployment() {
     setPage(1);
   }, [search, statusFilter]);
 
-  if (isLoading) return <LoadingSpinner />;
+if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
 
   return (
     <div className="relative w-full px-6 py-5 flex flex-col gap-4">

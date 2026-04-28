@@ -85,7 +85,7 @@ export default function EmployeeSettings() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <div>
         <h1 className="text-[20px] font-semibold text-brand-primary">Settings</h1>
         <p className="text-[13px] text-gray-500 mt-1">

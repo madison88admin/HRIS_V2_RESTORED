@@ -85,7 +85,7 @@ export default function EmployeeDashboard() {
     : `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.name || 'employee'}`;
 
   return (
-    <div className="space-y-6">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader
         title={`Welcome, ${employee?.personalInfo?.firstName || 'Employee'}`}
         subtitle="Here's your workspace overview"

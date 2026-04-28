@@ -907,8 +907,8 @@ export default function Interviews() {
       ) : null}
 
       {isLoading ? (
-        <div className="flex justify-center py-20">
-          <LoadingSpinner size="lg" />
+        <div className="py-12">
+          <LoadingSpinner />
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-4 items-start">

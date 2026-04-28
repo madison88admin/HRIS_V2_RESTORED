@@ -994,7 +994,7 @@ export default function AdminCompliance() {
     return { title: '', message: '', confirmLabel: 'Confirm', variant: 'primary', tone: 'warning' };
   }, [confirmDialog]);
 
-  if (isLoading) return <LoadingSpinner />;
+if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
@@ -1617,7 +1617,7 @@ export default function AdminCompliance() {
 
             <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5">
               {isLoadingDetail ? (
-                <div className="py-10"><LoadingSpinner /></div>
+                <div className="py-12"><LoadingSpinner /></div>
               ) : filteredDetailAssignments.length > 0 ? (
                 filteredDetailAssignments.map((row) => (
                   <div key={row._id} className="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">

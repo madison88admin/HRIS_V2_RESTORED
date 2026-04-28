@@ -26,6 +26,7 @@ const ROUTE_TITLE_MAP = {
   '/employee/training': 'Training',
   '/employee/performance': 'Performance',
   '/employee/compliance': 'Compliance',
+  '/employee/resources': 'Resources',
   '/employee/documents': 'Documents',
   '/employee/announcements': 'Announcements',
   '/employee/contact-hr': 'Contact HR',
@@ -41,6 +42,7 @@ const navigationItems = [
   { label: 'Training', path: '/employee/training', icon: GraduationCap },
   { label: 'Performance', path: '/employee/performance', icon: BarChart3 },
   { label: 'Compliance', path: '/employee/compliance', icon: ClipboardList },
+  { label: 'Resources', path: '/employee/resources', icon: FileText },
   { label: 'Onboarding', path: '/employee/onboarding', icon: ClipboardCheck },
   { label: 'Onboarding Surveys', path: '/employee/onboarding-surveys', icon: ClipboardList, parent: '/employee/onboarding' },
   { label: 'Documents', path: '/employee/documents', icon: FileText },
@@ -184,7 +186,7 @@ export default function EmployeeLayout() {
 
         {/* Page Content */}
         <main className="bg-gray-50 flex-1 overflow-y-auto overflow-x-hidden">
-          <div className="p-6">
+          <div>
             <Outlet />
           </div>
         </main>

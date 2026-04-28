@@ -116,7 +116,7 @@ export default function EmployeeOnboardingSurveys() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="w-full px-6 py-8 space-y-6">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader
         title="Onboarding Surveys"
         subtitle="Complete your assigned onboarding surveys on time"

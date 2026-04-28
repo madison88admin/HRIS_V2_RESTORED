@@ -89,7 +89,7 @@ export default function EmployeeCompliance() {
   if (isLoading) return <LoadingSpinner />;
 
   return (
-    <div className="w-full flex flex-col gap-4">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader
         title="Compliance"
         subtitle="Upload required documents and track review status."

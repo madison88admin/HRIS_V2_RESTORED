@@ -353,7 +353,7 @@ export default function Employees() {
         subtitle={`${total} employee${total !== 1 ? 's' : ''} total`}
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
             Total Employees
@@ -375,7 +375,6 @@ export default function Employees() {
       </div>
 
       <FiltersBar
-        className="mb-4"
         onReset={() => {
           setSearchInput('');
           setSearch('');
