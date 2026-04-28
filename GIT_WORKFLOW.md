@@ -33,9 +33,32 @@ git checkout develop
 git checkout -b feature/your-feature-name
 ```
 
+> Always verify your current branch before staging or committing.
+> If you are on `main`, switch to `develop` or a new `feature/*` branch first.
+>
+> ```bash
+git branch --show-current
+git status --short --branch
+```
+>
+> **Important:** Do not perform commits, pushes, or branch changes without explicit approval first. Always ask for permission and confirm the plan before making workflow changes.
+
 ---
 
+## Pre-Commit Safety Checklist
+
+Before you make any commit, follow this checklist:
+
+- Confirm you are on the correct branch: `git branch --show-current`
+- Confirm the working tree is clean for the intended changes: `git status --short --branch`
+- Group related changes into a single commit scope
+- Do not commit directly on `main`
+- Prepare the full plan for the proposed commit and workflow changes
+- Obtain explicit approval for the full plan before committing, pushing, or changing branches
+
 ## Commit Messages
+
+Always verify your branch before committing. Do not commit directly on `main`.
 
 Follow **Conventional Commits**:
 
