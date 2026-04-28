@@ -254,7 +254,7 @@ export default function ActivityLogs() {
     <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader title="Activity Logs" subtitle={`${total} log${total !== 1 ? 's' : ''} total`} />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total Logs</div>
           <div className="text-2xl font-bold text-brand-primary">{total}</div>

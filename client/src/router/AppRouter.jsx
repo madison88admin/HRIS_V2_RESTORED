@@ -41,6 +41,7 @@ import AdminOnboardingSurveys from '../pages/admin/AdminOnboardingSurveys';
 import AdminPIPs from '../pages/admin/AdminPIPs';
 import AdminRegularization from '../pages/admin/AdminRegularization';
 import AdminCompliance from '../pages/admin/AdminCompliance';
+import AdminResources from '../pages/admin/AdminResources';
 import NotificationsCenter from '../pages/common/NotificationsCenter';
 
 // Pages - Employee
@@ -52,6 +53,7 @@ import EmployeeContactHR from '../pages/employee/EmployeeContactHR';
 import EmployeeTraining from '../pages/employee/EmployeeTraining';
 import EmployeeSettings from '../pages/employee/EmployeeSettings';
 import EmployeeOnboarding from '../pages/employee/EmployeeOnboarding';
+import EmployeeResources from '../pages/employee/EmployeeResources';
 
 // Pages - Applicant & Auth
 import ApplicantLayout from '../pages/applicant/ApplicantLayout';
@@ -181,6 +183,7 @@ export default function AppRouter() {
           <Route path="pips" element={<AdminPIPs />} />
           <Route path="regularization" element={<AdminRegularization />} />
           <Route path="compliance" element={<AdminCompliance />} />
+          <Route path="resources" element={<AdminResources />} />
           <Route path="reports" element={<Reports />} />
           <Route path="announcements" element={<Announcements />} />
           <Route path="admins" element={<AdminList />} />
@@ -215,6 +218,7 @@ export default function AppRouter() {
           <Route path="onboarding" element={<EmployeeOnboarding />} />
           <Route path="onboarding-surveys" element={<EmployeeOnboardingSurveys />} />
           <Route path="compliance" element={<EmployeeCompliance />} />
+          <Route path="resources" element={<EmployeeResources />} />
 
         </Route>
 
