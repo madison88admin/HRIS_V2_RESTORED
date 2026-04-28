@@ -362,7 +362,7 @@ export default function EmployeeProfile() {
   const isAdmin = user?.role === 'admin' || user?.role === 'super-admin';
 
   return (
-    <div className="space-y-6">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader title="My Profile" subtitle="Manage your personal and employment information" />
 
       {error ? (

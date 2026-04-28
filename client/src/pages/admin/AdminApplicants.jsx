@@ -476,7 +476,7 @@ export default function Applicants() {
       />
 
       {/* STATS ROW */}
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4">
         {stats.map((stat, idx) => (
           <div
             key={idx}
@@ -492,7 +492,6 @@ export default function Applicants() {
 
       {/* FILTERS BAR */}
       <FiltersBar
-        className="mb-4"
         onReset={() => {
           setSearch('');
           setFilterStage('all');
@@ -598,7 +597,7 @@ export default function Applicants() {
       >
         {selectedApplicant && (
           <div className="flex h-[min(72vh,700px)] -mx-5 -my-5 overflow-hidden">
-            <div className="w-76 flex-shrink-0 flex flex-col bg-info-bg border-r border-info-border p-6">
+            <div className="w-76 flex-shrink-0 flex flex-col bg-info-bg border-r border-info-border p-4">
               <div className="flex flex-col items-center text-center gap-3 flex-1 min-w-0">
                 <Avatar name={selectedApplicant.fullName} size={76} />
                 <h3 className="text-2xl font-semibold text-brand-primary text-center leading-tight break-words w-full">
@@ -612,7 +611,7 @@ export default function Applicants() {
                   <StatusBadge status={selectedApplicant.stage} />
                 </div>
 
-                <div className="space-y-3 w-full px-1">
+                <div className="space-y-2 w-full px-1">
                   <div className="flex items-start gap-3 text-brand-primary w-full">
                     <Mail size={16} className="mt-0.5 flex-shrink-0" />
                     <span className="text-[11px] font-medium leading-tight whitespace-nowrap w-full overflow-visible">{selectedApplicant.email}</span>
@@ -688,7 +687,7 @@ export default function Applicants() {
               <div className="flex-1 min-h-0 p-8 overflow-y-auto">
                 {activeDetailTab === 'timeline' ? (
                   <>
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-brand-primary mb-6">Stage History</h4>
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-brand-primary mb-4">Stage History</h4>
                     {selectedApplicant.stageHistory && selectedApplicant.stageHistory.length > 0 ? (
                       <div className="space-y-0 relative">
                         <div className="absolute left-3 top-8 bottom-0 w-0.5 bg-gradient-to-b from-brand-accent via-blue-300 to-gray-200"></div>

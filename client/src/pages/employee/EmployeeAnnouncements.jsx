@@ -57,7 +57,7 @@ export default function Announcements() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader title="Announcements" subtitle="Stay updated with company announcements" />
 
       {error ? (

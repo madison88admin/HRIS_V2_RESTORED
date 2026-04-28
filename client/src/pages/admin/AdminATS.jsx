@@ -435,8 +435,8 @@ export default function ATS() {
         ) : null}
 
         {isLoading ? (
-          <div className="flex justify-center py-16">
-            <LoadingSpinner size="lg" />
+          <div className="py-12">
+            <LoadingSpinner />
           </div>
         ) : viewMode === 'pipeline' ? (
           <div className="overflow-x-auto pb-2">

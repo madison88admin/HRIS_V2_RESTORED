@@ -387,7 +387,7 @@ export default function ContactHR() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       <div>
         <h1 className="text-3xl font-bold text-gray-900">Contact HR</h1>
         <p className="text-gray-600 mt-2">
