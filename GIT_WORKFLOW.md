@@ -33,9 +33,19 @@ git checkout develop
 git checkout -b feature/your-feature-name
 ```
 
+> Always verify your current branch before staging or committing.
+> If you are on `main`, switch to `develop` or a new `feature/*` branch first.
+>
+> ```bash
+git branch --show-current
+git status --short --branch
+```
+
 ---
 
 ## Commit Messages
+
+Always verify your branch before committing. Do not commit directly on `main`.
 
 Follow **Conventional Commits**:
 
