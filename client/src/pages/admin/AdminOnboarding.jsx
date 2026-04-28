@@ -509,7 +509,7 @@ export default function AdminOnboarding() {
 
       <Card className="border border-gray-200 overflow-hidden">
         {isLoading ? (
-          <LoadingSpinner />
+          <div className="py-12"><LoadingSpinner /></div>
         ) : rows.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

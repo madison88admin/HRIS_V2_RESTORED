@@ -132,7 +132,7 @@ export default function AdminSettings() {
     }
   };
 
-  if (isLoading) return <LoadingSpinner />;
+  if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
 
   return (
     <div className="w-full min-h-screen bg-gray-50 px-6 py-5">

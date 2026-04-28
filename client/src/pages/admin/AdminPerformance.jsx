@@ -1214,7 +1214,7 @@ export default function AdminPerformance() {
     /^\/admin\/performance(?:\/|$)/.test(activePathname)
     && !/^\/admin\/onboarding(?:\/|$)/.test(activePathname);
 
-  if (loading) return <LoadingSpinner />;
+  if (loading) return <div className="py-12"><LoadingSpinner /></div>;
 
   return (
     <div className="w-full max-w-none px-6 py-5 flex flex-col gap-4">
@@ -1460,7 +1460,7 @@ export default function AdminPerformance() {
             <div className="border border-gray-200 rounded-lg overflow-hidden">
               <div className="px-4 py-2 bg-gray-50 border-b border-gray-200 text-[12px] font-semibold text-gray-600">Evaluation History</div>
               {employeeEvalLoading ? (
-                <div className="p-4"><LoadingSpinner /></div>
+                <div className="py-12"><LoadingSpinner /></div>
               ) : employeeEvalHistory.length === 0 ? (
                 <div className="p-4 text-[12px] text-gray-500">No evaluations found.</div>
               ) : (

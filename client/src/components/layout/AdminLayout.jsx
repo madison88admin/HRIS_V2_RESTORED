@@ -16,6 +16,7 @@ import {
   Bell,
   BarChart3,
   FileCheck,
+  FileText,
   LogOut,
   Menu,
   X,
@@ -34,6 +35,7 @@ const ROUTE_TITLE_MAP = {
   '/admin/applicants': 'Applicants',
   '/admin/pre-employment': 'Pre-Employment',
   '/admin/compliance': 'Compliance',
+  '/admin/resources': 'Resources',
   '/admin/ats': 'ATS Pipeline',
   '/admin/interviews': 'Interviews',
   '/admin/employees': 'Employees',
@@ -133,7 +135,7 @@ export default function AdminLayout() {
     { path: '/admin/offboarding', label: 'Offboarding', icon: LogOut },
     { path: '/admin/reports', label: 'Reports', icon: BarChart3 },
     { path: '/admin/compliance', label: 'Compliance', icon: ClipboardList },
-
+    { path: '/admin/resources', label: 'Resources', icon: FileText },
   ];
 
   const systemManagementItems = [

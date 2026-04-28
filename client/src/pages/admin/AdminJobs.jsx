@@ -440,13 +440,13 @@ export default function Jobs() {
         {stats.map((stat, idx) => (
           <div
             key={idx}
-            className="bg-white border border-gray-200 rounded-lg p-6"
+            className="bg-white border border-gray-200 rounded-lg p-4"
           >
-            <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
+            <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
               {stat.label}
             </div>
             <div className="text-3xl font-bold text-brand-primary leading-none">{stat.value}</div>
-            <div className="mt-2 text-xs text-gray-500">
+            <div className="mt-1 text-xs text-gray-500">
               {stat.label === 'Total Jobs' && 'across all departments'}
               {stat.label === 'Active' && 'currently hiring'}
               {stat.label === 'Closed' && 'positions filled'}
@@ -458,7 +458,7 @@ export default function Jobs() {
 
       {/* FILTER TABS */}
       <FiltersBar
-        className="my-6 flex-nowrap overflow-x-auto"
+        className="flex-nowrap overflow-x-auto"
         onReset={() => {
           setTab('all');
           setSearch('');

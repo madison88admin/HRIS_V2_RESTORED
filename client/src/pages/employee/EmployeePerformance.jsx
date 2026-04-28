@@ -231,7 +231,7 @@ export default function EmployeePerformance() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="w-full flex flex-col gap-4">
+    <div className="w-full px-6 py-5 flex flex-col gap-4">
       {/* Page Header */}
       <div>
         <h1 className="text-[20px] font-semibold text-brand-primary">
@@ -363,7 +363,7 @@ export default function EmployeePerformance() {
         title={`Performance Evaluation — ${
           selectedPE?.evaluationType?.replace(/-/g, ' ') || ''
         }`}
-        size="lg"
+        size="md"
       >
         {selectedPE ? (
           <div className="space-y-5">
@@ -379,7 +379,7 @@ export default function EmployeePerformance() {
             })()}
 
             {/* PE Info */}
-            <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
+            <div className="grid grid-cols-1 gap-4 p-4 bg-gray-50 rounded-lg">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                   Period

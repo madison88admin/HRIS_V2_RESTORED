@@ -66,7 +66,7 @@ export default function AdminPIPs() {
     <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader title="Active PIPs" />
       {loading ? (
-        <LoadingSpinner />
+        <div className="py-12"><LoadingSpinner /></div>
       ) : error ? (
         <div className="text-center py-8 text-red-500">{error}</div>
       ) : (
