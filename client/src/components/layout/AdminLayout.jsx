@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import PolicyRenderer from '../ui/PolicyRenderer.jsx';
+
 import NotificationBell from '../ui/NotificationBell';
 import {
   LayoutDashboard,
@@ -36,6 +38,7 @@ const ROUTE_TITLE_MAP = {
   '/admin/pre-employment': 'Pre-Employment',
   '/admin/compliance': 'Compliance',
   '/admin/resources': 'Resources',
+  '/admin/privacy-policy': 'Privacy Policy',
   '/admin/ats': 'ATS Pipeline',
   '/admin/interviews': 'Interviews',
   '/admin/employees': 'Employees',
@@ -136,6 +139,7 @@ export default function AdminLayout() {
     { path: '/admin/reports', label: 'Reports', icon: BarChart3 },
     { path: '/admin/compliance', label: 'Compliance', icon: ClipboardList },
     { path: '/admin/resources', label: 'Resources', icon: FileText },
+    { path: '/admin/privacy-policy', label: 'Privacy Policy', icon: Shield },
   ];
 
   const systemManagementItems = [
