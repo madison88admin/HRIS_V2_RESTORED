@@ -9,6 +9,7 @@ import {
   Modal,
   PageHeader,
   Select,
+  StatCard,
   Table,
   Toast,
   FiltersBar,
@@ -375,34 +376,26 @@ export default function AdminResources() {
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card elevation="sm" className="rounded-xl">
-          <div className="flex items-start justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Total Resources</p>
-          </div>
-          <p className="text-[30px] leading-none font-bold text-slate-900">{stats.total}</p>
-          <p className="text-[11px] text-slate-500 mt-2">All resources</p>
-        </Card>
-        <Card elevation="sm" className="rounded-xl">
-          <div className="flex items-start justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Active</p>
-          </div>
-          <p className="text-[30px] leading-none font-bold text-green-600">{stats.active}</p>
-          <p className="text-[11px] text-slate-500 mt-2">Currently available</p>
-        </Card>
-        <Card elevation="sm" className="rounded-xl">
-          <div className="flex items-start justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Expired</p>
-          </div>
-          <p className="text-[30px] leading-none font-bold text-red-600">{stats.expired}</p>
-          <p className="text-[11px] text-slate-500 mt-2">Past validity date</p>
-        </Card>
-        <Card elevation="sm" className="rounded-xl">
-          <div className="flex items-start justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Archived</p>
-          </div>
-          <p className="text-[30px] leading-none font-bold text-slate-500">{stats.archived}</p>
-          <p className="text-[11px] text-slate-500 mt-2">Archived resources</p>
-        </Card>
+        <StatCard
+          title="Total Resources"
+          value={stats.total}
+          valueClassName="text-slate-900"
+        />
+        <StatCard
+          title="Active"
+          value={stats.active}
+          valueClassName="text-green-600"
+        />
+        <StatCard
+          title="Expired"
+          value={stats.expired}
+          valueClassName="text-red-600"
+        />
+        <StatCard
+          title="Archived"
+          value={stats.archived}
+          valueClassName="text-slate-500"
+        />
       </div>
 
       {/* Filter Bar */}
