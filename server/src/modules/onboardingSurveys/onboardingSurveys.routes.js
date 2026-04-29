@@ -4,6 +4,7 @@ import {
   getOnboardingSurveysController,
   assignSurveyController,
   remindOnboardingSurveyController,
+  submitSurveyController,
 } from './onboardingSurveys.controller.js';
 
 const router = express.Router();
@@ -14,6 +15,21 @@ router.get(
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
   getOnboardingSurveysController
+);
+
+// Unified admin route for onboarding surveys (backward compatibility)
+router.get(
+  '/admin',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  getOnboardingSurveysController
+);
+
+// Employee survey submission (unified route)
+router.post(
+  '/submit',
+  verifyToken,
+  submitSurveyController
 );
 
 // Assign new survey
