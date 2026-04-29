@@ -1,8 +1,10 @@
 import express from 'express';
+import crypto from 'crypto';
 import { signupController, loginController, getProfileController, logoutController, registerApplicantController, saveJobController, unsaveJobController, getSavedJobsController } from './auth.controller.js';
 import { verifyToken } from '../../middleware/auth.js';
 import { loginLimiter } from '../../middleware/rateLimiter.js';
 import User from './user.model.js';
+import { sendEmail } from '../../utils/email.js';
 
 const router = express.Router();
 
@@ -70,5 +72,92 @@ router.patch(
 router.post  ('/save-job/:jobId', verifyToken, saveJobController);
 router.delete('/save-job/:jobId', verifyToken, unsaveJobController);
 router.get   ('/saved-jobs',      verifyToken, getSavedJobsController);
+
+/**
+ * Password Reset Routes (for migration invites and future use)
+ */
+router.post('/forgot-password', async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ error: 'Email is required' });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const user = await User.findOne({ email: normalizedEmail });
+
+    // Always return success for security (don't reveal if email exists)
+    if (!user) {
+      return res.json({
+        success: true,
+        message: 'If an account exists, a reset link has been sent.'
+      });
+    }
+
+    const token = crypto.randomUUID();
+    const expiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
+    user.resetPasswordToken = token;
+    user.resetPasswordExpires = expiry;
+    await user.save();
+
+    const resetLink = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${token}`;
+    const html = `
+      <p>Hi ${user.personalInfo?.firstName || user.name || 'there'},</p>
+      <p>You requested a password reset. Click the link below to set a new password:</p>
+      <p><strong><a href="${resetLink}">${resetLink}</a></strong></p>
+      <p>This link expires in 24 hours. If you didn't request this, please ignore this email.</p>
+      <p>— Madison 88 HR Team</p>
+    `;
+
+    await sendEmail({
+      to: normalizedEmail,
+      subject: 'Madison 88 Password Reset',
+      html
+    });
+
+    res.json({
+      success: true,
+      message: 'If an account exists, a reset link has been sent.'
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/reset-password', async (req, res, next) => {
+  try {
+    const { token, newPassword } = req.body;
+
+    if (!token || !newPassword) {
+      return res.status(400).json({ error: 'Token and new password are required' });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
+    const user = await User.findOne({
+      resetPasswordToken: token,
+      resetPasswordExpires: { $gt: new Date() }
+    });
+
+    if (!user) {
+      return res.status(400).json({ error: 'Invalid or expired token' });
+    }
+
+    user.password = newPassword; // hashed in pre-save hook
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    await user.save();
+
+    res.json({
+      success: true,
+      message: 'Password reset successful. You can now log in with your new password.'
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 export default router;

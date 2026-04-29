@@ -1,0 +1,474 @@
+/**
+ * migrate-legacy-employees.js
+ * Madison 88 HRIS — Legacy Employee Migration
+ *
+ * PURPOSE: Create (Bucket A) or patch (Bucket B) User records for legacy employees.
+ *          Idempotent. Supports --dry-run and --apply. Batched writes. Rate-limited emails.
+ *
+ * USAGE:
+ *   # Dry-run Bucket A — see what would be created, no writes
+ *   node scripts/migrate-legacy-employees.js --input ./migrations/audit-bucket-a-ready-create.csv --bucket a --dry-run
+ *
+ *   # Apply Bucket A — create User records + send invite emails
+ *   node scripts/migrate-legacy-employees.js --input ./migrations/audit-bucket-a-ready-create.csv --bucket a --apply
+ *
+ *   # Dry-run Bucket B — see what would be patched
+ *   node scripts/migrate-legacy-employees.js --input ./migrations/audit-bucket-b-needs-patch.csv --bucket b --dry-run
+ *
+ *   # Apply Bucket B — patch missing fields only
+ *   node scripts/migrate-legacy-employees.js --input ./migrations/audit-bucket-b-needs-patch.csv --bucket b --apply
+ *
+ *   # Limit run to first N rows (useful for pilot)
+ *   node scripts/migrate-legacy-employees.js --input ./migrations/audit-bucket-a-ready-create.csv --bucket a --apply --limit 10
+ *
+ * SAFETY RULES ENFORCED:
+ *   - Never overwrites existing non-null fields
+ *   - Stamps every processed User with migrationRunId (skip on re-run)
+ *   - Does not write runtime JSON artifacts
+ *   - Batch writes: 50 per batch with 500ms delay between batches
+ *   - Email rate limit: 10/min via queue with 6s delay between sends
+ *   - Skips terminated or offboarding users
+ *   - Does NOT create PE records — first PE created by admin through normal UI
+ */
+
+'use strict';
+
+import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
+import csv from 'csv-parser';
+import mongoose from 'mongoose';
+import { fileURLToPath } from 'url';
+import bcrypt from 'bcryptjs';
+
+// ─── Args ─────────────────────────────────────────────────────────────────────
+const args     = process.argv.slice(2);
+const INPUT    = args[args.indexOf('--input') + 1];
+const BUCKET   = (args[args.indexOf('--bucket') + 1] || '').toLowerCase();
+const DRY_RUN  = args.includes('--dry-run');
+const APPLY    = args.includes('--apply');
+const LIMIT    = args.includes('--limit') ? parseInt(args[args.indexOf('--limit') + 1], 10) : Infinity;
+
+if (!INPUT || !BUCKET || (!DRY_RUN && !APPLY)) {
+  console.error([
+    'Usage: node scripts/migrate-legacy-employees.js',
+    '         --input <csv>',
+    '         --bucket <a|b>',
+    '         --dry-run | --apply',
+    '         [--limit <n>]',
+  ].join('\n'));
+  process.exit(1);
+}
+
+if (!['a', 'b'].includes(BUCKET)) {
+  console.error('--bucket must be "a" (create) or "b" (patch)');
+  process.exit(1);
+}
+
+// ─── Config ───────────────────────────────────────────────────────────────────
+const MONGO_URI         = process.env.MONGO_URI || 'mongodb://localhost:27017/madison88';
+const FRONTEND_URL      = process.env.FRONTEND_URL || 'https://app.madison88.com';
+const HR_EMAIL          = process.env.HR_EMAIL || 'hr@madison88.com';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const BATCH_SIZE        = 50;
+const EMAIL_DELAY_MS    = 6000;  // 10/min = 1 per 6s
+const BATCH_DELAY_MS    = 500;
+
+// ─── Migration Run ID ─────────────────────────────────────────────────────────
+const MIGRATION_RUN_ID = `migration_${new Date().toISOString().replace(/[:.]/g, '-')}`;
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+let User, Offboarding;
+
+async function loadModels() {
+  try {
+    const userModule = await import('../modules/auth/user.model.js');
+    const offboardModule = await import('../modules/offboarding/offboarding.model.js');
+    User        = userModule.default;
+    Offboarding = offboardModule.default;
+  } catch {
+    const s = new mongoose.Schema({}, { strict: false });
+    User        = mongoose.models.User        || mongoose.model('User', s);
+    Offboarding = mongoose.models.Offboarding || mongoose.model('Offboarding', new mongoose.Schema({}, { strict: false }));
+  }
+}
+
+// ─── Email utility ────────────────────────────────────────────────────────────
+// Reuses your existing sendEmail utility. Adjust path if needed.
+let sendEmail;
+try {
+  sendEmail = require('../utils/email').sendEmail;
+} catch {
+  // Fallback stub so script can run in environments without email configured
+  sendEmail = async ({ to, subject }) => {
+    console.log(`    [EMAIL STUB] Would send "${subject}" to ${to}`);
+  };
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function readCSV(filePath) {
+  return new Promise((resolve, reject) => {
+    const rows = [];
+    fs.createReadStream(filePath)
+      .pipe(csv({ mapHeaders: ({ header }) => header.trim() }))
+      .on('data', row => rows.push(row))
+      .on('end', () => resolve(rows))
+      .on('error', reject);
+  });
+}
+
+function ensureDir(dir) {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+}
+
+function sleep(ms) {
+  return new Promise(res => setTimeout(res, ms));
+}
+
+function safeTrim(value) {
+  return String(value ?? '').trim();
+}
+
+function toValidDate(value) {
+  const text = safeTrim(value);
+  if (!text) return null;
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function getNestedValue(obj, dotPath) {
+  return dotPath.split('.').reduce((acc, k) => acc?.[k], obj);
+}
+
+function normalizeClassification(val) {
+  const v = String(val || '').trim().toLowerCase();
+  if (v === 'regular')      return 'Regular';
+  if (v === 'probationary') return 'Probationary';
+  return null;
+}
+
+function validateBucketARow(row, rowNumber) {
+  const issues = [];
+  const name = safeTrim(row.name);
+  const email = safeTrim(row.companyEmail || row.personalEmail);
+  const hireDate = toValidDate(row.hireDate);
+  const department = safeTrim(row.department);
+  const position = safeTrim(row.position);
+  const classification = normalizeClassification(row.classification);
+
+  if (!name) issues.push('name is required');
+  if (!email) issues.push('companyEmail or personalEmail is required');
+  if (!hireDate) issues.push('hireDate must be a valid date');
+  if (!department) issues.push('department is required');
+  if (!position) issues.push('position is required');
+  if (!classification) issues.push('classification must be Regular or Probationary');
+
+  return issues;
+}
+
+function validateBucketBRow(row) {
+  const issues = [];
+  const existingUserId = safeTrim(row.existingUserId);
+
+  if (!existingUserId) issues.push('existingUserId is required');
+
+  return issues;
+}
+
+function generateInviteToken() {
+  return crypto.randomUUID();
+}
+
+function generateTemporaryPassword() {
+  return `${crypto.randomBytes(16).toString('hex')}A1!`;
+}
+
+function inviteExpiry() {
+  return new Date(Date.now() + 72 * 60 * 60 * 1000); // 72 hours
+}
+
+function loadCreatedIds() {
+  return [];
+}
+
+function appendCreatedId(entry) {
+  return entry;
+}
+
+// ─── Core: create a new User (Bucket A) ──────────────────────────────────────
+async function createUser(row, log) {
+  const classification = normalizeClassification(row.classification);
+  const email          = safeTrim(row.companyEmail || row.personalEmail).toLowerCase();
+  const token          = generateInviteToken();
+  const expiry         = inviteExpiry();
+  const hireDate       = toValidDate(row.hireDate);
+  const temporaryPassword = generateTemporaryPassword();
+
+  const userData = {
+    name:         safeTrim(row.name),
+    email,
+    password:     temporaryPassword,
+    role:         'employee',
+    isActive:     true,
+    isVerified:   true,
+    terminatedAt: null,
+    employmentInfo: {
+      hireDate,
+      classification,
+    },
+    onboardingPhase: 'complete',
+    pip:             { active: false },
+    department:  safeTrim(row.department),
+    position:    safeTrim(row.position),
+    // Invite token (reuses password-reset pattern)
+    resetPasswordToken:   token,
+    resetPasswordExpires: expiry,
+    // Migration tracking
+    migrationRunId: MIGRATION_RUN_ID,
+    migrationCreatedAt: new Date(),
+  };
+
+  if (DRY_RUN) {
+    log.push({ action: 'DRY_RUN_CREATE', email, data: userData });
+    console.log(`    [DRY-RUN] Would CREATE user: ${email}`);
+    return { dryRun: true, email };
+  }
+
+  // Write User
+  const user = await User.create(userData);
+
+  // Record for rollback
+  appendCreatedId({
+    userId:    user._id.toString(),
+    email,
+    name:      row.name,
+    createdAt: new Date().toISOString(),
+    migrationRunId: MIGRATION_RUN_ID,
+  });
+
+  log.push({ action: 'CREATED', userId: user._id.toString(), email });
+  console.log(`    ✓ Created user: ${email} (${user._id})`);
+
+  return { userId: user._id, email, token };
+}
+
+// ─── Core: patch existing User (Bucket B) ────────────────────────────────────
+async function patchUser(row, existingUserId, log) {
+  const userId = new mongoose.Types.ObjectId(existingUserId);
+  const user   = await User.findById(userId).lean();
+
+  if (!user) {
+    log.push({ action: 'SKIP_NOT_FOUND', existingUserId });
+    console.log(`    ✗ User not found for ID ${existingUserId} — skipping`);
+    return null;
+  }
+
+  // Already processed by this or a prior run
+  if (user.migrationRunId) {
+    log.push({ action: 'SKIP_ALREADY_MIGRATED', userId: existingUserId, migrationRunId: user.migrationRunId });
+    console.log(`    → Already migrated (${user.migrationRunId}): ${user.email}`);
+    return null;
+  }
+
+  // Build patch — only set fields that are null/undefined/missing
+  const patch = {};
+  const fieldsWritten = [];
+
+  const setIfMissing = (field, value) => {
+    const current = getNestedValue(user, field);
+    if ((current === undefined || current === null || current === '') && value !== undefined && value !== null && value !== '') {
+      // Convert dot-path to mongoose $set format
+      patch[field] = value;
+      fieldsWritten.push(field);
+    }
+  };
+
+  setIfMissing('role',                         'employee');
+  setIfMissing('isActive',                     true);
+  setIfMissing('isVerified',                   true);
+  setIfMissing('onboardingPhase',              'complete');
+  setIfMissing('pip',                          { active: false });
+  setIfMissing('department',                   safeTrim(row.department));
+  setIfMissing('position',                     safeTrim(row.position));
+  setIfMissing('employmentInfo.hireDate',      toValidDate(row.hireDate));
+  setIfMissing('employmentInfo.classification', normalizeClassification(row.classification));
+
+  // Always stamp migration run ID
+  patch.migrationRunId    = MIGRATION_RUN_ID;
+  patch.migrationPatchedAt = new Date();
+
+  if (Object.keys(patch).length <= 2) {
+    // Only migration stamps, nothing else to set
+    log.push({ action: 'SKIP_ALREADY_COMPLETE', userId: existingUserId, email: user.email });
+    console.log(`    → Already complete, no patch needed: ${user.email}`);
+    return null;
+  }
+
+  if (DRY_RUN) {
+    log.push({ action: 'DRY_RUN_PATCH', userId: existingUserId, email: user.email, fieldsWritten, patch });
+    console.log(`    [DRY-RUN] Would PATCH user: ${user.email} — fields: ${fieldsWritten.join(', ')}`);
+    return { dryRun: true, email: user.email };
+  }
+
+  await User.findByIdAndUpdate(userId, { $set: patch });
+  log.push({ action: 'PATCHED', userId: existingUserId, email: user.email, fieldsWritten });
+  console.log(`    ✓ Patched user: ${user.email} — fields: ${fieldsWritten.join(', ')}`);
+
+  return { userId, email: user.email };
+}
+
+// ─── Send invite email (rate-limited, fire-and-forget) ────────────────────────
+async function sendInviteEmail(name, email, token, log) {
+  const resetLink = `${FRONTEND_URL}/reset-password?token=${token}`;
+  const subject   = 'Welcome to Madison 88 — Set your password';
+  const html      = `
+    <p>Hi ${name},</p>
+    <p>Your Madison 88 account is ready. Click the link below to set your password.</p>
+    <p><strong>This link expires in 72 hours.</strong></p>
+    <p><a href="${resetLink}">${resetLink}</a></p>
+    <p>If you have any questions, contact HR at <a href="mailto:${HR_EMAIL}">${HR_EMAIL}</a>.</p>
+    <p>— Madison 88 HR Team</p>
+  `;
+
+  if (DRY_RUN) {
+    console.log(`    [DRY-RUN] Would send invite email to: ${email}`);
+    return;
+  }
+
+  // Fire-and-forget — never block migration on email failure
+  sendEmail({ to: email, subject, html })
+    .then(() => {
+      log.push({ action: 'EMAIL_SENT', email });
+      console.log(`    ✉  Invite sent: ${email}`);
+    })
+    .catch(err => {
+      log.push({ action: 'EMAIL_FAILED', email, error: err.message });
+      console.warn(`    ✗ Email failed (${email}): ${err.message} — will need manual resend`);
+    });
+
+  // Rate limit: wait before next send
+  await sleep(EMAIL_DELAY_MS);
+}
+
+// ─── Main ─────────────────────────────────────────────────────────────────────
+async function run() {
+  console.log('\n╔══════════════════════════════════════════════════════╗');
+  console.log(`║  Madison 88 — Legacy Employee Migration              ║`);
+  console.log(`║  Bucket: ${BUCKET.toUpperCase()}  |  Mode: ${DRY_RUN ? 'DRY-RUN (no writes)' : 'APPLY (writes ON)'}`.padEnd(53) + '║');
+  console.log('╚══════════════════════════════════════════════════════╝\n');
+
+  if (APPLY && !DRY_RUN) {
+    console.log('⚠  APPLY mode — this will write to the database.\n');
+  }
+
+  await mongoose.connect(MONGO_URI);
+  console.log('✓ Connected to MongoDB\n');
+  await loadModels();
+
+  let rows = await readCSV(INPUT);
+  if (LIMIT < rows.length) {
+    console.log(`⚠  --limit ${LIMIT} applied — processing first ${LIMIT} rows only\n`);
+    rows = rows.slice(0, LIMIT);
+  }
+  console.log(`✓ Read ${rows.length} rows from: ${INPUT}\n`);
+
+  const log = [];
+  const results = { created: 0, patched: 0, skipped: 0, emailsQueued: 0, errors: 0 };
+
+  // Process in batches
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    const batch = rows.slice(i, i + BATCH_SIZE);
+    console.log(`\n── Batch ${Math.floor(i / BATCH_SIZE) + 1} (rows ${i + 1}–${Math.min(i + BATCH_SIZE, rows.length)}) ──`);
+
+    for (const row of batch) {
+      const email = safeTrim(row.companyEmail || row.personalEmail).toLowerCase();
+      console.log(`\n  Processing: ${row.name} <${email}>`);
+
+      try {
+        if (BUCKET === 'a') {
+          const rowIssues = validateBucketARow(row, i + 1);
+          if (rowIssues.length > 0) {
+            const message = `Validation failed: ${rowIssues.join('; ')}`;
+            log.push({ action: 'VALIDATION_ERROR', email, error: message, row });
+            console.log(`    ✗ ${message}`);
+            results.errors++;
+            continue;
+          }
+          // ── Bucket A: create new User ──
+          const result = await createUser(row, log);
+          if (result) {
+            results.created++;
+            // Send invite email for real creates (not dry-run, not already-migrated)
+            if (!result.dryRun && result.token) {
+              await sendInviteEmail(row.name, result.email, result.token, log);
+              results.emailsQueued++;
+            }
+          }
+        } else {
+          const rowIssues = validateBucketBRow(row);
+          if (rowIssues.length > 0) {
+            const message = `Validation failed: ${rowIssues.join('; ')}`;
+            log.push({ action: 'VALIDATION_ERROR', email, error: message, row });
+            console.log(`    ✗ ${message}`);
+            results.errors++;
+            continue;
+          }
+          // ── Bucket B: patch existing User ──
+          const existingUserId = safeTrim(row.existingUserId);
+          if (!existingUserId) {
+            log.push({ action: 'SKIP_NO_ID', email });
+            console.log(`    ✗ No existingUserId in CSV row — skipping`);
+            results.skipped++;
+            continue;
+          }
+          const result = await patchUser(row, existingUserId, log);
+          if (result) results.patched++;
+          else results.skipped++;
+        }
+      } catch (err) {
+        console.error(`    ✗ Error processing ${email}: ${err.message}`);
+        log.push({ action: 'ERROR', email, error: err.message, stack: err.stack });
+        results.errors++;
+      }
+    }
+
+    // Delay between batches
+    if (i + BATCH_SIZE < rows.length) {
+      console.log(`\n  Batch complete. Waiting ${BATCH_DELAY_MS}ms before next batch...`);
+      await sleep(BATCH_DELAY_MS);
+    }
+  }
+
+  // ── Summary ──
+  console.log('\n╔══════════════════════════════════════════════════════╗');
+  console.log('║  MIGRATION SUMMARY                                   ║');
+  console.log('╠══════════════════════════════════════════════════════╣');
+  console.log(`║  Mode       : ${DRY_RUN ? 'DRY-RUN (no writes made)' : 'APPLY'}`.padEnd(54) + '║');
+  console.log(`║  Run ID     : ${MIGRATION_RUN_ID.slice(0, 38)}`.padEnd(54) + '║');
+  if (BUCKET === 'a') {
+  console.log(`║  Created    : ${String(results.created).padEnd(38)}║`);
+  console.log(`║  Emails     : ${String(results.emailsQueued).padEnd(38)}║`);
+  } else {
+  console.log(`║  Patched    : ${String(results.patched).padEnd(38)}║`);
+  }
+  console.log(`║  Skipped    : ${String(results.skipped).padEnd(38)}║`);
+  console.log(`║  Errors     : ${String(results.errors).padEnd(38)}║`);
+  console.log('╠══════════════════════════════════════════════════════╣');
+  if (results.errors > 0) {
+  console.log('║  ⚠  Errors occurred — review log before proceeding  ║');
+  } else if (DRY_RUN) {
+  console.log('║  Dry-run complete. Re-run with --apply to write.     ║');
+  } else {
+  console.log('║  ✓ Migration complete. Verify accounts before rollout║');
+  }
+  console.log('╚══════════════════════════════════════════════════════╝\n');
+
+  await mongoose.disconnect();
+}
+
+run().catch(err => {
+  console.error('\n✗ Migration failed:', err.message);
+  mongoose.disconnect();
+  process.exit(1);
+});

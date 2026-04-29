@@ -218,6 +218,10 @@ const userSchema = new mongoose.Schema(
       accountName: String,
     },
 
+    // Password Reset (for migration invites and future password reset)
+    resetPasswordToken: String,
+    resetPasswordExpires: Date,
+
     // Licenses
     licenses: [
       {

@@ -32,6 +32,7 @@ import onboardingSurveysRoutes from './modules/onboardingSurveys/onboardingSurve
 import complianceRoutes from './modules/compliance/compliance.routes.js';
 import resourcesRoutes from './modules/resources/resources.routes.js';
 import privacyRoutes from './modules/privacy/privacy.routes.js';
+import bulkImportRoutes from './modules/bulk-import/bulk-import.routes.js';
 
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
 import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPEScheduler.js';
@@ -126,6 +127,7 @@ app.use('/api/onboardingSurveys', onboardingSurveysRoutes);
 app.use('/api/compliance', complianceRoutes);
 app.use('/api/resources', resourcesRoutes);
 app.use('/api/privacy', privacyRoutes);
+app.use('/api/admin/bulk-import', bulkImportRoutes);
 
 // 404 handler
 app.use((req, res) => {
