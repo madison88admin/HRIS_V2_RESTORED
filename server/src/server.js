@@ -31,6 +31,7 @@ import onboardingRoutes from './modules/onboarding/onboarding.routes.js';
 import onboardingSurveysRoutes from './modules/onboardingSurveys/onboardingSurveys.routes.js';
 import complianceRoutes from './modules/compliance/compliance.routes.js';
 import resourcesRoutes from './modules/resources/resources.routes.js';
+import privacyRoutes from './modules/privacy/privacy.routes.js';
 
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
 import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPEScheduler.js';
@@ -53,10 +54,17 @@ if (!process.env.BREVO_SENDER_EMAIL) {
 
 // Connect to MongoDB
 connectDB()
-  .then(() => {
+  .then(async () => {
     logger.info('MongoDB connected successfully');
     startTrainingExpiryJob();
     startOnboardingPEScheduler();
+    // Initialize default privacy policy if none exists
+    try {
+      const privacyService = await import('./modules/privacy/privacy.service.js');
+      await privacyService.ensureDefaultPolicy();
+    } catch (err) {
+      logger.error(`[Privacy] Failed to initialize default policy: ${err.message}`);
+    }
   })
   .catch((err) => {
     logger.error(`Failed to connect to MongoDB: ${err.message}`);
@@ -117,7 +125,7 @@ app.use('/api/onboarding', onboardingRoutes);
 app.use('/api/onboardingSurveys', onboardingSurveysRoutes);
 app.use('/api/compliance', complianceRoutes);
 app.use('/api/resources', resourcesRoutes);
-
+app.use('/api/privacy', privacyRoutes);
 
 // 404 handler
 app.use((req, res) => {
