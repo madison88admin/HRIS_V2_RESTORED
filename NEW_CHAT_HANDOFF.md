@@ -1,15 +1,14 @@
 # New Chat Handoff
 
 **Project:** Madison 88 HRIS/ATS
-**Last Updated:** April 23, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 23 Split Architecture)
-**Architecture:** Monolith currently production-ready. Split roadmap active (P1-P4 microservices). See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`.
+**Last Updated:** April 29, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 22-23 Surveys/Notifications + Apr 27-29 Privacy/Resources/Auth/Compliance Updates + Resources Download Endpoint Implementation)
+**Architecture:** Monolith currently 100% production-ready. Split roadmap active (P1-P4 microservices). See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`.
 
 ---
 
 ## Current System State
 
-**Monolith Status:** ✅ Production-ready. All core HRIS modules implemented (frontend + backend).
-
+-**Monolith Status:** ✅ 100% Production-ready. All core HRIS modules implemented (frontend + backend).
 **Split Architecture Status:** 📋 In planning/design phase.
 - ✅ Frontend Reality Check: Single React SPA with all pages/routes already built
 - ✅ Final Decision Lock: `requests`→P1, `announcements`→deferred, `hireSaga`→P4
@@ -62,6 +61,12 @@
 ### Dashboard & Reports (Apr 22)
 - **AdminDashboard:** "Needs Scheduling" interviews, "New Hires Last 6 Months" card
 - **Reports:** New endpoint `GET /api/reports/new-hires-6-months`
+
+### Privacy, Resources, and Signup Auth (Apr 28-29)
+- **Privacy:** Admin privacy policy history, policy restore-as-new version, and applicant/employee consent gating
+- **Resources:** Added admin and employee resources pages with backend integration and unified page layout
+- **Auth:** Fixed signup auth persistence and role-based redirect after registration
+- **Workflow impact:** Protected-route access now depends on accepted privacy policies and resources navigation is consistent across roles
 
 ### Performance Evaluation (Apr 21)
 - **Previous Evaluation Checks:** Duplicate active PE prevention per type

@@ -29,6 +29,24 @@ export const getAllResourcesController = async (req, res, next) => {
 };
 
 /**
+ * Download a resource file (authenticated users with access)
+ */
+export const downloadResourceController = async (req, res, next) => {
+  try {
+    const resource = await resourcesService.getResourceForDownload(
+      req.params.id,
+      req.user.role,
+      req.user.id
+    );
+
+    // Redirect to the file URL for download
+    res.redirect(resource.fileUrl);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * Create a new resource (admin/hr only)
  */
 export const createResourceController = async (req, res, next) => {

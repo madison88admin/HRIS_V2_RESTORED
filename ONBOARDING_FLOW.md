@@ -2,7 +2,7 @@
 
 Canonical reference for post-hire employee onboarding, performance evaluations, and employment progression.
 
-**Last Audited:** April 17, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure)
+**Last Audited:** April 29, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure + Apr 28-29 privacy/consent review)
 **Architecture Note:** Currently in monolith. Target split: Onboarding remains in monolith until P1-P4 stable + Gate 7 review (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
@@ -243,4 +243,4 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 
 ---
 
-*Last updated: April 8, 2026 — Audited against actual source code*
+*Last updated: April 29, 2026 — Audited against actual source code*

@@ -1,8 +1,9 @@
 # Commit Group Review
 
-**Last Updated:** April 17, 2026 (Apr 13-16 Implementations + Auth Fixes)
+**Last Updated:** April 29, 2026 (Apr 13-16 Implementations + Auth Fixes + Apr 27-29 Compliance/Privacy/Resources/Auth Updates)
 
 Repo-grounded grouping for UI/system audit follow-up work. Groups commits so they stay scoped, reviewable, and aligned with `MASTER_FLOW_MAP.md`, `ONBOARDING_FLOW.md`, `HIRE_PIPELINE.md`, and `DEVELOPMENT.md`.
+Includes workflow and system-flow updates from April 27-29, 2026 where compliance backend split, privacy consent gating, resources layout, and signup/auth persistence changes affect the end-to-end flow.
 
 ---
 
@@ -18,6 +19,17 @@ Repo-grounded grouping for UI/system audit follow-up work. Groups commits so the
 | **Apr 17** | Token Expiry Handling (401/403) | ✅ SHIPPED | Interceptor catches both status codes |
 
 ---
+
+## Completed Items (April 27-29, 2026)
+
+| Commit | Item | Status | Notes |
+|--------|------|--------|-------|
+| `5f23da2`, `539e695`, `a666a9c`, `ecd0c90` | Compliance backend split and admin/dashboard UI consistency | ✅ SHIPPED | Added compliance backend split support, fixed duplicate admin table column, and unified admin dashboard/layout spacing. |
+| `9831c92`, `3756c98` | Resources pages + UI layout unification | ✅ SHIPPED | Added admin and employee resources pages, backend integration, and consistent page layout styling across core pages. |
+| `765b0fc`, `f1d1f79` | Git workflow docs and pre-commit approval guidance | ✅ SHIPPED | Expanded checklist and branch verification steps to match current repo workflow. |
+| `09547a6`, `e8839cb` | Privacy policy history, restore, and consent gate | ✅ SHIPPED | Added full admin privacy history UI, restore-as-new action, applicant/employee policy consent flows, and protected-route gating based on accepted privacy policy. |
+| `bf00521` | Reusable `StatCard` UI refactor | ✅ SHIPPED | Standardized KPI summary cards across AdminCompliance, AdminReports, and AdminResources. |
+| `ccc8bb6` | Signup auth persistence and role redirect | ✅ SHIPPED | Persisted signup token/user state and redirected newly registered users based on role. |
 
 ## Completed Items (from Previous Audit)
 

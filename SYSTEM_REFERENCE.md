@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS - System Reference
 
-**Last Updated:** April 23, 2026
+**Last Updated:** April 29, 2026
 **Version:** v3.5.2 (Monolith) → v4.0.0 (Split Architecture Target)
 **Status:** Production-ready (current monolith) | Split roadmap in progress
 **Architecture:** Currently one integrated system. Target: P1-P4 microservices split (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
@@ -33,7 +33,10 @@
 - Training expiry email is now confirmed implemented in `trainingExpiryJob.js` (30/14/7 day intervals).
 - Company email auto-assign confirmed working on hire.
 - Admin employee views now resolve hire dates from multiple source fields and show day-level service duration for recent hires.
-- Current production readiness: **Production Ready (monolith)**
+- Privacy policy consent gating is now enforced before protected routes can be accessed.
+- Admin and employee resources pages were added and layout consistency improved across the app.
+- Signup/auth persistence after registration was fixed, including role-based redirect flow.
+- Current production readiness: **100% Production Ready (monolith)** - All medium-priority API/route alignment gaps resolved
 
 ### Architecture Transformation (April 23, 2026)
 
@@ -53,6 +56,7 @@
 - **OnboardingSurveys Module:** New dedicated backend module with survey CRUD, assignment, reminders. Frontend: `AdminOnboardingSurveys.jsx` (admin panel), `EmployeeOnboardingSurveys.jsx` (employee page). Survey submissions auto-complete related onboarding checklist items.
 - **Unified Notifications Center:** `NotificationsCenter.jsx` for both admin and employee with centralized UI. NotificationBell integrated into AdminLayout and EmployeeLayout.
 - **Dashboard Enhancements:** \"Needs Scheduling\" interviews, \"New Hires Last 6 Months\" stats cards on AdminDashboard. New report metric: `GET /api/reports/new-hires-6-months`.
+- **Privacy & Resources + Auth (Apr 28-29):** Admin privacy policy history with restore-as-new flow, applicant/employee consent gating on protected routes, admin/employee resources pages added, and signup auth persistence + role redirect fixes.
 - **Backend Notification Triggers:** Fire-and-forget email + in-app notifications across all major modules (admins, applications, employees, jobs, offboarding, performance) with improved error logging.
 - **Performance Evaluation:** Previous evaluation checks, duplicate active PE prevention per type, reminder tracking enhancements.
 

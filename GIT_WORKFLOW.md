@@ -1,6 +1,6 @@
 # Git Workflow
 
-**Last Updated:** April 2026
+**Last Updated:** April 29, 2026
 
 ## Branch Strategy
 
@@ -55,6 +55,7 @@ Before you make any commit, follow this checklist:
 - Do not commit directly on `main`
 - Prepare the full plan for the proposed commit and workflow changes
 - Obtain explicit approval for the full plan before committing, pushing, or changing branches
+- Update related markdown docs (`TODO_PRIVACY_POLICY.md`, `COMMIT_GROUP_REVIEW.md`, etc.) when package-level feature work is completed so documentation stays aligned with the actual commits.
 
 ## Commit Messages
 

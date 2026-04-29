@@ -2,7 +2,9 @@
 
 Canonical reference for the applicant-to-employee hire flow. All stages, gates, and automation are documented here.
 
-**Last Audited:** April 17, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement)
+**Last Audited:** April 29, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement + Apr 28-29 privacy/consent review)
+
+**Note:** Includes April 28-29 review of privacy policy consent enforcement, signup auth persistence, and resources page layout updates.
 **Architecture Note:** Currently in monolith. Target split: Jobs, applications, interviews, pre-employment → P4 (hris-ta); hire saga implemented in P4 during extraction. User activation → P1. (See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
@@ -166,4 +168,4 @@ npx vitest run --reporter=verbose src/modules/applications/__tests__/
 
 ---
 
-*Last updated: April 8, 2026 — Audited against actual source code*
+*Last updated: April 29, 2026 — Audited against actual source code*

@@ -90,6 +90,47 @@ export const getAllResources = async (userRole, userId, filters = {}) => {
 };
 
 /**
+ * Get a resource for download (checks access permissions)
+ */
+export const getResourceForDownload = async (resourceId, userRole, userId) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(resourceId)) {
+      throw createError(400, 'Invalid resource ID');
+    }
+
+    // Auto-expire resources on access
+    await autoExpireResources();
+
+    const resource = await Resource.findById(resourceId).lean();
+
+    if (!resource) {
+      throw createError(404, 'Resource not found');
+    }
+
+    // Check access permissions
+    if (userRole === 'employee') {
+      // Employees can only access active resources visible to them
+      if (resource.status !== 'active') {
+        throw createError(403, 'Resource is not available for download');
+      }
+      if (!resource.visibleTo.includes('all') && !resource.visibleTo.includes(userRole)) {
+        throw createError(403, 'You do not have permission to access this resource');
+      }
+    }
+    // Admin/HR can access all resources
+
+    if (!resource.fileUrl) {
+      throw createError(404, 'Resource file not available');
+    }
+
+    return resource;
+  } catch (error) {
+    logger.error(`Get resource for download error: ${error.message}`);
+    throw error;
+  }
+};
+
+/**
  * Create a new resource
  */
 export const createResource = async (data, uploadedBy) => {

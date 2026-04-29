@@ -3,13 +3,53 @@ import {
   assignSurvey,
   remindOnboardingSurvey,
 } from './onboardingSurveys.service.js';
+import { submitWeek1Survey, submit30DaySurvey, submit90DaySurvey, submit120DaySurvey } from '../onboarding/onboarding.service.js';
 import { logger } from '../../utils/logger.js';
 
 /**
- * @route GET /api/onboardingSurveys
- * @desc Admin/HR fetch all onboarding surveys (assignments and submissions)
- * @access Admin, Super-Admin, HR
+ * @route POST /api/onboardingSurveys/submit
+ * @desc Employee submits onboarding survey (unified endpoint)
+ * @access Employee, Admin, Super-Admin, HR
  */
+export const submitSurveyController = async (req, res) => {
+  try {
+    const { surveyType, rating, responses = {} } = req.body;
+
+    if (!surveyType || rating === undefined) {
+      return res.status(400).json({ error: 'surveyType and rating are required' });
+    }
+
+    let result;
+    switch (surveyType) {
+      case 'week-1':
+        result = await submitWeek1Survey({
+          employeeId: req.user.id,
+          rating,
+          responses
+        });
+        break;
+      case '30-day':
+        result = await submit30DaySurvey(req.user.id, { rating, responses });
+        break;
+      case '90-day':
+        result = await submit90DaySurvey(req.user.id, { rating, responses });
+        break;
+      case '120-day':
+        result = await submit120DaySurvey(req.user.id, { rating, responses });
+        break;
+      default:
+        return res.status(400).json({ error: 'Invalid survey type' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: result
+    });
+  } catch (err) {
+    logger.error(`Submit survey error: ${err.message}`);
+    return res.status(err.status || 500).json({ error: err.message || 'Failed to submit survey' });
+  }
+};
 export const getOnboardingSurveysController = async (req, res) => {
   try {
     const { employeeId, surveyType, page = 1, limit = 50 } = req.query;
