@@ -38,6 +38,7 @@ export default function ApplicantLayout() {
   const navigationItems = [
     { label: 'Dashboard', path: '/applicant/dashboard', icon: LayoutDashboard },
     { label: 'My Applications', path: '/applicant/applications', icon: FileText },
+    { label: 'Privacy Policy', path: '/applicant/privacy-policy', icon: FileText },
     { label: 'Interviews', path: '/applicant/interview', icon: Calendar },
     ...(showPreEmployment
       ? [{ label: 'Pre-Employment', path: '/applicant/pre-employment', icon: FileCheck }]

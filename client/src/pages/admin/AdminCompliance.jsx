@@ -9,6 +9,7 @@ import {
   Modal,
   PageHeader,
   Select,
+  StatCard,
   StatusBadge,
   Table,
   Toast,
@@ -1028,34 +1029,26 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card elevation="sm" className="rounded-xl">
-          <div className="flex items-start justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Total Templates</p>
-          </div>
-          <p className="text-[30px] leading-none font-bold text-brand-primary">{summaryStats.totalTemplates}</p>
-          <p className="text-[11px] text-gray-500 mt-2">Compliance requirements</p>
-        </Card>
-        <Card elevation="sm" className="rounded-xl">
-          <div className="flex items-start justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Total Assigned</p>
-          </div>
-          <p className="text-[30px] leading-none font-bold text-brand-primary">{summaryStats.totalAssigned}</p>
-          <p className="text-[11px] text-gray-500 mt-2">Employee assignments</p>
-        </Card>
-        <Card elevation="sm" className="rounded-xl">
-          <div className="flex items-start justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Total Compliant</p>
-          </div>
-          <p className="text-[30px] leading-none font-bold text-green-600">{summaryStats.totalCompliant}</p>
-          <p className="text-[11px] text-gray-500 mt-2">Approved assignments</p>
-        </Card>
-        <Card elevation="sm" className="rounded-xl">
-          <div className="flex items-start justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Total Pending</p>
-          </div>
-          <p className="text-[30px] leading-none font-bold text-amber-600">{summaryStats.totalPending}</p>
-          <p className="text-[11px] text-gray-500 mt-2">Pending assignments</p>
-        </Card>
+        <StatCard
+          title="Total Templates"
+          value={summaryStats.totalTemplates}
+          valueClassName="text-brand-primary"
+        />
+        <StatCard
+          title="Total Assigned"
+          value={summaryStats.totalAssigned}
+          valueClassName="text-brand-primary"
+        />
+        <StatCard
+          title="Total Compliant"
+          value={summaryStats.totalCompliant}
+          valueClassName="text-green-600"
+        />
+        <StatCard
+          title="Total Pending"
+          value={summaryStats.totalPending}
+          valueClassName="text-amber-600"
+        />
       </div>
 
       <div className="flex items-center gap-2">

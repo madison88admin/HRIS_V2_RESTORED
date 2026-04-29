@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import PrivacyGate from '../pages/admin/PrivacyGate';
 
 // Layouts
 import AdminLayout from '../components/layout/AdminLayout';
@@ -42,6 +43,7 @@ import AdminPIPs from '../pages/admin/AdminPIPs';
 import AdminRegularization from '../pages/admin/AdminRegularization';
 import AdminCompliance from '../pages/admin/AdminCompliance';
 import AdminResources from '../pages/admin/AdminResources';
+import AdminPrivacyPolicy from '../pages/admin/AdminPrivacyPolicy';
 import NotificationsCenter from '../pages/common/NotificationsCenter';
 
 // Pages - Employee
@@ -62,10 +64,12 @@ import MyApplications from '../pages/applicant/MyApplications';
 import SavedJobs from '../pages/applicant/ApplicantSavedJobs';
 import ApplicantInterviews from '../pages/applicant/ApplicantInterviews';
 import ApplicantPreEmployment from '../pages/applicant/ApplicantPreEmployment';
+import ApplicantPrivacyPolicy from '../pages/applicant/ApplicantPrivacyPolicy';
 import PendingApproval from '../pages/auth/PendingApproval';
 import EmployeePerformance from '../pages/employee/EmployeePerformance';
 import EmployeeOnboardingSurveys from '../pages/employee/EmployeeOnboardingSurveys';
 import EmployeeCompliance from '../pages/employee/EmployeeCompliance';
+import EmployeePrivacyPolicy from '../pages/employee/EmployeePrivacyPolicy';
 
 // Protect routes by auth + role.
 const PrivateRoute = ({ children, roles }) => {
@@ -128,7 +132,7 @@ export default function AppRouter() {
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
         {/* Public Routes */}
-        <Route element={<PublicLayout />}>
+        <Route element={<PublicOnlyRoute><PublicLayout /></PublicOnlyRoute>}>
           <Route path="/" element={<Home />} />
           <Route path="/jobs" element={<JobBoard />} />
           <Route path="/careers" element={<Careers />} />
@@ -147,7 +151,9 @@ export default function AppRouter() {
           path="/applicant"
           element={
             <PrivateRoute roles={['applicant']}>
-              <ApplicantLayout />
+              <PrivacyGate>
+                <ApplicantLayout />
+              </PrivacyGate>
             </PrivateRoute>
           }
         >
@@ -157,6 +163,7 @@ export default function AppRouter() {
           <Route path="saved-jobs" element={<SavedJobs />} />
           <Route path="interview" element={<ApplicantInterviews />} />
           <Route path="pre-employment" element={<ApplicantPreEmployment />} />
+          <Route path="privacy-policy" element={<ApplicantPrivacyPolicy />} />
           <Route path="browse-jobs" element={<JobBoard />} />
         </Route>
 
@@ -165,7 +172,9 @@ export default function AppRouter() {
           path="/admin"
           element={
             <PrivateRoute roles={['admin', 'super-admin', 'hr']}>
-              <AdminLayout />
+              <PrivacyGate>
+                <AdminLayout />
+              </PrivacyGate>
             </PrivateRoute>
           }
         >
@@ -184,6 +193,7 @@ export default function AppRouter() {
           <Route path="regularization" element={<AdminRegularization />} />
           <Route path="compliance" element={<AdminCompliance />} />
           <Route path="resources" element={<AdminResources />} />
+          <Route path="privacy-policy" element={<AdminPrivacyPolicy />} />
           <Route path="reports" element={<Reports />} />
           <Route path="announcements" element={<Announcements />} />
           <Route path="admins" element={<AdminList />} />
@@ -201,7 +211,9 @@ export default function AppRouter() {
           path="/employee"
           element={
             <PrivateRoute roles={['employee']}>
-              <EmployeeLayout />
+              <PrivacyGate>
+                <EmployeeLayout />
+              </PrivacyGate>
             </PrivateRoute>
           }
         >
@@ -219,6 +231,7 @@ export default function AppRouter() {
           <Route path="onboarding-surveys" element={<EmployeeOnboardingSurveys />} />
           <Route path="compliance" element={<EmployeeCompliance />} />
           <Route path="resources" element={<EmployeeResources />} />
+          <Route path="privacy-policy" element={<EmployeePrivacyPolicy />} />
 
         </Route>
 

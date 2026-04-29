@@ -14,7 +14,7 @@ import {
 import { Bar, Line } from 'react-chartjs-2';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { PageHeader, FiltersBar, Input, Select, Button } from '../../components/ui';
+import { PageHeader, FiltersBar, Input, Select, Button, StatCard } from '../../components/ui';
 
 ChartJS.register(
   CategoryScale, LinearScale, BarElement,
@@ -29,11 +29,11 @@ const Card = ({ children, className = '' }) => (
 // KPI Card for global metrics
 const KpiCard = ({ label, value, delta, deltaClassName = '', isLoading = false }) => (
   <Card>
-    <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">{label}</p>
+    <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">{label}</p>
     {isLoading ? (
       <div className="h-7 w-16 bg-gray-100 rounded animate-pulse mb-1" />
     ) : (
-      <p className="text-[28px] font-bold text-brand-primary mb-1">{value}</p>
+      <p className="text-2xl font-bold text-brand-primary mb-1">{value}</p>
     )}
     {isLoading ? (
       <div className="h-4 w-28 bg-gray-100 rounded animate-pulse" />
@@ -697,34 +697,13 @@ export default function Reports() {
           <div className="space-y-6">
             {/* Stat cards - unified 7-column layout */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Applicants</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalApplicants ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Applied</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.applied ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Screening</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.screening ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Interview</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.interview ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Offer</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.offer ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Hired</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.hired ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Rejected</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.funnelStages?.rejected ?? 0}</p>
-              </div>
+              <StatCard title="Total Applicants" value={reportData?.stats?.totalApplicants ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Applied" value={reportData?.funnelStages?.applied ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Screening" value={reportData?.funnelStages?.screening ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Interview" value={reportData?.funnelStages?.interview ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Offer" value={reportData?.funnelStages?.offer ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Hired" value={reportData?.funnelStages?.hired ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Rejected" value={reportData?.funnelStages?.rejected ?? 0} valueClassName="text-brand-primary" />
             </div>
 
             {filtersActive ? (
@@ -839,22 +818,10 @@ export default function Reports() {
           <div className="space-y-6">
             {/* Stat cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Headcount</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalHeadcount ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Active</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.active ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Inactive</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.inactive ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Departments</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.departments ?? 0}</p>
-              </div>
+              <StatCard title="Total Headcount" value={reportData?.stats?.totalHeadcount ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Active" value={reportData?.stats?.active ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Inactive" value={reportData?.stats?.inactive ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Departments" value={reportData?.stats?.departments ?? 0} valueClassName="text-brand-primary" />
             </div>
 
             {filtersActive ? (
@@ -923,22 +890,10 @@ export default function Reports() {
           <div className="space-y-6">
             {/* Stat cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Employees</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalEmployees ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Active</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.active ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Inactive</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.inactive ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Terminated</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.terminated ?? 0}</p>
-              </div>
+              <StatCard title="Total Employees" value={reportData?.stats?.totalEmployees ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Active" value={reportData?.stats?.active ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Inactive" value={reportData?.stats?.inactive ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Terminated" value={reportData?.stats?.terminated ?? 0} valueClassName="text-brand-primary" />
             </div>
 
             {filtersActive ? (
@@ -992,26 +947,11 @@ export default function Reports() {
           <div className="space-y-6">
             {/* Stat cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Programs</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalPrograms ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Assignments</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.totalAssignments ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Completed</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.completed ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Pending</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.pending ?? 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Overdue</p>
-                <p className="text-[24px] font-bold text-brand-primary">{reportData?.stats?.overdue ?? 0}</p>
-              </div>
+              <StatCard title="Total Programs" value={reportData?.stats?.totalPrograms ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Total Assignments" value={reportData?.stats?.totalAssignments ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Completed" value={reportData?.stats?.completed ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Pending" value={reportData?.stats?.pending ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Overdue" value={reportData?.stats?.overdue ?? 0} valueClassName="text-brand-primary" />
             </div>
 
             {filtersActive ? (
@@ -1280,22 +1220,10 @@ export default function Reports() {
 
             {/* Stat cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Total Hires (PESO)</p>
-                <p className="text-[24px] font-bold text-brand-primary">{pesoData?.summary?.totalHires || 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Local Hires</p>
-                <p className="text-[24px] font-bold text-brand-primary">{pesoData?.summary?.localHires || 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Referred by PESO</p>
-                <p className="text-[24px] font-bold text-brand-primary">{pesoData?.summary?.referredByPeso || 0}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1">Job Orders Filed</p>
-                <p className="text-[24px] font-bold text-brand-primary">{pesoData?.summary?.jobOrdersFiled || 0}</p>
-              </div>
+              <StatCard title="Total Hires (PESO)" value={pesoData?.summary?.totalHires || 0} valueClassName="text-brand-primary" />
+              <StatCard title="Local Hires" value={pesoData?.summary?.localHires || 0} valueClassName="text-brand-primary" />
+              <StatCard title="Referred by PESO" value={pesoData?.summary?.referredByPeso || 0} valueClassName="text-brand-primary" />
+              <StatCard title="Job Orders Filed" value={pesoData?.summary?.jobOrdersFiled || 0} valueClassName="text-brand-primary" />
             </div>
 
             {/* Country filter */}
