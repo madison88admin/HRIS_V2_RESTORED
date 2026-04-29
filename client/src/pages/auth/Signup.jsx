@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
+import { useAuthStore } from '../../store/authStore';
 
 const SECTION_TITLES = {
   0: 'Agreement',
@@ -309,12 +310,36 @@ export default function Signup() {
         },
       };
 
-      await api.post('/auth/signup', payload);
+      const response = await api.post('/auth/signup', payload);
+      const result = response.data;
 
-      setSubmitSuccess('Registration submitted successfully. Redirecting to login in 3 seconds...');
-      setTimeout(() => {
-        navigate('/login');
-      }, 3000);
+      if (result?.user && result?.token) {
+        const signedInUser = result.user;
+        const token = result.token;
+
+        // Persist auth state immediately after signup
+        localStorage.setItem('hris_token', token);
+        localStorage.setItem('hris_user', JSON.stringify(signedInUser));
+        useAuthStore.getState().setUser(signedInUser, token);
+
+        setSubmitSuccess('Registration successful. Redirecting to your dashboard...');
+
+        const destination =
+          signedInUser.role === 'admin' || signedInUser.role === 'super-admin' || signedInUser.role === 'hr'
+            ? '/admin/dashboard'
+            : signedInUser.role === 'applicant'
+            ? '/applicant/dashboard'
+            : '/employee/dashboard';
+
+        setTimeout(() => {
+          navigate(destination);
+        }, 1000);
+      } else {
+        setSubmitSuccess('Registration submitted successfully. Redirecting to login in 3 seconds...');
+        setTimeout(() => {
+          navigate('/login');
+        }, 3000);
+      }
     } catch (error) {
       setSubmitError(extractErrorMessage(error));
     }
