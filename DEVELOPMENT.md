@@ -1,7 +1,7 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.5.2 (Monolith) | **Last Updated:** April 23, 2026
-**Status:** ✅ Production-Ready (Current) | 📋 Split Architecture Planned (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
+**Version:** v3.5.2 (Monolith) | **Last Updated:** April 29, 2026
+**Status:** ✅ 100% Production-Ready (Current) | 📋 Split Architecture Planned (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
 
@@ -24,7 +24,9 @@ npm run dev
 ## Documentation Navigation
 
 | Document | Purpose |
-|----------|---------|| `HRIS_V2_SECURE_SPLIT_HANDOFF.md` | **Microservices split roadmap: P1-P4 architecture, implementation order, gates, rollback** || `HIRE_PIPELINE.md` | Applicant stages, pre-employment gate, hire automation |
+|----------|---------|
+| `HRIS_V2_SECURE_SPLIT_HANDOFF.md` | **Microservices split roadmap: P1-P4 architecture, implementation order, gates, rollback** |
+| `HIRE_PIPELINE.md` | Applicant stages, pre-employment gate, hire automation |
 | `ONBOARDING_FLOW.md` | Phases, PE cycle, PIP/regularization, checklist gates |
 | `MASTER_FLOW_MAP.md` | Complete system flow, validation gates, integration points |
 | `SYSTEM_REFERENCE.md` | High-level current-state reference and sprint status |
@@ -61,6 +63,21 @@ All critical data flow validations implemented and verified:
 ---
 
 ## Recent Implementation Updates
+
+### April 27-29, 2026 (Latest)
+
+#### Privacy Policy + Resources + Signup Auth (Apr 28-29)
+- Added admin privacy policy history with restore-as-new-version and applicant/employee consent gate enforcement.
+- Added privacy workflow gating so applicants/employees must accept the latest policy before accessing protected flows.
+- Added resources page layout unification for admin and employee experiences, improving navigation consistency across role-based flows.
+- Fixed signup auth persistence and role-based redirect after registration.
+- These updates changed actual system flow behavior: protected route access now depends on policy acceptance, and user onboarding/navigation flow is more consistent across roles.
+
+#### Compliance Backend + Admin UI Consistency (Apr 27)
+- Added compliance backend split support with assignment/submission models and new routes.
+- Fixed duplicate description columns in admin compliance tables.
+- Unified admin dashboard layout, page spacing, and modal consistency.
+- These updates improved compliance workflow integrity and admin UI consistency across the monolith.
 
 ### April 22-23, 2026 (Latest)
 

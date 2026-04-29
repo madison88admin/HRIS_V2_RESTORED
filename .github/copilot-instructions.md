@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Copilot Instructions
 > Stack: React 18 + Vite | Node/Express | MongoDB | JWT+AES-256 | Brevo | Supabase
-> Version: v3.5.2 (Monolith) → v4.0.0 (Split Target) | HEAD: 6f4d8a4 | System Integrity: ✅ COMPLETE (Apr 22-23 surveys + notifications + split architecture)
+> Version: v3.5.2 (Monolith) → v4.0.0 (Split Target) | HEAD: 6f4d8a4 | System Integrity: ✅ COMPLETE (Apr 22-23 surveys + notifications + Apr 27-29 compliance + resources + privacy + split architecture)
 
 ---
 
@@ -126,6 +126,37 @@ User.find({
 - **Backend trigger:** All modules emit notifications via `createNotification()` (fire-and-forget)
 - **NotificationBell UI:** Integrated in AdminLayout and EmployeeLayout navbars
 - **Unread tracking:** Notifications marked read on view; unread count persists in component state
+
+## NEW MODULES — April 27-29, 2026
+
+### Compliance Module
+- **Location:** `server/src/modules/compliance/` (backend) | `AdminCompliance.jsx` + `EmployeeCompliance.jsx` (frontend)
+- **Routes:** `GET /api/compliance` (list) | `POST /api/compliance/submit` (employee submit) | `PATCH /api/compliance/:id/approve` (admin approve)
+- **Key behavior:**
+  - Admin assigns compliance tasks with `dueDate` to employees
+  - Employee submits compliance documents with file uploads
+  - Admin reviews and approves submissions
+  - Fire-and-forget notifications on assignment, submission, and approval
+- **Gates:** Compliance completion may be required for certain HR processes
+
+### Resources Module
+- **Location:** `server/src/modules/resources/` (backend) | `AdminResources.jsx` + `EmployeeResources.jsx` (frontend)
+- **Routes:** `GET /api/resources` (list files) | `POST /api/resources/upload` (admin upload) | `GET /api/resources/download/:id` (download)
+- **Key behavior:**
+  - Admin uploads resource files (policies, forms, guides) to Supabase Storage
+  - Files are categorized and made available to employees
+  - Employee portal provides download access to relevant resources
+  - File metadata includes title, description, category, upload date
+
+### Privacy Policy Module
+- **Location:** `server/src/modules/privacy/` (backend) | `AdminPrivacyPolicy.jsx` + `EmployeePrivacyPolicy.jsx` + `ApplicantPrivacyPolicy.jsx` (frontend)
+- **Routes:** `GET /api/privacy/policies` (list) | `POST /api/privacy/policies` (admin create) | `POST /api/privacy/accept` (user accept)
+- **Key behavior:**
+  - Admin manages privacy policy versions with full history
+  - Users must accept latest policy before accessing protected routes
+  - PrivacyGate component enforces consent requirement
+  - Policy acceptance tracked per user with timestamp
+- **Gates:** Privacy consent required for signup completion and continued access
 
 ## FIRE-AND-FORGET PATTERN — Detailed Rules (Apr 22-23)
 

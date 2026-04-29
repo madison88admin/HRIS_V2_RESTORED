@@ -1,6 +1,6 @@
 ﻿# Known Issues
 
-**Status Date:** April 23, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 22-23 Surveys/Notifications)
+**Status Date:** April 29, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 22-23 Surveys/Notifications + Apr 27-29 Privacy/Resources/Auth/Compliance Updates)
 **Audited Against:** Actual source code in client/ and server/
 
 ---
@@ -35,6 +35,12 @@
 - **AdminDashboard:** \"Needs Scheduling\" interviews, \"New Hires Last 6 Months\" stats cards
 - **Reports:** New endpoint `GET /api/reports/new-hires-6-months` with 6-month rolling window
 - **Known pattern:** Cache invalidation on write paths (reports.service.js)
+
+### Privacy & Resources + Signup Auth (Apr 28-29)
+- **Status:** ✅ STABLE
+- **Features:** Admin privacy policy history, restore-as-new-version policy flow, applicant/employee consent gate, resources page backend integration, and signup auth persistence with role redirect
+- **Known pattern:** Protected-route enforcement now checks latest accepted privacy policy before allowing access
+- **Known risk:** Ensure policy versioning and consent records remain in sync when policies are restored or updated
 
 ### Performance Evaluation Enhancements (Apr 21)
 - **Status:** ✅ STABLE
