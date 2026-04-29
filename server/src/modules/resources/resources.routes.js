@@ -6,12 +6,16 @@ import {
   updateResourceController,
   archiveResourceController,
   deleteResourceController,
+  downloadResourceController,
 } from './resources.controller.js';
 
 const router = Router();
 
 // Get all resources (all authenticated users)
 router.get('/', verifyToken, getAllResourcesController);
+
+// Download resource file (authenticated users with access)
+router.get('/download/:id', verifyToken, downloadResourceController);
 
 // Create resource (admin/hr only)
 router.post('/', verifyToken, requireRole('admin', 'super-admin', 'hr'), createResourceController);
