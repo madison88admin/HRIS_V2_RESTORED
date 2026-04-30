@@ -98,7 +98,7 @@ export const PE_CRITERIA = {
         text: 'Has been suspended for breaking the CRR during the rating period (2 or more times)' },
     ]
   },
-  humanRelations: {
+humanRelations: {
     label: 'Human Relations',
     description: 'Camaraderie and teamwork with co-employees',
     max: 10,
@@ -143,7 +143,7 @@ export const PE_CRITERIA = {
     description: 'Absences and tardiness record for the rating period',
     max: 10,
     group: 'Compliance & Conduct',
-    supervisorOnly: true,
+    hrOnly: true,
     options: [
       { score: 10, grade: 'S',
         text: 'Punctual in observance of work hours, break periods. No tardiness, no absence' },

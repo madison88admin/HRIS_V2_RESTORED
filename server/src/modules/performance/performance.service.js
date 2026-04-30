@@ -637,6 +637,9 @@ export const submitSelfRating = async (
   }
 }
 
+// HR-only factors that can only be rated by HR/super-admin (not by supervisor/evaluator)
+const HR_ONLY_FACTORS = ['attendance']
+
 export const submitSupervisorRating = async (
   peId, supervisorScores, sections, supervisorFactorComments, userId, userRole
 ) => {
@@ -648,6 +651,7 @@ export const submitSupervisorRating = async (
       )
     const isHRAdmin = ['admin', 'super-admin', 'hr'].includes(userRole)
     const isAssignedEvaluator = String(pe.evaluatorId) === String(userId)
+    const canRateHROnly = isHRAdmin && !isAssignedEvaluator
     if (!isHRAdmin && !isAssignedEvaluator) {
       throw Object.assign(new Error('Forbidden'), { status: 403 })
     }
@@ -663,12 +667,13 @@ export const submitSupervisorRating = async (
       )
     }
 
-    const factors = [
-      'kpi1', 'kpi2', 'teamKpi',
-      'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-      'attendance', 'quality'
-    ]
-    const missingSupervisorComment = factors.find(
+    // For assigned evaluators, exclude HR-only factors; HR/admin can still rate them when not acting as the assigned evaluator
+    const allowedFactors = isAssignedEvaluator
+      ? ['kpi1', 'kpi2', 'teamKpi', 'mvvEmbrace', 'adherenceCRR', 'humanRelations', 'quality']
+      : ['kpi1', 'kpi2', 'teamKpi', 'mvvEmbrace', 'adherenceCRR', 'humanRelations', 'attendance', 'quality']
+
+    // Validate comments only for allowed factors
+    const missingSupervisorComment = allowedFactors.find(
       (factor) => !String(supervisorFactorComments?.[factor] ?? '').trim()
     )
     if (missingSupervisorComment) {
@@ -677,13 +682,24 @@ export const submitSupervisorRating = async (
         { status: 400 }
       )
     }
-    factors.forEach(f => {
+
+    // Validate HR-only factors can only be submitted by HR users outside the evaluator role
+    if (supervisorScores['attendance'] !== undefined && !canRateHROnly) {
+      throw Object.assign(
+        new Error('Attendance & Punctuality can only be rated by HR'),
+        { status: 403 }
+      )
+    }
+
+// Only set scores for allowed factors
+    allowedFactors.forEach(f => {
       if (supervisorScores[f] !== undefined) {
         pe.scores[f].supervisor = supervisorScores[f]
       }
     })
 
-    const total = factors.reduce((sum, f) => {
+    // Calculate total using only allowed factors (excludes hrOnly factors like attendance for non-HR supervisors)
+    const total = allowedFactors.reduce((sum, f) => {
       return sum + (pe.scores[f].supervisor ?? 0)
     }, 0)
 
@@ -1025,6 +1041,13 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
 
     if (pe.status !== 'under-review') {
       throw Object.assign(new Error('Discussion can only be scheduled while under review'), { status: 400 })
+    }
+
+    if (pe.scores?.attendance?.supervisor == null) {
+      throw Object.assign(
+        new Error('Attendance & Punctuality must be rated before scheduling discussion'),
+        { status: 400 }
+      )
     }
 
     const discussionDate = new Date(scheduledAt)

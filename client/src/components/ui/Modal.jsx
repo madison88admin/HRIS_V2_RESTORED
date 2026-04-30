@@ -19,6 +19,7 @@ export default function Modal({
   footer = null,
   size = 'md',
   zIndexClass = 'z-[60]',
+  closeOnBackdropClick = true,
 }) {
   const dialogRef = useRef(null);
   const triggerRef = useRef(null);
@@ -88,7 +89,7 @@ export default function Modal({
   return (
     <div
       className={`fixed inset-0 bg-black/50 flex items-center justify-center ${zIndexClass} p-4`}
-      onClick={onClose}
+      onClick={closeOnBackdropClick ? onClose : undefined}
     >
       <div
         ref={dialogRef}
