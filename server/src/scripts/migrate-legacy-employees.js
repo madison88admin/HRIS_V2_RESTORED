@@ -95,16 +95,23 @@ async function loadModels() {
 }
 
 // ─── Email utility ────────────────────────────────────────────────────────────
-// Reuses your existing sendEmail utility. Adjust path if needed.
-let sendEmail;
-try {
-  sendEmail = require('../utils/email').sendEmail;
-} catch {
-  // Fallback stub so script can run in environments without email configured
-  sendEmail = async ({ to, subject }) => {
-    console.log(`    [EMAIL STUB] Would send "${subject}" to ${to}`);
-  };
-}
+// Reuses your existing sendEmail utility. Use ES module import for proper compatibility.
+// Initialize email function early using an async IIFE
+const { sendEmail } = await (async () => {
+  try {
+    const emailModule = await import('../utils/email.js');
+    console.log('[EMAIL] Email module loaded successfully');
+    return { sendEmail: emailModule.sendEmail };
+  } catch {
+    // Fallback stub so script can run in environments without email configured
+    console.log('[EMAIL] Using stub - no email will be sent');
+    return {
+      sendEmail: async ({ to, subject }) => {
+        console.log(`    [EMAIL STUB] Would send "${subject}" to ${to}`);
+      }
+    };
+  }
+})();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function readCSV(filePath) {
@@ -133,8 +140,35 @@ function safeTrim(value) {
 function toValidDate(value) {
   const text = safeTrim(value);
   if (!text) return null;
-  const date = new Date(text);
-  return Number.isNaN(date.getTime()) ? null : date;
+
+  // Accept ISO first (yyyy-mm-dd)
+  const isoDate = new Date(text);
+  if (!Number.isNaN(isoDate.getTime())) {
+    return isoDate;
+  }
+
+  // Accept dd/mm/yyyy or mm/dd/yyyy fallback
+  const parts = text.split('/').map((p) => p.trim());
+  if (parts.length === 3) {
+    const [a, b, c] = parts;
+    const n1 = Number(a);
+    const n2 = Number(b);
+    const n3 = Number(c);
+
+    if (Number.isInteger(n1) && Number.isInteger(n2) && Number.isInteger(n3) && n3 >= 1900) {
+      // If first token > 12, treat as dd/mm/yyyy
+      if (n1 > 12) {
+        const d = new Date(Date.UTC(n3, n2 - 1, n1));
+        return Number.isNaN(d.getTime()) ? null : d;
+      }
+
+      // Otherwise treat as mm/dd/yyyy
+      const d = new Date(Date.UTC(n3, n1 - 1, n2));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+  }
+
+  return null;
 }
 
 function getNestedValue(obj, dotPath) {
@@ -151,14 +185,14 @@ function normalizeClassification(val) {
 function validateBucketARow(row, rowNumber) {
   const issues = [];
   const name = safeTrim(row.name);
-  const email = safeTrim(row.companyEmail || row.personalEmail);
+  const email = safeTrim(row.companyEmail);
   const hireDate = toValidDate(row.hireDate);
   const department = safeTrim(row.department);
   const position = safeTrim(row.position);
   const classification = normalizeClassification(row.classification);
 
   if (!name) issues.push('name is required');
-  if (!email) issues.push('companyEmail or personalEmail is required');
+  if (!email) issues.push('companyEmail is required');
   if (!hireDate) issues.push('hireDate must be a valid date');
   if (!department) issues.push('department is required');
   if (!position) issues.push('position is required');
@@ -198,12 +232,20 @@ function appendCreatedId(entry) {
 
 // ─── Core: create a new User (Bucket A) ──────────────────────────────────────
 async function createUser(row, log) {
-  const classification = normalizeClassification(row.classification);
-  const email          = safeTrim(row.companyEmail || row.personalEmail).toLowerCase();
+  const classification = normalizeClassification(row.classification || row.status);
+  const employmentStatus = classification ? classification.toLowerCase() : null;
+  const email          = safeTrim(row.companyEmail).toLowerCase();
   const token          = generateInviteToken();
   const expiry         = inviteExpiry();
   const hireDate       = toValidDate(row.hireDate);
   const temporaryPassword = generateTemporaryPassword();
+
+  const existingByEmail = await User.findOne({ email }).select('_id email').lean();
+  if (existingByEmail) {
+    log.push({ action: 'SKIP_ALREADY_EXISTS', userId: existingByEmail._id.toString(), email });
+    console.log(`    → User already exists: ${email} (${existingByEmail._id})`);
+    return { skipped: true, email };
+  }
 
   const userData = {
     name:         safeTrim(row.name),
@@ -214,9 +256,11 @@ async function createUser(row, log) {
     isVerified:   true,
     terminatedAt: null,
     employmentInfo: {
+      status: employmentStatus,
       hireDate,
       classification,
     },
+    onboardingStatus: 'completed',
     onboardingPhase: 'complete',
     pip:             { active: false },
     department:  safeTrim(row.department),
@@ -287,12 +331,13 @@ async function patchUser(row, existingUserId, log) {
   setIfMissing('role',                         'employee');
   setIfMissing('isActive',                     true);
   setIfMissing('isVerified',                   true);
+  setIfMissing('onboardingStatus',             'completed');
   setIfMissing('onboardingPhase',              'complete');
   setIfMissing('pip',                          { active: false });
   setIfMissing('department',                   safeTrim(row.department));
   setIfMissing('position',                     safeTrim(row.position));
   setIfMissing('employmentInfo.hireDate',      toValidDate(row.hireDate));
-  setIfMissing('employmentInfo.classification', normalizeClassification(row.classification));
+  setIfMissing('employmentInfo.classification', normalizeClassification(row.classification || row.status));
 
   // Always stamp migration run ID
   patch.migrationRunId    = MIGRATION_RUN_ID;
@@ -381,8 +426,8 @@ async function run() {
     const batch = rows.slice(i, i + BATCH_SIZE);
     console.log(`\n── Batch ${Math.floor(i / BATCH_SIZE) + 1} (rows ${i + 1}–${Math.min(i + BATCH_SIZE, rows.length)}) ──`);
 
-    for (const row of batch) {
-      const email = safeTrim(row.companyEmail || row.personalEmail).toLowerCase();
+for (const row of batch) {
+      const email = safeTrim(row.companyEmail).toLowerCase();
       console.log(`\n  Processing: ${row.name} <${email}>`);
 
       try {
@@ -398,6 +443,11 @@ async function run() {
           // ── Bucket A: create new User ──
           const result = await createUser(row, log);
           if (result) {
+            if (result.skipped) {
+              results.skipped++;
+              continue;
+            }
+
             results.created++;
             // Send invite email for real creates (not dry-run, not already-migrated)
             if (!result.dryRun && result.token) {

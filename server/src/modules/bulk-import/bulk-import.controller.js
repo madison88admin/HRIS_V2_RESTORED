@@ -2,6 +2,7 @@ import { spawn } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import ExcelJS from 'exceljs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,28 +16,70 @@ export const bulkImportController = async (req, res, next) => {
     const csvFile = req.file;
 
     if (!csvFile) {
-      return res.status(400).json({ error: 'CSV file is required' });
+      return res.status(400).json({ error: 'CSV or XLSX file is required' });
     }
 
     if (!['a', 'b'].includes(bucket)) {
       return res.status(400).json({ error: 'Bucket must be "a" (create) or "b" (patch)' });
     }
 
-    // Generate unique job ID
+    let inputPath = csvFile.path;
+    const cleanupPaths = [csvFile.path];
+    const ext = path.extname(csvFile.originalname).toLowerCase();
+
+    if (ext === '.xlsx') {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.readFile(csvFile.path);
+      const sheet = workbook.worksheets[0];
+      if (!sheet) {
+        return res.status(400).json({ error: 'Uploaded XLSX file contains no worksheet' });
+      }
+
+      const rows = [];
+      sheet.eachRow((row, rowNumber) => {
+        if (rowNumber <= 2) return; // Skip title and subtitle rows
+        
+        const values = [];
+        for (let colNum = 1; colNum <= 8; colNum++) {
+          const cell = row.getCell(colNum);
+          let value = cell.value;
+          
+          // Extract text from cell object if needed
+          if (value && typeof value === 'object' && value.text !== undefined) {
+            value = value.text;
+          } else if (value === null || value === undefined) {
+            value = '';
+          } else {
+            value = String(value);
+          }
+          
+          // Escape CSV special characters
+          if (value.includes('"') || value.includes(',') || value.includes('\n')) {
+            value = `"${value.replace(/"/g, '""')}"`;
+          }
+          values.push(value);
+        }
+        rows.push(values.join(','));
+      });
+
+      inputPath = path.join(path.dirname(csvFile.path), `${path.basename(csvFile.path, ext)}.csv`);
+      fs.writeFileSync(inputPath, rows.join('\n'), 'utf8');
+      cleanupPaths.push(inputPath);
+    }
+
     const jobId = `bulk-import-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
-    // Store job info
     activeJobs.set(jobId, {
       status: 'starting',
       progress: 0,
       message: 'Initializing import...',
       startTime: new Date(),
       bucket,
-      csvPath: csvFile.path,
+      csvPath: inputPath,
+      cleanupPaths,
     });
 
-    // Start background processing
-    processBulkImport(jobId, bucket, csvFile.path, req.body.dryRun === 'true');
+    processBulkImport(jobId, bucket, inputPath, req.body.dryRun === 'true');
 
     res.json({
       success: true,
@@ -130,9 +173,12 @@ async function processBulkImport(jobId, bucket, csvPath, isDryRun) {
         console.error(`Migration failed: ${stderr}`);
       }
 
-      // Clean up uploaded file
+      // Clean up uploaded file(s)
       try {
-        fs.unlinkSync(csvPath);
+        const cleanupPaths = job.cleanupPaths || [csvPath];
+        cleanupPaths.forEach((filePath) => {
+          if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+        });
       } catch (err) {
         console.warn('Failed to clean up uploaded file:', err);
       }
@@ -185,6 +231,7 @@ function parseMigrationSummary(stdout) {
     skipped: 0,
     emailsQueued: 0,
     errors: 0,
+    errorItems: [],
   };
 
   const createdMatch = stdout.match(/Created\s+:\s+(\d+)/);
@@ -198,6 +245,38 @@ function parseMigrationSummary(stdout) {
   if (skippedMatch) summary.skipped = parseInt(skippedMatch[1], 10) || 0;
   if (emailsMatch) summary.emailsQueued = parseInt(emailsMatch[1], 10) || 0;
   if (errorsMatch) summary.errors = parseInt(errorsMatch[1], 10) || 0;
+
+  // Extract error details from output
+  const lines = stdout.split('\n');
+  let batchStart = 1;
+  let rowIndex = 0;
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    
+    // Update batch start row when we see a batch header
+    const batchMatch = line.match(/Batch \d+ \(rows (\d+)–(\d+)\)/);
+    if (batchMatch) {
+      batchStart = parseInt(batchMatch[1], 10);
+      rowIndex = 0;
+    }
+    
+    // Count rows being processed
+    if (line.includes('Processing:')) {
+      rowIndex++;
+    }
+    
+    // Capture error lines (marked with ✗)
+    if (line.includes('✗')) {
+      const errorMsg = line.replace(/.*✗\s*/, '').trim();
+      if (errorMsg) {
+        summary.errorItems.push({
+          row: batchStart + rowIndex - 1,
+          message: errorMsg,
+        });
+      }
+    }
+  }
 
   return summary;
 }

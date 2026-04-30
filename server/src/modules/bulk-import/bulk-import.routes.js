@@ -1,9 +1,10 @@
 import express from 'express';
 import { verifyToken, requireRole } from '../../middleware/auth.js';
 import multer from 'multer';
-import path from 'path';
 import fs from 'fs';
+import path from 'path';
 import { fileURLToPath } from 'url';
+import ExcelJS from 'exceljs';
 import {
   bulkImportController,
   bulkImportProgressController,
@@ -14,7 +15,109 @@ const __dirname = path.dirname(__filename);
 
 const router = express.Router();
 
-// Configure multer for CSV uploads
+// GET /api/admin/bulk-import/template
+// Protected: verifyToken + requireRole(['admin','super-admin','hr'])
+router.get('/template', verifyToken, requireRole(['admin', 'super-admin', 'hr']), async (req, res, next) => {
+  try {
+    const columns = [
+      {
+        key: 'name',
+        label: 'name',
+        required: true,
+        example: 'Jane Dela Cruz',
+        note: 'Employee name.',
+      },
+      {
+        key: 'companyEmail',
+        label: 'companyEmail',
+        required: true,
+        example: 'jane.delacruz@madison88.com',
+        note: 'Company email for login.',
+      },
+      {
+        key: 'personalEmail',
+        label: 'personalEmail',
+        required: false,
+        example: 'jane@gmail.com',
+        note: 'Optional backup email.',
+      },
+      {
+        key: 'hireDate',
+        label: 'hireDate',
+        required: true,
+        example: '2023-06-01',
+        note: 'Controls PE timing.',
+      },
+      {
+        key: 'classification',
+        label: 'classification',
+        required: true,
+        example: 'Regular',
+        note: 'Affects PE access.',
+      },
+      {
+        key: 'department',
+        label: 'department',
+        required: true,
+        example: 'Engineering',
+        note: 'Department name.',
+      },
+      {
+        key: 'position',
+        label: 'position',
+        required: true,
+        example: 'Developer',
+        note: 'Job title.',
+      },
+      {
+        key: 'activeFlag',
+        label: 'activeFlag',
+        required: true,
+        example: 'yes',
+        note: 'Use yes or no.',
+      },
+    ];
+
+
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Employees', {
+      views: [{ state: 'frozen', ySplit: 2 }],
+      properties: { defaultRowHeight: 18 },
+    });
+
+    sheet.columns = columns.map((column) => ({ header: column.label, key: column.label, width: column.label === 'companyEmail' ? 26 : 18 }));
+
+    const titleRow = sheet.insertRow(1, ['Employee Import Template']);
+    titleRow.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
+    titleRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1A3A5C' } };
+    sheet.mergeCells('A1:H1');
+
+    const subtitleRow = sheet.insertRow(2, ['Download the template, complete the fields below, and delete the example rows before uploading.']);
+    subtitleRow.font = { italic: true, size: 10, color: { argb: 'FF374151' } };
+    sheet.mergeCells('A2:H2');
+
+    sheet.addRows([
+      ['Jane Dela Cruz', 'jane.delacruz@madison88.com', 'jane@gmail.com', '2023-06-01', 'Regular', 'Engineering', 'Developer', 'yes'],
+      ['Mark Santos', 'mark.santos@madison88.com', 'mark@gmail.com', '2024-01-15', 'Probationary', 'HR', 'HR Assistant', 'no'],
+    ]);
+
+    sheet.getRow(3).eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: 'FF1F2937' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    });
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="madison88-employee-import-template.xlsx"`);
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Configure multer for CSV/XLSX uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     const uploadDir = path.resolve(__dirname, '../../uploads/temp');
@@ -24,17 +127,22 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, `bulk-import-${uniqueSuffix}.csv`);
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `bulk-import-${uniqueSuffix}${ext}`);
   }
 });
 
 const upload = multer({
   storage,
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'text/csv' || file.originalname.endsWith('.csv')) {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const isCsv = file.mimetype === 'text/csv' || ext === '.csv';
+    const isXlsx = file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || ext === '.xlsx';
+    
+    if (isCsv || isXlsx) {
       cb(null, true);
     } else {
-      cb(new Error('Only CSV files are allowed'));
+      cb(new Error('Only CSV and XLSX files are allowed'));
     }
   },
   limits: {

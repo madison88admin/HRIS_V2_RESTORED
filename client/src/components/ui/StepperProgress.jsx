@@ -40,7 +40,7 @@ export default function StepperProgress({ steps = [], orientation = 'horizontal'
 
   if (isH) {
     return (
-      <div className="w-full">
+      <div className="w-full px-6">
         {/* Circles + connectors row */}
         <div className="flex items-center">
           {steps.map((step, idx) => {
