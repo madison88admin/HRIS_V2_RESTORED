@@ -11,6 +11,7 @@ import EmployeeLayout from '../components/layout/EmployeeLayout';
 // Pages - Public
 import Login from '../pages/auth/Login';
 import Signup from '../pages/auth/Signup';
+import ResetPassword from '../pages/auth/ResetPassword';
 import JobBoard from '../pages/public/JobBoard';
 
 import MeetingCalendar from '../pages/public/MeetingCalendar';
@@ -44,6 +45,7 @@ import AdminRegularization from '../pages/admin/AdminRegularization';
 import AdminCompliance from '../pages/admin/AdminCompliance';
 import AdminResources from '../pages/admin/AdminResources';
 import AdminPrivacyPolicy from '../pages/admin/AdminPrivacyPolicy';
+import AdminBulkImport from '../pages/admin/AdminBulkImport';
 import NotificationsCenter from '../pages/common/NotificationsCenter';
 
 // Pages - Employee
@@ -144,6 +146,7 @@ export default function AppRouter() {
         {/* Auth Routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/pending" element={<PendingApproval />} />
 
         {/* Applicant Routes */}
@@ -184,6 +187,7 @@ export default function AppRouter() {
           <Route path="applicants" element={<Applicants />} />
           <Route path="ats" element={<ATS />} />
           <Route path="employees" element={<Employees />} />
+          <Route path="bulk-import" element={<AdminBulkImport />} />
           <Route path="interviews" element={<Interviews />} />
           <Route path="training" element={<Training />} />
           <Route path="performance" element={<AdminPerformance />} />
