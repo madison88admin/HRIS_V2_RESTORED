@@ -1,243 +1,360 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import api from '../../lib/api';
-import { Button } from '../../components/ui';
+import { Button, Card, PageHeader, StatCard, StepperProgress } from '../../components/ui';
+
+const DownloadIcon = () => (
+	<svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+		<path d="M12 2v10M7 15h10M4 20h16" />
+	</svg>
+);
+
+const FileIcon = () => (
+	<svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+		<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+		<path d="M13 2v7h7" />
+	</svg>  
+);
+
+const CheckmarkIcon = () => (
+	<svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+		<path d="M20 6L9 17l-5-5" />
+	</svg>
+);
 
 const AdminBulkImport = () => {
-  const [file, setFile] = useState(null);
-  const [bucket, setBucket] = useState('a');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [progress, setProgress] = useState(null);
-  const [results, setResults] = useState(null);
-  const [error, setError] = useState('');
-  const fileInputRef = useRef(null);
+	const [file, setFile] = useState(null);
+	const [isDownloading, setIsDownloading] = useState(false);
+	const [bucket, setBucket] = useState('a');
+	const [isProcessing, setIsProcessing] = useState(false);
+	const [progress, setProgress] = useState(null);
+	const [results, setResults] = useState(null);
+	const [error, setError] = useState('');
+	const [dragOver, setDragOver] = useState(false);
+	const pollingTimeoutRef = useRef(null);
+	const fileInputRef = useRef(null);
 
-  const handleFileChange = (e) => {
-    const selectedFile = e.target.files[0];
-    if (selectedFile && selectedFile.type !== 'text/csv') {
-      setError('Please select a CSV file');
-      return;
-    }
-    setFile(selectedFile);
-    setError('');
-    setResults(null);
-  };
+	const extractErrorMessage = (err, fallback) => {
+		const message = err?.response?.data?.error;
+		if (typeof message === 'string') return message;
+		return fallback;
+	};
 
-  const handleUpload = async () => {
-    if (!file) {
-      setError('Please select a CSV file');
-      return;
-    }
+	useEffect(() => {
+		return () => {
+			if (pollingTimeoutRef.current) clearTimeout(pollingTimeoutRef.current);
+		};
+	}, []);
 
-    setIsProcessing(true);
-    setError('');
-    setProgress({ status: 'Uploading file...', percent: 10 });
+	const handleFileInputChange = (e) => {
+		const f = e.target.files?.[0];
+		handleFileSelected(f);
+	};
 
-    try {
-      const formData = new FormData();
-      formData.append('csvFile', file);
-      formData.append('bucket', bucket);
+	const handleFileSelected = (selectedFile) => {
+		if (!selectedFile) {
+			setFile(null);
+			setError('');
+			return;
+		}
+		const hasSupportedMime = selectedFile.type === 'text/csv'
+			|| selectedFile.type === 'application/vnd.ms-excel'
+			|| selectedFile.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+		const hasSupportedExt = selectedFile.name?.toLowerCase().endsWith('.csv')
+			|| selectedFile.name?.toLowerCase().endsWith('.xlsx');
+		if (!hasSupportedMime && !hasSupportedExt) {
+			setError('Please select a CSV or XLSX file');
+			setFile(null);
+			return;
+		}
+		setFile(selectedFile);
+		setError('');
+		setResults(null);
+	};
 
-      const response = await api.post('/admin/bulk-import', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-        onUploadProgress: (progressEvent) => {
-          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          setProgress({ status: 'Uploading file...', percent });
-        },
-      });
+	const handleDragOver = (e) => { e.preventDefault(); setDragOver(true); };
+	const handleDragLeave = (e) => { e.preventDefault(); setDragOver(false); };
+	const handleDrop = (e) => { e.preventDefault(); setDragOver(false); const f = e.dataTransfer.files?.[0]; if (f) handleFileSelected(f); };
 
-      setProgress({ status: 'Processing migration...', percent: 50 });
+	const selectBucket = (b) => setBucket(b);
 
-      // Poll for progress updates
-      const jobId = response.data.jobId;
-      await pollProgress(jobId);
+	const downloadTemplate = async () => {
+		setIsDownloading(true);
+		try {
+			const res = await api.get('/admin/bulk-import/template', { responseType: 'blob' });
+			const blob = new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+			const url = window.URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = 'madison88-employee-import-template.xlsx';
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+			window.URL.revokeObjectURL(url);
+		} catch (err) {
+			console.error('Failed to download template', err);
+			setError('Failed to download template');
+		} finally {
+			setIsDownloading(false);
+		}
+	};
 
-    } catch (err) {
-      setError(err.response?.data?.error || 'Upload failed');
-      setIsProcessing(false);
-      setProgress(null);
-    }
-  };
+	const handleUpload = async () => {
+		if (!file) { setError('Please select a CSV or XLSX file'); return; }
+		setIsProcessing(true);
+		setError('');
+		setProgress({ status: 'Uploading file...', percent: 8, message: 'Uploading file...' });
 
-  const pollProgress = async (jobId, attempt = 0) => {
-    try {
-      const response = await api.get(`/admin/bulk-import/progress/${jobId}`);
+		try {
+			const formData = new FormData();
+			formData.append('csvFile', file);
+			formData.append('bucket', bucket);
 
-      if (response.data.status === 'completed') {
-        setResults(response.data.results);
-        setProgress({ status: 'Completed', percent: 100 });
-        setIsProcessing(false);
-      } else if (response.data.status === 'failed') {
-        setError(response.data.error || 'Migration failed');
-        setIsProcessing(false);
-        setProgress(null);
-      } else {
-        setProgress({
-          status: response.data.message || 'Processing...',
-          percent: response.data.progress || 50
-        });
-        // Continue polling
-        setTimeout(() => pollProgress(jobId), 2000);
-      }
-    } catch (err) {
-      // During dev, nodemon restarts can briefly refuse connections.
-      // Retry a few times before showing a hard error.
-      if (attempt < 10) {
-        setTimeout(() => pollProgress(jobId, attempt + 1), 2000);
-        return;
-      }
-      setError(err.response?.data?.error || 'Failed to check progress');
-      setIsProcessing(false);
-      setProgress(null);
-    }
-  };
+			const response = await api.post('/admin/bulk-import', formData, {
+				headers: { 'Content-Type': undefined },
+				onUploadProgress: (evt) => {
+					const total = evt.total || 1;
+					const percent = Math.round((evt.loaded * 100) / total);
+					setProgress({ status: 'Uploading file...', percent, message: 'Uploading file...' });
+				}
+			});
 
-  const resetForm = () => {
-    setFile(null);
-    setResults(null);
-    setError('');
-    setProgress(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
+			setProgress({ status: 'Processing migration...', percent: 20, message: 'Processing migration...' });
+			const jobId = response.data.jobId;
+			await pollProgress(jobId);
+		} catch (err) {
+			setError(extractErrorMessage(err, 'Upload failed'));
+			setIsProcessing(false);
+			setProgress(null);
+		}
+	};
 
-  return (
-    <div className="max-w-4xl mx-auto p-6">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">Bulk Employee Import</h1>
-        <p className="text-gray-600">
-          Upload a CSV file to automatically create or update employee accounts and send invite emails.
-        </p>
-      </div>
+	const pollProgress = async (jobId, attempt = 0) => {
+		try {
+			const response = await api.get(`/admin/bulk-import/progress/${jobId}`);
+			const data = response.data;
+			if (data.status === 'completed') {
+				setResults(data.results || {});
+				setProgress({ status: 'Completed', percent: 100, message: 'Completed' });
+				setIsProcessing(false);
+			} else if (data.status === 'failed') {
+				setError(data.error || 'Migration failed');
+				setIsProcessing(false);
+				setProgress({ status: 'Failed', percent: data.progress || 0, error: true, message: data.message || 'Failed' });
+			} else {
+				setProgress({ status: data.message || 'Processing...', percent: data.progress || 50, message: data.message });
+				if (data.results) setResults(data.results);
+				pollingTimeoutRef.current = setTimeout(() => pollProgress(jobId), 2000);
+			}
+		} catch (err) {
+			if (attempt < 10) {
+				pollingTimeoutRef.current = setTimeout(() => pollProgress(jobId, attempt + 1), 2000);
+				return;
+			}
+			setError(extractErrorMessage(err, 'Failed to check progress'));
+			setIsProcessing(false);
+			setProgress(null);
+		}
+	};
 
-      {/* File Upload Section */}
-      <div className="bg-white rounded-lg shadow-sm border p-6 mb-6">
-        <h2 className="text-lg font-semibold mb-4">Upload CSV File</h2>
+	const resetForm = () => {
+		setFile(null);
+		setResults(null);
+		setError('');
+		setProgress(null);
+		setDragOver(false);
+		if (pollingTimeoutRef.current) { clearTimeout(pollingTimeoutRef.current); pollingTimeoutRef.current = null; }
+		if (fileInputRef.current) fileInputRef.current.value = '';
+	};
 
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              CSV File
-            </label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv"
-              onChange={handleFileChange}
-              className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-              disabled={isProcessing}
-            />
-            <p className="mt-1 text-sm text-gray-500">
-              Required columns: name, companyEmail/personalEmail, hireDate, department, position, classification
-            </p>
-          </div>
+	const totalProcessed = (results?.created || 0) + (results?.patched || 0) + (results?.skipped || 0) + (results?.errors || 0);
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Import Type
-            </label>
-            <select
-              value={bucket}
-              onChange={(e) => setBucket(e.target.value)}
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-              disabled={isProcessing}
-            >
-              <option value="a">Create New Users (Bucket A) - No existing accounts</option>
-              <option value="b">Update Existing Users (Bucket B) - Patch missing fields</option>
-            </select>
-          </div>
-        </div>
+	const steps = ['Upload file', 'Configure', 'Import', 'Results'].map((label, idx) => ({
+		key: String(idx + 1),
+		label,
+		status: 'upcoming',
+	}));
 
-        {error && (
-          <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
-            <p className="text-sm text-red-600">{error}</p>
-          </div>
-        )}
+	// Determine visual step status without changing logic
+	let currentStep = 2;
+	if (isProcessing) currentStep = 3;
+	if (results && !isProcessing) currentStep = 4;
 
-        <div className="mt-6 flex space-x-3">
-          <Button
-            onClick={handleUpload}
-            isLoading={isProcessing}
-            disabled={!file || isProcessing}
-            className="bg-blue-600 hover:bg-blue-700"
-          >
-            Import Employees
-          </Button>
-          <Button
-            onClick={resetForm}
-            variant="secondary"
-            disabled={isProcessing}
-          >
-            Reset
-          </Button>
-        </div>
-      </div>
+	const finished = Boolean(results && !isProcessing);
+	const stepConfigs = steps.map((s, i) => {
+		if (finished) return { ...s, status: 'completed' };
+		const stepNumber = i + 1;
+		return {
+			...s,
+			status: stepNumber < currentStep ? 'completed' : (stepNumber === currentStep ? 'current' : 'upcoming'),
+		};
+	});
 
-      {/* Progress Section */}
-      {progress && (
-        <div className="bg-white rounded-lg shadow-sm border p-6 mb-6">
-          <h2 className="text-lg font-semibold mb-4">Import Progress</h2>
+	const getProgressClass = (value) => {
+		const v = Number(value) || 0;
+		if (v >= 100) return 'w-full';
+		if (v >= 75) return 'w-3/4';
+		if (v >= 50) return 'w-1/2';
+		if (v >= 25) return 'w-1/4';
+		return 'w-0';
+	};
 
-          <div className="space-y-3">
-            <div className="flex justify-between text-sm">
-              <span>{progress.status}</span>
-              <span>{progress.percent}%</span>
-            </div>
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div
-                className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                style={{ width: `${progress.percent}%` }}
-              ></div>
-            </div>
-          </div>
-        </div>
-      )}
+	return (
+		<div className="w-full px-6 py-5 flex flex-col gap-4">
+			<PageHeader title="Bulk Employee Import" subtitle="Upload a CSV or XLSX to create or update employee accounts. Invite emails are sent for new accounts." compact />
 
-      {/* Results Section */}
-      {results && (
-        <div className="bg-white rounded-lg shadow-sm border p-6">
-          <h2 className="text-lg font-semibold mb-4">Import Results</h2>
+			<Card elevation="flat" padding="lg">
+			<StepperProgress steps={stepConfigs} />
+		</Card>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <div className="bg-green-50 p-4 rounded-lg">
-              <div className="text-2xl font-bold text-green-600">{results.created || 0}</div>
-              <div className="text-sm text-green-600">Users Created</div>
-            </div>
-            <div className="bg-blue-50 p-4 rounded-lg">
-              <div className="text-2xl font-bold text-blue-600">{results.patched || 0}</div>
-              <div className="text-sm text-blue-600">Users Updated</div>
-            </div>
-            <div className="bg-yellow-50 p-4 rounded-lg">
-              <div className="text-2xl font-bold text-yellow-600">{results.emailsQueued || 0}</div>
-              <div className="text-sm text-yellow-600">Emails Sent</div>
-            </div>
-          </div>
+		<div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+			<div className="lg:col-span-2 space-y-4">
+				<Card className="bg-blue-50 border border-blue-100">
+					<div className="flex items-center justify-between gap-4">
+						<div className="flex items-start gap-3">
+							<div className="text-blue-600 mt-0.5">
+								<FileIcon />
+							</div>
+							<div className="flex-1">
+								<div className="text-base font-semibold text-gray-900">Download the required XLSX template</div>
+								<div className="text-sm text-gray-600 mt-1">Pre-formatted with all required columns and example data</div>
+							</div>
+						</div>
+						<Button onClick={downloadTemplate} rightIcon={<DownloadIcon />}>Download</Button>
+					</div>
+				</Card>
 
-          {(results.errors > 0 || results.skipped > 0) && (
-            <div className="space-y-2">
-              {results.errors > 0 && (
-                <p className="text-sm text-red-600">⚠ {results.errors} errors occurred</p>
-              )}
-              {results.skipped > 0 && (
-                <p className="text-sm text-orange-600">⚠ {results.skipped} records skipped</p>
-              )}
-            </div>
-          )}
+				<Card>
+					<div className="text-sm font-medium text-gray-700 mb-3">Required columns</div>
+					<div className="flex flex-wrap gap-2">
+						{['name', 'companyEmail', 'hireDate', 'classification', 'department', 'position', 'personalEmail', 'activeFlag'].map((c) => (
+							<span key={c} className="px-3 py-1.5 rounded-sm text-xs font-medium border border-brand-accent text-brand-accent bg-white">{c}</span>
+						))}
+					</div>
+					<div className="text-xs text-gray-500 mt-3">
+						Highlighted columns are required. <strong>hireDate</strong> accepts: yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy. <strong>classification</strong> must be "Regular" or "Probationary".
+					</div>
+				</Card>
 
-          <div className="mt-6">
-            <Button
-              onClick={resetForm}
-              variant="secondary"
-            >
-              Import Another File
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+					<Card>
+						<div>
+<label className="block text-sm font-medium text-gray-700 mb-2">Import File</label>
+						<div
+							onDragOver={handleDragOver}
+							onDragLeave={handleDragLeave}
+							onDrop={handleDrop}
+							onClick={() => fileInputRef.current?.click()}
+							role="button"
+							tabIndex={0}
+							className={`flex flex-col items-center justify-center gap-2 px-4 py-6 border-2 rounded-lg transition-colors cursor-pointer w-full text-center
+								${file ? 'border-success-border bg-success-bg' : 'border-dashed border-gray-300 bg-white hover:border-brand-accent hover:bg-gray-50'}`}
+						>
+							<div className={`text-gray-400 ${file ? 'text-green-600' : ''}`}>{file ? <CheckmarkIcon /> : <FileIcon />}</div>
+							<div className="text-sm text-gray-500">{file ? file.name : 'Drop your CSV or XLSX here or click to browse'}</div>
+							<div className="text-xs text-gray-400">{file ? `${(file.size/1024).toFixed(1)} KB — ready to import` : 'Supports .csv or .xlsx files'}</div>
+							<input ref={fileInputRef} type="file" accept=".csv,.xlsx" onChange={handleFileInputChange} className="hidden" />
+							</div>
+
+							<div className="mt-4">
+								<label className="block text-sm font-medium text-gray-700 mb-2">Import Type</label>
+								<div className="grid grid-cols-2 gap-3">
+									<div role="button" onClick={() => selectBucket('a')} className={`p-4 border rounded-lg cursor-pointer ${bucket === 'a' ? 'border-brand-accent bg-brand-accent/10' : 'border-gray-200 bg-white'}`}>
+										<div className="flex items-center justify-between">
+											<div className="flex items-center gap-3">
+												<div className={`w-4 h-4 rounded-full border ${bucket === 'a' ? 'border-brand-accent bg-brand-accent' : 'border-gray-300'}`} />
+												<div className="font-medium">Create New Users</div>
+											</div>
+											<div className="text-xs px-2 py-0.5 rounded-full bg-gray-50 border border-gray-100 text-gray-600">Bucket A</div>
+										</div>
+										<div className="text-sm text-gray-500 mt-2">Creates new employee accounts. Skips emails that already exist.</div>
+									</div>
+
+									<div role="button" onClick={() => selectBucket('b')} className={`p-4 border rounded-lg cursor-pointer ${bucket === 'b' ? 'border-brand-accent bg-brand-accent/10' : 'border-gray-200 bg-white'}`}>
+										<div className="flex items-center justify-between">
+											<div className="flex items-center gap-3">
+												<div className={`w-4 h-4 rounded-full border ${bucket === 'b' ? 'border-brand-accent bg-brand-accent' : 'border-gray-300'}`} />
+												<div className="font-medium">Update Existing</div>
+											</div>
+											<div className="text-xs px-2 py-0.5 rounded-full bg-gray-50 border border-gray-100 text-gray-600">Bucket B</div>
+										</div>
+										<div className="text-sm text-gray-500 mt-2">Patches missing fields on existing accounts. Never overwrites set values.</div>
+									</div>
+								</div>
+							</div>
+
+							{error ? (<div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-danger-text">{error}</div>) : null}
+
+							<div className="mt-6 flex items-center gap-3">
+								<Button onClick={handleUpload} isLoading={isProcessing} isDisabled={!file || isProcessing}>Import Employees</Button>
+								<Button onClick={resetForm} variant="ghost" isDisabled={isProcessing}>Reset</Button>
+								<div className="text-sm text-gray-500">{file ? `${file.name} · ${(file.size/1024).toFixed(1)} KB` : ''}</div>
+							</div>
+						</div>
+					</Card>
+				</div>
+
+				<div className="space-y-6">
+					<Card>
+						<div>
+							<div className="text-lg font-medium">Import Progress</div>
+							<div className="flex justify-between items-center mt-1">
+								<div className="text-sm text-gray-500">{progress?.status || 'Idle'}</div>
+								<div className="text-sm text-gray-500">{progress?.percent ?? 0}%</div>
+							</div>
+						</div>
+
+						<div className="mt-4">
+							<div className="w-full bg-gray-100 rounded h-2">
+								<div className={`${getProgressClass(progress?.percent)} bg-brand-accent h-2 rounded`} />
+							</div>
+
+							<div className="grid grid-cols-2 gap-3 mt-4">
+								<StatCard title="Created" value={results?.created || 0} valueClassName="text-success-text" />
+								<StatCard title="Patched" value={results?.patched || 0} valueClassName="text-blue-600" />
+								<StatCard title="Skipped" value={results?.skipped || 0} valueClassName="text-amber-600" />
+								<StatCard title="Errors" value={results?.errors || 0} valueClassName="text-red-600" />
+							</div>
+
+							{results?.errors > 0 && results?.errorItems?.length ? (
+								<div className="mt-4">
+									<div className="text-sm font-medium text-red-700 mb-2 flex items-center gap-2">
+										<svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+											<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+										</svg>
+										Rows with errors — fix these in your CSV before retrying
+									</div>
+									<div className="space-y-2">
+										{results.errorItems.map((e, idx) => (
+											<div key={idx} className="flex items-start gap-3 p-3 bg-red-50 border border-red-100 rounded-lg">
+												<span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border bg-red-50 text-danger-text border-red-200">Row {e.row ?? e.rowNumber ?? '?'}</span>
+												<div className="text-sm text-gray-700">{e.message || e.error || JSON.stringify(e)}</div>
+											</div>
+										))}
+									</div>
+								</div>
+							) : null}
+						</div>
+					</Card>
+
+					<Card>
+						<div className="text-lg font-medium mb-2">Results</div>
+						<div>
+							{results ? (
+								<div className="grid grid-cols-2 sm:grid-cols-2 gap-4">
+									<div className="p-3 bg-green-50 rounded">Created: <strong>{results.created || 0}</strong></div>
+									<div className="p-3 bg-blue-50 rounded">Patched: <strong>{results.patched || 0}</strong></div>
+									<div className="p-3 bg-amber-50 rounded">Skipped: <strong>{results.skipped || 0}</strong></div>
+									<div className="p-3 bg-red-50 rounded">Errors: <strong>{results.errors || 0}</strong></div>
+								</div>
+							) : (
+								<div className="text-sm text-gray-500">No results yet. Start an import to see results here.</div>
+							)}
+							<div className="mt-4"><Button onClick={resetForm} variant="ghost">Import Another File</Button></div>
+						</div>
+					</Card>
+				</div>
+			</div>
+		</div>
+	);
 };
 
 export default AdminBulkImport;

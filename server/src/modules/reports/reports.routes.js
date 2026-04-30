@@ -26,6 +26,15 @@ import {
 
 const router = express.Router();
 
+const REPORT_COLORS = {
+  header: 'FF12304B',
+  headerBorder: 'FF0B2033',
+  accent: 'FF2B9BC0',
+  rowEven: 'FFF8FAFC',
+  rowOdd: 'FFFFFFFF',
+  border: 'FFD1D5DB',
+};
+
 router.get(
   '/global-kpi',
   verifyToken,
@@ -202,6 +211,128 @@ router.get(
   exportPDF
 );
 
+// Export as XLSX (styled) - supports ats, headcount, employees, training
+router.get(
+  '/export/xlsx',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  async (req, res, next) => {
+    try {
+      const { type, dateFrom, dateTo, department } = req.query;
+      const filters = { dateFrom, dateTo, department };
+
+      if (!type || !['ats', 'headcount', 'employees', 'training'].includes(type)) {
+        return res.status(400).json({ error: 'Invalid report type. Must be: ats, headcount, employees, or training' });
+      }
+
+      let rows = [];
+      let headers = [];
+      switch (type) {
+        case 'ats': {
+          const { getATSReport } = await import('./reports.service.js');
+          const atsData = await getATSReport(filters);
+          headers = ['Stage', 'Count'];
+          const stages = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
+          rows = stages.map((s) => ({
+            c0: s,
+            c1: atsData.funnelStages[s] || 0,
+          }));
+          break;
+        }
+        case 'headcount': {
+          const { getHeadcountReport } = await import('./reports.service.js');
+          const hcData = await getHeadcountReport(filters);
+          headers = ['Department', 'Total', 'Active', 'Inactive'];
+          rows = (hcData.byDepartment || []).map((d) => ({
+            c0: d.department,
+            c1: d.total,
+            c2: d.active,
+            c3: d.inactive,
+          }));
+          break;
+        }
+        case 'employees': {
+          const { getEmployeeStatusReport } = await import('./reports.service.js');
+          const empData = await getEmployeeStatusReport(filters);
+          headers = ['Name', 'Department', 'Position', 'Status', 'Start Date'];
+          rows = (empData.employees || []).map((e) => ({
+            c0: e.name,
+            c1: e.department,
+            c2: e.position,
+            c3: e.status,
+            c4: e.startDate,
+          }));
+          break;
+        }
+        case 'training': {
+          const { getTrainingReport } = await import('./reports.service.js');
+          const trData = await getTrainingReport(filters);
+          headers = ['Employee', 'Course', 'Status', 'Completed', 'Expires'];
+          rows = (trData.assignments || []).map((t) => ({
+            c0: t.employeeName,
+            c1: t.trainingName,
+            c2: t.status,
+            c3: t.completionDate,
+            c4: t.expiryDate,
+          }));
+          break;
+        }
+        default:
+          return res.status(400).json({ error: 'Invalid report type' });
+      }
+
+      const workbook = new ExcelJS.Workbook();
+      const sheetName = (type || 'Report').toString().slice(0, 31);
+      const worksheet = workbook.addWorksheet(sheetName, {
+        views: [{ state: 'frozen', ySplit: 1 }],
+      });
+
+      worksheet.columns = headers.map((h, i) => ({
+        header: h,
+        key: `c${i}`,
+        width: Math.min(Math.max(h.length + 6, 12), 36),
+      }));
+
+      // Header
+      const headerRow = worksheet.addRow(headers);
+      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: REPORT_COLORS.header } };
+      headerRow.alignment = { horizontal: 'center', vertical: 'center' };
+      headerRow.eachCell({ inclusive: true }, (cell) => {
+        cell.border = {
+          top: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+          left: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+          bottom: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+          right: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+        };
+      });
+
+      // Data rows
+      rows.forEach((r, rowIdx) => {
+        const dataRow = worksheet.addRow(r);
+        dataRow.eachCell({ inclusive: true }, (cell) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowIdx % 2 === 0 ? REPORT_COLORS.rowOdd : REPORT_COLORS.rowEven } };
+          cell.border = {
+            top: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+            left: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+            bottom: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+            right: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+          };
+        });
+      });
+
+      const date = new Date().toISOString().split('T')[0];
+      const filename = `${type}-report-${date}.xlsx`;
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      await workbook.xlsx.write(res);
+      return res.end();
+    } catch (error) {
+      return next(error);
+    }
+  }
+);
+
 // Contact HR reports (existing)
 router.post('/osha', verifyToken, createOshaReport);
 router.post('/incident', verifyToken, createIncidentReport);
@@ -279,22 +410,24 @@ router.post(
 
       if (format === 'xlsx') {
         const workbook = new ExcelJS.Workbook();
-        const worksheet = workbook.addWorksheet(reportName);
+        // Sanitize worksheet name: Excel limits sheet names to 31 chars and disallows [: \\ / ? * [ ]]
+        const safeSheetName = String(reportName || 'Report').replace(/[:\\\/\?\*\[\]]/g, '').slice(0, 31) || 'Report';
+        const worksheet = workbook.addWorksheet(safeSheetName);
         const headerRow = worksheet.addRow(['No.', ...fields]);
         
         // Format header row with styling
         headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-        headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF185FA5' } };
+        headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: REPORT_COLORS.header } };
         headerRow.alignment = { horizontal: 'center', vertical: 'center', wrapText: true };
         headerRow.height = 25;
         
         // Add borders to header
         headerRow.eachCell({ inclusive: true }, (cell) => {
           cell.border = {
-            top: { style: 'thin', color: { argb: 'FF000000' } },
-            left: { style: 'thin', color: { argb: 'FF000000' } },
-            bottom: { style: 'thin', color: { argb: 'FF000000' } },
-            right: { style: 'thin', color: { argb: 'FF000000' } },
+            top: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+            left: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+            bottom: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+            right: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
           };
         });
         
@@ -305,14 +438,14 @@ router.post(
           dataRow.height = 20;
           
           // Alternating row colors
-          const bgColor = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF5F5F5';
+          const bgColor = idx % 2 === 0 ? REPORT_COLORS.rowOdd : REPORT_COLORS.rowEven;
           dataRow.eachCell({ inclusive: true }, (cell) => {
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgColor } };
             cell.border = {
-              top: { style: 'thin', color: { argb: 'FFCCCCCC' } },
-              left: { style: 'thin', color: { argb: 'FFCCCCCC' } },
-              bottom: { style: 'thin', color: { argb: 'FFCCCCCC' } },
-              right: { style: 'thin', color: { argb: 'FFCCCCCC' } },
+              top: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+              left: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+              bottom: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+              right: { style: 'thin', color: { argb: REPORT_COLORS.border } },
             };
           });
         });
@@ -448,17 +581,17 @@ router.post(
         
         // Format header row
         headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-        headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF185FA5' } };
+        headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: REPORT_COLORS.header } };
         headerRow.alignment = { horizontal: 'center', vertical: 'center', wrapText: true };
         headerRow.height = 25;
         
         // Add borders to header
         headerRow.eachCell({ inclusive: true }, (cell) => {
           cell.border = {
-            top: { style: 'thin', color: { argb: 'FF000000' } },
-            left: { style: 'thin', color: { argb: 'FF000000' } },
-            bottom: { style: 'thin', color: { argb: 'FF000000' } },
-            right: { style: 'thin', color: { argb: 'FF000000' } },
+            top: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+            left: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+            bottom: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
+            right: { style: 'thin', color: { argb: REPORT_COLORS.headerBorder } },
           };
         });
         
@@ -469,14 +602,14 @@ router.post(
           dataRow.height = 20;
           
           // Alternating row colors
-          const bgColor = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF5F5F5';
+          const bgColor = idx % 2 === 0 ? REPORT_COLORS.rowOdd : REPORT_COLORS.rowEven;
           dataRow.eachCell({ inclusive: true }, (cell) => {
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgColor } };
             cell.border = {
-              top: { style: 'thin', color: { argb: 'FFCCCCCC' } },
-              left: { style: 'thin', color: { argb: 'FFCCCCCC' } },
-              bottom: { style: 'thin', color: { argb: 'FFCCCCCC' } },
-              right: { style: 'thin', color: { argb: 'FFCCCCCC' } },
+              top: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+              left: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+              bottom: { style: 'thin', color: { argb: REPORT_COLORS.border } },
+              right: { style: 'thin', color: { argb: REPORT_COLORS.border } },
             };
           });
         });
