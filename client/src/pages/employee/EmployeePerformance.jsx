@@ -5,7 +5,16 @@ import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress } from '../
 import { Card } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Download } from 'lucide-react';
-import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
+import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS, EMPLOYEE_RATEABLE_KEYS } from '../../constants/peCriteria';
+
+const computeEmployeeTotal = (pe) => {
+  const keys = ['kpi1', 'teamKpi', 'mvvEmbrace', 'humanRelations', 'quality', 'adherenceCRR'];
+  return keys.reduce((sum, key) => {
+    const score = pe?.scores?.[key] ?? {};
+    const value = Number(score?.hr ?? score?.supervisor ?? 0);
+    return sum + (Number.isFinite(value) ? value : 0);
+  }, 0);
+};
 
 export default function EmployeePerformance() {
   const { user } = useAuthStore();
@@ -19,16 +28,16 @@ export default function EmployeePerformance() {
   const [selfScores, setSelfScores] = useState({
     kpi1: '',
     kpi2: '',
+    kpi3: '',
+    kpi4: '',
     teamKpi: '',
     mvvEmbrace: '',
     adherenceCRR: '',
     humanRelations: '',
-    attendance: '',
     quality: '',
   });
   const [selfComments, setSelfComments] = useState({
     kpi1: '',
-    kpi2: '',
     teamKpi: '',
     mvvEmbrace: '',
     humanRelations: '',
@@ -38,14 +47,15 @@ export default function EmployeePerformance() {
   const [updatingDisposition, setUpdatingDisposition] = useState(false);
 
   const factors = [
-    { key: 'kpi1', label: 'KPI 1', max: 20 },
-    { key: 'kpi2', label: 'KPI 2', max: 20 },
+    { key: 'kpi1', label: 'Individual KPI 1', max: 40 },
+    { key: 'kpi2', label: 'Individual KPI 2', max: 10, futureOnly: true },
+    { key: 'kpi3', label: 'Individual KPI 3', max: 10, futureOnly: true },
+    { key: 'kpi4', label: 'Individual KPI 4', max: 10, futureOnly: true },
     { key: 'teamKpi', label: 'Team KPI', max: 10 },
-    { key: 'mvvEmbrace', label: 'Core Values (MVP)', max: 10 },
+    { key: 'mvvEmbrace', label: 'Embrace of MVV', max: 10 },
     { key: 'adherenceCRR', label: 'Compliance (CR&R)', max: 10 },
-    { key: 'humanRelations', label: 'Human Relations', max: 10 },
-    { key: 'attendance', label: 'Attendance & Punctuality', max: 10 },
-    { key: 'quality', label: 'Quality', max: 10 },
+    { key: 'humanRelations', label: 'Human Relations & General Conduct', max: 10 },
+    { key: 'quality', label: 'Quality', max: 20 },
   ];
 
   useEffect(() => {
@@ -72,10 +82,11 @@ export default function EmployeePerformance() {
     if (pe.status === 'self-rating') {
       const scores = {};
       const comments = {};
-      factors.forEach((f) => {
-        scores[f.key] = pe.scores?.[f.key]?.self ?? '';
-        if (!f.supervisorOnly) {
-          comments[f.key] = pe.factorComments?.[f.key] ?? '';
+      FACTOR_KEYS.forEach((key) => {
+        const factor = PE_CRITERIA[key] || {};
+        scores[key] = pe.scores?.[key]?.self ?? '';
+        if (!factor.supervisorOnly && !factor.hrOnly && !factor.futureOnly) {
+          comments[key] = pe.factorComments?.[key] ?? '';
         }
       });
       setSelfScores(scores);
@@ -90,7 +101,7 @@ export default function EmployeePerformance() {
       setSubmitting(true);
 
       // Validate all 5 rateable factors have scores
-const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly && !PE_CRITERIA[f].hrOnly);
+const rateableFactors = EMPLOYEE_RATEABLE_KEYS;
       const missingScore = rateableFactors.find((f) => selfScores[f] === '' || selfScores[f] === null);
       if (missingScore) {
         setToast({
@@ -256,8 +267,7 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
       <div className="space-y-4">
         {pes.map((pe) => {
           const liveTotal = (['completed', 'acknowledged'].includes(pe.status) && pe.discussionDoneAt)
-            ? Object.values(pe.scores ?? {})
-                .reduce((sum, score) => sum + (score?.supervisor ?? 0), 0)
+            ? computeEmployeeTotal(pe)
             : pe.totalScore ?? null;
 
           return (
@@ -439,7 +449,7 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
                       const factor = PE_CRITERIA[key]
                       const selected = Number(selfScores[key])
 
-                      // Handle hrOnly factors (e.g., Attendance & Punctuality - rated by HR only)
+                      // Handle hrOnly factors (e.g., CR&R - rated by HR only)
                       if (factor.hrOnly) {
                         return (
                           <div key={key}
@@ -470,7 +480,37 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
                         )
                       }
 
-                      // Handle supervisorOnly factors (e.g., Compliance CR&R - rated by Supervisor only)
+                      if (factor.futureOnly) {
+                        return (
+                          <div key={key}
+                            className="border border-gray-200 rounded-lg overflow-hidden">
+                            <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
+                              <div>
+                                <p className="text-[14px] font-semibold text-gray-600">
+                                  {factor.label}
+                                </p>
+                                <p className="text-[11px] text-gray-500 mt-0.5">
+                                  {factor.description}
+                                </p>
+                              </div>
+                              <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">
+                                Max {factor.max} pts
+                              </span>
+                            </div>
+                            <div className="px-4 py-3 flex items-center gap-2 bg-blue-50 border-t border-blue-100">
+                              <span className="text-[14px]">🗂️</span>
+                              <p className="text-[13px] text-blue-700 font-medium">
+                                Future KPI (view only)
+                              </p>
+                              <p className="text-[13px] text-blue-600 ml-1">
+                                — This KPI is for a future evaluation period.
+                              </p>
+                            </div>
+                          </div>
+                        )
+                      }
+
+                      // Handle supervisorOnly factors
                       if (factor.supervisorOnly) {
                         return (
                           <div key={key}
@@ -601,21 +641,19 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
                           Your Total Score
                         </span>
                         <p className="text-[13px] text-gray-200 mt-1">
-                          Self-rated subtotal (6 of 8 factors) · HR will complete Attendance, Supervisor will complete CR&R
+                          Self-rated subtotal (5 active factors) · HR will complete CR&R
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-[24px] font-bold text-white">
-                          {FACTOR_KEYS
-                            .filter(k => !PE_CRITERIA[k].supervisorOnly && !PE_CRITERIA[k].hrOnly)
+                          {EMPLOYEE_RATEABLE_KEYS
                             .reduce((sum, k) => sum + (Number(selfScores[k]) || 0), 0)}
                         </span>
                         <span className="text-[15px] font-bold px-2 py-1 rounded"
                           style={{
                             background: GRADE_COLORS[
                               (() => {
-                                const t = FACTOR_KEYS
-                                  .filter(k => !PE_CRITERIA[k].supervisorOnly && !PE_CRITERIA[k].hrOnly)
+                                const t = EMPLOYEE_RATEABLE_KEYS
                                   .reduce((s, k) => s + (Number(selfScores[k]) || 0), 0)
                                 return t >= 100 ? 'S' :
                                        t >= 90  ? 'A' :
@@ -626,8 +664,7 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
                             ]?.bg,
                             color: GRADE_COLORS[
                               (() => {
-                                const t = FACTOR_KEYS
-                                  .filter(k => !PE_CRITERIA[k].supervisorOnly && !PE_CRITERIA[k].hrOnly)
+                                const t = EMPLOYEE_RATEABLE_KEYS
                                   .reduce((s, k) => s + (Number(selfScores[k]) || 0), 0)
                                 return t >= 100 ? 'S' :
                                        t >= 90  ? 'A' :
@@ -638,8 +675,7 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
                             ]?.text,
                           }}>
                           {(() => {
-                            const t = FACTOR_KEYS
-                              .filter(k => !PE_CRITERIA[k].supervisorOnly && !PE_CRITERIA[k].hrOnly)
+                              const t = EMPLOYEE_RATEABLE_KEYS
                               .reduce((s, k) => s + (Number(selfScores[k]) || 0), 0)
                             return t >= 100 ? 'S' :
                                    t >= 90  ? 'A' :
@@ -736,7 +772,7 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
                       const factor = PE_CRITERIA[key]
                       const scores = selectedPE.scores?.[key]
                       const selfScore = scores?.self
-                      const supervisorScore = scores?.supervisor
+                      const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor
                       const selfOption = factor.options.find(o => o.score === selfScore)
                       const supervisorOption = factor.options.find(o => o.score === supervisorScore)
                       const selfGradeCfg = selfOption ? GRADE_COLORS[selfOption.grade] : null
@@ -852,24 +888,23 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
                     })}
                   </div>
 
-                  <div className="mt-4 grid grid-cols-3 gap-3">
-                    <div className="p-3 bg-info-bg border border-blue-200 rounded-lg">
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="p-3 bg-info-bg border border-blue-200 rounded-lg text-center">
                       <div className="text-[10px] font-semibold uppercase text-blue-700 mb-1">
                         Total Score
                       </div>
                       <div className="text-[20px] font-bold text-blue-900">
-                        {selectedPE.totalScore ?? '—'}
+                        {computeEmployeeTotal(selectedPE) || selectedPE.totalScore || '—'}
                       </div>
                     </div>
 
-                    <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                    <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
                       <div className="text-[10px] font-semibold uppercase text-purple-700 mb-1">
                         Overall Grade
                       </div>
                       <div
-                        className="text-[20px] font-bold px-2 py-0.5 rounded text-center"
+                        className="text-[20px] font-bold text-center"
                         style={{
-                          background: GRADE_COLORS[selectedPE.overallRating]?.bg,
                           color: GRADE_COLORS[selectedPE.overallRating]?.text,
                         }}
                       >
@@ -877,7 +912,7 @@ const rateableFactors = FACTOR_KEYS.filter((f) => !PE_CRITERIA[f].supervisorOnly
                       </div>
                     </div>
 
-                    <div className={`p-3 rounded-lg border ${selectedPE.meetsStandard ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                    <div className={`p-3 rounded-lg border text-center ${selectedPE.meetsStandard ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
                       <div className={`text-[10px] font-semibold uppercase ${selectedPE.meetsStandard ? 'text-green-700' : 'text-red-700'} mb-1`}>
                         Standard
                       </div>

@@ -80,17 +80,25 @@ const MIGRATION_RUN_ID = `migration_${new Date().toISOString().replace(/[:.]/g, 
 
 // ─── Models ───────────────────────────────────────────────────────────────────
 let User, Offboarding;
+let PreEmployment;
+let buildDefaultOnboardingChecklist, ONBOARDING_WORKFLOW_TEMPLATE;
 
 async function loadModels() {
   try {
     const userModule = await import('../modules/auth/user.model.js');
     const offboardModule = await import('../modules/offboarding/offboarding.model.js');
+    const preEmploymentModule = await import('../modules/preEmployment/preEmployment.model.js');
+    const onboardingModule = await import('../modules/onboarding/onboardingTemplate.js');
     User        = userModule.default;
     Offboarding = offboardModule.default;
+    PreEmployment = preEmploymentModule.default;
+    buildDefaultOnboardingChecklist = onboardingModule.buildDefaultOnboardingChecklist;
+    ONBOARDING_WORKFLOW_TEMPLATE = onboardingModule.ONBOARDING_WORKFLOW_TEMPLATE;
   } catch {
     const s = new mongoose.Schema({}, { strict: false });
     User        = mongoose.models.User        || mongoose.model('User', s);
     Offboarding = mongoose.models.Offboarding || mongoose.model('Offboarding', new mongoose.Schema({}, { strict: false }));
+    PreEmployment = mongoose.models.PreEmployment || mongoose.model('PreEmployment', new mongoose.Schema({}, { strict: false }));
   }
 }
 
@@ -135,6 +143,23 @@ function sleep(ms) {
 
 function safeTrim(value) {
   return String(value ?? '').trim();
+}
+
+function splitFullName(fullName) {
+  const normalized = safeTrim(fullName);
+  if (!normalized) {
+    return { firstName: '', lastName: '' };
+  }
+
+  const parts = normalized.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return { firstName: parts[0], lastName: '' };
+  }
+
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+  };
 }
 
 function toValidDate(value) {
@@ -239,6 +264,25 @@ async function createUser(row, log) {
   const expiry         = inviteExpiry();
   const hireDate       = toValidDate(row.hireDate);
   const temporaryPassword = generateTemporaryPassword();
+  const { firstName, lastName } = splitFullName(row.name);
+
+  // For Bucket A imports, keep top-level status aligned with the schema enum.
+  // The employee table still shows Active via isActive: true.
+  const statusMap = {
+    Regular: 'regular',
+    Probationary: 'probationary',
+    Contractual: 'fixed-term',
+    'Fixed-term': 'fixed-term',
+    'Fixed term': 'fixed-term',
+  };
+  const topLevelStatus = statusMap[classification] || 'probationary';
+
+  // Seed onboardingChecklist for imported users so onboarding-based gates behave predictably.
+  let onboardingChecklist = [];
+  if (classification === 'Regular' && buildDefaultOnboardingChecklist && ONBOARDING_WORKFLOW_TEMPLATE) {
+    const allKeys = ONBOARDING_WORKFLOW_TEMPLATE.map(i => i.key);
+    onboardingChecklist = buildDefaultOnboardingChecklist({ autoCompleteKeys: allKeys, completedBy: null });
+  }
 
   const existingByEmail = await User.findOne({ email }).select('_id email').lean();
   if (existingByEmail) {
@@ -255,13 +299,21 @@ async function createUser(row, log) {
     isActive:     true,
     isVerified:   true,
     terminatedAt: null,
+    status:       topLevelStatus,
+    classification,
+    personalInfo: {
+      firstName,
+      lastName,
+    },
     employmentInfo: {
       status: employmentStatus,
       hireDate,
       classification,
     },
-    onboardingStatus: 'completed',
-    onboardingPhase: 'complete',
+    // onboarding fields depend on classification
+    onboardingStatus: classification === 'Regular' ? 'completed' : 'in-progress',
+    onboardingPhase: classification === 'Regular' ? 'complete' : 'onboarding',
+    onboardingChecklist: onboardingChecklist,
     pip:             { active: false },
     department:  safeTrim(row.department),
     position:    safeTrim(row.position),
@@ -282,6 +334,45 @@ async function createUser(row, log) {
   // Write User
   const user = await User.create(userData);
 
+  // Legacy import shortcut: auto-approve pre-employment so the employee can enter PE flow
+  if (!DRY_RUN) {
+    Promise.resolve()
+      .then(async () => {
+        const existingPreEmployment = await PreEmployment.findOne({ userId: user._id }).select('_id').lean();
+
+        const preEmploymentData = {
+          userId: user._id,
+          overallStatus: 'approved',
+        };
+
+        console.log('Creating PreEmployment with status:', preEmploymentData.overallStatus, 'for:', email);
+        console.log('PreEmployment upsert payload:', JSON.stringify({
+          filter: { userId: user._id },
+          update: { $set: { overallStatus: preEmploymentData.overallStatus } },
+          options: { upsert: true, new: true, runValidators: false },
+        }));
+
+        if (existingPreEmployment) {
+          await PreEmployment.findOneAndUpdate(
+            { userId: user._id },
+            { $set: { overallStatus: 'approved' } },
+            { upsert: true, new: true, runValidators: false }
+          );
+        } else {
+          await PreEmployment.findOneAndUpdate(
+            { userId: user._id },
+            { $set: { overallStatus: 'approved' } },
+            { upsert: true, new: true, runValidators: false }
+          );
+        }
+
+        console.log(`    ✓ PreEmployment approved (bypass hook) for: ${email}`);
+      })
+      .catch((error) => {
+        console.warn(`    ✗ Pre-employment auto-approval failed for ${email}: ${error.message}`);
+      });
+  }
+
   // Record for rollback
   appendCreatedId({
     userId:    user._id.toString(),
@@ -291,8 +382,16 @@ async function createUser(row, log) {
     migrationRunId: MIGRATION_RUN_ID,
   });
 
-  log.push({ action: 'CREATED', userId: user._id.toString(), email });
-  console.log(`    ✓ Created user: ${email} (${user._id})`);
+  log.push({ action: 'CREATED', userId: user._id.toString(), email, classification });
+  if (classification === 'Regular') {
+    console.log(`    ✓ Imported as Regular — onboarding complete: ${email}`);
+  } else if (classification === 'Probationary') {
+    console.log(`    ✓ Imported as Probationary — onboarding phase: ${email}`);
+  } else if (classification === 'Contractual') {
+    console.log(`    ✓ Imported as Contractual — onboarding phase: ${email}`);
+  } else {
+    console.log(`    ✓ Created user: ${email} (${user._id})`);
+  }
 
   return { userId: user._id, email, token };
 }

@@ -110,8 +110,13 @@ const governmentIdHasBlockingRejection = (items) => {
   return governmentItems.some((item) => item.status === 'rejected');
 };
 
-const calculateOverallStatus = (items) => {
+const calculateOverallStatus = (items, currentStatus = null) => {
   const safeItems = Array.isArray(items) ? items : [];
+
+  if (safeItems.length === 0 && currentStatus === 'approved') {
+    return 'approved';
+  }
+
   const requiredItems = safeItems.filter(
     (item) => item.required && !GOV_ID_FALLBACK_KEYS.includes(item.key)
   );
@@ -157,12 +162,16 @@ const calculateOverallStatus = (items) => {
 const syncChecklistToCurrentTemplate = async (record) => {
   if (!record) return record;
 
+  if (record.overallStatus === 'approved' && (!record.items || record.items.length === 0)) {
+    return record;
+  }
+
   const mergedItems = mergeWithCurrentTemplate(record.items);
   const changed = JSON.stringify(record.items || []) !== JSON.stringify(mergedItems);
 
   if (changed) {
     record.items = mergedItems;
-    record.overallStatus = calculateOverallStatus(mergedItems);
+    record.overallStatus = calculateOverallStatus(mergedItems, record.overallStatus);
     await record.save();
   }
 
@@ -222,7 +231,7 @@ export const submitChecklistItem = async (userId, itemKey, { documentUrl, origin
     item.approvedAt = undefined;
     item.rejectedBy = '';
     item.rejectedAt = undefined;
-    record.overallStatus = calculateOverallStatus(record.items);
+    record.overallStatus = calculateOverallStatus(record.items, record.overallStatus);
 
     await record.save();
     return record;
@@ -329,7 +338,7 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
       item.approvedAt = undefined;
     }
 
-    record.overallStatus = calculateOverallStatus(record.items);
+    record.overallStatus = calculateOverallStatus(record.items, record.overallStatus);
 
     await record.save();
 
