@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 const scoreSchema = new mongoose.Schema({
   self:       { type: Number, default: null },
   supervisor: { type: Number, default: null },
+  hr:         { type: Number, default: null },
 }, { _id: false })
 
 const performanceEvaluationSchema = new mongoose.Schema({
@@ -18,7 +19,7 @@ const performanceEvaluationSchema = new mongoose.Schema({
   },
   evaluationType: {
     type: String,
-    enum: ['1st-month', '3rd-month', '5th-month', 'annual'],
+    enum: ['1st-month', '2nd-month', '3rd-month', '4th-month', '5th-month', 'annual', '1st-half', '2nd-half'],
     required: true,
   },
   periodFrom: { type: Date, required: true },
@@ -42,6 +43,8 @@ const performanceEvaluationSchema = new mongoose.Schema({
   scores: {
     kpi1:           { ...scoreSchema.obj },
     kpi2:           { ...scoreSchema.obj },
+    kpi3:           { ...scoreSchema.obj },
+    kpi4:           { ...scoreSchema.obj },
     teamKpi:        { ...scoreSchema.obj },
     mvvEmbrace:     { ...scoreSchema.obj },
     adherenceCRR:   { ...scoreSchema.obj },
@@ -70,6 +73,8 @@ const performanceEvaluationSchema = new mongoose.Schema({
   factorComments: {
     kpi1:           { type: String, default: '' },
     kpi2:           { type: String, default: '' },
+    kpi3:           { type: String, default: '' },
+    kpi4:           { type: String, default: '' },
     teamKpi:        { type: String, default: '' },
     mvvEmbrace:     { type: String, default: '' },
     humanRelations: { type: String, default: '' },
@@ -78,6 +83,20 @@ const performanceEvaluationSchema = new mongoose.Schema({
   supervisorFactorComments: {
     kpi1:           { type: String, default: '' },
     kpi2:           { type: String, default: '' },
+    kpi3:           { type: String, default: '' },
+    kpi4:           { type: String, default: '' },
+    teamKpi:        { type: String, default: '' },
+    mvvEmbrace:     { type: String, default: '' },
+    attendance:     { type: String, default: '' },
+    adherenceCRR:   { type: String, default: '' },
+    humanRelations: { type: String, default: '' },
+    quality:        { type: String, default: '' },
+  },
+  hrFactorComments: {
+    kpi1:           { type: String, default: '' },
+    kpi2:           { type: String, default: '' },
+    kpi3:           { type: String, default: '' },
+    kpi4:           { type: String, default: '' },
     teamKpi:        { type: String, default: '' },
     mvvEmbrace:     { type: String, default: '' },
     attendance:     { type: String, default: '' },
@@ -86,6 +105,12 @@ const performanceEvaluationSchema = new mongoose.Schema({
     quality:        { type: String, default: '' },
   },
   developmentNotes: { type: String, default: '' },
+  hrReviewedAt: { type: Date, default: null },
+  hrReviewedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+  },
   underReviewAt: { type: Date, default: null },
   discussionScheduledAt: { type: Date, default: null },
   discussionScheduledBy: {

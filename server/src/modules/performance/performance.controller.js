@@ -12,6 +12,7 @@
   sendReminder,
 } from './performance.service.js'
 import PerformanceEvaluation from './performanceEvaluation.model.js'
+import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
 import { logActivity } from '../../middleware/activityLogger.js'
 import { getCache, setCache, clearCache } from '../../utils/cache.js'
@@ -323,12 +324,50 @@ export const exportPEPdfController =
           ?? emp?.personalInfo?.firstName
           ?? 'N/A'
 
-      const evaluatorName =
-        pe.evaluatorId?.personalInfo?.givenName && pe.evaluatorId?.personalInfo?.lastName
-          ? `${pe.evaluatorId.personalInfo.givenName} ${pe.evaluatorId.personalInfo.lastName}`
-          : pe.evaluatorId?.personalInfo?.fullName
-          ?? pe.evaluatorId?.email
-          ?? '—'
+      // Prefer givenName + lastName, otherwise use given/first name only for evaluator label
+      let evaluatorName = null
+      // prefer fullName, or firstName + lastName, otherwise use firstName only
+      if (pe.evaluatorId?.personalInfo) {
+        const pi = pe.evaluatorId.personalInfo
+        if (pi.fullName && typeof pi.fullName === 'string' && pi.fullName.trim()) evaluatorName = pi.fullName.trim()
+        else if (pi.firstName && pi.lastName) evaluatorName = `${pi.firstName} ${pi.lastName}`
+        else evaluatorName = pi.firstName || null
+      }
+
+      // If still not found but evaluatorId exists, fetch the user and use their first+last or first/given name
+      if (!evaluatorName && pe.evaluatorId) {
+        try {
+          const evaluatorId = typeof pe.evaluatorId === 'object' && pe.evaluatorId._id
+            ? pe.evaluatorId._id
+            : pe.evaluatorId
+          let u = null
+          // Try by ObjectId/_id first
+          try {
+            u = await User.findById(evaluatorId)
+              .select('personalInfo.firstName personalInfo.lastName personalInfo.fullName email')
+              .lean()
+          } catch (err) {
+            u = null
+          }
+
+          // If not found and evaluatorId looks like an email, try findOne by email
+          if (!u && typeof evaluatorId === 'string' && evaluatorId.includes('@')) {
+            u = await User.findOne({ email: evaluatorId })
+              .select('personalInfo.firstName personalInfo.lastName personalInfo.fullName email')
+              .lean()
+          }
+          if (u) {
+            const pi = u.personalInfo || {}
+            if (pi.fullName && typeof pi.fullName === 'string' && pi.fullName.trim()) evaluatorName = pi.fullName.trim()
+            else if (pi.firstName && pi.lastName) evaluatorName = `${pi.firstName} ${pi.lastName}`
+            else evaluatorName = pi.firstName || null
+          }
+        } catch (err) {
+          // ignore and fall through
+        }
+      }
+
+      evaluatorName = evaluatorName || '—'
 
       const fmt = d =>
         d
@@ -351,31 +390,44 @@ export const exportPEPdfController =
 
       const scoreSelf = key =>
         pe?.scores?.[key]?.self != null ? String(pe.scores[key].self) : '-'
-      const scoreMgr = key =>
-        pe?.scores?.[key]?.supervisor != null ? String(pe.scores[key].supervisor) : '-'
+      const scoreMgr = key => {
+        // Prefer HR score when present (HR-only review saved under .hr), else use supervisor
+        const s = pe?.scores?.[key] ?? {}
+        if (s?.hr != null) return String(s.hr)
+        if (s?.supervisor != null) return String(s.supervisor)
+        return '-'
+      }
 
       const getSelfComment = key =>
         pe?.factorComments?.[key]
         || pe?.selfFactorComments?.[key]
         || pe?.selfComments?.[key]
         || '-'
-      const getManagerComment = key =>
-        pe?.managerFactorComments?.[key]
-        || pe?.supervisorFactorComments?.[key]
-        || pe?.managerComments?.[key]
-        || '-'
+      const getManagerComment = key => {
+        // Prefer HR comments when available
+        if (pe?.hrFactorComments?.[key]) return pe.hrFactorComments[key]
+        return pe?.managerFactorComments?.[key]
+          || pe?.supervisorFactorComments?.[key]
+          || pe?.managerComments?.[key]
+          || '-'
+      }
 
       const selfTotalComment    = pe?.factorComments?.total || pe?.selfTotalComment || '-'
       const managerTotalComment =
         pe?.managerTotalComment || pe?.supervisorTotalComment || pe?.remarks || '-'
 
+      const acknowledgementDate = pe?.acknowledgedAt || pe?.discussionDoneAt || null
+      const acknowledgementDateLabel = acknowledgementDate
+        ? fmt(acknowledgementDate)
+        : '______________________'
+
       const selfTotal = pe.totalSelfScore != null
         ? String(pe.totalSelfScore)
         : (() => {
             const keys = [
-              'kpi1', 'kpi2', 'teamKpi',
+              'kpi1', 'teamKpi',
               'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-              'attendance', 'quality',
+              'quality',
             ]
             const t = keys.reduce((s, k) => (
               s + (pe?.scores?.[k]?.self ?? 0)
@@ -384,6 +436,23 @@ export const exportPEPdfController =
           })()
 
       const footerDate = new Date().toLocaleDateString('en-PH')
+
+      // Compute manager total using HR scores where applicable
+      const managerTotalComputed = (() => {
+        const keys = [
+          'kpi1', 'teamKpi',
+          'mvvEmbrace', 'adherenceCRR', 'humanRelations',
+          'quality',
+        ]
+        return keys.reduce((sum, k) => {
+          const val = Number(pe?.scores?.[k]?.hr ?? pe?.scores?.[k]?.supervisor ?? 0)
+          return sum + (Number.isFinite(val) ? val : 0)
+        }, 0)
+      })()
+
+      // Total maximum score across relevant factors (matches client-side PE_CRITERIA sum)
+      const managerMax = 100
+      const managerGrade = managerTotalComputed >= managerMax * 0.9 ? 'S' : managerTotalComputed >= managerMax * 0.8 ? 'A' : managerTotalComputed >= managerMax * 0.66 ? 'B' : managerTotalComputed >= managerMax * 0.47 ? 'C' : managerTotalComputed >= managerMax * 0.3 ? 'D' : 'E'
 
       // ─── layout constants ───────────────────────────────────────
       const MARGIN    = 45
@@ -513,10 +582,7 @@ export const exportPEPdfController =
       )
       drawInfoRow('Position', emp?.positionTitle ?? '—', 'Department', emp?.department ?? '—')
       drawInfoRow('Classification', getClassification(emp), 'Evaluator', evaluatorName)
-      drawInfoRow(
-        'Period Covered', `${fmt(pe.periodFrom)} – ${fmt(pe.periodTo)}`,
-        'Evaluation Type', typeLabel,
-      )
+      drawInfoRow('Evaluation Type', typeLabel, 'Period Covered', `${fmt(pe.periodFrom)} – ${fmt(pe.periodTo)}`)
 
       y += 16
 
@@ -564,21 +630,23 @@ export const exportPEPdfController =
       }
 
       criteriaRow('Productivity', 50, '', '', { group: true, bold: true })
-      criteriaRow('KPI 1', 20, scoreSelf('kpi1'), scoreMgr('kpi1'), { sub: true })
-      criteriaRow('KPI 2', 20, scoreSelf('kpi2'), scoreMgr('kpi2'), { sub: true })
+      criteriaRow('Individual KPI 1 (Job completed as per JD)', 40, scoreSelf('kpi1'), scoreMgr('kpi1'), { sub: true })
+      criteriaRow('Individual KPI 2 (Specify for next evaluation period)', 10, '-', '-', { sub: true })
+      criteriaRow('Individual KPI 3 (Specify for next evaluation period)', 10, '-', '-', { sub: true })
+      criteriaRow('Individual KPI 4 (Specify for next evaluation period)', 10, '-', '-', { sub: true })
       criteriaRow('Team KPI', 10, scoreSelf('teamKpi'), scoreMgr('teamKpi'), { sub: true })
 
-      criteriaRow('Professional Behavior', 30, '', '', { group: true, bold: true })
-      criteriaRow('MVV Embrace', 10, scoreSelf('mvvEmbrace'), scoreMgr('mvvEmbrace'), { sub: true })
-      criteriaRow('Adherence to CR&R', 10, scoreSelf('adherenceCRR'), scoreMgr('adherenceCRR'), { sub: true })
-      criteriaRow('Human Relations', 10, scoreSelf('humanRelations'), scoreMgr('humanRelations'), { sub: true })
+      criteriaRow('Quality', 20, '', '', { group: true, bold: true })
+      criteriaRow('Quality', 20, scoreSelf('quality'), scoreMgr('quality'), { sub: true })
 
-      criteriaRow('Attendance & Punctuality', 10, scoreSelf('attendance'), scoreMgr('attendance'), { group: true, bold: true })
-      criteriaRow('Quality', 10, scoreSelf('quality'), scoreMgr('quality'), { group: true, bold: true })
+      criteriaRow('Professional Behavior', 30, '', '', { group: true, bold: true })
+      criteriaRow('Embrace of MVV (Mission, Vision, Values)', 10, scoreSelf('mvvEmbrace'), scoreMgr('mvvEmbrace'), { sub: true })
+      criteriaRow('Human Relations & General Conduct', 10, scoreSelf('humanRelations'), scoreMgr('humanRelations'), { sub: true })
+      criteriaRow('Adherence to Employee Handbook / CR&R', 10, '-', scoreMgr('adherenceCRR'), { sub: true })
       criteriaRow(
         'TOTAL', 100,
         String(selfTotal),
-        pe.totalScore != null ? String(pe.totalScore) : '—',
+        String(managerTotalComputed) || '—',
         { dark: true, bold: true },
       )
 
@@ -590,7 +658,7 @@ export const exportPEPdfController =
          .text('EVALUATION RESULT', MARGIN + 10, y + 5)
       doc.font('Helvetica').fontSize(9).fillColor(TEXT)
          .text(
-           `Final Score: ${pe.totalScore ?? '___'}     Equivalent Rank: ${pe.overallRating ?? '___'}     Disposition: ${dispositionLabel}`,
+           `Final Score: ${managerTotalComputed ?? '___'} (${managerGrade})     Equivalent Rank: ${pe.overallRating ?? '___'}     Disposition: ${dispositionLabel}`,
            MARGIN + 10, y + 17, { width: CONTENT_W - 20 },
          )
       y += 38
@@ -617,10 +685,14 @@ export const exportPEPdfController =
       y += 14
 
       // ── Appendix A header ───────────────────────────────────────
-      doc.rect(MARGIN, y, CONTENT_W, 22).fillAndStroke(NAVY, NAVY)
-      doc.font('Helvetica-Bold').fontSize(9.5).fillColor(WHITE)
-         .text('APPENDIX A — Comments & Feedback', MARGIN + 8, y + 7)
-      y += 22
+      const drawAppendixHeader = () => {
+        doc.rect(MARGIN, y, CONTENT_W, 22).fillAndStroke(NAVY, NAVY)
+        doc.font('Helvetica-Bold').fontSize(9.5).fillColor(WHITE)
+          .text('APPENDIX A — Comments & Feedback', MARGIN + 8, y + 7)
+        y += 22
+      }
+
+      drawAppendixHeader()
 
       // ── Comments table columns ──────────────────────────────────
       const CA1 = MARGIN
@@ -630,54 +702,98 @@ export const exportPEPdfController =
       const CA2 = CA1 + WA1, CA3 = CA2 + WA2
       const CMT_H = 22
 
-      ;[[CA1,WA1],[CA2,WA2],[CA3,WA3]].forEach(([x,w]) =>
-        doc.rect(x, y, w, TR).fillAndStroke(NAVY_LT, BORDER))
-      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(WHITE)
-         .text('Categories / Benchmarks', CA1+6, y+5, { width: WA1-10 })
-         .text('Team Member Comment', CA2+4, y+5, { width: WA2-8, align: 'center' })
-         .text('Manager Comment', CA3+4, y+5, { width: WA3-8, align: 'center' })
-      y += TR
+      const drawCommentsTableHeader = () => {
+        ;[[CA1,WA1],[CA2,WA2],[CA3,WA3]].forEach(([x,w]) =>
+          doc.rect(x, y, w, TR).fillAndStroke(NAVY_LT, BORDER))
+        doc.font('Helvetica-Bold').fontSize(7.5).fillColor(WHITE)
+           .text('Categories / Benchmarks', CA1+6, y+5, { width: WA1-10 })
+           .text('Team Member Comment', CA2+4, y+5, { width: WA2-8, align: 'center' })
+           .text('Manager Comment', CA3+4, y+5, { width: WA3-8, align: 'center' })
+        y += TR
+      }
+
+      const appendCommentsPage = () => {
+        doc.addPage()
+        y = MARGIN
+        y = drawPageHeader(`Performance Evaluation — ${empName} — ${typeLabel}`, y)
+        y += 14
+        drawAppendixHeader()
+        drawCommentsTableHeader()
+      }
+
+      drawCommentsTableHeader()
 
       const commentRow = (label, team, manager, opts = {}) => {
         const bg = opts.dark ? NAVY : opts.group ? SILVER : opts.sub ? GRAY : WHITE
         const fg = opts.dark ? WHITE : opts.group ? NAVY : TEXT
         const fn = opts.bold || opts.group ? 'Helvetica-Bold' : 'Helvetica'
+        const teamText = team || '—'
+        const managerText = manager || '—'
+
+        const labelHeight = doc.font(fn).fontSize(8)
+          .heightOfString(label, { width: WA1 - 10 })
+        const teamHeight = doc.font('Helvetica').fontSize(7.5)
+          .heightOfString(teamText, { width: WA2 - 10 })
+        const managerHeight = doc.font('Helvetica').fontSize(7.5)
+          .heightOfString(managerText, { width: WA3 - 10 })
+
+        const rowHeight = Math.max(CMT_H, Math.ceil(Math.max(labelHeight, teamHeight, managerHeight) + 14))
+        const footerReserve = 120
+
+        if (y + rowHeight > doc.page.height - MARGIN - footerReserve) {
+          appendCommentsPage()
+        }
 
         ;[[CA1,WA1],[CA2,WA2],[CA3,WA3]].forEach(([x,w]) =>
-          doc.rect(x, y, w, CMT_H).fillAndStroke(bg, BORDER))
+          doc.rect(x, y, w, rowHeight).fillAndStroke(bg, BORDER))
         doc.font(fn).fontSize(8).fillColor(fg)
            .text(label, CA1 + (opts.sub ? 20 : 6), y+7, { width: WA1-10 })
         doc.font('Helvetica').fontSize(7.5).fillColor(fg)
-           .text(team    || '—', CA2+5, y+7, { width: WA2-10, align: 'center' })
-           .text(manager || '—', CA3+5, y+7, { width: WA3-10, align: 'center' })
-        y += CMT_H
+           .text(teamText, CA2+5, y+7, { width: WA2-10, align: 'left' })
+           .text(managerText, CA3+5, y+7, { width: WA3-10, align: 'left' })
+        y += rowHeight
       }
 
       commentRow('Productivity', '', '', { group: true, bold: true })
       commentRow('KPI 1', getSelfComment('kpi1'), getManagerComment('kpi1'), { sub: true })
-      commentRow('KPI 2', getSelfComment('kpi2'), getManagerComment('kpi2'), { sub: true })
+      commentRow('KPI 2', '-', '-', { sub: true })
+      commentRow('KPI 3', '-', '-', { sub: true })
+      commentRow('KPI 4', '-', '-', { sub: true })
       commentRow('Team KPI', getSelfComment('teamKpi'), getManagerComment('teamKpi'), { sub: true })
+
+      commentRow('Quality', '', '', { group: true, bold: true })
+      commentRow('Quality', getSelfComment('quality'), getManagerComment('quality'), { sub: true })
 
       commentRow('Professional Behavior', '', '', { group: true, bold: true })
       commentRow('MVV Embrace', getSelfComment('mvvEmbrace'), getManagerComment('mvvEmbrace'), { sub: true })
-      commentRow('Adherence to CR&R', getSelfComment('adherenceCRR'), getManagerComment('adherenceCRR'), { sub: true })
       commentRow('Human Relations', getSelfComment('humanRelations'), getManagerComment('humanRelations'), { sub: true })
-
-      commentRow('Attendance & Punctuality', getSelfComment('attendance'), getManagerComment('attendance'), { group: true, bold: true })
-      commentRow('Quality', getSelfComment('quality'), getManagerComment('quality'), { group: true, bold: true })
+      commentRow('Adherence to Employee Handbook / CR&R', '-', getManagerComment('adherenceCRR'), { sub: true })
       commentRow('TOTAL', selfTotalComment, managerTotalComment, { dark: true, bold: true })
 
       y += 16
 
       // ── Acknowledgement box ────────────────────────────────────
+      const acknowledgementPrefix = 'I hereby certify that this performance evaluation has been discussed with me on '
+      const acknowledgementSuffix = '.'
       doc.rect(MARGIN, y, CONTENT_W, 36).fillAndStroke(GOLD, GOLD_BD)
       doc.font('Helvetica-Bold').fontSize(8).fillColor(NAVY)
          .text('ACKNOWLEDGEMENT', MARGIN + 10, y + 7)
       doc.font('Helvetica').fontSize(8.5).fillColor(TEXT)
          .text(
-           'I hereby certify that this performance evaluation has been discussed with me on ______________________.',
+          `${acknowledgementPrefix}${acknowledgementDateLabel}${acknowledgementSuffix}`,
            MARGIN + 10, y + 19, { width: CONTENT_W - 20 },
          )
+
+      // Draw an underline beneath the actual date segment.
+      const acknowledgementDateStartX = MARGIN + 10 + doc.widthOfString(acknowledgementPrefix)
+      const acknowledgementDateWidth = doc.widthOfString(String(acknowledgementDateLabel || ''))
+      const acknowledgementDateUnderlineY = y + 29
+      doc.save()
+      doc.strokeColor(TEXT).lineWidth(0.8)
+      doc.moveTo(acknowledgementDateStartX, acknowledgementDateUnderlineY)
+      doc.lineTo(acknowledgementDateStartX + acknowledgementDateWidth, acknowledgementDateUnderlineY)
+      doc.stroke()
+      doc.restore()
       y += 50
 
       // ── Signatures page 2 ──────────────────────────────────────

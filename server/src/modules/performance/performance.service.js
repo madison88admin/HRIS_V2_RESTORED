@@ -235,8 +235,14 @@ export const createPerformanceEvaluation = async (data) => {
       periodFrom, periodTo, adminId,
     } = data
 
-    const normalizedPeriodFrom = new Date(periodFrom)
-    const normalizedPeriodTo = new Date(periodTo)
+    // Parse YYYY-MM-DD as local date (not UTC)
+    const parseLocalDateString = (dateStr) => {
+      const [year, month, day] = dateStr.split('-').map(Number)
+      return new Date(year, month - 1, day)
+    }
+
+    const normalizedPeriodFrom = parseLocalDateString(periodFrom)
+    const normalizedPeriodTo = parseLocalDateString(periodTo)
 
     if (
       Number.isNaN(normalizedPeriodFrom.getTime()) ||
@@ -258,7 +264,7 @@ export const createPerformanceEvaluation = async (data) => {
     const employee = await User.findOne({
       _id: employeeId, role: 'employee'
     }).select(
-      'personalInfo email employmentType employmentStatus classification isActive terminatedAt dateOfEmployment'
+      'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment'
     ).lean()
 
     if (!employee)
@@ -392,20 +398,31 @@ export const createPerformanceEvaluation = async (data) => {
       )
 
     // Classification-type validation: enforce PE type eligibility by employee classification
-    const classification = employee.classification ?? 'Regular'
-    const probationaryTypes = ['1st-month', '3rd-month', '5th-month']
-    const regularTypes = ['annual']
+    // NEW HIRE (Probationary): 1st-month, 3rd-month, 5th-month
+    // CONTRACTUAL: 1st-month, 2nd-month, 3rd-month, 4th-month, 5th-month
+    // REGULAR/FTE: 1st-half, 2nd-half
+    const classification = employee.classification ?? employee.employmentInfo?.classification ?? 'Regular'
+    const newHireTypes = ['1st-month', '3rd-month', '5th-month']
+    const contractualTypes = ['1st-month', '2nd-month', '3rd-month', '4th-month', '5th-month']
+    const regularTypes = ['1st-half', '2nd-half']
 
-    if (classification === 'Probationary' && !probationaryTypes.includes(evaluationType)) {
+    if (classification === 'Probationary' && !newHireTypes.includes(evaluationType)) {
       throw Object.assign(
-        new Error('Evaluation type does not match employee classification'),
+        new Error('New Hire (Probationary) employees can only have: 1st Month, 3rd Month, or 5th Month evaluations'),
+        { status: 400 }
+      )
+    }
+
+    if (classification === 'Contractual' && !contractualTypes.includes(evaluationType)) {
+      throw Object.assign(
+        new Error('Contractual employees can have: 1st, 2nd, 3rd, 4th, or 5th Month evaluations'),
         { status: 400 }
       )
     }
 
     if (classification === 'Regular' && !regularTypes.includes(evaluationType)) {
       throw Object.assign(
-        new Error('Evaluation type does not match employee classification'),
+        new Error('Regular/FTE employees can only have: 1st Half (Jan-Jun) or 2nd Half (Jul-Dec) evaluations'),
         { status: 400 }
       )
     }
@@ -417,10 +434,30 @@ export const createPerformanceEvaluation = async (data) => {
           ? rawDate['$date']
           : rawDate
       );
-      const daysOffset = evaluationType === '1st-month' ? 30
-        : evaluationType === '3rd-month' ? 90
-          : evaluationType === '5th-month' ? 150
-            : 7
+      // For tenure-based types (NEW HIRE/CONTRACTUAL), add days from hire date
+      // For fiscal-year types (REGULAR), use calendar dates
+      let daysOffset;
+      if (evaluationType === '1st-month') {
+        daysOffset = 30
+      } else if (evaluationType === '2nd-month') {
+        daysOffset = 60
+      } else if (evaluationType === '3rd-month') {
+        daysOffset = 90
+      } else if (evaluationType === '4th-month') {
+        daysOffset = 120
+      } else if (evaluationType === '5th-month') {
+        daysOffset = 150
+      } else if (evaluationType === '1st-half') {
+        // For 1st-half, due date is end of June of current year
+        const currentYear = new Date().getFullYear()
+        return new Date(currentYear, 5, 30) // Jun 30
+      } else if (evaluationType === '2nd-half') {
+        // For 2nd-half, due date is end of December of current year
+        const currentYear = new Date().getFullYear()
+        return new Date(currentYear, 11, 31) // Dec 31
+      } else {
+        daysOffset = 7
+      }
       const due = new Date(baseDate)
       due.setDate(due.getDate() + daysOffset)
       return due
@@ -432,7 +469,7 @@ export const createPerformanceEvaluation = async (data) => {
       evaluationType,
       periodFrom: normalizedPeriodFrom,
       periodTo: normalizedPeriodTo,
-      classification: employee.employmentStatus ?? employee.employmentType ?? 'Probationary',
+      classification: employee.classification ?? employee.employmentInfo?.classification ?? employee.employmentStatus ?? employee.employmentType ?? 'Probationary',
       status: 'self-rating',
       dueDate: calculateDueDate(),
     })
@@ -513,7 +550,6 @@ export const submitSelfRating = async (
 
     const requiredCommentFactors = [
       'kpi1',
-      'kpi2',
       'teamKpi',
       'mvvEmbrace',
       'humanRelations',
@@ -530,12 +566,12 @@ export const submitSelfRating = async (
     }
 
     const factors = [
-      'kpi1', 'kpi2', 'teamKpi',
+      'kpi1', 'kpi2', 'kpi3', 'kpi4', 'teamKpi',
       'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-      'attendance', 'quality'
+      'quality'
     ]
     factors.forEach(f => {
-      if (selfScores[f] !== undefined) {
+      if (selfScores[f] !== undefined && selfScores[f] !== null && selfScores[f] !== '') {
         pe.scores[f].self = selfScores[f]
       }
     })
@@ -637,6 +673,9 @@ export const submitSelfRating = async (
   }
 }
 
+// HR-only factors that can only be rated by HR/super-admin (not by supervisor/evaluator)
+const HR_ONLY_FACTORS = ['adherenceCRR']
+
 export const submitSupervisorRating = async (
   peId, supervisorScores, sections, supervisorFactorComments, userId, userRole
 ) => {
@@ -648,6 +687,7 @@ export const submitSupervisorRating = async (
       )
     const isHRAdmin = ['admin', 'super-admin', 'hr'].includes(userRole)
     const isAssignedEvaluator = String(pe.evaluatorId) === String(userId)
+    const canRateHROnly = isHRAdmin && !isAssignedEvaluator
     if (!isHRAdmin && !isAssignedEvaluator) {
       throw Object.assign(new Error('Forbidden'), { status: 403 })
     }
@@ -663,12 +703,13 @@ export const submitSupervisorRating = async (
       )
     }
 
-    const factors = [
-      'kpi1', 'kpi2', 'teamKpi',
-      'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-      'attendance', 'quality'
-    ]
-    const missingSupervisorComment = factors.find(
+    // For assigned evaluators, exclude HR-only factors; HR/admin can still rate them when not acting as the assigned evaluator
+    const allowedFactors = isAssignedEvaluator
+      ? ['kpi1', 'teamKpi', 'mvvEmbrace', 'humanRelations', 'quality']
+      : ['adherenceCRR']
+
+    // Validate comments only for allowed factors
+    const missingSupervisorComment = allowedFactors.find(
       (factor) => !String(supervisorFactorComments?.[factor] ?? '').trim()
     )
     if (missingSupervisorComment) {
@@ -677,14 +718,55 @@ export const submitSupervisorRating = async (
         { status: 400 }
       )
     }
-    factors.forEach(f => {
-      if (supervisorScores[f] !== undefined) {
+
+    // Validate HR-only factors can only be submitted by HR users outside the evaluator role
+    if (supervisorScores['adherenceCRR'] !== undefined && !canRateHROnly) {
+      throw Object.assign(
+        new Error('Adherence to Employee Handbook / CR&R can only be rated by HR'),
+        { status: 403 }
+      )
+    }
+
+    // If the caller is an HR/admin acting NOT as the assigned evaluator, save their
+    // inputs separately under an HR namespace so they do not overwrite the assigned
+    // supervisor's scores. For assigned evaluators, write to the supervisor fields
+    // and proceed with the normal under-review flow.
+    if (canRateHROnly) {
+      // Save HR inputs under `pe.scores[f].hr` and keep PE status/totals unchanged
+      Object.keys(supervisorScores || {}).forEach(f => {
+        if (supervisorScores[f] === '' || supervisorScores[f] == null) return
+        if (!pe.scores[f]) pe.scores[f] = {}
+        pe.scores[f].hr = supervisorScores[f]
+      })
+
+      // Save HR comments separately so they don't replace supervisor comments
+      pe.hrFactorComments = pe.hrFactorComments || {}
+      Object.keys(supervisorFactorComments || {}).forEach(f => {
+        pe.hrFactorComments[f] = supervisorFactorComments[f]
+      })
+
+      pe.hrReviewedAt = new Date()
+      pe.hrReviewedBy = userId
+
+      // Persist HR-only inputs but do not change totals, overall rating or status
+      await pe.save()
+      logger.info(`HR-only review saved for PE ${peId} by ${userId}`)
+
+      return pe
+    }
+
+    // Only set scores for allowed factors (assigned evaluator path)
+    allowedFactors.forEach(f => {
+      if (supervisorScores[f] !== undefined && supervisorScores[f] !== null && supervisorScores[f] !== '') {
         pe.scores[f].supervisor = supervisorScores[f]
       }
     })
 
-    const total = factors.reduce((sum, f) => {
-      return sum + (pe.scores[f].supervisor ?? 0)
+    // Calculate total using active factors with HR override for HR-only CR&R.
+    const scoringFactors = ['kpi1', 'teamKpi', 'quality', 'mvvEmbrace', 'humanRelations', 'adherenceCRR']
+    const total = scoringFactors.reduce((sum, f) => {
+      const v = Number(pe?.scores?.[f]?.hr ?? pe?.scores?.[f]?.supervisor ?? 0)
+      return sum + (Number.isFinite(v) ? v : 0)
     }, 0)
 
     pe.totalScore    = total
@@ -788,9 +870,9 @@ export const acknowledgePE = async (peId, userId) => {
     // Non-blocking threshold enforcement on acknowledged PE
     try {
       const factors = [
-        'kpi1', 'kpi2', 'teamKpi',
+        'kpi1', 'teamKpi',
         'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-        'attendance', 'quality'
+        'quality'
       ]
 
       const totalScore = factors.reduce((sum, factor) => {
@@ -1027,6 +1109,16 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
       throw Object.assign(new Error('Discussion can only be scheduled while under review'), { status: 400 })
     }
 
+    // Allow scheduling only after HR has rated the CR&R factor.
+    if (
+      pe.scores?.adherenceCRR?.hr == null
+    ) {
+      throw Object.assign(
+        new Error('Adherence to Employee Handbook / CR&R must be rated by HR before scheduling discussion'),
+        { status: 400 }
+      )
+    }
+
     const discussionDate = new Date(scheduledAt)
     if (Number.isNaN(discussionDate.getTime())) {
       throw Object.assign(new Error('Invalid discussion date'), { status: 400 })
@@ -1201,15 +1293,31 @@ export const listPerformanceEvaluations = async (
     ])
 
     return {
-      evaluations: evaluations.map((evaluation) => ({
-        ...evaluation,
-        type: evaluation.evaluationType,
-        lastReminderSentAt: evaluation.lastReminderSentAt || null,
-        discussionScheduledByName: getDiscussionScheduledByName(
-          evaluation.discussionScheduledBy,
-          evaluation.discussionScheduledBy
-        ),
-      })),
+      evaluations: evaluations.map((evaluation) => {
+        // Compute manager total using HR scores where present (hr overrides supervisor)
+        const keys = [
+          'kpi1', 'teamKpi',
+          'mvvEmbrace', 'adherenceCRR', 'humanRelations',
+          'quality',
+        ]
+        const managerTotalComputed = keys.reduce((sum, k) => {
+          const val = Number(evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
+          return sum + (Number.isFinite(val) ? val : 0)
+        }, 0)
+
+        return {
+          ...evaluation,
+          type: evaluation.evaluationType,
+          lastReminderSentAt: evaluation.lastReminderSentAt || null,
+          discussionScheduledByName: getDiscussionScheduledByName(
+            evaluation.discussionScheduledBy,
+            evaluation.discussionScheduledBy
+          ),
+          // Expose computed manager total for UI display; also override totalScore for list views
+          totalScoreComputed: managerTotalComputed,
+          totalScore: managerTotalComputed,
+        }
+      }),
       pagination: {
         total, page: p, limit: lim,
         totalPages: Math.ceil(total / lim),

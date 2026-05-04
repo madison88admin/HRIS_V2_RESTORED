@@ -298,4 +298,78 @@ describe('Performance Evaluation API', () => {
       .send({ scores: fullScores, sections: {} });
     expect(supervisorRes.status).toBe(403);
   });
+
+  it('assigned HR evaluator cannot rate HR-only factors', async () => {
+    const admin = await createUser({ email: makeEmail('admin-evaluator'), role: 'admin', classification: 'Regular' });
+    const evaluator = await createUser({ email: makeEmail('evaluator-hr'), role: 'hr', classification: 'Regular' });
+    const employee = await createUser({ email: makeEmail('employee-evaluator'), role: 'employee', classification: 'Probationary' });
+
+    const { periodFrom, periodTo } = makePeriod(30);
+    const createRes = await request(app)
+      .post('/api/performance')
+      .set('Authorization', makeToken(admin))
+      .send({
+        employeeId: employee._id.toString(),
+        evaluatorId: evaluator._id.toString(),
+        evaluationType: '1st-month',
+        periodFrom,
+        periodTo,
+      });
+
+    const peId = createRes.body.data._id;
+
+    await request(app)
+      .patch(`/api/performance/${peId}/self-rating`)
+      .set('Authorization', makeToken(employee))
+      .send({
+        scores: {
+          kpi1: 18,
+          kpi2: 18,
+          teamKpi: 9,
+          mvvEmbrace: 9,
+          attendance: 18,
+          adherenceCRR: 12,
+          humanRelations: 10,
+          quality: 10,
+        },
+        employeeComment: 'Self review submitted.',
+        factorComments: {
+          kpi1: 'Strong KPI performance',
+          kpi2: 'Met expectations',
+          teamKpi: 'Solid team contribution',
+          mvvEmbrace: 'Aligned with values',
+          humanRelations: 'Good collaboration',
+          quality: 'High quality output',
+        },
+      });
+
+    const supervisorRes = await request(app)
+      .patch(`/api/performance/${peId}/supervisor-rating`)
+      .set('Authorization', makeToken(evaluator))
+      .send({
+        scores: {
+          kpi1: 18,
+          kpi2: 18,
+          teamKpi: 9,
+          mvvEmbrace: 9,
+          attendance: 18,
+          adherenceCRR: 12,
+          humanRelations: 10,
+          quality: 10,
+        },
+        sections: { strengths: 'Strong work', progress: 'Good', mistakes: '', corrections: '' },
+        supervisorFactorComments: {
+          kpi1: 'Good output',
+          kpi2: 'Strong performance',
+          teamKpi: 'Good teamwork',
+          mvvEmbrace: 'Engaged',
+          adherenceCRR: 'Follows rules',
+          humanRelations: 'Collaborative',
+          quality: 'Consistent',
+        },
+      });
+
+    expect(supervisorRes.status).toBe(403);
+    expect(supervisorRes.body.error).toBe('Attendance & Punctuality can only be rated by HR');
+  });
 });
