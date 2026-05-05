@@ -13,6 +13,19 @@ import {
   FiltersBar,
   PaginationBar,
 } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
+
 import {
   Mail,
   Phone,
@@ -477,17 +490,37 @@ export default function Applicants() {
 
       {/* STATS ROW */}
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4">
-        {stats.map((stat, idx) => (
-          <div
-            key={idx}
-            className="bg-white border border-gray-200 rounded-lg p-3 text-center"
-          >
-            <div className="text-xs text-gray-500 uppercase tracking-wide">
-              {stat.label}
-            </div>
-            <div className="text-xl font-bold text-brand-primary">{stat.value}</div>
-          </div>
-        ))}
+        {stats.map((stat, idx) => {
+          const getSubtitle = () => {
+            switch (stat.label) {
+              case 'Total':
+                return 'All applicants';
+              case 'Applied':
+                return 'New applications';
+              case 'Screening':
+                return 'Under review';
+              case 'Interview':
+                return 'Scheduled interviews';
+              case 'Offer':
+                return 'Pending decision';
+              case 'Hired':
+                return 'Selected candidates';
+              case 'Rejected':
+                return 'Not selected';
+              default:
+                return '';
+            }
+          };
+          return (
+            <StatCard
+              key={idx}
+              title={stat.label}
+              value={stat.value}
+              subtitle={getSubtitle()}
+              valueClassName={getStatValueColor(stat.label)}
+            />
+          );
+        })}
       </div>
 
       {/* FILTERS BAR */}
@@ -500,17 +533,27 @@ export default function Applicants() {
           setPage(1);
         }}
       >
-        <div className="min-w-[220px]">
-          <Input
-            label=""
-            name="applicantSearch"
-            placeholder="Search name or email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search name or email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
         </div>
 
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Stage</span>
           <Select
             label=""
             name="stageFilter"
@@ -531,7 +574,8 @@ export default function Applicants() {
           />
         </div>
 
-        <div className="min-w-[220px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Job</span>
           <Select
             label=""
             name="jobFilter"
@@ -547,7 +591,8 @@ export default function Applicants() {
           />
         </div>
 
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Sort</span>
           <Select
             label=""
             name="sortBy"

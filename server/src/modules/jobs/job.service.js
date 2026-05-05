@@ -114,52 +114,62 @@ export const getAllJobs = async (adminId) => {
 export const getJobsOverviewMetrics = async () => {
   try {
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth(); // 0-11
 
-    // Applicants hired this month with fallback: hiredAt -> updatedAt.
-    const hiredThisMonthAgg = await Applicant.aggregate([
-      {
-        $match: {
-          $or: [{ stage: 'hired' }, { status: 'hired' }],
-          createdAt: { $exists: true },
-        },
-      },
-      {
-        $addFields: {
-          effectiveHiredAt: { $ifNull: ['$hiredAt', '$updatedAt'] },
-        },
-      },
-      {
-        $match: {
-          effectiveHiredAt: { $gte: monthStart, $lt: nextMonthStart },
-        },
-      },
-      {
-        $project: {
-          daysToHire: {
-            $divide: [
-              { $subtract: ['$effectiveHiredAt', '$createdAt'] },
-              1000 * 60 * 60 * 24,
-            ],
+    // Helper: compute metrics for a period
+    const computePeriodMetrics = async (startMonth, endMonth, year) => {
+      const periodStart = new Date(year, startMonth, 1);
+      const periodEnd = new Date(year, endMonth + 1, 1);
+
+      const metricsAgg = await Applicant.aggregate([
+        {
+          $match: {
+            $or: [{ stage: 'hired' }, { status: 'hired' }],
+            createdAt: { $exists: true },
           },
         },
-      },
-      {
-        $group: {
-          _id: null,
-          hiredThisMonth: { $sum: 1 },
-          avgDays: { $avg: '$daysToHire' },
+        {
+          $addFields: {
+            effectiveHiredAt: { $ifNull: ['$hiredAt', '$updatedAt'] },
+          },
         },
-      },
-    ]);
+        {
+          $match: {
+            effectiveHiredAt: { $gte: periodStart, $lt: periodEnd },
+          },
+        },
+        {
+          $project: {
+            daysToHire: {
+              $divide: [
+                { $subtract: ['$effectiveHiredAt', '$createdAt'] },
+                1000 * 60 * 60 * 24,
+              ],
+            },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            hired: { $sum: 1 },
+            avgDays: { $avg: '$daysToHire' },
+          },
+        },
+      ]);
 
-    const hiredThisMonth = hiredThisMonthAgg?.[0]?.hiredThisMonth || 0;
-    const roundedAvg = hiredThisMonth > 0
-      ? Math.round(hiredThisMonthAgg?.[0]?.avgDays || 0)
-      : null;
-    const avgTimeToHire = roundedAvg && roundedAvg >= 1 ? roundedAvg : null;
+      const hired = metricsAgg?.[0]?.hired || 0;
+      const avgDays = hired > 0 ? Math.round(metricsAgg?.[0]?.avgDays || 0) : null;
+      const avgTimeToHire = hired > 0 ? (Number.isFinite(avgDays) ? avgDays : 0) : null;
 
+      return { hired, avgTimeToHire };
+    };
+
+    // Get metrics for Jan-Jun and July-Dec
+    const h1Metrics = await computePeriodMetrics(0, 5, currentYear); // Jan-Jun
+    const h2Metrics = await computePeriodMetrics(6, 11, currentYear); // July-Dec
+
+    // Get active jobs and open positions
     const activeJobs = await Job.find({ status: 'active' })
       .select('_id slots')
       .lean();
@@ -191,15 +201,25 @@ export const getJobsOverviewMetrics = async () => {
     }, 0);
 
     return {
-      avgTimeToHire,
-      hiredThisMonth,
+      h1: {
+        period: 'Jan–Jun',
+        year: currentYear,
+        hired: h1Metrics.hired,
+        avgTimeToHire: h1Metrics.avgTimeToHire,
+      },
+      h2: {
+        period: 'July–Dec',
+        year: currentYear,
+        hired: h2Metrics.hired,
+        avgTimeToHire: h2Metrics.avgTimeToHire,
+      },
       openPositions,
     };
   } catch (error) {
     logger.error(`Error in getJobsOverviewMetrics: ${error.message}`);
     return {
-      avgTimeToHire: null,
-      hiredThisMonth: 0,
+      h1: { period: 'Jan–Jun', year: new Date().getFullYear(), hired: 0, avgTimeToHire: null },
+      h2: { period: 'July–Dec', year: new Date().getFullYear(), hired: 0, avgTimeToHire: null },
       openPositions: 0,
     };
   }

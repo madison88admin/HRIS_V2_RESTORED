@@ -244,7 +244,7 @@ export const submitChecklistItem = async (userId, itemKey, { documentUrl, origin
 export const getAllChecklists = async () => {
   try {
     const records = await PreEmployment.find({})
-      .populate('userId', 'email personalInfo.givenName personalInfo.lastName role')
+      .populate('userId', 'email personalInfo.firstName personalInfo.lastName personalInfo.fullName role')
       .sort({ updatedAt: -1 });
 
     for (const record of records) {
@@ -300,7 +300,7 @@ export const reviewChecklistItem = async (recordId, itemKey, { status, adminNote
     }
 
     const record = await PreEmployment.findById(recordId)
-      .populate('userId', 'email personalInfo.givenName personalInfo.lastName role');
+      .populate('userId', 'email personalInfo.firstName personalInfo.lastName personalInfo.fullName role');
 
     if (!record) {
       throw createError(404, 'Pre-employment record not found');
