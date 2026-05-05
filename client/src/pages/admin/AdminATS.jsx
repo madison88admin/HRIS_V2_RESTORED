@@ -13,6 +13,18 @@ import {
   Toast,
   FiltersBar,
 } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
 const TERMINAL_STAGES = ['hired', 'rejected'];
@@ -112,7 +124,7 @@ export default function ATS() {
 
   useEffect(() => {
     fetchApplications();
-  }, [jobFilter, stageFilter]);
+  }, [jobFilter, stageFilter, searchFilter]);
 
   const fetchApplications = async () => {
     try {
@@ -122,6 +134,7 @@ export default function ATS() {
       const params = new URLSearchParams();
       if (jobFilter) params.set('jobId', jobFilter);
       if (stageFilter) params.set('stage', stageFilter);
+      if (searchFilter.trim()) params.set('search', searchFilter.trim());
 
       const query = params.toString();
       const path = query
@@ -369,19 +382,40 @@ export default function ATS() {
             { label: 'Hired', value: dashboardStats.hired },
             { label: 'Rejected', value: dashboardStats.rejected },
             { label: 'Conversion', value: `${dashboardStats.conversionRate}%` },
-          ].map((stat) => (
-            <div key={stat.label} className="bg-white border border-gray-200 rounded-lg p-4">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500 mb-1">{stat.label}</p>
-              <p className="text-brand-primary font-bold text-2xl">{stat.value}</p>
-            </div>
-          ))}
+          ].map((stat) => {
+            const getSubtext = () => {
+              switch (stat.label) {
+                case 'Total':
+                  return 'All applicants';
+                case 'Shortlisted':
+                  return 'Candidates in Pipeline';
+                case 'Hired':
+                  return 'Selected Candidates';
+                case 'Rejected':
+                  return 'Not Selected';
+                case 'Conversion':
+                  return 'Applicants to Hired';
+                default:
+                  return '';
+              }
+            };
+            return (
+              <StatCard
+                key={stat.label}
+                title={stat.label}
+                value={stat.value}
+                subtitle={getSubtext()}
+                valueClassName={getStatValueColor(stat.label)}
+              />
+            );
+          })}
         </div>
 
         <FiltersBar
           onReset={() => {
+            setSearchFilter('');
             setJobFilter('');
             setStageFilter('');
-            setSearchFilter('');
             setViewMode('pipeline');
           }}
           rightContent={
@@ -398,8 +432,27 @@ export default function ATS() {
               ))}
             </div>
           }
-        >
-          <div className="min-w-[180px]">
+        >          
+          <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search name, email, phone..."
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
+        </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-gray-500">Job</span>
             <Select
               label=""
               name="jobFilter"
@@ -408,7 +461,8 @@ export default function ATS() {
               options={[{ value: '', label: 'All Jobs' }, ...jobOptions]}
             />
           </div>
-          <div className="min-w-[180px]">
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-gray-500">Stage</span>
             <Select
               label=""
               name="stageFilter"
@@ -417,15 +471,7 @@ export default function ATS() {
               options={[{ value: '', label: 'All Stages' }, ...STAGE_OPTIONS]}
             />
           </div>
-          <div className="min-w-[240px]">
-            <Input
-              label=""
-              name="searchFilter"
-              value={searchFilter}
-              onChange={(event) => setSearchFilter(event.target.value)}
-              placeholder="Search name, email, phone..."
-            />
-          </div>
+
         </FiltersBar>
 
         {errorMessage ? (

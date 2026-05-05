@@ -2,7 +2,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../../lib/api';
 import { PageHeader, Card, LoadingSpinner, Toast, Input, Select, Button, FiltersBar, PaginationBar, StepperProgress, ConfirmDialog } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
 import { Check } from 'lucide-react';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 const extractErrorMessage = (err, fallback) => {
   const m = err?.response?.data?.error;
@@ -400,26 +412,11 @@ export default function AdminOnboarding() {
 
       {overviewSummary ? (
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <Card className="border border-gray-200">
-            <p className="text-[12px] text-gray-500">Total</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.total || 0}</p>
-          </Card>
-          <Card className="border border-gray-200">
-            <p className="text-[12px] text-gray-500">Pending</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.pending || 0}</p>
-          </Card>
-          <Card className="border border-gray-200">
-            <p className="text-[12px] text-gray-500">In Progress</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.inProgress || 0}</p>
-          </Card>
-          <Card className="border border-gray-200">
-            <p className="text-[12px] text-gray-500">Completed</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.completed || 0}</p>
-          </Card>
-          <Card className="border border-gray-200">
-            <p className="text-[12px] text-gray-500">Completion Rate</p>
-            <p className="text-[22px] font-semibold text-brand-primary">{overviewSummary.completionRate || 0}%</p>
-          </Card>
+        <StatCard title="Total" value={overviewSummary.total || 0} subtitle="All employees" valueClassName={getStatValueColor('Total')} />
+        <StatCard title="Pending" value={overviewSummary.pending || 0} subtitle="Not started" valueClassName={getStatValueColor('Pending')} />
+        <StatCard title="In Progress" value={overviewSummary.inProgress || 0} subtitle="Currently onboarding" valueClassName={getStatValueColor('In Progress')} />
+        <StatCard title="Completed" value={overviewSummary.completed || 0} subtitle="Finished" valueClassName={getStatValueColor('Completed')} />
+        <StatCard title="Completion Rate" value={`${overviewSummary.completionRate || 0}%`} subtitle="Overall progress" valueClassName={getStatValueColor('Completion Rate')} />
         </div>
       ) : (
         null
@@ -470,13 +467,14 @@ export default function AdminOnboarding() {
           <Button size="sm" variant="primary" onClick={fetchOverview}>Refresh</Button>
         )}
       >
-        <div className="min-w-[240px]">
+        <div className="min-w-[480px]">
           <Input
             label=""
             name="onboardingSearch"
             value={searchInput}
             onChange={handleSearchChange}
             placeholder="Search employee, email, role"
+            className="w-full max-w-[480px]"
           />
         </div>
         <div className="min-w-[180px]">

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
 import Table from '../../components/ui/Table'
@@ -9,7 +9,17 @@ import Select from '../../components/ui/Select'
 import FiltersBar from '../../components/ui/FiltersBar'
 import PaginationBar from '../../components/ui/PaginationBar'
 import Toast from '../../components/ui/Toast'
-
+import StatCard from '../../components/ui/StatCard'
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 export default function AdminOffboarding() {
   const { user } = useAuthStore()
   const [offboardings, setOffboardings] = useState([])
@@ -18,6 +28,7 @@ export default function AdminOffboarding() {
   const [page, setPage]                 = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [employees, setEmployees]       = useState([])
+  const [offboardingSearch, setOffboardingSearch] = useState('')
   const [showInitModal, setShowInitModal] = useState(false)
   const [showDetailModal, setShowDetailModal] = useState(false)
   const [selected, setSelected]         = useState(null)
@@ -309,22 +320,10 @@ export default function AdminOffboarding() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-brand-primary">{offboardings.length}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Initiated</div>
-          <div className="text-2xl font-bold text-brand-primary">{initiatedCount}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">In Progress</div>
-          <div className="text-2xl font-bold text-brand-primary">{inProgressCount}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completed</div>
-          <div className="text-2xl font-bold text-brand-primary">{completedCount}</div>
-        </div>
+        <StatCard title="Total" value={offboardings.length} subtitle="All offboarding" valueClassName={getStatValueColor('Total')} />
+        <StatCard title="Initiated" value={initiatedCount} subtitle="Just started" valueClassName={getStatValueColor('Initiated')} />
+        <StatCard title="In Progress" value={inProgressCount} subtitle="Currently processing" valueClassName={getStatValueColor('In Progress')} />
+        <StatCard title="Completed" value={completedCount} subtitle="Finalized" valueClassName={getStatValueColor('Completed')} />
       </div>
 
       {/* Toast */}
@@ -337,8 +336,28 @@ export default function AdminOffboarding() {
       ) : null}
 
       {/* Filters */}
-      <FiltersBar onReset={() => setStatusFilter('')}>
-        <div className="min-w-[180px]">
+      <FiltersBar onReset={() => { setStatusFilter(''); setOffboardingSearch(''); }}>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search employee or reason..."
+              value={offboardingSearch}
+              onChange={(e) => setOffboardingSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
           <Select
             label=""
             name="offboardingStatus"
@@ -357,7 +376,15 @@ export default function AdminOffboarding() {
       {/* Table */}
       <Table
         columns={columns}
-        data={offboardings}
+        data={useMemo(() => {
+          if (!offboardingSearch) return offboardings;
+          const q = String(offboardingSearch).toLowerCase().trim();
+          return offboardings.filter((row) => {
+            const emp = row.employeeId?.personalInfo?.fullName || row.employeeId?.name || row.employeeId?.email || '';
+            const reason = row.exitInterview?.reason || '';
+            return [emp, reason].some((s) => String(s || '').toLowerCase().includes(q));
+          });
+        }, [offboardings, offboardingSearch])}
         isLoading={loading}
         emptyMessage="No offboarding records found"
       />

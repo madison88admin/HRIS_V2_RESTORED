@@ -13,6 +13,18 @@ import {
   Toast,
   FiltersBar,
 } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -862,7 +874,8 @@ export default function Interviews() {
           </Button>
         }
       >
-        <div className="min-w-[220px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
           <Select
             label=""
             name="statusFilter"
@@ -877,26 +890,11 @@ export default function Interviews() {
       </FiltersBar>
 
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <Card className="border border-gray-200">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">TOTAL ACTIVE</p>
-          <p className="text-2xl font-bold text-brand-primary">{stats.active}</p>
-        </Card>
-        <Card className="border border-gray-200">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">NEEDS SCHEDULING</p>
-          <p className="text-2xl font-bold text-brand-primary">{stats.pending}</p>
-        </Card>
-        <Card className="border border-gray-200">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">SCHEDULED</p>
-          <p className="text-2xl font-bold text-brand-primary">{stats.scheduled}</p>
-        </Card>
-        <Card className="border border-gray-200">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">COMPLETED</p>
-          <p className="text-2xl font-bold text-brand-primary">{stats.completed}</p>
-        </Card>
-        <Card className="border border-red-200">
-          <p className="text-xs font-medium text-red-400 uppercase tracking-wide mb-1">MISSED</p>
-          <p className="text-2xl font-bold text-red-500">{stats.missed}</p>
-        </Card>
+        <StatCard title="Total Active" value={stats.active} subtitle="Active interviews" valueClassName={getStatValueColor('Total Active')} />
+        <StatCard title="Needs Scheduling" value={stats.pending} subtitle="Pending scheduling" valueClassName={getStatValueColor('Needs Scheduling')} />
+        <StatCard title="Scheduled" value={stats.scheduled} subtitle="Confirmed" valueClassName={getStatValueColor('Scheduled')} />
+        <StatCard title="Completed" value={stats.completed} subtitle="Finished" valueClassName={getStatValueColor('Completed')} />
+        <StatCard title="Missed" value={stats.missed} subtitle="Not conducted" valueClassName={getStatValueColor('Missed')} />
       </div>
 
       {/* ── Error Banner */}

@@ -27,7 +27,11 @@ const Card = ({ children, className = '' }) => (
 );
 
 // KPI Card for global metrics
-const KpiCard = ({ label, value, delta, deltaClassName = '', isLoading = false }) => (
+const KpiCard = ({ label, value, delta, deltaClassName = '', isLoading = false }) => {
+  const norm = typeof delta === 'string' ? delta.trim() : '';
+  const autoClass = norm.startsWith('-') ? 'text-danger-text' : 'text-success-text';
+  const appliedClass = deltaClassName || autoClass;
+  return (
   <Card>
     <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">{label}</p>
     {isLoading ? (
@@ -38,10 +42,11 @@ const KpiCard = ({ label, value, delta, deltaClassName = '', isLoading = false }
     {isLoading ? (
       <div className="h-4 w-28 bg-gray-100 rounded animate-pulse" />
     ) : delta ? (
-      <p className={`text-[12px] ${deltaClassName || (delta?.trim().startsWith('▼') ? 'text-red-600' : 'text-success-text')}`}>{delta}</p>
+      <p className={`text-[12px] ${appliedClass}`}>{delta}</p>
     ) : null}
   </Card>
-);
+  );
+};
 
 // Status badge component
 const StatusBadge = ({ status }) => {
@@ -508,28 +513,28 @@ export default function Reports() {
         <KpiCard
           label="Total Employees"
           value={totalEmployees}
-          delta={`▲ ${totalEmployeesThisMonth} added this month`}
+          delta={`— ${totalEmployeesThisMonth} added this month`}
           deltaClassName="text-success-text"
           isLoading={globalKpiLoading}
         />
         <KpiCard
           label="Active Headcount"
           value={activeHeadcount}
-          delta={`▲ ${activePercent} of total`}
+          delta={`— ${activePercent} of total`}
           deltaClassName="text-success-text"
           isLoading={globalKpiLoading}
         />
         <KpiCard
           label="Open Positions"
           value={openPositions}
-          delta={`▼ ${closingSoon} closing soon`}
+          delta={`— ${closingSoon} closing soon`}
           deltaClassName={openPositionsDeltaClass}
           isLoading={globalKpiLoading}
         />
         <KpiCard
           label="Avg Tenure (yrs)"
           value={avgTenureYears}
-          delta="▲ +0.2 vs last year"
+          delta="— +0.2 vs last year"
           deltaClassName="text-success-text"
           isLoading={globalKpiLoading}
         />
