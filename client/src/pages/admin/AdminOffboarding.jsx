@@ -336,7 +336,7 @@ export default function AdminOffboarding() {
       ) : null}
 
       {/* Filters */}
-      <FiltersBar onReset={() => { setStatusFilter(''); setOffboardingSearch(''); }} onRefresh={() => fetchOffboardings()}>
+      <FiltersBar onReset={() => { setStatusFilter(''); setOffboardingSearch(''); }} onRefresh={() => fetchOffboardings()} isLoading={loading}>
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
           <div className="relative">

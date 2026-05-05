@@ -484,13 +484,7 @@ export default function AdminPrivacyPolicy() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
-    );
-  }
+  
 
   return (
     <div className="space-y-6 p-6">
@@ -621,6 +615,7 @@ export default function AdminPrivacyPolicy() {
                 endDate: '',
               })}
               onRefresh={() => fetchConsents()}
+              isLoading={isLoading}
             >
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

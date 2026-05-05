@@ -5,7 +5,6 @@ import {
   Card,
   ConfirmDialog,
   Input,
-  LoadingSpinner,
   Modal,
   PageHeader,
   Select,
@@ -422,6 +421,7 @@ export default function AdminResources() {
           setCategoryFilter('');
         }}
         onRefresh={() => fetchResources()}
+        isLoading={loading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -479,9 +479,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       </FiltersBar>
 
       {/* Table */}
-      {loading ? (
-        <div className="py-12"><LoadingSpinner /></div>
-      ) : resources.length === 0 ? (
+      {resources.length === 0 ? (
         <Card elevation="sm" className="flex flex-col items-center justify-center py-12 px-4 rounded-xl">
           <FileText size={40} className="text-slate-400 mb-3" />
           <p className="text-slate-600 font-medium">No resources found</p>

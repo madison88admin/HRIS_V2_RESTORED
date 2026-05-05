@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, Input } from '../../components/ui';
+import { Modal, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, Input } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Bell } from 'lucide-react';
 import StatCard from '../../components/ui/StatCard';
@@ -852,9 +852,7 @@ export default function AdminOnboardingSurveys() {
     },
   ];
 
-  if (allEmployeesLoading && allEmployees.length === 0) {
-    return <LoadingSpinner />;
-  }
+  
 
   // ─── All Employees pagination ──────────────────────────────────
 
@@ -1629,6 +1627,7 @@ export default function AdminOnboardingSurveys() {
             <FiltersBar
               onReset={() => { setAllEmployeesSearch(''); setAllEmployeesDepartment(''); setAllEmployeesStatus(''); setAllEmployeesPage(1); }}
               onRefresh={() => fetchAllSurveysData()}
+              isLoading={allEmployeesLoading}
             >
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -1673,12 +1672,9 @@ export default function AdminOnboardingSurveys() {
               <Table
                 columns={allEmployeesColumns}
                 data={paginatedAllEmployees}
-                isLoading={allEmployeesLoading}
                 emptyMessage="No employees found"
               />
-              {!allEmployeesLoading && (
-                <PaginationBar pagination={allEmployeesPagination} onPageChange={setAllEmployeesPage} compact />
-              )}
+              <PaginationBar pagination={allEmployeesPagination} onPageChange={setAllEmployeesPage} compact />
             </div>
           </>
         )}

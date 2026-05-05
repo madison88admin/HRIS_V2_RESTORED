@@ -554,6 +554,7 @@ export default function Jobs() {
           setSearch('');
         }}
         onRefresh={() => fetchJobs()}
+        isLoading={isLoading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

@@ -549,6 +549,7 @@ export default function Reports() {
           setStatus('All Statuses');
         }}
         onRefresh={() => fetchReportData(activeTab)}
+        isLoading={isLoading || isTrendLoading || isCustomLoading || isPesoLoading}
       >
         <div className="w-[170px]">
           <Input
@@ -690,13 +691,6 @@ export default function Reports() {
             {typeof error === 'string' ? error : error?.message || 'An error occurred'}
           </div>
         )}
-
-        {/* Loading state */}
-        {isLoading && (activeTab === 'ats' || activeTab === 'headcount' || activeTab === 'employees' || activeTab === 'training') ? (
-          <div className="flex justify-center py-12">
-            <Loader size={32} className="animate-spin text-brand-accent" />
-          </div>
-        ) : null}
 
         {/* ===== TAB 1: ATS FUNNEL ===== */}
         {activeTab === 'ats' && !isLoading && reportData ? (

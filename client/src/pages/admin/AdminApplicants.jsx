@@ -533,6 +533,7 @@ export default function Applicants() {
           setPage(1);
         }}
         onRefresh={() => fetchApplicants()}
+        isLoading={isLoading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

@@ -863,6 +863,7 @@ export default function Interviews() {
         subtitle="Track and manage scheduled interviews"
         action={
           <div className="flex items-center gap-2">
+            {isLoading ? <LoadingSpinner size="sm" /> : null}
             <div className="flex border border-gray-200 rounded-lg overflow-hidden">
               <button
                 onClick={() => loadInterviews()}
@@ -899,11 +900,7 @@ export default function Interviews() {
         </Card>
       ) : null}
 
-      {isLoading ? (
-        <div className="py-12">
-          <LoadingSpinner />
-        </div>
-      ) : (
+      {isLoading ? null : (
         <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-4 items-start">
 
           <div className="flex flex-col gap-3">

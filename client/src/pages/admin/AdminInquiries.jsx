@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Archive, Inbox, Eye } from 'lucide-react';
 import api from '../../lib/api';
-import { Button, LoadingSpinner, PageHeader, Toast, Input, Select, FiltersBar, PaginationBar } from '../../components/ui';
+import { Button, PageHeader, Toast, Input, Select, FiltersBar, PaginationBar } from '../../components/ui';
 import StatCard from '../../components/ui/StatCard';
 
 const getStatValueColor = (title) => {
@@ -135,6 +135,7 @@ export default function AdminInquiries() {
           setPage(1);
         }}
         onRefresh={() => fetchInquiries()}
+        isLoading={isLoading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -165,11 +166,7 @@ export default function AdminInquiries() {
         </div>
       </FiltersBar>
 
-      {isLoading ? (
-        <div className="flex justify-center py-12">
-          <LoadingSpinner />
-        </div>
-      ) : inquiries.length === 0 ? (
+      {isLoading ? null : inquiries.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <Mail size={40} className="mx-auto mb-3 opacity-30" />
           <p className="font-medium">No inquiries found</p>

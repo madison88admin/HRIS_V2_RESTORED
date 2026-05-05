@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../../lib/api';
-import { PageHeader, Card, LoadingSpinner, Toast, Input, Select, Button, FiltersBar, PaginationBar, StepperProgress, ConfirmDialog } from '../../components/ui';
+import { PageHeader, Card, Toast, Input, Select, Button, FiltersBar, PaginationBar, StepperProgress, ConfirmDialog } from '../../components/ui';
 import StatCard from '../../components/ui/StatCard';
 import { Check } from 'lucide-react';
 
@@ -464,6 +464,7 @@ export default function AdminOnboarding() {
           setPage(1);
         }}
         onRefresh={() => fetchOverview()}
+        isLoading={isLoading}
       >
         <div className="min-w-[480px]">
           <Input
@@ -504,9 +505,7 @@ export default function AdminOnboarding() {
       </FiltersBar>
 
       <Card className="border border-gray-200 overflow-hidden">
-        {isLoading ? (
-          <div className="py-12"><LoadingSpinner /></div>
-        ) : rows.length > 0 ? (
+        {rows.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
@@ -562,8 +561,8 @@ export default function AdminOnboarding() {
                             <p className="text-[12px] text-gray-600 mb-1">
                               {progressCompleted}/{progressTotal} ({progressPercent}%)
                             </p>
-                            <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                              <div className={`bg-brand-accent h-2 ${getProgressClass(progressPercent || 0)}`} />
+                            <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                              <div className={`h-full bg-brand-primary ${getProgressClass(progressPercent)}`} />
                             </div>
                           </>
                         );

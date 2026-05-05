@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Bell, X } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { LoadingSpinner, Button, Modal, Table, Toast, StatusBadge, Input, Select, FiltersBar, PaginationBar, PageHeader } from '../../components/ui';
+import { Button, Modal, Table, Toast, StatusBadge, Input, Select, FiltersBar, PaginationBar, PageHeader } from '../../components/ui';
 import StatCard from '../../components/ui/StatCard';
 
 const getStatValueColor = (title) => {
@@ -246,7 +246,7 @@ export default function Announcements() {
     },
   ];
 
-  if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
+  
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
@@ -302,6 +302,7 @@ export default function Announcements() {
           setPage(1);
         }}
         onRefresh={() => loadAnnouncements()}
+        isLoading={isLoading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

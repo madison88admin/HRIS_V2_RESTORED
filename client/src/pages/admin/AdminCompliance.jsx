@@ -995,8 +995,6 @@ export default function AdminCompliance() {
     return { title: '', message: '', confirmLabel: 'Confirm', variant: 'primary', tone: 'warning' };
   }, [confirmDialog]);
 
-if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
-
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader
@@ -1077,6 +1075,7 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
               setStatusFilter('all');
             }}
             onRefresh={() => fetchRequirements()}
+            isLoading={isLoading}
           >
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -1136,6 +1135,7 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
               setSubmissionsRequirementFilter('all');
             }}
             onRefresh={() => fetchAssignments()}
+            isLoading={isLoadingAssignments || isLoadingSubmissions}
           >
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -1183,15 +1183,11 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
             </div>
           </FiltersBar>
 
-          {isLoadingAssignments || isLoadingSubmissions ? (
-            <div className="py-12"><LoadingSpinner /></div>
-          ) : (
-            <Table
-              columns={submissionColumns}
-              data={filteredSubmissionRows}
-              emptyMessage="No submissions found"
-            />
-          )}
+          <Table
+            columns={submissionColumns}
+            data={filteredSubmissionRows}
+            emptyMessage="No submissions found"
+          />
         </>
       )}
 

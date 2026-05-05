@@ -1,12 +1,14 @@
 import React from 'react';
 import Select from './Select';
 import Button from './Button';
+import LoadingSpinner from './LoadingSpinner';
 
 export default function FiltersBar({
   filters = [],
   onChange,
   onReset,
   onRefresh,
+  isLoading = false,
   children,
   rightContent,
   className = '',
@@ -27,6 +29,7 @@ export default function FiltersBar({
         {children}
       </div>
       <div className="ml-auto flex flex-shrink-0 items-center gap-3">
+        {isLoading ? <LoadingSpinner size="sm" /> : null}
         {onRefresh ? (
           <Button variant="ghost" size="sm" variant="primary"  className="px-0 shadow-none text-white hover:text-white" onClick={onRefresh}>
             Refresh
