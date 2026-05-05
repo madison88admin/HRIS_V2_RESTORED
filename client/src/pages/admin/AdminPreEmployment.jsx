@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../lib/api';
 import {
   Button,
-  LoadingSpinner,
   Table,
   Toast,
   PageHeader,
@@ -272,8 +271,6 @@ export default function AdminPreEmployment() {
     setPage(1);
   }, [search, statusFilter]);
 
-if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
-
   return (
     <div className="relative w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader
@@ -367,6 +364,7 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
           setPage(1);
         }}
         onRefresh={() => fetchRecords()}
+        isLoading={isLoading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

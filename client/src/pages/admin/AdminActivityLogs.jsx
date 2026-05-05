@@ -291,6 +291,7 @@ export default function ActivityLogs() {
           setPage(1);
         }}
         onRefresh={() => fetchLogs()}
+        isLoading={isLoading || isExporting}
         rightContent={
           <Button
             size="sm"

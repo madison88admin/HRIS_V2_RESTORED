@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   Input,
-  LoadingSpinner,
   Modal,
   PageHeader,
   Select,
@@ -424,6 +423,7 @@ export default function ATS() {
             setViewMode('pipeline');
           }}
           onRefresh={() => fetchApplications()}
+          isLoading={isLoading}
         >          
           <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -472,11 +472,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           </Card>
         ) : null}
 
-        {isLoading ? (
-          <div className="py-12">
-            <LoadingSpinner />
-          </div>
-        ) : viewMode === 'pipeline' ? (
+        {isLoading ? null : viewMode === 'pipeline' ? (
           <div className="overflow-x-auto pb-2">
             <div className="flex gap-3 min-w-max">
             {STAGES.map((stage) => {

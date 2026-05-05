@@ -10,7 +10,6 @@ import {
   Eye,
 } from 'lucide-react';
 import api from '../../lib/api';
-import LoadingSpinner from '../../components/ui/LoadingSpinner';
 import { PageHeader, FiltersBar, Select, Button } from '../../components/ui';
 import StatCard from '../../components/ui/StatCard';
 
@@ -165,6 +164,7 @@ export default function AdminRequests() {
           setRequestSearch('');
         }}
         onRefresh={() => fetchRequests()}
+        isLoading={isLoading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -210,11 +210,7 @@ export default function AdminRequests() {
         </div>
       ) : null}
 
-      {isLoading ? (
-        <div className="flex justify-center py-12">
-          <LoadingSpinner />
-        </div>
-      ) : requests.length === 0 ? (
+      {isLoading ? null : requests.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <MessageSquare size={40} className="mx-auto mb-3 opacity-30" />
           <p className="font-medium">No requests found</p>

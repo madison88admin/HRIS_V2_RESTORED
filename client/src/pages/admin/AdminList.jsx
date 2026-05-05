@@ -381,6 +381,7 @@ export default function AdminList() {
           setPage(1);
         }}
         onRefresh={() => fetchAdmins()}
+        isLoading={isLoading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

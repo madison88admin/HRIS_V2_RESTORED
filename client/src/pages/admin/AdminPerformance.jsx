@@ -1478,7 +1478,7 @@ export default function AdminPerformance() {
     /^\/admin\/performance(?:\/|$)/.test(activePathname)
     && !/^\/admin\/onboarding(?:\/|$)/.test(activePathname);
 
-  if (loading) return <div className="py-12"><LoadingSpinner /></div>;
+  
 
   return (
     <div className="w-full max-w-none px-6 py-5 flex flex-col gap-4">
@@ -1546,6 +1546,7 @@ export default function AdminPerformance() {
           setPage(1);
         }}
         onRefresh={() => fetchPEs()}
+        isLoading={loading}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -1632,6 +1633,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               setAllEmployeesPage(1);
             }}
             onRefresh={() => fetchAllEmployees()}
+            isLoading={allEmployeesLoading}
           >
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
