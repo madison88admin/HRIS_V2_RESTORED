@@ -4,6 +4,18 @@ import { useAuthStore } from '../../store/authStore'
 import Table from '../../components/ui/Table'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { Input, Select, FiltersBar, PaginationBar, PageHeader, Button, Toast } from '../../components/ui'
+import StatCard from '../../components/ui/StatCard'
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 const EMPTY_FORM = {
   employeeId: '', // legacy, for edit
@@ -439,22 +451,10 @@ export default function AdminTraining() {
       ) : null}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-brand-primary">{totalRecords}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">In Progress</div>
-          <div className="text-2xl font-bold text-brand-primary">{inProgressRecords}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completed</div>
-          <div className="text-2xl font-bold text-brand-primary">{completedRecords}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Expiring</div>
-          <div className="text-2xl font-bold text-brand-primary">{expiringCount}</div>
-        </div>
+        <StatCard title="Total" value={totalRecords} subtitle="All training" valueClassName={getStatValueColor('Total')} />
+        <StatCard title="In Progress" value={inProgressRecords} subtitle="Currently enrolled" valueClassName={getStatValueColor('In Progress')} />
+        <StatCard title="Completed" value={completedRecords} subtitle="Finished" valueClassName={getStatValueColor('Completed')} />
+        <StatCard title="Expiring" value={expiringCount} subtitle="Renewal needed" valueClassName={getStatValueColor('Expiring')} />
       </div>
 
      
@@ -472,16 +472,26 @@ export default function AdminTraining() {
           setExpiryFilter('')
         }}
       >
-        <div className="min-w-[220px]">
-          <Input
-            label=""
-            name="trainingSearch"
-            placeholder="Search course or provider..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search course or provider..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
         </div>
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
           <Select
             label=""
             name="statusFilter"
@@ -495,7 +505,8 @@ export default function AdminTraining() {
             ]}
           />
         </div>
-        <div className="min-w-[220px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Expiry</span>
           <Select
             label=""
             name="expiryFilter"
@@ -580,13 +591,13 @@ export default function AdminTraining() {
                 </div>
                 {assignMode === 'individual' ? (
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center mb-2 gap-2">
+                    <div className="flex min-w-[480px] items-center mb-2 gap-2">
                       <input
                         type="text"
                         placeholder="Search employees..."
                         value={form.employeeSearch || ''}
                         onChange={e => setForm(f => ({ ...f, employeeSearch: e.target.value }))}
-                        className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+                        className="w-full max-w-[480px] h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
                       />
                       <button
                         type="button"

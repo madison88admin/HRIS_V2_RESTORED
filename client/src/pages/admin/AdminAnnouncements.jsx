@@ -3,6 +3,18 @@ import { Bell, X } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
 import { LoadingSpinner, Button, Modal, Table, Toast, StatusBadge, Input, Select, FiltersBar, PaginationBar, PageHeader } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -267,22 +279,19 @@ export default function Announcements() {
 
       {/* Table */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-brand-primary">{total}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Active</div>
-          <div className="text-2xl font-bold text-brand-primary">
-            {announcements.filter((a) => a.isActive).length}
-          </div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Urgent</div>
-          <div className="text-2xl font-bold text-brand-primary">
-            {announcements.filter((a) => a.priority === 'urgent').length}
-          </div>
-        </div>
+        <StatCard title="Total" value={total} subtitle="All announcements" valueClassName={getStatValueColor('Total')} />
+        <StatCard
+          title="Active"
+          value={announcements.filter((a) => a.isActive).length}
+          subtitle="Currently published"
+          valueClassName={getStatValueColor('Active')}
+        />
+        <StatCard
+          title="Urgent"
+          value={announcements.filter((a) => a.priority === 'urgent').length}
+          subtitle="High priority"
+          valueClassName={getStatValueColor('Urgent')}
+        />
       </div>
 
       <FiltersBar
@@ -293,20 +302,27 @@ export default function Announcements() {
           setPage(1);
         }}
       >
-        <div className="min-w-[240px]">
-          <Input
-            label=""
-            name="announcementSearch"
-            placeholder="Search title or body..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search title or body..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
         </div>
 
-        <div className="min-w-[160px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Priority</span>
           <Select
             label=""
             name="priorityFilter"
@@ -325,7 +341,8 @@ export default function Announcements() {
           />
         </div>
 
-        <div className="min-w-[160px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Audience</span>
           <Select
             label=""
             name="audienceFilter"

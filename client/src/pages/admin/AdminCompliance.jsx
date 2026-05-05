@@ -542,7 +542,7 @@ export default function AdminCompliance() {
                   setOpenMenuId(openMenuId === row._id ? null : row._id);
                 }}
               >
-                ⋮
+                …
               </Button>
               {openMenuId === row._id ? (
                 <div
@@ -1077,34 +1077,46 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
               setStatusFilter('all');
             }}
           >
-            <Input
-              placeholder="Search requirements..."
-              value={requirementsSearch}
-              onChange={(e) => setRequirementsSearch(e.target.value)}
-              className="min-w-[200px]"
-            />
-            <Select
-              label=""
-              name="requirementsType"
-              value={requirementsTypeFilter}
-              onChange={(e) => setRequirementsTypeFilter(e.target.value)}
-              options={[
-                { value: 'all', label: 'All Types' },
-                { value: 'one-time', label: 'One-time' },
-                { value: 'recurring', label: 'Recurring' },
-              ]}
-            />
-            <Select
-              label=""
-              name="statusFilter"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              options={[
-                { value: 'all', label: 'All Statuses' },
-                { value: 'active', label: 'Active' },
-                { value: 'inactive', label: 'Inactive' },
-              ]}
-            />
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+              <input
+                type="text"
+                placeholder="Search requirements..."
+                value={requirementsSearch}
+                onChange={(e) => setRequirementsSearch(e.target.value)}
+                className="w-80 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Type</span>
+              <Select
+                label=""
+                name="requirementsType"
+                value={requirementsTypeFilter}
+                onChange={(e) => setRequirementsTypeFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Types' },
+                  { value: 'one-time', label: 'One-time' },
+                  { value: 'recurring', label: 'Recurring' },
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Status</span>
+              <Select
+                label=""
+                name="statusFilter"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Statuses' },
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
           </FiltersBar>
 
           <Table
@@ -1123,38 +1135,50 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
               setSubmissionsRequirementFilter('all');
             }}
           >
-            <Input
-              placeholder="Search employee or requirement..."
-              value={submissionsSearch}
-              onChange={(e) => setSubmissionsSearch(e.target.value)}
-              className="min-w-[220px]"
-            />
-            <Select
-              label=""
-              name="submissionsStatus"
-              value={submissionsStatusFilter}
-              onChange={(e) => setSubmissionsStatusFilter(e.target.value)}
-              options={[
-                { value: 'all', label: 'All Statuses' },
-                { value: 'compliant', label: 'Compliant' },
-                { value: 'pending', label: 'Pending' },
-                { value: 'rejected', label: 'Rejected' },
-                { value: 'not-submitted', label: 'Not Submitted' },
-              ]}
-            />
-            <Select
-              label=""
-              name="submissionsRequirement"
-              value={submissionsRequirementFilter}
-              onChange={(e) => setSubmissionsRequirementFilter(e.target.value)}
-              options={[
-                { value: 'all', label: 'All Requirements' },
-                ...requirements.map((requirement) => ({
-                  value: requirement._id,
-                  label: requirement.title,
-                })),
-              ]}
-            />
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+              <input
+                type="text"
+                placeholder="Search employee or requirement..."
+                value={submissionsSearch}
+                onChange={(e) => setSubmissionsSearch(e.target.value)}
+                className="w-64 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Status</span>
+              <Select
+                label=""
+                name="submissionsStatus"
+                value={submissionsStatusFilter}
+                onChange={(e) => setSubmissionsStatusFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Statuses' },
+                  { value: 'compliant', label: 'Compliant' },
+                  { value: 'pending', label: 'Pending' },
+                  { value: 'rejected', label: 'Rejected' },
+                  { value: 'not-submitted', label: 'Not Submitted' },
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Requirement</span>
+              <Select
+                label=""
+                name="submissionsRequirement"
+                value={submissionsRequirementFilter}
+                onChange={(e) => setSubmissionsRequirementFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Requirements' },
+                  ...requirements.map((requirement) => ({
+                    value: requirement._id,
+                    label: requirement.title,
+                  })),
+                ]}
+              />
+            </div>
           </FiltersBar>
 
           {isLoadingAssignments || isLoadingSubmissions ? (
@@ -1276,6 +1300,7 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
                   onChange={(event) => setAssignEmployeeSearch(event.target.value)}
                   placeholder="Search by name or email"
                   helperText={`${filteredAssignEmployees.length} employee${filteredAssignEmployees.length === 1 ? '' : 's'} shown`}
+                  className="w-full max-w-[480px]"
                 />
               </div>
 

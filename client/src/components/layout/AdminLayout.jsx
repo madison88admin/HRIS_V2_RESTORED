@@ -7,6 +7,7 @@ import NotificationBell from '../ui/NotificationBell';
 import {
   LayoutDashboard,
   Briefcase,
+  Users2,
   Users,
   Mail,
   MessageSquare,
@@ -29,6 +30,16 @@ import {
   UserCheck,
   ChevronDown,
   ChevronRight,
+  Download,
+  Stethoscope,
+  Scale,
+  KeyRound,
+  GraduationCap,
+  FolderOpen,
+  PieChart,
+  Lock,
+  ShieldCheck,
+  UserPlus,
 } from 'lucide-react';
 
 const ROUTE_TITLE_MAP = {
@@ -108,17 +119,17 @@ export default function AdminLayout() {
   const atsItems = [
     { path: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { path: '/admin/jobs', label: 'Jobs', icon: Briefcase },
-    { path: '/admin/applicants', label: 'Applicants', icon: Users },
-    { path: '/admin/bulk-import', label: 'Bulk Import', icon: FileText },
+{ path: '/admin/applicants', label: 'Applicants', icon: UserPlus },
+{ path: '/admin/bulk-import', label: 'Bulk Import', icon: Download },
     { path: '/admin/ats', label: 'ATS Pipeline', icon: GitBranch },
     { path: '/admin/interviews', label: 'Interviews', icon: Calendar },
-    { path: '/admin/pre-employment', label: 'Pre-Employment', icon: FileCheck },
+{ path: '/admin/pre-employment', label: 'Pre-Employment', icon: Stethoscope },
   ];
 
   const learningItems = [
-    { path: '/admin/employees', label: 'Employees', icon: Users },
+    { path: '/admin/employees', label: 'Employees', icon: Users2 },
     { path: '/admin/training', label: 'Training', icon: BookOpen },
-    { path: '/admin/regularization', label: 'Regularization', icon: UserCheck },
+{ path: '/admin/regularization', label: 'Regularization', icon: GraduationCap },
   ];
 
   const onboardingParentItem = { path: '/admin/onboarding', label: 'Onboarding', icon: ClipboardCheck };
@@ -138,14 +149,14 @@ export default function AdminLayout() {
     { path: '/admin/requests', label: 'Requests', icon: MessageSquare },
     { path: '/admin/inquiries', label: 'Inquiries', icon: Mail },
     { path: '/admin/offboarding', label: 'Offboarding', icon: LogOut },
-    { path: '/admin/reports', label: 'Reports', icon: BarChart3 },
-    { path: '/admin/compliance', label: 'Compliance', icon: ClipboardList },
-    { path: '/admin/resources', label: 'Resources', icon: FileText },
-    { path: '/admin/privacy-policy', label: 'Privacy Policy', icon: Shield },
+{ path: '/admin/reports', label: 'Reports', icon: PieChart },
+{ path: '/admin/compliance', label: 'Compliance', icon: Scale },
+    { path: '/admin/resources', label: 'Resources', icon: FolderOpen },
+{ path: '/admin/privacy-policy', label: 'Privacy Policy', icon: KeyRound },
   ];
 
   const systemManagementItems = [
-    { path: '/admin/admins', label: 'Admin List', icon: Shield },
+    { path: '/admin/admins', label: 'Admin List', icon: ShieldCheck },
     { path: '/admin/logs', label: 'Activity Logs', icon: Activity },
     { path: '/admin/settings', label: 'Settings', icon: Settings },
   ];
@@ -300,7 +311,7 @@ export default function AdminLayout() {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 py-2 overflow-x-hidden">
+        <nav className="flex-1 py-1.5 overflow-y-auto scrollbar-hide">
           {/* ATS Section */}
           <div className="mb-1">
             {!isCollapsed && (

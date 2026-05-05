@@ -14,6 +14,18 @@ import {
   Toast,
   FiltersBar,
 } from '../../components/ui';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
+
 import {
   MoreVertical,
   FileText,
@@ -379,22 +391,26 @@ export default function AdminResources() {
         <StatCard
           title="Total Resources"
           value={stats.total}
-          valueClassName="text-slate-900"
+          subtitle="All files"
+          valueClassName={getStatValueColor('Total Resources')}
         />
         <StatCard
           title="Active"
           value={stats.active}
-          valueClassName="text-green-600"
+          subtitle="Currently available"
+          valueClassName={getStatValueColor('Active')}
         />
         <StatCard
           title="Expired"
           value={stats.expired}
-          valueClassName="text-red-600"
+          subtitle="Outdated files"
+          valueClassName={getStatValueColor('Expired')}
         />
         <StatCard
           title="Archived"
           value={stats.archived}
-          valueClassName="text-slate-500"
+          subtitle="Stored away"
+          valueClassName={getStatValueColor('Archived')}
         />
       </div>
 
@@ -406,42 +422,59 @@ export default function AdminResources() {
           setCategoryFilter('');
         }}
       >
-        <Input
-          placeholder="Search by title..."
-          value={searchTerm}
-          onChange={(e) => handleSearch(e.target.value)}
-          disabled={loading}
-          className="min-w-[200px]"
-        />
-        <Select
-          label=""
-          name="statusFilter"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          disabled={loading}
-          placeholder="All Statuses"
-          options={[
-            { value: 'active', label: 'Active' },
-            { value: 'expired', label: 'Expired' },
-            { value: 'archived', label: 'Archived' },
-          ]}
-        />
-        <Select
-          label=""
-          name="categoryFilter"
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          disabled={loading}
-          placeholder="All Categories"
-          options={[
-            { value: 'Policy', label: 'Policy' },
-            { value: 'Form', label: 'Form' },
-            { value: 'Handbook', label: 'Handbook' },
-            { value: 'Memo', label: 'Memo' },
-            { value: 'Announcement', label: 'Announcement' },
-            { value: 'Other', label: 'Other' },
-          ]}
-        />
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search by title..."
+              value={searchTerm}
+              onChange={(e) => handleSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
+          <Select
+            label=""
+            name="statusFilter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            disabled={loading}
+            placeholder="All Statuses"
+            options={[
+              { value: 'active', label: 'Active' },
+              { value: 'expired', label: 'Expired' },
+              { value: 'archived', label: 'Archived' },
+            ]}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Category</span>
+          <Select
+            label=""
+            name="categoryFilter"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            disabled={loading}
+            placeholder="All Categories"
+            options={[
+              { value: 'Policy', label: 'Policy' },
+              { value: 'Form', label: 'Form' },
+              { value: 'Handbook', label: 'Handbook' },
+              { value: 'Memo', label: 'Memo' },
+              { value: 'Announcement', label: 'Announcement' },
+              { value: 'Other', label: 'Other' },
+            ]}
+          />
+        </div>
       </FiltersBar>
 
       {/* Table */}

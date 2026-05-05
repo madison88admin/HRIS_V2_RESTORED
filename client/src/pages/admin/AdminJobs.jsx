@@ -9,6 +9,18 @@ import Toast from '../../components/ui/Toast';
 import PageHeader from '../../components/ui/PageHeader';
 import FiltersBar from '../../components/ui/FiltersBar';
 import PaginationBar from '../../components/ui/PaginationBar';
+import StatCard from '../../components/ui/StatCard';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 export default function Jobs() {
   const getMinClosingDate = () => {
@@ -28,14 +40,15 @@ export default function Jobs() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
   const [overviewMetrics, setOverviewMetrics] = useState({
-    avgTimeToHire: null,
-    hiredThisMonth: 0,
+    h1: { period: 'Jan–Jun', year: new Date().getFullYear(), hired: 0, avgTimeToHire: null },
+    h2: { period: 'July–Dec', year: new Date().getFullYear(), hired: 0, avgTimeToHire: null },
     openPositions: 0,
   });
 
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingJob, setEditingJob] = useState(null);
+  const [isDeadlinesModalOpen, setIsDeadlinesModalOpen] = useState(false);
 
   // Form state
   const [form, setForm] = useState({
@@ -89,14 +102,24 @@ export default function Jobs() {
       const response = await api.get('/jobs/overview');
       const data = response.data?.data || response.data || {};
       setOverviewMetrics({
-        avgTimeToHire: Number.isFinite(data?.avgTimeToHire) ? data.avgTimeToHire : null,
-        hiredThisMonth: Number.isFinite(data?.hiredThisMonth) ? data.hiredThisMonth : 0,
+        h1: {
+          period: data?.h1?.period || 'Jan–Jun',
+          year: data?.h1?.year || new Date().getFullYear(),
+          hired: Number.isFinite(data?.h1?.hired) ? data.h1.hired : 0,
+          avgTimeToHire: Number.isFinite(data?.h1?.avgTimeToHire) ? data.h1.avgTimeToHire : null,
+        },
+        h2: {
+          period: data?.h2?.period || 'July–Dec',
+          year: data?.h2?.year || new Date().getFullYear(),
+          hired: Number.isFinite(data?.h2?.hired) ? data.h2.hired : 0,
+          avgTimeToHire: Number.isFinite(data?.h2?.avgTimeToHire) ? data.h2.avgTimeToHire : null,
+        },
         openPositions: Number.isFinite(data?.openPositions) ? data.openPositions : 0,
       });
     } catch (err) {
       setOverviewMetrics({
-        avgTimeToHire: null,
-        hiredThisMonth: 0,
+        h1: { period: 'Jan–Jun', year: new Date().getFullYear(), hired: 0, avgTimeToHire: null },
+        h2: { period: 'July–Dec', year: new Date().getFullYear(), hired: 0, avgTimeToHire: null },
         openPositions: 0,
       });
     }
@@ -304,11 +327,71 @@ export default function Jobs() {
       return daysUntil >= 0 && daysUntil <= 14;
     })
     .sort((a, b) => new Date(a.closingDate) - new Date(b.closingDate))
-    .slice(0, 5);
+    ;
+
+  const visibleUpcomingDeadlines = upcomingDeadlines.slice(0, 3);
+  const shouldCompactHiringPerformanceCards = upcomingDeadlines.length >= 3;
+
+  const visibleGroupedDeadlines = (() => {
+    const now = new Date();
+    const overdue = [];
+    const thisWeek = [];
+    const thisMonth = [];
+
+    visibleUpcomingDeadlines.forEach((job) => {
+      const closingDate = new Date(job.closingDate);
+      const daysUntil = Math.ceil((closingDate - now) / (24 * 60 * 60 * 1000));
+
+      if (daysUntil < 0) {
+        overdue.push(job);
+      } else if (daysUntil <= 7) {
+        thisWeek.push(job);
+      } else {
+        thisMonth.push(job);
+      }
+    });
+
+    return { overdue, thisWeek, thisMonth };
+  })();
+
+  // HELPER: Group deadlines by category
+  const groupedDeadlines = (() => {
+    const now = new Date();
+    const overdue = [];
+    const thisWeek = [];
+    const thisMonth = [];
+
+    upcomingDeadlines.forEach((job) => {
+      const closingDate = new Date(job.closingDate);
+      const daysUntil = Math.ceil((closingDate - now) / (24 * 60 * 60 * 1000));
+
+      if (daysUntil < 0) {
+        overdue.push(job);
+      } else if (daysUntil <= 7) {
+        thisWeek.push(job);
+      } else {
+        thisMonth.push(job);
+      }
+    });
+
+    return { overdue, thisWeek, thisMonth };
+  })();
+
+  const formatDeadlineDate = (dateValue) => new Date(dateValue).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+
+  const getDeadlineUrgencyColor = (daysUntil) => {
+    if (daysUntil <= 3) return 'bg-red-500';
+    if (daysUntil <= 7) return 'bg-amber-500';
+    return 'bg-lime-500';
+  };
 
   const hiringInsightText = (() => {
-    const hiredThisMonth = Number(overviewMetrics?.hiredThisMonth || 0);
-    const openPositions = Number(overviewMetrics?.openPositions || 0);
+    const hired = Number(overviewMetrics?.h1?.hired || 0);
+    const openPos = Number(overviewMetrics?.openPositions || 0);
 
     const hiresByDepartment = jobs.reduce((acc, job) => {
       const department = String(job?.department || '').trim();
@@ -326,21 +409,21 @@ export default function Jobs() {
       : '';
     const topCount = topDepartment ? Number(hiresByDepartment[topDepartment] || 0) : 0;
 
-    if (hiredThisMonth === 0) {
-      return `No positions filled this month. ${openPositions} open role(s) are actively hiring.`;
+    if (hired === 0) {
+      return `No placements recorded in this period. Hiring activity is expected to resume.`;
     }
 
-    if (hiredThisMonth === 1) {
+    if (hired === 1) {
       return topDepartment
-        ? `1 position filled this month in the ${topDepartment} department.`
-        : '1 position filled this month.';
+        ? `1 successful placement recorded. ${topDepartment} department contributed.`
+        : '1 successful placement recorded.';
     }
 
-    if (hiredThisMonth > 1 && departments.length === 1 && topDepartment) {
-      return `${hiredThisMonth} positions filled this month, all from the ${topDepartment} department.`;
+    if (hired > 1 && departments.length === 1 && topDepartment) {
+      return `${hired} successful placements recorded organization-wide. ${topDepartment} department contributed the highest volume with ${topCount} hire${topCount === 1 ? '' : 's'}.`;
     }
 
-    return `${hiredThisMonth} positions filled this month. ${topDepartment} department leads with ${topCount} placement(s).`;
+    return `${hired} successful placements recorded organization-wide. ${topDepartment} department contributed the highest volume with ${topCount} hire${topCount === 1 ? '' : 's'}.`;
   })();
 
   // TABLE COLUMNS
@@ -415,7 +498,7 @@ export default function Jobs() {
             variant={job.status === 'active' ? 'danger-outline' : 'action-amber'}
             onClick={() => handleStatusToggle(job)}
           >
-            {job.status === 'active' ? 'Close' : 'Reopen'}
+            {job.status === 'active' ? 'Close Requisition' : 'Reopen Requisition'}
           </Button>
         </div>
       ),
@@ -437,126 +520,403 @@ export default function Jobs() {
 
       {/* STATS ROW */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {stats.map((stat, idx) => (
-          <div
-            key={idx}
-            className="bg-white border border-gray-200 rounded-lg p-4"
-          >
-            <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
-              {stat.label}
-            </div>
-            <div className="text-3xl font-bold text-brand-primary leading-none">{stat.value}</div>
-            <div className="mt-1 text-xs text-gray-500">
-              {stat.label === 'Total Jobs' && 'across all departments'}
-              {stat.label === 'Active' && 'currently hiring'}
-              {stat.label === 'Closed' && 'positions filled'}
-              {stat.label === 'Draft' && 'pending approval'}
-            </div>
-          </div>
-        ))}
+        {stats.map((stat, idx) => {
+          const getSubtext = () => {
+            switch (stat.label) {
+              case 'Total Jobs':
+                return 'across all departments';
+              case 'Active':
+                return 'Open Requisitions';
+              case 'Closed':
+                return 'Filled Requisitions';
+              case 'Draft':
+                return 'Awaiting Approval';
+              default:
+                return '';
+            }
+          };
+          return (
+            <StatCard
+              key={idx}
+              title={stat.label}
+              value={stat.value}
+              subtitle={getSubtext()}
+              valueClassName={getStatValueColor(stat.label)}
+            />
+          );
+        })}
       </div>
 
       {/* FILTER TABS */}
       <FiltersBar
-        className="flex-nowrap overflow-x-auto"
         onReset={() => {
           setTab('all');
           setSearch('');
         }}
       >
-        <div className="min-w-[240px]">
-          <Input
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search job title, department, location"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
+          <Select
             label=""
-            name="jobSearch"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search job title, department, location"
+            name="statusFilter"
+            value={tab}
+            onChange={(e) => setTab(e.target.value)}
+            options={[
+              { value: 'all', label: 'All Jobs' },
+              { value: 'active', label: 'Active' },
+              { value: 'draft', label: 'Draft' },
+              { value: 'closed', label: 'Closed' },
+            ]}
           />
         </div>
-        <Select
-          label=""
-          name="statusFilter"
-          value={tab}
-          onChange={(e) => setTab(e.target.value)}
-          options={[
-            { value: 'all', label: 'All Jobs' },
-            { value: 'active', label: 'Active' },
-            { value: 'draft', label: 'Draft' },
-            { value: 'closed', label: 'Closed' },
-          ]}
-        />
       </FiltersBar>
 
       {/* JOBS TABLE */}
-      <Table
-        data={displayedJobs}
-        columns={columns}
-        isLoading={isLoading}
-        emptyMessage="No job postings found."
-      />
+      <div id="jobs-table">
+        <Table
+          data={displayedJobs}
+          columns={columns}
+          isLoading={isLoading}
+          emptyMessage="No job postings found."
+        />
+      </div>
 
       {pagination ? (
         <PaginationBar pagination={pagination} onPageChange={setPage} compact />
       ) : null}
 
-      {/* METRICS SECTION */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-        {/* Hiring Velocity Card */}
-        <div className="lg:col-span-2 h-full">
-          <div className="relative h-full overflow-hidden bg-gradient-to-br from-brand-primary to-brand-accent rounded-lg p-6 text-white shadow-lg">
+      {/* METRICS SECTION - Three Columns: H1, H2, Upcoming Deadlines */}
+        <div className="flex flex-row gap-4" style={{ alignItems: 'stretch' }}>
+        {/* H1: Jan-Jun Card */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <div className="relative bg-gradient-to-br from-brand-primary to-brand-accent rounded-lg p-6 text-white shadow-lg flex flex-col justify-between" style={{ flex: 1 }}>
+          <div className="absolute top-5 right-5 bg-white/10 rounded-lg p-2">
             <svg
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              className="absolute top-2 right-2 w-20 h-20 opacity-10 text-white pointer-events-none"
+              className="w-6 h-6 text-white"
               aria-hidden="true"
             >
               <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
               <polyline points="16 7 22 7 22 13" />
             </svg>
-            <h3 className="text-2xl font-bold">Hiring Velocity Insight</h3>
-            <p className="text-[11px] text-white/60 mt-1 max-w-md">
-              Track your team's recruitment speed and hiring progress this month.
-            </p>
-            <p className="text-xs text-white/75 mt-1 max-w-md mb-3 ml-2">
+          </div>
+          <div>
+            <div className="mb-3">
+              <h3 className={`${shouldCompactHiringPerformanceCards ? 'text-[16px]' : 'text-sm'} font-bold`}>Hiring Performance</h3>
+              <div className={`${shouldCompactHiringPerformanceCards ? 'text-[12px]' : 'text-sm'} text-white/60 mt-0.5`}>{overviewMetrics.h2.period} {overviewMetrics.h2.year}</div>
+            </div>
+            <p className={`${shouldCompactHiringPerformanceCards ? 'text-[12px]' : 'text-sm'} text-white/80 mb-3 leading-relaxed`}>
               {hiringInsightText}
             </p>
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <div className="text-[10px] uppercase tracking-widest text-white/70">AVG. TIME TO HIRE</div>
-                <div className="text-3xl font-bold italic">
+          </div>
+          <div className="border-t border-white/20 pt-3">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col">
+                <div className={`${shouldCompactHiringPerformanceCards ? 'text-[10px]' : 'text-[9px]'} uppercase tracking-widest text-white/70 mb-1`}>Time to Fill</div>
+                <div className={`${shouldCompactHiringPerformanceCards ? 'text-[18px]' : 'text-xl'} font-bold`}>
                   {(() => {
-                    const avg = overviewMetrics.avgTimeToHire;
-                    const hires = overviewMetrics.hiredThisMonth || 0;
-                    if ((avg === null || avg === 0) && hires === 0) return 'N/A';
-                    if ((avg === null || avg === 0) && hires > 0) return '1 day';
-                    return `${avg} days`;
+                    const avg = overviewMetrics.h1.avgTimeToHire;
+                    const hired = overviewMetrics.h1.hired || 0;
+                    if (hired === 0) return '—';
+                    if (avg === 0) return '<1 day';
+                    return `${avg} day${avg === 1 ? '' : 's'}`;
                   })()}
                 </div>
               </div>
-              <div>
-                <div className="text-[10px] uppercase tracking-widest text-white/70">HIRED THIS MONTH</div>
-                <div className="text-3xl font-bold italic">{overviewMetrics.hiredThisMonth}</div>
-              </div>
-              <div>
-                <div className="text-[10px] uppercase tracking-widest text-white/70">OPEN POSITIONS</div>
-                <div className="text-3xl font-bold italic">{overviewMetrics.openPositions}</div>
+              <div className="flex flex-col">
+                <div className={`${shouldCompactHiringPerformanceCards ? 'text-[10px]' : 'text-[9px]'} uppercase tracking-widest text-white/70 mb-1`}>Total Hires</div>
+                <div className={`${shouldCompactHiringPerformanceCards ? 'text-[18px]' : 'text-xl'} font-bold`}>{overviewMetrics.h1.hired}</div>
               </div>
             </div>
+          </div>
+          </div>
+        </div>
+
+        {/* H2: July-Dec Card */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <div className="relative bg-gradient-to-br from-slate-800 to-slate-600 rounded-lg p-6 text-white shadow-lg flex flex-col justify-between" style={{ flex: 1 }}>
+          <div className="absolute top-5 right-5 bg-white/10 rounded-lg p-2">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              className="w-6 h-6 text-white"
+              aria-hidden="true"
+            >
+              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+              <polyline points="16 7 22 7 22 13" />
+            </svg>
+          </div>
+          <div>
+            <div className="mb-3">
+              <h3 className={`${shouldCompactHiringPerformanceCards ? 'text-[16px]' : 'text-sm'} font-bold`}>Hiring Performance</h3>
+              <div className={`${shouldCompactHiringPerformanceCards ? 'text-[12px]' : 'text-sm'} text-white/60 mt-0.5`}>{overviewMetrics.h2.period} {overviewMetrics.h2.year}</div>
+            </div>
+            <p className={`${shouldCompactHiringPerformanceCards ? 'text-[12px]' : 'text-sm'} text-white/80 mb-3 leading-relaxed`}>
+              No placements recorded for this period. Hiring activity is expected to resume in H2.
+            </p>
+          </div>
+          <div className="border-t border-white/20 pt-3">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col">
+                <div className={`${shouldCompactHiringPerformanceCards ? 'text-[10px]' : 'text-[9px]'} uppercase tracking-widest text-white/70 mb-1`}>Time to Fill</div>
+                <div className={`${shouldCompactHiringPerformanceCards ? 'text-[18px]' : 'text-xl'} font-bold text-white/60`}>
+                  No data
+                </div>
+              </div>
+              <div className="flex flex-col">
+                <div className={`${shouldCompactHiringPerformanceCards ? 'text-[10px]' : 'text-[9px]'} uppercase tracking-widest text-white/70 mb-1`}>Total Hires</div>
+                <div className={`${shouldCompactHiringPerformanceCards ? 'text-[18px]' : 'text-xl'} font-bold`}>{overviewMetrics.h2.hired}</div>
+              </div>
+            </div>
+          </div>
           </div>
         </div>
 
         {/* Upcoming Deadlines Card */}
-        <div className="h-full">
-          <div className="h-full bg-sky-50 border border-sky-100 rounded-xl p-6 shadow-sm flex flex-col">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-slate-800">Upcoming Deadlines</h3>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <div className="bg-sky-50 border border-sky-100 rounded-lg p-5 shadow-sm flex flex-col h-full min-h-0" style={{ flex: 1 }}>
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-sm font-bold text-slate-800">Upcoming Deadlines</h3>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              className="w-4 h-4 text-slate-500"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="18" height="17" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </div>
+
+          <div className="flex-grow min-h-0 flex flex-col justify-between">
+            {upcomingDeadlines.length > 0 ? (
+              <div className="space-y-1">
+                {visibleGroupedDeadlines.overdue.length > 0 && (
+                  <div>
+                    <h4 className="text-[11px] uppercase tracking-widest font-semibold text-slate-500 mb-2">Overdue</h4>
+                    <div className="space-y-2">
+                      {visibleGroupedDeadlines.overdue.map((job) => {
+                        const closingDate = new Date(job.closingDate);
+                        const daysUntil = Math.ceil((closingDate - new Date()) / (24 * 60 * 60 * 1000));
+                        const dateStr = formatDeadlineDate(closingDate);
+
+                        return (
+                          <div key={job._id} className="flex items-start gap-3">
+                            <span className="w-1 h-8 rounded-full bg-red-500 flex-shrink-0 mt-0.5"></span>
+                            <div className="min-w-0 flex-grow leading-tight">
+                              <p className="text-[11px] font-medium text-slate-800 truncate">{job.title}</p>
+                              <p className="text-[10px] text-slate-500 mt-0.5">
+                                Closing {dateStr} · {Math.abs(daysUntil)} day{Math.abs(daysUntil) !== 1 ? 's' : ''} overdue
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {visibleGroupedDeadlines.thisWeek.length > 0 && (
+                  <div>
+                    <h4 className="text-[10px] uppercase tracking-widest font-semibold text-slate-500 mb-2">This Week</h4>
+                    <div className="space-y-1">
+                      {visibleGroupedDeadlines.thisWeek.map((job) => {
+                        const closingDate = new Date(job.closingDate);
+                        const daysUntil = Math.ceil((closingDate - new Date()) / (24 * 60 * 60 * 1000));
+                        const dateStr = formatDeadlineDate(closingDate);
+                        const urgencyColor = getDeadlineUrgencyColor(daysUntil);
+
+                        return (
+                          <div key={job._id} className="flex items-start gap-3">
+                            <span className={`w-1 h-10 rounded-full ${urgencyColor} flex-shrink-0 mt-0.5`}></span>
+                            <div className="min-w-0 flex-grow leading-tight">
+                              <p className="text-sm font-medium text-slate-800 truncate">{job.title}</p>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                Closing {dateStr} · {daysUntil} day{daysUntil !== 1 ? 's' : ''} remaining
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {visibleGroupedDeadlines.thisMonth.length > 0 && (
+                  <div>
+                    <h4 className="text-[10px] uppercase tracking-widest font-semibold text-slate-500 mb-2">This Month</h4>
+                    <div className="space-y-1">
+                      {visibleGroupedDeadlines.thisMonth.map((job) => {
+                        const closingDate = new Date(job.closingDate);
+                        const daysUntil = Math.ceil((closingDate - new Date()) / (24 * 60 * 60 * 1000));
+                        const dateStr = formatDeadlineDate(closingDate);
+                        const urgencyColor = getDeadlineUrgencyColor(daysUntil);
+
+                        return (
+                          <div key={job._id} className="flex items-start gap-3">
+                            <span className={`w-1 h-8 rounded-full ${urgencyColor} flex-shrink-0 mt-0.5`}></span>
+                            <div className="min-w-0 flex-grow leading-tight">
+                              <p className="text-[11px] font-medium text-slate-800 truncate">{job.title}</p>
+                              <p className="text-[10px] text-slate-500 mt-0.5">
+                                Closing {dateStr} · {daysUntil} day{daysUntil !== 1 ? 's' : ''} remaining
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-6 flex-grow">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  className="w-8 h-8 text-slate-300 mb-2"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="4" width="18" height="17" rx="2" ry="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <p className="text-xs text-slate-500 text-center">No closing dates within the next 30 days.</p>
+              </div>
+            )}
+
+            {upcomingDeadlines.length > 3 && (
+              <div className="border-t pt-2 border-sky-100 flex justify-end">
+                <button
+                  onClick={() => setIsDeadlinesModalOpen(true)}
+                  className="text-xs font-medium text-slate-500 hover:text-slate-700"
+                >
+                  View all deadlines →
+                </button>
+              </div>
+            )}
+          </div>
+          </div>
+        </div>
+      </div>
+
+      <Modal
+        isOpen={isDeadlinesModalOpen}
+        onClose={() => setIsDeadlinesModalOpen(false)}
+        title="All Upcoming Deadlines"
+        size="2xl"
+        footer={(
+          <Button variant="secondary" onClick={() => setIsDeadlinesModalOpen(false)}>
+            Close
+          </Button>
+        )}
+      >
+        <div className="space-y-5">
+          {upcomingDeadlines.length > 0 ? (
+            <>
+              {groupedDeadlines.overdue.length > 0 && (
+                <div>
+                  <h4 className="text-xs uppercase tracking-widest font-semibold text-slate-400 mb-2">Overdue</h4>
+                  <div className="space-y-3">
+                    {groupedDeadlines.overdue.map((job) => {
+                      const closingDate = new Date(job.closingDate);
+                      const daysUntil = Math.ceil((closingDate - new Date()) / (24 * 60 * 60 * 1000));
+                      const dateStr = formatDeadlineDate(closingDate);
+                      return (
+                        <div key={job._id} className="flex items-start gap-3">
+                          <span className="w-1 h-8 rounded-full bg-red-500 flex-shrink-0 mt-0.5"></span>
+                          <div className="min-w-0 leading-tight">
+                            <p className="text-sm font-semibold text-slate-800 truncate">{job.title}</p>
+                            <p className="text-xs text-slate-500 mt-0.5">Closing {dateStr} · {Math.abs(daysUntil)} day{Math.abs(daysUntil) !== 1 ? 's' : ''} overdue</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {groupedDeadlines.thisWeek.length > 0 && (
+                <div>
+                  <h4 className="text-xs uppercase tracking-widest font-semibold text-slate-400 mb-2">This Week</h4>
+                  <div className="space-y-3">
+                    {groupedDeadlines.thisWeek.map((job) => {
+                      const closingDate = new Date(job.closingDate);
+                      const daysUntil = Math.ceil((closingDate - new Date()) / (24 * 60 * 60 * 1000));
+                      const dateStr = formatDeadlineDate(closingDate);
+                      const urgencyColor = getDeadlineUrgencyColor(daysUntil);
+                      return (
+                        <div key={job._id} className="flex items-start gap-3">
+                          <span className={`w-1 h-8 rounded-full ${urgencyColor} flex-shrink-0 mt-0.5`}></span>
+                          <div className="min-w-0 leading-tight">
+                            <p className="text-sm font-semibold text-slate-800 truncate">{job.title}</p>
+                            <p className="text-xs text-slate-500 mt-0.5">Closing {dateStr} · {daysUntil} day{daysUntil !== 1 ? 's' : ''} remaining</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {groupedDeadlines.thisMonth.length > 0 && (
+                <div>
+                  <h4 className="text-xs uppercase tracking-widest font-semibold text-slate-400 mb-2">This Month</h4>
+                  <div className="space-y-3">
+                    {groupedDeadlines.thisMonth.map((job) => {
+                      const closingDate = new Date(job.closingDate);
+                      const daysUntil = Math.ceil((closingDate - new Date()) / (24 * 60 * 60 * 1000));
+                      const dateStr = formatDeadlineDate(closingDate);
+                      const urgencyColor = getDeadlineUrgencyColor(daysUntil);
+                      return (
+                        <div key={job._id} className="flex items-start gap-3">
+                          <span className={`w-1 h-8 rounded-full ${urgencyColor} flex-shrink-0 mt-0.5`}></span>
+                          <div className="min-w-0 leading-tight">
+                            <p className="text-sm font-semibold text-slate-800 truncate">{job.title}</p>
+                            <p className="text-xs text-slate-500 mt-0.5">Closing {dateStr} · {daysUntil} day{daysUntil !== 1 ? 's' : ''} remaining</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-8 text-center">
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="1.8"
-                className="w-4 h-4 text-slate-500"
+                strokeWidth="1.5"
+                className="w-8 h-8 text-slate-300 mb-2"
                 aria-hidden="true"
               >
                 <rect x="3" y="4" width="18" height="17" rx="2" ry="2" />
@@ -564,32 +924,11 @@ export default function Jobs() {
                 <line x1="8" y1="2" x2="8" y2="6" />
                 <line x1="3" y1="10" x2="21" y2="10" />
               </svg>
+              <p className="text-sm text-slate-500">No closing dates within the next 30 days.</p>
             </div>
-
-            <div className="space-y-4 min-h-[110px] flex-1">
-              {upcomingDeadlines.length > 0 ? (
-                upcomingDeadlines.map((job) => {
-                  const daysUntil = Math.ceil(
-                    (new Date(job.closingDate) - new Date()) / (24 * 60 * 60 * 1000)
-                  );
-                  const urgencyColor = daysUntil <= 3 ? 'bg-red-500' : daysUntil <= 7 ? 'bg-amber-500' : 'bg-lime-500';
-                  return (
-                    <div key={job._id} className="flex items-start gap-4">
-                      <span className={`w-1 h-10 rounded-full ${urgencyColor} flex-shrink-0 mt-0.5`}></span>
-                      <div className="min-w-0 leading-tight">
-                        <p className="text-sm font-bold text-slate-800 truncate">{job.title}</p>
-                        <p className="text-xs text-slate-500 mt-1">Closes in {daysUntil} day{daysUntil !== 1 ? 's' : ''}</p>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="text-xs text-slate-500 text-center pt-8">No upcoming deadlines</p>
-              )}
-            </div>
-          </div>
+          )}
         </div>
-      </div>
+      </Modal>
 
       {/* TOAST */}
       {toast ? (

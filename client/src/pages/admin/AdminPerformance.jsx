@@ -4,8 +4,20 @@ import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
 import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
+import StatCard from '../../components/ui/StatCard';
 import { Download, Bell } from 'lucide-react';
-import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS, SCORING_FACTOR_KEYS } from '../../constants/peCriteria';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
+import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
 
 const formatEvaluationTypeLabel = (value) => {
   if (!value) return '—';
@@ -100,7 +112,7 @@ const formatDiscussionDate = (value) => {
 
 const computeManagerTotal = (row) => {
   try {
-    const keys = ['kpi1','teamKpi','mvvEmbrace','adherenceCRR','humanRelations','quality']
+    const keys = ['kpi1','kpi2','teamKpi','mvvEmbrace','adherenceCRR','humanRelations','attendance','quality']
     return keys.reduce((s,k) => s + (Number(row?.scores?.[k]?.hr ?? row?.scores?.[k]?.supervisor ?? 0) || 0), 0)
   } catch (e) {
     return row?.totalScore ?? null
@@ -177,12 +189,11 @@ export default function AdminPerformance() {
   const [scoreForm, setScoreForm] = useState({
     kpi1: '',
     kpi2: '',
-    kpi3: '',
-    kpi4: '',
     teamKpi: '',
     mvvEmbrace: '',
     adherenceCRR: '',
     humanRelations: '',
+    attendance: '',
     quality: '',
   });
 
@@ -195,12 +206,11 @@ export default function AdminPerformance() {
   const [supervisorComments, setSupervisorComments] = useState({
     kpi1: '',
     kpi2: '',
-    kpi3: '',
-    kpi4: '',
     teamKpi: '',
     mvvEmbrace: '',
     adherenceCRR: '',
     humanRelations: '',
+    attendance: '',
     quality: '',
   });
 
@@ -208,6 +218,7 @@ export default function AdminPerformance() {
 
   const [updatingDisposition, setUpdatingDisposition] = useState(false);
   const [activeTab, setActiveTab] = useState('evaluations');
+  const [peSearch, setPeSearch] = useState('');
   const [allEmployees, setAllEmployees] = useState([]);
   const [allEmployeesLoading, setAllEmployeesLoading] = useState(false);
   const [allEmployeesSearch, setAllEmployeesSearch] = useState('');
@@ -224,15 +235,14 @@ export default function AdminPerformance() {
   });
 
   const factors = [
-    { key: 'kpi1', label: 'Individual KPI 1', max: 40 },
-    { key: 'kpi2', label: 'Individual KPI 2', max: 10 },
-    { key: 'kpi3', label: 'Individual KPI 3', max: 10 },
-    { key: 'kpi4', label: 'Individual KPI 4', max: 10 },
+    { key: 'kpi1', label: 'KPI 1', max: 20 },
+    { key: 'kpi2', label: 'KPI 2', max: 20 },
     { key: 'teamKpi', label: 'Team KPI', max: 10 },
-    { key: 'mvvEmbrace', label: 'Embrace of MVV', max: 10 },
-    { key: 'adherenceCRR', label: 'Adherence to Employee Handbook / CR&R', max: 10 },
-    { key: 'humanRelations', label: 'Human Relations & General Conduct', max: 10 },
-    { key: 'quality', label: 'Quality', max: 20 },
+    { key: 'mvvEmbrace', label: 'Core Values (MVP)', max: 10 },
+    { key: 'adherenceCRR', label: 'Compliance (CR&R)', max: 10 },
+    { key: 'humanRelations', label: 'Human Relations', max: 10 },
+    { key: 'attendance', label: 'Attendance & Punctuality', max: 10 },
+    { key: 'quality', label: 'Quality', max: 10 },
   ];
 
   const getEmploymentStartDateValue = (employee) => (
@@ -266,6 +276,17 @@ export default function AdminPerformance() {
     const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
     return local.toISOString().slice(0, 10);
   };
+
+  const filteredPes = React.useMemo(() => {
+    if (!peSearch) return pes;
+    const q = String(peSearch).toLowerCase().trim();
+    return pes.filter((p) => {
+      const emp = p.employeeId?.personalInfo?.fullName || p.employeeId?.name || p.employeeId?.email || '';
+      const evaluator = p.evaluatorId?.personalInfo?.fullName || p.evaluatorId?.name || p.evaluatorId?.email || '';
+      const type = formatEvaluationTypeLabel(p.evaluationType || '');
+      return [emp, evaluator, type].some((s) => String(s || '').toLowerCase().includes(q));
+    });
+  }, [pes, peSearch]);
 
   // Get allowed evaluation types based on employee classification
   const getAllowedEvaluationTypes = (employee) => {
@@ -589,9 +610,13 @@ export default function AdminPerformance() {
     successMessage = 'Supervisor rating submitted successfully',
   } = {}) => {
     try {
-      // Only require comments for factors that the current user can rate
+// Only require comments for factors that the current user can rate
       const missingSupervisorCommentKey = visibleSupervisorFactors.find((key) => {
-        if (!canEditFactor(key)) return false;
+        const factor = PE_CRITERIA[key];
+        const canEdit = selectedIsEvaluator
+          ? !factor.hrOnly
+          : (isHRAdmin && !selectedIsEvaluator ? factor.hrOnly : false);
+        if (!canEdit) return false;
         return !String(supervisorComments?.[key] ?? '').trim();
       });
       if (missingSupervisorCommentKey) {
@@ -943,27 +968,29 @@ export default function AdminPerformance() {
   const selectedPEStatus = selectedPE?.status;
   const selectedIsEvaluator = String(selectedPE?.evaluatorId?._id ?? selectedPE?.evaluatorId ?? '') === currentUserId;
   const canRateHrOnly = !selectedIsEvaluator && isHRAdmin;
-  const hrCRRPending = selectedPE?.scores?.adherenceCRR?.hr == null;
-  const crrPending = hrCRRPending;
+  const hrAttendancePending = selectedPE?.scores?.attendance?.hr == null;
+  const attendancePending = canRateHrOnly
+    ? hrAttendancePending
+    : selectedPE?.scores?.attendance?.supervisor == null;
   const isEmployee = user?.role === 'employee';
   const canViewScores = isHRAdmin || selectedIsEvaluator || (isEmployee && ['completed', 'acknowledged'].includes(selectedPEStatus));
   const scoresLocked = Boolean(selectedPE?.scoresLockedAt) || selectedPEStatus === 'completed' || selectedPEStatus === 'acknowledged';
-  const crrEditOnly = selectedPEStatus === 'under-review' && crrPending && isHRAdmin && !selectedIsEvaluator;
+  const attendanceEditOnly = selectedPEStatus === 'under-review' && attendancePending && isHRAdmin && !selectedIsEvaluator;
   // Consolidated visibility and edit rules:
   // - Assigned evaluator: sees all NON-HR factors (editable)
   // - HR/admin (not evaluator): sees ALL factors; HR-only factors are editable, non-HR factors are read-only
-  // - crrEditOnly (special under-review): only HR-only CR&R is visible/editable
+  // - attendanceEditOnly (special under-review): only 'attendance' is visible/editable
   const canEditFactor = (key) => {
     const factor = PE_CRITERIA[key];
-    if (crrEditOnly) return key === 'adherenceCRR';
-    if (selectedIsEvaluator) return !factor.hrOnly && !factor.futureOnly;
-    if (isHRAdmin && !selectedIsEvaluator) return Boolean(factor.hrOnly) && !factor.futureOnly;
+    if (attendanceEditOnly) return key === 'attendance';
+    if (selectedIsEvaluator) return !factor.hrOnly;
+    if (isHRAdmin && !selectedIsEvaluator) return Boolean(factor.hrOnly);
     return false;
   };
 
   let visibleSupervisorFactors = [];
-  if (crrEditOnly) {
-    visibleSupervisorFactors = ['adherenceCRR'];
+  if (attendanceEditOnly) {
+    visibleSupervisorFactors = ['attendance'];
   } else if (selectedIsEvaluator) {
     visibleSupervisorFactors = FACTOR_KEYS.slice();
   } else if (isHRAdmin && !selectedIsEvaluator) {
@@ -973,13 +1000,13 @@ export default function AdminPerformance() {
   }
   const showSupervisorEditor = (selectedIsEvaluator || isHRAdmin) && (
     selectedPEStatus === 'supervisor-rating'
-    || (selectedPEStatus === 'under-review' && (editingSupervisorRating || crrEditOnly) && !scoresLocked)
+    || (selectedPEStatus === 'under-review' && (editingSupervisorRating || attendanceEditOnly) && !scoresLocked)
   );
   const selectedHasRemarks = Boolean(String(selectedPE?.remarks ?? '').trim());
   const showLockedScores = ['completed', 'under-review'].includes(selectedPEStatus);
   const canToggleSupervisorEdit = selectedPEStatus === 'under-review' && !scoresLocked && (
     selectedIsEvaluator
-    || (isHRAdmin && !selectedIsEvaluator && hrCRRPending)
+    || (isHRAdmin && !selectedIsEvaluator && hrAttendancePending)
   );
   const schedulerDisplayName = getSchedulerDisplayName(selectedPE?.discussionScheduledBy, user);
 
@@ -1029,8 +1056,9 @@ export default function AdminPerformance() {
             Overall Grade
           </div>
           <div
-            className="text-[20px] font-bold text-center"
+            className="text-[20px] font-bold px-2 py-0.5 rounded text-center"
             style={{
+              background: gradeColor?.bg,
               color: gradeColor?.text,
             }}
           >
@@ -1198,14 +1226,14 @@ export default function AdminPerformance() {
 
           const rowIsEvaluator = String(peData.evaluatorId?._id ?? peData.evaluatorId ?? '') === currentUserId;
           const rowIsHRReviewer = isHRAdmin && !rowIsEvaluator;
-          const rowHrCRRPending = peData?.scores?.adherenceCRR?.hr == null;
+          const rowHrAttendancePending = peData?.scores?.attendance?.hr == null;
           setSelectedPE(peData);
           setRemarksDraft(peData?.remarks ?? '');
           setShowRemarksEditor(!String(peData?.remarks ?? '').trim());
           setDevelopmentNotesDraft(peData?.developmentNotes ?? '');
           setEditingSupervisorRating(
             (peData.status === 'supervisor-rating' && rowIsEvaluator)
-            || (peData.status === 'under-review' && rowIsHRReviewer && rowHrCRRPending)
+            || (peData.status === 'under-review' && rowIsHRReviewer && rowHrAttendancePending)
           );
           const scores = {};
           factors.forEach((f) => {
@@ -1233,14 +1261,13 @@ export default function AdminPerformance() {
           setSupervisorComments({
             kpi1: peData.supervisorFactorComments?.kpi1 ?? '',
             kpi2: peData.supervisorFactorComments?.kpi2 ?? '',
-            kpi3: peData.supervisorFactorComments?.kpi3 ?? '',
-            kpi4: peData.supervisorFactorComments?.kpi4 ?? '',
             teamKpi: peData.supervisorFactorComments?.teamKpi ?? '',
             mvvEmbrace: peData.supervisorFactorComments?.mvvEmbrace ?? '',
-            adherenceCRR: rowIsHRReviewer
-              ? (peData.hrFactorComments?.adherenceCRR ?? '')
-              : (peData.supervisorFactorComments?.adherenceCRR ?? ''),
+            adherenceCRR: peData.supervisorFactorComments?.adherenceCRR ?? '',
             humanRelations: peData.supervisorFactorComments?.humanRelations ?? '',
+            attendance: rowIsHRReviewer
+              ? (peData.hrFactorComments?.attendance ?? '')
+              : (peData.supervisorFactorComments?.attendance ?? ''),
             quality: peData.supervisorFactorComments?.quality ?? '',
           });
           setDiscussionForm({
@@ -1484,26 +1511,11 @@ export default function AdminPerformance() {
       ) : null}
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{totalPE}</p>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Pending</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{pendingPE}</p>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Under Review</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{underReviewPE}</p>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completed</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{completedPE}</p>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Passed</p>
-          <p className="text-2xl font-bold text-[#223B5B]">{passPE}</p>
-        </div>
+        <StatCard title="Total" value={totalPE} subtitle="All evaluations" valueClassName={getStatValueColor('Total')} />
+        <StatCard title="Pending" value={pendingPE} subtitle="Awaiting submission" valueClassName={getStatValueColor('Pending')} />
+        <StatCard title="Under Review" value={underReviewPE} subtitle="Being evaluated" valueClassName={getStatValueColor('Under Review')} />
+        <StatCard title="Completed" value={completedPE} subtitle="Finished" valueClassName={getStatValueColor('Completed')} />
+        <StatCard title="Passed" value={passPE} subtitle="Approved" valueClassName={getStatValueColor('Passed')} />
       </div>
 
 
@@ -1534,7 +1546,26 @@ export default function AdminPerformance() {
           setPage(1);
         }}
       >
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search employee or evaluator..."
+              value={peSearch}
+              onChange={(e) => setPeSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
           <Select
             label=""
             name="peStatus"
@@ -1555,7 +1586,8 @@ export default function AdminPerformance() {
           />
         </div>
 
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Type</span>
           <Select
             label=""
             name="peType"
@@ -1580,7 +1612,7 @@ export default function AdminPerformance() {
       </FiltersBar>
 
       {/* Table */}
-      <Table columns={columns} data={pes} isLoading={loading} />
+      <Table columns={columns} data={filteredPes} isLoading={loading} />
 
       {/* Pagination */}
       {pagination ? (
@@ -1592,7 +1624,6 @@ export default function AdminPerformance() {
       {activeTab === 'employees' && (
         <>
           <FiltersBar
-            className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center gap-3"
             onReset={() => {
               setAllEmployeesSearch('');
               setAllEmployeesDepartment('');
@@ -1600,17 +1631,20 @@ export default function AdminPerformance() {
               setAllEmployeesPage(1);
             }}
           >
-            <div className="min-w-[220px]">
-              <Input
-                label=""
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+              <input
+                type="text"
                 name="allEmployeesSearch"
                 placeholder="Search name or email..."
                 value={allEmployeesSearch}
                 onChange={(e) => setAllEmployeesSearch(e.target.value)}
+                className="w-64 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
               />
             </div>
 
-            <div className="min-w-[180px]">
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Department</span>
               <Select
                 label=""
                 name="allEmpDept"
@@ -1626,7 +1660,8 @@ export default function AdminPerformance() {
               />
             </div>
 
-            <div className="min-w-[160px]">
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Status</span>
               <Select
                 label=""
                 name="allEmpStatus"
@@ -1988,9 +2023,9 @@ export default function AdminPerformance() {
               <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
                 <div>
                   <h4 className="text-[15px] font-semibold text-brand-primary mb-3">{sectionALabel}</h4>
-                  {crrEditOnly ? (
+                  {attendanceEditOnly ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
-                  Adherence to Employee Handbook / CR&R is required before scheduling discussion. Only this factor is editable at this stage.
+                  Attendance & Punctuality is required before scheduling discussion. Only this factor is editable at this stage.
                 </div>
               ) : null}
               <div className="flex flex-col gap-4">
@@ -2030,28 +2065,6 @@ export default function AdminPerformance() {
                       const selected = Number(scoreForm[key]);
                       const editable = canEditFactor(key);
                       const cannotRateHrFactor = factor.hrOnly && !canRateHrOnly;
-                      if (factor.futureOnly) {
-                        return (
-                          <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
-                            <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
-                              <div>
-                                <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
-                                <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
-                              </div>
-                              <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Max {factor.max} pts</span>
-                            </div>
-                            <div className="px-4 py-4 bg-blue-50 border-t border-blue-100">
-                              <div className="flex items-center gap-2 mb-2">
-                                <span className="text-[14px]">🗂️</span>
-                                <p className="text-[13px] text-blue-700 font-medium">Future KPI (view only)</p>
-                              </div>
-                              <p className="text-[13px] text-blue-600">
-                                This KPI is reserved for future evaluation periods.
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      }
                       if (cannotRateHrFactor) {
                         return (
                           <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -2160,7 +2173,7 @@ export default function AdminPerformance() {
 
 {(() => {
                       if (isHRSummaryView) {
-                        const comparisonKeys = FACTOR_KEYS.filter((k) => !PE_CRITERIA[k]?.hrOnly && !PE_CRITERIA[k]?.futureOnly);
+                        const comparisonKeys = FACTOR_KEYS.filter((k) => !PE_CRITERIA[k]?.hrOnly);
                         const employeeTotal = comparisonKeys.reduce(
                           (sum, k) => sum + (Number(selectedPE?.scores?.[k]?.self) || 0),
                           0
@@ -2173,7 +2186,7 @@ export default function AdminPerformance() {
                           (sum, k) => sum + (PE_CRITERIA[k]?.max || 0),
                           0
                         );
-                        const hrCRR = selectedPE?.scores?.adherenceCRR?.hr;
+                        const hrAttendance = selectedPE?.scores?.attendance?.hr;
 
                         return (
                           <div className="bg-brand-primary rounded-lg px-4 py-3 space-y-2">
@@ -2184,16 +2197,15 @@ export default function AdminPerformance() {
                             <div className="flex flex-wrap gap-2">
                               <span className="text-[12px] font-semibold text-blue-800 bg-blue-100 px-2 py-1 rounded">Employee Total: {employeeTotal}</span>
                               <span className="text-[12px] font-semibold text-emerald-800 bg-emerald-100 px-2 py-1 rounded">Supervisor Total: {supervisorTotal}</span>
-                              <span className="text-[12px] font-semibold text-purple-800 bg-purple-100 px-2 py-1 rounded">HR CR&R: {hrCRR ?? '—'}</span>
+                              <span className="text-[12px] font-semibold text-purple-800 bg-purple-100 px-2 py-1 rounded">HR Attendance: {hrAttendance ?? '—'}</span>
                             </div>
                           </div>
                         );
                       }
-                      const rateableFactorKeys = crrEditOnly
+                      const rateableFactorKeys = attendanceEditOnly
                         ? visibleSupervisorFactors
                         : FACTOR_KEYS.filter((key) => {
                           const factor = PE_CRITERIA[key];
-                          if (factor.futureOnly) return false;
                           if (factor.hrOnly && !canRateHrOnly) return false;
                           return true;
                         });
@@ -2218,7 +2230,7 @@ export default function AdminPerformance() {
                   </div>
                 </div>
 
-                {!crrEditOnly && !isHRSummaryView ? (
+                {!attendanceEditOnly && !isHRSummaryView ? (
                   <>
                     <div>
                       <h4 className="text-[15px] font-semibold text-brand-primary mb-3">Section B — Strengths & Superior Performance</h4>
@@ -2273,7 +2285,7 @@ export default function AdminPerformance() {
                       onClick={() => handleSubmitSupervisorRating({
                         closeModal: selectedPEStatus !== 'under-review',
                         successMessage: selectedPEStatus === 'under-review'
-                          ? (isHRSummaryView ? 'HR CR&R updated successfully' : 'Scores updated successfully')
+                          ? (isHRSummaryView ? 'HR attendance updated successfully' : 'Scores updated successfully')
                           : (isHRSummaryView ? 'HR review submitted successfully' : 'Supervisor rating submitted successfully'),
                       })}
                       isLoading={submitting}
@@ -2424,14 +2436,14 @@ export default function AdminPerformance() {
 
                 {(() => {
                   if (!selectedPE) return null;
-                  const computedTotal = SCORING_FACTOR_KEYS.reduce((sum, k) => {
+                  const computedTotal = FACTOR_KEYS.reduce((sum, k) => {
                     const factor = PE_CRITERIA[k] || {};
                     const reviewerVal = factor.hrOnly
                       ? (Number(selectedPE?.scores?.[k]?.hr) || 0)
                       : (Number(selectedPE?.scores?.[k]?.supervisor) || 0);
                     return sum + reviewerVal;
                   }, 0);
-                  const computedMax = SCORING_FACTOR_KEYS.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
+                  const computedMax = FACTOR_KEYS.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
                   const computedGrade = computedTotal >= computedMax * 0.9
                     ? 'S'
                     : computedTotal >= computedMax * 0.8
@@ -2527,9 +2539,9 @@ export default function AdminPerformance() {
                       placeholder="Notes for attendees (optional)"
                       className="w-full h-[120px] px-3 py-2 border border-gray-200 rounded-md text-[14px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                     />
-                    {crrPending ? (
+                    {attendancePending ? (
                       <div className="rounded-md bg-red-50 border border-red-200 p-3 text-[13px] text-red-700">
-                        Adherence to Employee Handbook / CR&R must be rated by HR before scheduling discussion.
+                        Attendance & Punctuality must be rated before scheduling discussion.
                       </div>
                     ) : null}
                     <div className="flex justify-end">
@@ -2537,7 +2549,7 @@ export default function AdminPerformance() {
                         variant="primary"
                         onClick={handleScheduleDiscussion}
                         isLoading={schedulingDiscussion}
-                        isDisabled={schedulingDiscussion || crrPending}
+                        isDisabled={schedulingDiscussion || attendancePending}
                       >
                         Schedule & Notify All Parties
                       </Button>
@@ -2860,7 +2872,7 @@ export default function AdminPerformance() {
                 </div>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {FACTOR_KEYS.filter((k) => !PE_CRITERIA[k].supervisorOnly && !PE_CRITERIA[k].hrOnly && !PE_CRITERIA[k].futureOnly).map((key) => {
+                  {FACTOR_KEYS.filter((k) => !PE_CRITERIA[k].supervisorOnly).map((key) => {
                     const factor = PE_CRITERIA[key];
                     const selfVal = selectedPE.scores?.[key]?.self;
                     const selfOpt = factor.options.find((o) => o.score === selfVal);
