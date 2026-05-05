@@ -1076,6 +1076,7 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
               setRequirementsTypeFilter('all');
               setStatusFilter('all');
             }}
+            onRefresh={() => fetchRequirements()}
           >
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -1134,6 +1135,7 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
               setSubmissionsStatusFilter('all');
               setSubmissionsRequirementFilter('all');
             }}
+            onRefresh={() => fetchAssignments()}
           >
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

@@ -421,6 +421,7 @@ export default function AdminResources() {
           setStatusFilter('');
           setCategoryFilter('');
         }}
+        onRefresh={() => fetchResources()}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

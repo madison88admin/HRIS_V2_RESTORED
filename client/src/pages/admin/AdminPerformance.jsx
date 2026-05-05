@@ -1545,6 +1545,7 @@ export default function AdminPerformance() {
           setTypeFilter('');
           setPage(1);
         }}
+        onRefresh={() => fetchPEs()}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -1630,6 +1631,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               setAllEmployeesStatus('');
               setAllEmployeesPage(1);
             }}
+            onRefresh={() => fetchAllEmployees()}
           >
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

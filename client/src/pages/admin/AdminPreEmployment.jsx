@@ -366,6 +366,7 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
           setStatusFilter('all');
           setPage(1);
         }}
+        onRefresh={() => fetchRecords()}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

@@ -290,6 +290,7 @@ export default function ActivityLogs() {
           setSearch('');
           setPage(1);
         }}
+        onRefresh={() => fetchLogs()}
         rightContent={
           <Button
             size="sm"

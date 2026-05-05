@@ -548,6 +548,7 @@ export default function Reports() {
           setDepartment('All Departments');
           setStatus('All Statuses');
         }}
+        onRefresh={() => fetchReportData(activeTab)}
       >
         <div className="w-[170px]">
           <Input

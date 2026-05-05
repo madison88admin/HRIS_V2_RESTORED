@@ -52,7 +52,6 @@ const STAGE_OPTIONS = STAGES.map((stage) => ({
 
 const VIEW_OPTIONS = [
   { value: 'pipeline', label: 'Pipeline' },
-  { value: 'table', label: 'Candidates' },
   { value: 'list', label: 'List' },
   { value: 'insights', label: 'Insights' },
 ];
@@ -362,13 +361,19 @@ export default function ATS() {
                   onClick={() => setViewMode('pipeline')}
                   className={`px-3 py-1.5 text-xs font-medium transition-colors ${viewMode === 'pipeline' ? 'bg-brand-accent text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                 >
-                  Board
+                  Pipeline
                 </button>
                 <button
-                  onClick={() => setViewMode('table')}
-                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${viewMode === 'table' ? 'bg-brand-accent text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                  onClick={() => setViewMode('list')}
+                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${viewMode === 'list' ? 'bg-brand-accent text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                 >
-                  Table
+                  List
+                </button>
+                <button
+                  onClick={() => setViewMode('insights')}
+                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${viewMode === 'insights' ? 'bg-brand-accent text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                >
+                  Insights
                 </button>
               </div>
             </div>
@@ -418,20 +423,7 @@ export default function ATS() {
             setStageFilter('');
             setViewMode('pipeline');
           }}
-          rightContent={
-            <div className="flex gap-2">
-              {VIEW_OPTIONS.map((opt) => (
-                <Button
-                  key={opt.value}
-                  size="sm"
-                  variant={viewMode === opt.value ? 'primary' : 'secondary'}
-                  onClick={() => setViewMode(opt.value)}
-                >
-                  {opt.label}
-                </Button>
-              ))}
-            </div>
-          }
+          onRefresh={() => fetchApplications()}
         >          
           <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -542,15 +534,6 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             })}
             </div>
           </div>
-        ) : viewMode === 'table' ? (
-          <Card className="border border-slate-200 shadow-sm p-0 overflow-hidden">
-            <Table
-              columns={tableColumns}
-              data={displayedApplications}
-              isLoading={false}
-              emptyMessage="No applications found for current filters"
-            />
-          </Card>
         ) : viewMode === 'list' ? (
           <div className="flex gap-4 items-start">
 

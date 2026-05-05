@@ -6,6 +6,7 @@ export default function FiltersBar({
   filters = [],
   onChange,
   onReset,
+  onRefresh,
   children,
   rightContent,
   className = '',
@@ -26,6 +27,11 @@ export default function FiltersBar({
         {children}
       </div>
       <div className="ml-auto flex flex-shrink-0 items-center gap-3">
+        {onRefresh ? (
+          <Button variant="ghost" size="sm" variant="primary"  className="px-0 shadow-none text-white hover:text-white" onClick={onRefresh}>
+            Refresh
+          </Button>
+        ) : null}
         {onReset ? (
           <Button variant="ghost" size="sm" className="px-0 shadow-none text-gray-500 hover:text-gray-700" onClick={onReset}>
             Reset
