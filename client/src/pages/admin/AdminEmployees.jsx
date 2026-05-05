@@ -12,6 +12,18 @@ import {
   PaginationBar,
   StatusBadge,
 } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 export default function Employees() {
   const [employees, setEmployees] = useState([]);
@@ -354,24 +366,19 @@ export default function Employees() {
       />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
-            Total Employees
-          </div>
-          <div className="text-2xl font-bold text-brand-primary">{total}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
-            Active
-          </div>
-          <div className="text-2xl font-bold text-brand-primary">{activeCount}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
-            Inactive
-          </div>
-          <div className="text-2xl font-bold text-brand-primary">{inactiveCount}</div>
-        </div>
+        <StatCard title="Total Employees" value={total} subtitle="Active and inactive" valueClassName={getStatValueColor('Total Employees')} />
+        <StatCard
+          title="Active"
+          value={activeCount}
+          subtitle="Employed staff"
+          valueClassName={getStatValueColor('Active')}
+        />
+        <StatCard
+          title="Inactive"
+          value={inactiveCount}
+          subtitle="Terminated staff"
+          valueClassName={getStatValueColor('Inactive')}
+        />
       </div>
 
       <FiltersBar
@@ -384,10 +391,10 @@ export default function Employees() {
           setPage(1);
         }}
         rightContent={(
-          <>
+          <div className="flex items-center gap-3 flex-wrap">
             {filtersApplied ? <span className="text-[11px] text-amber-600 font-medium">Filtered results</span> : null}
-            <span className="text-[11px] text-gray-500 uppercase tracking-widest font-semibold">Sort</span>
-            <div className="min-w-[150px]">
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Sort</span>
               <Select
                 label=""
                 name="sortBy"
@@ -403,7 +410,7 @@ export default function Employees() {
                 ]}
               />
             </div>
-            <div className="min-w-[110px]">
+            <div className="flex items-center gap-2">
               <Select
                 label=""
                 name="sortOrder"
@@ -415,20 +422,30 @@ export default function Employees() {
                 ]}
               />
             </div>
-          </>
+          </div>
         )}
       >
-        <div className="min-w-[240px]">
-          <Input
-            label=""
-            name="employeeSearch"
-            placeholder="Search name, email, department..."
-            value={searchInput}
-            onChange={handleSearchChange}
-          />
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search name, email, department..."
+              value={searchInput}
+              onChange={(e) => setSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
         </div>
 
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Department</span>
           <Select
             label=""
             name="deptFilter"
@@ -444,7 +461,8 @@ export default function Employees() {
           />
         </div>
 
-        <div className="min-w-[160px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
           <Select
             label=""
             name="statusFilter"
@@ -463,7 +481,8 @@ export default function Employees() {
           />
         </div>
 
-        <div className="min-w-[160px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Type</span>
           <Select
             label=""
             name="employmentType"

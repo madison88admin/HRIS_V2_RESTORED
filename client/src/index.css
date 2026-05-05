@@ -24,8 +24,16 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-body.admin-no-scroll {
+.admin-no-scroll {
   overflow: hidden;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }
 
 code {

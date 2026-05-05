@@ -13,7 +13,19 @@ import {
   ConfirmDialog,
   StatusBadge,
 } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
 import { Check, X } from 'lucide-react';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 const formatOverallStatus = (value) => {
   if (value === 'under-review') return 'Under Review';
@@ -35,8 +47,9 @@ const REQUIREMENT_NOTES = {
 };
 
 const getApplicantName = (user) => {
-  const firstName = user?.personalInfo?.givenName || '';
-  const lastName = user?.personalInfo?.lastName || '';
+  if (!user) return 'Unknown Applicant';
+  const firstName = user?.personalInfo?.firstName || user?.personalInfo?.givenName || user?.firstName || user?.givenName || '';
+  const lastName = user?.personalInfo?.lastName || user?.lastName || '';
   const fullName = `${firstName} ${lastName}`.trim();
   return fullName || user?.email || 'Unknown Applicant';
 };
@@ -320,32 +333,60 @@ if (isLoading) return <div className="py-12"><LoadingSpinner /></div>;
       </ConfirmDialog>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {summaryStats.map((stat) => (
-          <div key={stat.label} className="bg-white border border-gray-200 rounded-lg p-4">
-            <div className="text-xs text-gray-500 uppercase tracking-wide mb-2">{stat.label}</div>
-            <div className={`text-2xl font-bold ${stat.valueClass}`}>{stat.value}</div>
-          </div>
-        ))}
+        {summaryStats.map((stat) => {
+          const getSubtitle = () => {
+            switch (stat.label) {
+              case 'Total Applicants':
+                return 'All applicants';
+              case 'Approved':
+                return 'Approved';
+              case 'Under Review':
+                return 'Being evaluated';
+              case 'Rejected':
+                return 'Not approved';
+              default:
+                return '';
+            }
+          };
+          return (
+            <StatCard
+              key={stat.label}
+              title={stat.label}
+              value={stat.value}
+              subtitle={getSubtitle()}
+              valueClassName={getStatValueColor(stat.label)}
+            />
+          );
+        })}
       </div>
 
       <FiltersBar
-        className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center gap-3"
         onReset={() => {
           setSearch('');
           setStatusFilter('all');
           setPage(1);
         }}
       >
-        <div className="min-w-[240px]">
-          <Input
-            label=""
-            name="preEmploymentSearch"
-            placeholder="Search name, email, or position..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search name, email, or position..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
         </div>
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
           <Select
             label=""
             name="preEmploymentStatus"

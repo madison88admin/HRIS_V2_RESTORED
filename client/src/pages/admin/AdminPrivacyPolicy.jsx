@@ -612,7 +612,7 @@ export default function AdminPrivacyPolicy() {
           </div>
 
           <div className="px-2">
-            <FiltersBar className="mb-4 justify-between flex-wrap gap-2"
+            <FiltersBar className="mb-4"
               onReset={() => setConsentFilters({
                 searchTerm: '',
                 policyVersion: 'all',
@@ -621,12 +621,18 @@ export default function AdminPrivacyPolicy() {
                 endDate: '',
               })}
             >
-              <div className="flex flex-1 flex-wrap items-center gap-2">
-                <Input
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+                <input
+                  type="text"
                   placeholder="Search user name or email..."
                   value={consentFilters.searchTerm}
                   onChange={(e) => setConsentFilters({ ...consentFilters, searchTerm: e.target.value })}
+                  className="w-80 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
                 />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">Version</span>
                 <select
                   value={consentFilters.policyVersion}
                   onChange={(e) =>
@@ -641,6 +647,9 @@ export default function AdminPrivacyPolicy() {
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">Type</span>
                 <select
                   value={consentFilters.consentType}
                   onChange={(e) =>
@@ -652,6 +661,9 @@ export default function AdminPrivacyPolicy() {
                   <option value="login">Login</option>
                   <option value="onboarding">Onboarding</option>
                 </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">From</span>
                 <Input
                   type="date"
                   value={consentFilters.startDate}
@@ -660,6 +672,9 @@ export default function AdminPrivacyPolicy() {
                   }
                   placeholder="Start Date"
                 />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">To</span>
                 <Input
                   type="date"
                   value={consentFilters.endDate}

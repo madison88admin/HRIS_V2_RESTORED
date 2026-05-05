@@ -5,6 +5,18 @@ import api from '../../lib/api';
 import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, Input } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Bell } from 'lucide-react';
+import StatCard from '../../components/ui/StatCard';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 const SURVEY_TYPES = ['pre-joining', 'week-1', '30-day', '90-day', '120-day'];
 const SURVEY_LABELS = {
@@ -1573,26 +1585,11 @@ export default function AdminOnboardingSurveys() {
 
         {/* Stats Cards */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Actionable Now</p>
-            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.actionableNow}</p>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Pending Response</p>
-            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.pendingResponse}</p>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Overdue</p>
-            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.overdue}</p>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Submitted</p>
-            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.submitted}</p>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Completion</p>
-            <p className="text-2xl font-bold text-[#223B5B]">{allExpectedStats.completionRate}%</p>
-          </div>
+          <StatCard title="Actionable Now" value={allExpectedStats.actionableNow} subtitle="Ready to assign" valueClassName={getStatValueColor('Actionable Now')} />
+          <StatCard title="Pending Response" value={allExpectedStats.pendingResponse} subtitle="Awaiting submission" valueClassName={getStatValueColor('Pending Response')} />
+          <StatCard title="Overdue" value={allExpectedStats.overdue} subtitle="Past due date" valueClassName={getStatValueColor('Overdue')} />
+          <StatCard title="Submitted" value={allExpectedStats.submitted} subtitle="Completed" valueClassName={getStatValueColor('Submitted')} />
+          <StatCard title="Completion" value={`${allExpectedStats.completionRate}%`} subtitle="Overall progress" valueClassName={getStatValueColor('Completion')} />
         </div>
 
         {/* Tabs */}
@@ -1632,16 +1629,19 @@ export default function AdminOnboardingSurveys() {
             <FiltersBar
               onReset={() => { setAllEmployeesSearch(''); setAllEmployeesDepartment(''); setAllEmployeesStatus(''); setAllEmployeesPage(1); }}
             >
-              <div className="min-w-[220px]">
-                <Input
-                  label=""
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+                <input
+                  type="text"
                   name="allEmployeesSearch"
                   placeholder="Search name or email..."
                   value={allEmployeesSearch}
                   onChange={(e) => setAllEmployeesSearch(e.target.value)}
+                  className="w-80 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
                 />
               </div>
-              <div className="min-w-[180px]">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">Department</span>
                 <Select
                   label=""
                   name="allEmpDept"
@@ -1653,7 +1653,8 @@ export default function AdminOnboardingSurveys() {
                   ]}
                 />
               </div>
-              <div className="min-w-[160px]">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">Status</span>
                 <Select
                   label=""
                   name="allEmpStatus"

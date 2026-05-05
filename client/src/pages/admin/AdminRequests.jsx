@@ -12,6 +12,18 @@ import {
 import api from '../../lib/api';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
 import { PageHeader, FiltersBar, Select, Button } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
+
+const getStatValueColor = (title) => {
+  const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
+  const dangerStats = ['Inactive', 'Rejected', 'Terminated', 'Missed', 'Errors', 'Skipped', 'Overdue', 'Unread', 'Failed'];
+  const warningStats = ['Pending', 'In Progress', 'Under Review', 'Needs Scheduling', 'Awaiting', 'Due Soon', 'Pending Response', 'In Review'];
+  
+  if (successStats.includes(title)) return 'text-success-text';
+  if (dangerStats.includes(title)) return 'text-danger-text';
+  if (warningStats.includes(title)) return 'text-warning-text';
+  return 'text-brand-primary';
+};
 
 const extractErrorMessage = (error) => {
   if (typeof error?.response?.data?.error === 'string') return error.response.data.error;
@@ -60,6 +72,7 @@ export default function AdminRequests() {
   const [updatingId, setUpdatingId] = useState(null);
   const [adminNote, setAdminNote] = useState({});
   const [statusFilter, setStatusFilter] = useState('');
+  const [requestSearch, setRequestSearch] = useState('');
 
   const fetchRequests = useCallback(async () => {
     try {
@@ -140,28 +153,39 @@ export default function AdminRequests() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total</div>
-          <div className="text-2xl font-bold text-brand-primary">{requests.length}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Pending</div>
-          <div className="text-2xl font-bold text-brand-primary">{pendingCount}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Reviewed</div>
-          <div className="text-2xl font-bold text-brand-primary">{reviewedCount}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Resolved</div>
-          <div className="text-2xl font-bold text-brand-primary">{resolvedCount}</div>
-        </div>
+        <StatCard title="Total" value={requests.length} subtitle="All requests" valueClassName={getStatValueColor('Total')} />
+        <StatCard title="Pending" value={pendingCount} subtitle="Awaiting action" valueClassName={getStatValueColor('Pending')} />
+        <StatCard title="Reviewed" value={reviewedCount} subtitle="Processed" valueClassName={getStatValueColor('Reviewed')} />
+        <StatCard title="Resolved" value={resolvedCount} subtitle="Completed" valueClassName={getStatValueColor('Resolved')} />
       </div>
 
       <FiltersBar
-        onReset={() => setStatusFilter('')}
+        onReset={() => {
+          setStatusFilter('');
+          setRequestSearch('');
+        }}
       >
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search subject, employee, or type..."
+              value={requestSearch}
+              onChange={(e) => setRequestSearch(e.target.value)}
+              className="w-80 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Status</span>
           <Select
             label=""
             name="requestStatus"
@@ -196,7 +220,16 @@ export default function AdminRequests() {
         </div>
       ) : (
         <div className="space-y-3">
-          {requests.map((req) => {
+          {requests
+            .filter((req) => {
+              if (!requestSearch) return true;
+              const q = String(requestSearch).toLowerCase().trim();
+              const employeeName = req.userId?.personalInfo?.givenName
+                ? `${req.userId.personalInfo.givenName} ${req.userId.personalInfo.surname || ''}`.trim()
+                : req.userId?.email || '';
+              return [req.subject, employeeName, req.type].some((s) => String(s || '').toLowerCase().includes(q));
+            })
+            .map((req) => {
             const employeeName = req.userId?.personalInfo?.givenName
               ? `${req.userId.personalInfo.givenName} ${req.userId.personalInfo.surname || ''}`.trim()
               : req.userId?.email || 'Unknown';

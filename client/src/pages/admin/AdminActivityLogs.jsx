@@ -222,7 +222,7 @@ export default function ActivityLogs() {
             className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border"
             style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}
           >
-            {row.resource ?? '—'}
+              {row.resource ?? '—'}
           </span>
         );
       },
@@ -302,20 +302,27 @@ export default function ActivityLogs() {
           </Button>
         }
       >
-        <div className="min-w-[260px]">
-          <Input
-            label=""
-            name="logsSearch"
-            placeholder="Search email, details, resource..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="m13 13 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search email, details, resource..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            />
+          </div>
         </div>
 
-        <div className="min-w-[180px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Resource</span>
           <Select
             label=""
             name="resourceFilter"
@@ -347,7 +354,8 @@ export default function ActivityLogs() {
           />
         </div>
 
-        <div className="min-w-[170px]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Action</span>
           <Select
             label=""
             name="actionFilter"
