@@ -463,9 +463,7 @@ export default function AdminOnboarding() {
           setDepartment('');
           setPage(1);
         }}
-        rightContent={(
-          <Button size="sm" variant="primary" onClick={fetchOverview}>Refresh</Button>
-        )}
+        onRefresh={() => fetchOverview()}
       >
         <div className="min-w-[480px]">
           <Input

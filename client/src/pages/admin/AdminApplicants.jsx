@@ -532,6 +532,7 @@ export default function Applicants() {
           setSortBy('newest');
           setPage(1);
         }}
+        onRefresh={() => fetchApplicants()}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

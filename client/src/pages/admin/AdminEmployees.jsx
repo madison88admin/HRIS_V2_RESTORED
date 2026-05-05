@@ -390,6 +390,7 @@ export default function Employees() {
           setEmploymentType('');
           setPage(1);
         }}
+        onRefresh={() => fetchEmployees()}
         rightContent={(
           <div className="flex items-center gap-3 flex-wrap">
             {filtersApplied ? <span className="text-[11px] text-amber-600 font-medium">Filtered results</span> : null}

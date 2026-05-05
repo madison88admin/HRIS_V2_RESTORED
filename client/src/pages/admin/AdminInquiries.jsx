@@ -134,6 +134,7 @@ export default function AdminInquiries() {
           setStatusFilter('all');
           setPage(1);
         }}
+        onRefresh={() => fetchInquiries()}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

@@ -861,33 +861,28 @@ export default function Interviews() {
       <PageHeader
         title="Interviews"
         subtitle="Track and manage scheduled interviews"
-      />
-
-      <FiltersBar
-        onReset={() => {
-          setStatusFilter('');
-          setActiveFilter('all');
-        }}
-        rightContent={
-          <Button onClick={loadInterviews} variant="primary" size="sm">
-            Refresh
-          </Button>
+        action={
+          <div className="flex items-center gap-2">
+            <div className="flex border border-gray-200 rounded-lg overflow-hidden">
+              <button
+                onClick={() => loadInterviews()}
+                className="px-3 py-1.5 text-xs font-medium bg-brand-accent text-white hover:bg-blue-900"
+              >
+                Refresh
+              </button>
+              <button
+                onClick={() => {
+                  setStatusFilter('');
+                  setActiveFilter('all');
+                }}
+                className="px-3 py-1.5 text-xs font-medium transition-colors bg-white text-gray-600 hover:bg-gray-50"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
         }
-      >
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Status</span>
-          <Select
-            label=""
-            name="statusFilter"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setActiveFilter(e.target.value || 'all');
-            }}
-            options={[{ value: '', label: 'All Statuses' }, ...STATUS_OPTIONS]}
-          />
-        </div>
-      </FiltersBar>
+      />
 
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <StatCard title="Total Active" value={stats.active} subtitle="Active interviews" valueClassName={getStatValueColor('Total Active')} />

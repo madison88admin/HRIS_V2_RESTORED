@@ -301,6 +301,7 @@ export default function Announcements() {
           setFilterAudience('all');
           setPage(1);
         }}
+        onRefresh={() => loadAnnouncements()}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

@@ -380,6 +380,7 @@ export default function AdminList() {
           setFilterRole('all');
           setPage(1);
         }}
+        onRefresh={() => fetchAdmins()}
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>

@@ -620,6 +620,7 @@ export default function AdminPrivacyPolicy() {
                 startDate: '',
                 endDate: '',
               })}
+              onRefresh={() => fetchConsents()}
             >
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
