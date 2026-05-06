@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, LoadingSpinner, PageHeader, StatusBadge } from '../../components/ui';
-import { MapPin, Briefcase, Clock, User } from 'lucide-react';
+import { Card, LoadingSpinner, StatusBadge, Button, StatCard } from '../../components/ui';
+import { Briefcase, Edit, FilePlus, Mail, File, ClipboardList, GraduationCap } from 'lucide-react';
 
 export default function EmployeeDashboard() {
   const navigate = useNavigate();
@@ -11,6 +11,8 @@ export default function EmployeeDashboard() {
   const [employee, setEmployee] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [training, setTraining] = useState([]);
+  const [compliance, setCompliance] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -24,11 +26,15 @@ export default function EmployeeDashboard() {
           api.get(`/employees/${user?.id}`),
           api.get('/announcements?limit=5'),
           api.get('/requests/my?limit=5'),
+          api.get('/training/my'),
+          api.get('/compliance/my'),
         ]);
 
         setEmployee(results[0].data.data);
         setAnnouncements(results[1].data.data || []);
         setRequests(results[2].data.data || []);
+        setTraining(results[3].data.data || []);
+        setCompliance(results[4].data.data || []);
       } catch (err) {
         const errorMsg =
           typeof err?.response?.data?.error === 'string'
@@ -51,171 +57,227 @@ export default function EmployeeDashboard() {
     return <LoadingSpinner />;
   }
 
-  const getStatusColor = (status) => {
-    const colors = {
-      'active': 'bg-green-100 text-green-800',
-      'on-leave': 'bg-yellow-100 text-yellow-800',
-      'inactive': 'bg-gray-100 text-gray-600',
-      'terminated': 'bg-red-100 text-red-800',
-    };
-    return colors[status] ?? 'bg-gray-100 text-gray-500';
+  const profile = employee || {};
+  const fullName = `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim() || profile?.fullName || user?.name || '';
+  const initials = fullName.split(' ').map(s => s[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'ME';
+  const profileFields = ['firstName', 'lastName', 'middleName', 'birthdate', 'gender', 'personalEmail', 'mainPhone', 'address', 'department', 'position', 'employeeId'];
+  const filledCount = profileFields.reduce((acc, f) => (profile?.[f] ? acc + 1 : acc), 0);
+  const completion = Math.round((filledCount / profileFields.length) * 100) || 0;
+  
+  // Calculate real stats from API data
+  const trainingCompleted = training.filter(t => t.status === 'completed').length;
+  const trainingTotal = training.length || 1; // Avoid division by zero
+  const trainingProgress = trainingTotal > 0 ? Math.round((trainingCompleted / trainingTotal) * 100) : 0;
+  const compliancePending = compliance.filter(c => c.submission?.status === 'pending').length;
+
+  const stats = {
+    pendingRequests: requests.filter(r => r.status === 'pending').length || 0,
+    unreadAnnouncements: announcements.filter(a => !a.isRead).length || 0,
+    trainingProgress: trainingProgress,
+    compliancePending: compliancePending,
   };
 
-  const getStatusLabel = (status) => {
-    const labels = {
-      'active': 'Active',
-      'inactive': 'Inactive',
-      'on-leave': 'On Leave',
-      'terminated': 'Terminated',
-    };
-    if (!status || !labels[status]) return '—';
-    return labels[status];
+  // Handlers for announcements and requests
+  const handleViewAnnouncement = async (announcement) => {
+    try {
+      // mark as read (fire-and-forget style)
+      api.post(`/announcements/${announcement._id}/read`).catch(() => {});
+    } catch (err) {
+      // ignore errors for now
+    }
+    setAnnouncements((prev) => prev.map(a => (a._id === announcement._id ? { ...a, isRead: true } : a)));
+    navigate(`/employee/announcements/${announcement._id}`);
   };
 
-  const getRequestStatusColor = (status) => {
-    return status === 'approved'
-      ? 'bg-green-100 text-green-800'
-      : status === 'rejected'
-      ? 'bg-red-100 text-red-800'
-      : 'bg-yellow-100 text-yellow-800';
+  const handleMarkAllRead = async () => {
+    try {
+      api.post('/announcements/mark-all-read').catch(() => {});
+    } catch (err) {
+      // ignore
+    }
+    setAnnouncements((prev) => prev.map(a => ({ ...a, isRead: true })));
   };
 
-  const avatarUrl = employee?.profilePicUrl
-    ? employee.profilePicUrl
-    : `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.name || 'employee'}`;
+  const handleViewRequest = (request) => {
+    navigate(`/employee/requests/${request._id}`);
+  };
+
+  const quickActions = [
+    { name: 'Edit Profile', desc: 'Update your info', icon: <Edit className="w-5 h-5" />, to: '/employee/profile' },
+    { name: 'Submit Request', desc: 'Meeting or talent', icon: <FilePlus className="w-5 h-5" />, to: '/employee/contact-hr' },
+    { name: 'My Training', desc: 'View courses', icon: <GraduationCap className="w-5 h-5" />, to: '/employee/training' },
+    { name: 'Contact HR', desc: 'Get HR support', icon: <Mail className="w-5 h-5" />, to: '/employee/contact-hr' },
+    { name: 'My Documents', desc: 'View your files', icon: <File className="w-5 h-5" />, to: '/employee/documents' },
+    { name: 'Performance', desc: 'View your reviews', icon: <ClipboardList className="w-5 h-5" />, to: '/employee/performance' },
+  ];
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <PageHeader
-        title={`Welcome, ${employee?.personalInfo?.firstName || 'Employee'}`}
-        subtitle="Here's your workspace overview"
-      />
-
-      {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-danger-text">
-          {error}
-        </div>
-      ) : null}
-
-      {/* Top Row: Profile Card & Quick Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Profile Card */}
-        <Card className="lg:col-span-1 border border-gray-200">
-          <div className="flex flex-col items-center text-center">
-            <img
-              src={avatarUrl}
-              alt={employee?.firstName || 'Employee'}
-              className="w-24 h-24 rounded-full border-4 border-gray-200 object-cover"
-            />
-            <h2 className="text-xl font-bold text-gray-900 mt-4">
-              {employee?.firstName} {employee?.lastName}
-            </h2>
-            <p className="text-sm text-gray-600 mt-1">{employee?.positionTitle}</p>
-            <p className="text-sm text-gray-500 flex items-center justify-center gap-2 mt-2">
-              <MapPin size={16} />
-              {employee?.department}
-            </p>
-            <div className="mt-4">
-              <StatusBadge status={employee?.status} />
+    <div className="w-full min-h-screen bg-gray-50">
+      <div className="w-full px-6 py-6 flex flex-col gap-6">
+        <Card padding="none" className="bg-brand-primary text-white overflow-hidden border-0 shadow-md">
+          <div className="flex items-center justify-between gap-8 p-8 min-h-[160px]">
+            <div className="flex items-center gap-6 flex-1">
+              <div className="w-16 h-16 rounded-full bg-white/20 border-2 border-white/30 flex items-center justify-center text-2xl font-bold text-white flex-shrink-0">
+                {initials}
+              </div>
+              <div className="flex-1">
+                <div className="text-2xl font-bold text-white">Welcome back, {profile?.firstName || user?.name || 'there'}</div>
+                <div className="text-sm text-white/75 mt-1">Here's your workspace overview for today</div>
+                <div className="mt-4 flex items-center gap-4">
+                  <div className="flex items-center gap-2 text-xs text-white/70">
+                    <span className="font-medium">{profile?.department || '—'}</span>
+                    <span>•</span>
+                    <span>{profile?.employeeId || '—'}</span>
+                  </div>
+                  {profile?.hireDate && (
+                    <>
+                      <span>•</span>
+                      <div className="text-xs text-white/70">Hired {new Date(profile.hireDate).toLocaleDateString()}</div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-col items-end gap-3 w-64 flex-shrink-0">
+              <div className="text-xs font-medium text-white/80 uppercase tracking-wide">Profile completion</div>
+              <div className="w-full bg-white/25 rounded-full h-2 overflow-hidden shadow-sm">
+                <div className="h-2 bg-white rounded-full transition-all duration-300" style={{ width: `${Math.min(100, completion)}%` }} />
+              </div>
+              <div className="flex items-center justify-between w-full">
+                <div className="text-sm font-semibold text-white">{completion}%</div>
+                <div className="text-xs text-white/70">Complete your profile →</div>
+              </div>
             </div>
           </div>
         </Card>
 
-        {/* Quick Actions */}
-        <div className="lg:col-span-2 grid grid-cols-2 gap-4">
-          <button
-            onClick={() => navigate('/employee/profile')}
-            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-brand-accent hover:shadow-md transition-all text-left"
-          >
-            <User className="text-brand-accent mb-2" size={24} />
-            <h3 className="font-semibold text-gray-900">Edit Profile</h3>
-            <p className="text-sm text-gray-500 mt-1">Update your information</p>
-          </button>
+        {error ? (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
+            {error}
+          </div>
+        ) : null}
 
-          <button
-            onClick={() => navigate('/employee/contact-hr')}
-            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-brand-accent hover:shadow-md transition-all text-left"
-          >
-            <Briefcase className="text-brand-accent mb-2" size={24} />
-            <h3 className="font-semibold text-gray-900">Submit Request</h3>
-            <p className="text-sm text-gray-500 mt-1">Meeting or talent request</p>
-          </button>
-
-          <button
-            onClick={() => navigate('/')}
-            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-brand-accent hover:shadow-md transition-all text-left"
-          >
-            <Briefcase className="text-brand-accent mb-2" size={24} />
-            <h3 className="font-semibold text-gray-900">Browse Jobs</h3>
-            <p className="text-sm text-gray-500 mt-1">View open positions</p>
-          </button>
-
-          <button
-            onClick={() => navigate('/employee/contact-hr')}
-            className="bg-white border border-gray-200 rounded-lg p-6 hover:border-brand-accent hover:shadow-md transition-all text-left"
-          >
-            <Clock className="text-brand-accent mb-2" size={24} />
-            <h3 className="font-semibold text-gray-900">Contact HR</h3>
-            <p className="text-sm text-gray-500 mt-1">Get HR support</p>
-          </button>
+        {/* Stats Row */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <StatCard title="Pending Requests" value={stats.pendingRequests} valueClassName="text-warning-text" subtitle="Awaiting HR action" />
+        <StatCard title="Unread Announcements" value={stats.unreadAnnouncements} valueClassName="text-brand-primary" subtitle="New this week" />
+        <StatCard title="Training Progress" value={`${stats.trainingProgress}%`} valueClassName="text-success-text" subtitle="Modules completed" />
+        <StatCard title="Compliance Tasks" value={stats.compliancePending} valueClassName="text-warning-text" subtitle="Due this month" />
         </div>
-      </div>
 
-      {/* Bottom Row: Announcements & Recent Requests */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Announcements */}
-        <Card className="border border-gray-200">
-          <h3 className="text-lg font-bold text-gray-900 mb-4">Recent Announcements</h3>
+        {/* Profile Card + Quick Actions */}
+        <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6">
+        {/* Profile Card */}
+          <Card padding="none" className="border border-gray-200 bg-white shadow-sm self-start">
+            <div className="flex flex-col items-center text-center p-6">
+            <div className="w-16 h-16 rounded-full bg-brand-primary/10 flex items-center justify-center text-xl font-semibold text-brand-primary">{initials}</div>
+              <div className="mt-4 text-sm font-medium text-gray-900">{fullName || '—'}</div>
+              <div className="text-xs text-gray-500 mt-1">{profile?.position || '—'}</div>
+              <div className="mt-3"><span className="inline-block bg-brand-primary text-white text-xs font-medium px-3 py-1 rounded-full">{profile?.classification || 'Employee'}</span></div>
+              <hr className="w-full my-4 border-gray-100" />
+              <div className="w-full text-xs space-y-3">
+                <div className="flex justify-between gap-2"><span className="text-gray-500">Department</span><span className="font-medium text-gray-900 text-right">{profile?.department || '—'}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-gray-500">Employee ID</span><span className="font-medium text-gray-900 text-right">{profile?.employeeId || '—'}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-gray-500">Hire Date</span><span className="font-medium text-gray-900 text-right">{profile?.hireDate ? new Date(profile.hireDate).toLocaleDateString() : '—'}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-gray-500">Status</span><span className="font-medium text-green-600 text-right">Active</span></div>
+              </div>
+              <div className="mt-5 w-full"><Button variant="ghost" size="sm" className="w-full text-brand-primary hover:bg-blue-50" onClick={() => navigate('/employee/profile')}>Edit profile →</Button></div>
+            </div>
+          </Card>
+
+        {/* Quick Actions */}
+          <Card padding="none" className="border border-gray-200 bg-white shadow-sm">
+            <div className="p-4">
+              <h3 className="text-sm font-medium text-gray-900 mb-3">Quick actions</h3>
+              <div className="grid grid-cols-3 gap-3 auto-rows-fr items-stretch">
+                {quickActions.map((a) => (
+                  <button
+                    key={a.name}
+                    type="button"
+                    onClick={() => navigate(a.to)}
+                    className="w-full h-40 flex flex-col items-center justify-center text-center gap-1 py-2 px-3 border border-gray-200 rounded-md bg-white hover:bg-gray-300 transition-colors"
+                    aria-label={`${a.name} - ${a.desc}`}
+                  >
+                    <div className="flex items-center justify-center w-9 h-9 rounded-md bg-gray-100 border border-gray-200 text-brand-primary mb-1">{a.icon}</div>
+                    <div className="text-sm font-medium text-gray-900 leading-tight">{a.name}</div>
+                    <div className="text-xs text-gray-500">{a.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Card>
+
+        </div>
+
+        {/* Bottom Row: Announcements & Recent Requests */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Recent Announcements */}
+          <Card padding="none" className="border border-gray-200 bg-white shadow-sm">
+            <div className="p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-gray-900">Recent announcements</h3>
+                <div className="flex items-center gap-2">
+                  <Button variant="ghost" size="xs" className="text-gray-600" onClick={() => navigate('/employee/announcements')}>View all</Button>
+                  <Button variant="ghost" size="xs" className="text-gray-600" onClick={handleMarkAllRead}>Mark all read</Button>
+                </div>
+              </div>
           {announcements.length > 0 ? (
             <div className="space-y-4">
-              {announcements.map((announcement) => (
-                <div
-                  key={announcement._id}
-                  className="border-b border-gray-200 pb-4 last:border-b-0"
-                >
-                  <h4 className="font-medium text-gray-900">{announcement.title}</h4>
-                  <p className="text-sm text-gray-600 mt-1 line-clamp-2">
-                    {announcement.content}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-2">
-                    {new Date(announcement.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
+              {announcements
+                .slice(0, 5)
+                .map((announcement) => (
+                  <div key={announcement._id} className="border-b border-gray-100 pb-4 last:border-b-0">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-medium text-gray-900 text-sm cursor-pointer" onClick={() => handleViewAnnouncement(announcement)}>{announcement.title}</h4>
+                      {!announcement.isRead && <span className="inline-block w-2 h-2 bg-brand-primary rounded-full ml-2" aria-hidden="true" />}
+                    </div>
+                    <div className="text-xs text-gray-500 mt-1">{new Date(announcement.createdAt).toLocaleDateString()} · {announcement.category || announcement.source || 'Company-wide'}</div>
+                    <p className="text-xs text-gray-400 mt-2 line-clamp-2">{announcement.content}</p>
+                  </div>
               ))}
             </div>
           ) : (
-            <p className="text-gray-500 text-sm">No announcements yet</p>
+              <p className="text-gray-500 text-sm">No announcements yet</p>
           )}
-        </Card>
+            </div>
+          </Card>
 
         {/* My Recent Requests */}
-        <Card className="border border-gray-200">
-          <h3 className="text-lg font-bold text-gray-900 mb-4">My Recent Requests</h3>
-          {requests.length > 0 ? (
-            <div className="space-y-4">
-              {requests.map((request) => (
-                <div
-                  key={request._id}
-                  className="border-b border-gray-200 pb-4 last:border-b-0 flex items-start justify-between"
-                >
-                  <div className="flex-1">
-                    <h4 className="font-medium text-gray-900">
-                      {request.subject || request.positionTitle}
-                    </h4>
-                    <p className="text-xs text-gray-400 mt-1">
-                      {new Date(request.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="ml-2">
-                    <StatusBadge status={request.status} />
-                  </div>
+          <Card padding="none" className="border border-gray-200 bg-white shadow-sm">
+            <div className="p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-gray-900">My recent requests</h3>
+                <div className="flex items-center gap-2">
+                  <Button variant="ghost" size="xs" className="text-gray-600" onClick={() => navigate('/employee/requests')}>View all</Button>
+                  <Button variant="primary" size="xs" onClick={() => navigate('/employee/contact-hr')}>Submit new</Button>
                 </div>
+              </div>
+          {requests && requests.length > 0 ? (
+            <div className="space-y-4">
+              {requests
+                .slice()
+                .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+                .map((request) => (
+                  <div key={request._id} className="border-b border-gray-100 pb-4 last:border-b-0 flex items-start justify-between gap-2">
+                    <div className="flex-1">
+                      <button className="text-left w-full" onClick={() => handleViewRequest(request)}>
+                        <h4 className="font-medium text-gray-900 text-sm">{request.subject || request.positionTitle || request.type || 'Request'}</h4>
+                      </button>
+                      <div className="text-xs text-gray-400 mt-1">Submitted {new Date(request.createdAt).toLocaleDateString()}{request.type ? ` · ${request.type}` : ''}</div>
+                    </div>
+                    <div className="ml-2 flex-shrink-0 flex flex-col items-end gap-2">
+                      <StatusBadge status={request.status} />
+                      <Button variant="ghost" size="xs" onClick={() => handleViewRequest(request)}>View</Button>
+                    </div>
+                  </div>
               ))}
             </div>
           ) : (
-            <p className="text-gray-500 text-sm">No requests yet</p>
+              <p className="text-gray-500 text-sm">No requests yet</p>
           )}
-        </Card>
+            </div>
+          </Card>
+        </div>
       </div>
     </div>
   );

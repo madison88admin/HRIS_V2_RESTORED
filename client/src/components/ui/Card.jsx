@@ -20,7 +20,10 @@ export default function Card({
   onClick,
   className = '',
 }) {
-  const base = 'bg-white rounded-lg';
+  // Allow callers to supply a custom background (e.g. bg-brand-primary)
+  // without inheriting the default white background utility.
+  const hasBackgroundOverride = /(^|\s)bg-[^\s]+/.test(className);
+  const base = `${hasBackgroundOverride ? '' : 'bg-white '}rounded-lg`.trim();
   const elevationClass = elevations[elevation] ?? elevations.sm;
   const paddingClass = paddings[padding] ?? paddings.md;
 

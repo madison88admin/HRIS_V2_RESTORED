@@ -3,7 +3,7 @@ import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
 import { Card, LoadingSpinner, PageHeader } from '../../components/ui';
 import { useToast } from '../../hooks/useToast';
-import { Eye, EyeOff, Plus, Trash2, Upload } from 'lucide-react';
+import { Eye, EyeOff, Plus, Trash2, Upload, Calendar } from 'lucide-react';
 
 const extractErrorMessage = (error) => {
   if (typeof error?.response?.data?.error === 'string') {
@@ -361,20 +361,80 @@ export default function EmployeeProfile() {
 
   const isAdmin = user?.role === 'admin' || user?.role === 'super-admin';
 
+  const profile = employee || {};
+  const initials = (employee?.personalInfo?.firstName?.[0] || employee?.firstName?.[0] || 'E') +
+    (employee?.personalInfo?.lastName?.[0] || employee?.lastName?.[0] || '');
+  const profileFields = ['firstName', 'lastName', 'middleName', 'birthdate', 'gender', 'personalEmail', 'mainPhone', 'address', 'department', 'position', 'employeeId'];
+  const filledCount = profileFields.reduce((acc, f) => (profile?.[f] ? acc + 1 : acc), 0);
+  const completion = Math.round((filledCount / profileFields.length) * 100) || 0;
+  const yearsOfService = employee?.hireDate
+    ? (() => {
+        const hire = new Date(employee.hireDate);
+        const now = new Date();
+        const years = now.getFullYear() - hire.getFullYear();
+        const months = now.getMonth() - hire.getMonth();
+        if (months < 0 || (months === 0 && now.getDate() < hire.getDate())) {
+          return years > 0 ? `${years} year${years > 1 ? 's' : ''} ${12 + months} month${12 + months !== 1 ? 's' : ''}` : 'Less than 1 year';
+        }
+        return years > 0 ? `${years} year${years > 1 ? 's' : ''} ${months} month${months !== 1 ? 's' : ''}` : `${months} month${months !== 1 ? 's' : ''}`;
+      })()
+    : 'N/A';
+
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <PageHeader title="My Profile" subtitle="Manage your personal and employment information" />
+    <div className="w-full min-h-screen bg-gray-50">
+      <div className="w-full px-6 py-6 flex flex-col gap-6">
+        <PageHeader title="My Profile" subtitle="Manage your personal and employment information" />
+        <Card className="bg-brand-primary text-white border-0 shadow-md">
+          <div className="flex items-center justify-between gap-8 p-8 min-h-[160px]">
+            <div className="flex items-center gap-6 flex-1">
+              <div className="w-16 h-16 rounded-full bg-white/20 border-2 border-white/30 flex items-center justify-center text-2xl font-bold text-white flex-shrink-0">
+                {initials}
+              </div>
+              <div className="flex-1">
+                <div className="text-2xl font-bold text-white">{profile?.personalInfo?.givenName || profile?.firstName || ''} {profile?.personalInfo?.surname || profile?.lastName || ''}</div>
+                <div className="text-sm text-white/75 mt-1">{profile?.position || '—'} · {profile?.department || '—'}</div>
+                <div className="mt-4 flex items-center gap-4 text-xs text-white/70">
+                  <div className="flex items-center gap-2 font-medium">
+                    <Calendar className="w-4 h-4" />
+                    <span>Hired {profile?.hireDate ? new Date(profile.hireDate).toLocaleDateString() : '—'}</span>
+                  </div>
+                  <span>•</span>
+                  <span>{yearsOfService}</span>
+                  <span>•</span>
+                  <span>{profile?.employeeId || '—'}</span>
+                </div>
+              </div>
+            </div>
+            <span className="px-4 py-2 rounded-full bg-white/20 text-white border border-white/30 text-xs font-semibold flex-shrink-0 whitespace-nowrap">{profile?.classification || 'Regular'} Employee</span>
+          </div>
+        </Card>
 
-      {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
-          {error}
-        </div>
-      ) : null}
+        {/* Profile Completion Bar */}
+        <Card className="border border-gray-200 bg-white shadow-md">
+          <div className="flex items-center gap-6 px-8 py-6">
+            <div className="text-sm font-semibold text-gray-900 whitespace-nowrap">Profile completion</div>
+            <div className="flex-1 bg-gray-200 rounded-full h-2.5 overflow-hidden shadow-sm">
+              <div className="h-2.5 bg-brand-primary rounded-full transition-all duration-300" style={{ width: `${Math.min(100, completion)}%` }} />
+            </div>
+            <div className="flex items-center gap-3 whitespace-nowrap">
+              <span className="text-base font-bold text-brand-primary">{completion}%</span>
+              <span className="text-xs text-gray-500 hidden lg:inline">Complete your profile →</span>
+            </div>
+          </div>
+        </Card>
 
-      {/* Section 1: Personal Info */}
-      <Card className="border border-gray-200">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Personal Information</h2>
+        {error ? (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
+            {error}
+          </div>
+        ) : null}
+
+        {/* Section 1: Personal Info */}
+        <Card className="border border-gray-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Personal Information</h2>
+            </div>
           {!isEditingPersonal ? (
             <button
               onClick={() => startEditSection('personal')}
@@ -531,7 +591,9 @@ export default function EmployeeProfile() {
       {/* Section 2: Contact */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Contact Information</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Contact Information</h2>
+          </div>
           {!isEditingContact ? (
             <button
               onClick={() => startEditSection('contact')}
@@ -669,7 +731,9 @@ export default function EmployeeProfile() {
       {/* Section 3: Education */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Education</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Education</h2>
+          </div>
           {!isEditingEducation ? (
             <button
               onClick={() => startEditSection('education')}
@@ -782,7 +846,9 @@ export default function EmployeeProfile() {
       {/* Section 4: License */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Licenses</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Licenses</h2>
+          </div>
           {!isEditingLicense ? (
             <button
               onClick={() => startEditSection('license')}
@@ -872,7 +938,9 @@ export default function EmployeeProfile() {
       {/* Section 5: Blood Type */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Blood Type</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Blood Type</h2>
+          </div>
           {!isEditingBloodType ? (
             <button
               onClick={() => startEditSection('bloodType')}
@@ -949,7 +1017,9 @@ export default function EmployeeProfile() {
       {/* Section 6: Emergency Contact */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Emergency Contact</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Emergency Contact</h2>
+          </div>
           {!isEditingEmergency ? (
             <button
               onClick={() => startEditSection('emergency')}
@@ -1050,7 +1120,9 @@ export default function EmployeeProfile() {
       {/* Section 7: HMO */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">HMO Information</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">HMO Information</h2>
+          </div>
           {!isEditingHMO ? (
             <button
               onClick={() => startEditSection('hmo')}
@@ -1184,7 +1256,9 @@ export default function EmployeeProfile() {
       {/* Section 8: Government IDs */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Government IDs</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Government IDs</h2>
+          </div>
           {!isEditingGovIDs ? (
             <button
               onClick={() => startEditSection('govIDs')}
@@ -1300,7 +1374,9 @@ export default function EmployeeProfile() {
       {/* Section 9: Employment Info */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Employment Info</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Employment Information</h2>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -1374,7 +1450,9 @@ export default function EmployeeProfile() {
       {/* Section 11: Documents */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Documents</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Documents</h2>
+          </div>
           <label className="px-3 py-1 text-sm bg-info-bg text-brand-accent rounded hover:bg-blue-100 cursor-pointer flex items-center gap-2">
             <Upload size={16} />
             {isUploadingDocument ? 'Uploading...' : 'Upload'}
@@ -1425,7 +1503,9 @@ export default function EmployeeProfile() {
       {/* Section 12: Bank Details */}
       <Card className="border border-gray-200">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Bank Details</h2>
+          <div className="flex items-center">
+            <h2 className="text-sm font-medium text-gray-900">Bank Details</h2>
+          </div>
           {!isEditingBankDetails ? (
             <button
               onClick={() => startEditSection('bankDetails')}
@@ -1638,8 +1718,10 @@ export default function EmployeeProfile() {
           </div>
         ) : null}
       </div>
+    </div>
 
 
     </div>
   );
 }
+
