@@ -1511,11 +1511,11 @@ export default function AdminPerformance() {
       ) : null}
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <StatCard title="Total" value={totalPE} subtitle="All evaluations" valueClassName={getStatValueColor('Total')} />
-        <StatCard title="Pending" value={pendingPE} subtitle="Awaiting submission" valueClassName={getStatValueColor('Pending')} />
-        <StatCard title="Under Review" value={underReviewPE} subtitle="Being evaluated" valueClassName={getStatValueColor('Under Review')} />
-        <StatCard title="Completed" value={completedPE} subtitle="Finished" valueClassName={getStatValueColor('Completed')} />
-        <StatCard title="Passed" value={passPE} subtitle="Approved" valueClassName={getStatValueColor('Passed')} />
+        <StatCard title="Total" value={totalPE} subtitle="All evaluations" valueClassName={getStatValueColor('Total')} isLoading={loading} />
+        <StatCard title="Pending" value={pendingPE} subtitle="Awaiting submission" valueClassName={getStatValueColor('Pending')} isLoading={loading} />
+        <StatCard title="Under Review" value={underReviewPE} subtitle="Being evaluated" valueClassName={getStatValueColor('Under Review')} isLoading={loading} />
+        <StatCard title="Completed" value={completedPE} subtitle="Finished" valueClassName={getStatValueColor('Completed')} isLoading={loading} />
+        <StatCard title="Passed" value={passPE} subtitle="Approved" valueClassName={getStatValueColor('Passed')} isLoading={loading} />
       </div>
 
 

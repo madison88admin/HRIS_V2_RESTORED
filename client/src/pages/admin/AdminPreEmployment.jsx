@@ -352,6 +352,7 @@ export default function AdminPreEmployment() {
               value={stat.value}
               subtitle={getSubtitle()}
               valueClassName={getStatValueColor(stat.label)}
+              isLoading={isLoading}
             />
           );
         })}
@@ -407,6 +408,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       <Table
         data={pagedRecords}
         columns={columns}
+        isLoading={isLoading}
         emptyMessage="No pre-employment records found."
         striped
       />

@@ -542,6 +542,7 @@ export default function Jobs() {
               value={stat.value}
               subtitle={getSubtext()}
               valueClassName={getStatValueColor(stat.label)}
+              isLoading={isLoading}
             />
           );
         })}

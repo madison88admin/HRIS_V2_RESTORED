@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { Button, PageHeader, Table, Toast, Input, Select, FiltersBar, PaginationBar } from '../../components/ui';
+import StatCard from '../../components/ui/StatCard';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -255,30 +256,10 @@ export default function ActivityLogs() {
       <PageHeader title="Activity Logs" subtitle={`${total} log${total !== 1 ? 's' : ''} total`} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total Logs</div>
-          <div className="text-2xl font-bold text-brand-primary">{total}</div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Creates</div>
-          <div className="text-2xl font-bold text-brand-primary">
-            {logs.filter((l) => l.action === 'CREATE').length}
-          </div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Updates</div>
-          <div className="text-2xl font-bold text-brand-primary">
-            {logs.filter((l) => l.action === 'UPDATE').length}
-          </div>
-        </div>
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
-            Deletes + Terminates
-          </div>
-          <div className="text-2xl font-bold text-brand-primary">
-            {logs.filter((l) => l.action === 'DELETE' || l.action === 'TERMINATE').length}
-          </div>
-        </div>
+        <StatCard title="Total Logs" value={total} subtitle="All activity" valueClassName="text-brand-primary" isLoading={isLoading} />
+        <StatCard title="Creates" value={logs.filter((l) => l.action === 'CREATE').length} subtitle="New records" valueClassName="text-brand-primary" isLoading={isLoading} />
+        <StatCard title="Updates" value={logs.filter((l) => l.action === 'UPDATE').length} subtitle="Modified records" valueClassName="text-brand-primary" isLoading={isLoading} />
+        <StatCard title="Deletes + Terminates" value={logs.filter((l) => l.action === 'DELETE' || l.action === 'TERMINATE').length} subtitle="Removed records" valueClassName="text-brand-primary" isLoading={isLoading} />
       </div>
 
       <FiltersBar

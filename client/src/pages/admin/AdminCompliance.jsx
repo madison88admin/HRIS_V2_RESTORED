@@ -1031,21 +1031,25 @@ export default function AdminCompliance() {
           title="Total Templates"
           value={summaryStats.totalTemplates}
           valueClassName="text-brand-primary"
+          isLoading={isLoading}
         />
         <StatCard
           title="Total Assigned"
           value={summaryStats.totalAssigned}
           valueClassName="text-brand-primary"
+          isLoading={isLoading}
         />
         <StatCard
           title="Total Compliant"
           value={summaryStats.totalCompliant}
           valueClassName="text-green-600"
+          isLoading={isLoading}
         />
         <StatCard
           title="Total Pending"
           value={summaryStats.totalPending}
           valueClassName="text-amber-600"
+          isLoading={isLoading}
         />
       </div>
 
@@ -1122,6 +1126,7 @@ export default function AdminCompliance() {
           <Table
             columns={requirementColumns}
             data={filteredRequirements}
+            isLoading={isLoading}
             emptyMessage="No compliance requirements found"
             rowClassName={row => row.isActive === false ? 'opacity-60 bg-gray-50' : ''}
           />
@@ -1186,6 +1191,7 @@ export default function AdminCompliance() {
           <Table
             columns={submissionColumns}
             data={filteredSubmissionRows}
+            isLoading={isLoadingSubmissions}
             emptyMessage="No submissions found"
           />
         </>

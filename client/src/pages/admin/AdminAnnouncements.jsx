@@ -279,18 +279,20 @@ export default function Announcements() {
 
       {/* Table */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-        <StatCard title="Total" value={total} subtitle="All announcements" valueClassName={getStatValueColor('Total')} />
+        <StatCard title="Total" value={total} subtitle="All announcements" valueClassName={getStatValueColor('Total')} isLoading={isLoading} />
         <StatCard
           title="Active"
           value={announcements.filter((a) => a.isActive).length}
           subtitle="Currently published"
           valueClassName={getStatValueColor('Active')}
+          isLoading={isLoading}
         />
         <StatCard
           title="Urgent"
           value={announcements.filter((a) => a.priority === 'urgent').length}
           subtitle="High priority"
           valueClassName={getStatValueColor('Urgent')}
+          isLoading={isLoading}
         />
       </div>
 
@@ -362,9 +364,37 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         </div>
       </FiltersBar>
 
-      {announcements.length > 0 ? (
+      {isLoading ? (
         <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-          <table className="w-full">
+          <table className="w-full" >
+            <thead className="bg-gray-50 border-b border-gray-200">
+              <tr>
+                {columns.map((col) => (
+                  <th
+                    key={col.key}
+                    className="px-6 py-3 text-left text-[11px] font-semibold uppercase tracking-widest text-gray-500"
+                  >
+                    {col.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <tr key={i}>
+                  {columns.map((col) => (
+                    <td key={col.key} className="px-6 py-4">
+                      <div className="h-4 bg-gray-100 rounded animate-pulse"></div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : announcements.length > 0 ? (
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <table className="w-full" >
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
                 {columns.map((col) => (
@@ -382,7 +412,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 <tr
                   key={announcement._id}
                   className="border-b border-gray-100 hover:bg-gray-50 transition-colors last:border-b-0"
-                >
+                        isLoading={isLoading}
+>
                   {columns.map((col) => (
                     <td key={col.key} className="px-6 py-4 text-[13px] text-gray-700">
                       {col.render(announcement)}

@@ -566,6 +566,7 @@ export default function AdminPrivacyPolicy() {
             <Table
               columns={historyColumns}
               data={policyHistory}
+              isLoading={isLoading}
               emptyMessage="No policy history found"
             />
           </div>
@@ -687,6 +688,7 @@ export default function AdminPrivacyPolicy() {
             <Table
               columns={consentLogColumns}
               data={filteredConsents}
+              isLoading={isLoading}
               emptyMessage="No consents recorded yet"
             />
           </div>

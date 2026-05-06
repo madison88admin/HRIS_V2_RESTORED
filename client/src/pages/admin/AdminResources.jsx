@@ -392,24 +392,28 @@ export default function AdminResources() {
           value={stats.total}
           subtitle="All files"
           valueClassName={getStatValueColor('Total Resources')}
+          isLoading={loading}
         />
         <StatCard
           title="Active"
           value={stats.active}
           subtitle="Currently available"
           valueClassName={getStatValueColor('Active')}
+          isLoading={loading}
         />
         <StatCard
           title="Expired"
           value={stats.expired}
           subtitle="Outdated files"
           valueClassName={getStatValueColor('Expired')}
+          isLoading={loading}
         />
         <StatCard
           title="Archived"
           value={stats.archived}
           subtitle="Stored away"
           valueClassName={getStatValueColor('Archived')}
+          isLoading={loading}
         />
       </div>
 
@@ -479,7 +483,40 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       </FiltersBar>
 
       {/* Table */}
-      {resources.length === 0 ? (
+      {loading ? (
+        <Card elevation="sm" className="overflow-hidden rounded-xl">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 border-b">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Category</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Title</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Notes</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Uploaded By</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Visible To</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Valid Until</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Last Updated</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Status</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <tr key={i}>
+                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
+                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
+                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
+                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
+                  <td className="px-4 py-3"><div className="h-6 bg-gray-100 rounded animate-pulse w-20"></div></td>
+                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
+                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
+                  <td className="px-4 py-3"><div className="h-6 bg-gray-100 rounded animate-pulse w-16"></div></td>
+                  <td className="px-4 py-3"><div className="h-8 bg-gray-100 rounded animate-pulse w-16"></div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      ) : resources.length === 0 ? (
         <Card elevation="sm" className="flex flex-col items-center justify-center py-12 px-4 rounded-xl">
           <FileText size={40} className="text-slate-400 mb-3" />
           <p className="text-slate-600 font-medium">No resources found</p>

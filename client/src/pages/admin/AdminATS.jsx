@@ -410,6 +410,7 @@ export default function ATS() {
                 value={stat.value}
                 subtitle={getSubtext()}
                 valueClassName={getStatValueColor(stat.label)}
+                isLoading={isLoading}
               />
             );
           })}

@@ -886,11 +886,11 @@ export default function Interviews() {
       />
 
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <StatCard title="Total Active" value={stats.active} subtitle="Active interviews" valueClassName={getStatValueColor('Total Active')} />
-        <StatCard title="Needs Scheduling" value={stats.pending} subtitle="Pending scheduling" valueClassName={getStatValueColor('Needs Scheduling')} />
-        <StatCard title="Scheduled" value={stats.scheduled} subtitle="Confirmed" valueClassName={getStatValueColor('Scheduled')} />
-        <StatCard title="Completed" value={stats.completed} subtitle="Finished" valueClassName={getStatValueColor('Completed')} />
-        <StatCard title="Missed" value={stats.missed} subtitle="Not conducted" valueClassName={getStatValueColor('Missed')} />
+        <StatCard title="Total Active" value={stats.active} subtitle="Active interviews" valueClassName={getStatValueColor('Total Active')} isLoading={isLoading} />
+        <StatCard title="Needs Scheduling" value={stats.pending} subtitle="Pending scheduling" valueClassName={getStatValueColor('Needs Scheduling')} isLoading={isLoading} />
+        <StatCard title="Scheduled" value={stats.scheduled} subtitle="Confirmed" valueClassName={getStatValueColor('Scheduled')} isLoading={isLoading} />
+        <StatCard title="Completed" value={stats.completed} subtitle="Finished" valueClassName={getStatValueColor('Completed')} isLoading={isLoading} />
+        <StatCard title="Missed" value={stats.missed} subtitle="Not conducted" valueClassName={getStatValueColor('Missed')} isLoading={isLoading} />
       </div>
 
       {/* ── Error Banner */}
