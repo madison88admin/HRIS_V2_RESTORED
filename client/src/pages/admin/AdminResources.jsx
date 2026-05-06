@@ -12,6 +12,7 @@ import {
   Table,
   Toast,
   FiltersBar,
+  PaginationBar,
 } from '../../components/ui';
 
 const getStatValueColor = (title) => {
@@ -108,6 +109,8 @@ export default function AdminResources() {
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
 
   // Modal and menu states
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -149,11 +152,23 @@ export default function AdminResources() {
         status: statusFilter && statusFilter !== '' ? statusFilter : undefined,
         category: categoryFilter && categoryFilter !== '' ? categoryFilter : undefined,
         search: searchTerm || undefined,
+        page,
+        limit: 20,
       };
 
       const res = await api.get('/resources', { params });
-      const list = Array.isArray(res.data?.data) ? res.data.data : [];
+      const list = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data?.resources) ? res.data.resources : [];
       setResources(list);
+      const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
+      if (apiPagination) {
+        setPagination(apiPagination);
+      } else if (typeof res.data?.total === 'number') {
+        const total = res.data.total;
+        const limit = params.limit || 20;
+        setPagination({ page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) });
+      } else {
+        setPagination(null);
+      }
     } catch (err) {
       const msg = extractErrorMessage(err, 'Failed to fetch resources');
       setToastType('error');
@@ -167,6 +182,8 @@ export default function AdminResources() {
     fetchResources();
   }, [fetchResources]);
 
+  useEffect(() => { setPage(1); }, [statusFilter, categoryFilter, searchTerm]);
+
   // Calculate stat cards
   const stats = useMemo(() => {
     const total = resources.length;
@@ -175,6 +192,97 @@ export default function AdminResources() {
     const archived = resources.filter((r) => r.status === 'archived').length;
     return { total, active, expired, archived };
   }, [resources]);
+
+  // Table columns for shared Table component
+  const columns = [
+    {
+      key: 'category',
+      label: 'Category',
+      render: (row) => (
+        <span className="inline-block text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
+          {row.category === 'Other' ? row.customCategory : row.category}
+        </span>
+      ),
+    },
+    {
+      key: 'title',
+      label: 'Title',
+      render: (row) => <span className="text-sm font-medium text-slate-900">{row.title}</span>,
+    },
+    {
+      key: 'notes',
+      label: 'Notes',
+      render: (row) => (
+        row.notes ? <span title={row.notes} className="truncate block max-w-xs">{row.notes}</span> : <span className="text-slate-400">—</span>
+      ),
+    },
+    {
+      key: 'uploadedBy',
+      label: 'Uploaded By',
+      render: (row) => <span className="text-sm">{getUploadedByName(row.uploadedBy)}</span>,
+    },
+    {
+      key: 'visibleTo',
+      label: 'Visible To',
+      render: (row) => (
+        <div className="flex flex-wrap gap-1">
+          {(Array.isArray(row.visibleTo) ? row.visibleTo : ['all']).map((role) => (
+            <span key={role} className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+              {role === 'all' ? 'All Employees' : role.toUpperCase()}
+            </span>
+          ))}
+        </div>
+      ),
+    },
+    {
+      key: 'validUntil',
+      label: 'Valid Until',
+      render: (row) => (
+        isExpired(row.validUntil)
+          ? <span className="text-red-600 font-medium">{formatDate(row.validUntil)}</span>
+          : isDueSoon(row.validUntil)
+            ? <span className="text-amber-600 font-medium">{formatDate(row.validUntil)}</span>
+            : formatDate(row.validUntil)
+      ),
+    },
+    {
+      key: 'updatedAt',
+      label: 'Last Updated',
+      render: (row) => <span className="text-sm text-slate-600">{formatDate(row.updatedAt || row.createdAt)}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (row) => (
+        row.status === 'active' ? (
+          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-green-50 text-green-700 border border-green-200">Active</span>
+        ) : row.status === 'expired' ? (
+          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-red-50 text-red-700 border border-red-200">Expired</span>
+        ) : row.status === 'archived' ? (
+          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-gray-100 text-gray-500 border border-gray-200">Archived</span>
+        ) : null
+      ),
+    },
+    {
+      key: 'details',
+      label: 'Details',
+      render: (row) => (
+        <div className="flex items-center gap-2">
+          <button onClick={() => { setDetailResource(row); setIsDetailOpen(true); }} className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-600 hover:text-slate-900" title="View Details"><Info size={14} /></button>
+          <a href={row.fileUrl} target="_blank" rel="noopener noreferrer" className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-600 hover:text-slate-900" title="Download File"><Download size={14} /></a>
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (row) => (
+        <div className="text-right relative">
+          <button onClick={(e) => handleMenuClick(e, row)} className="p-1 hover:bg-slate-200 rounded transition-colors" title="More options"><MoreVertical size={16} className="text-slate-600" /></button>
+        </div>
+      ),
+    },
+  ];
 
   // Handlers
   const handleSearch = (value) => {
@@ -423,6 +531,7 @@ export default function AdminResources() {
           setSearchTerm('');
           setStatusFilter('');
           setCategoryFilter('');
+          setPage(1);
         }}
         onRefresh={() => fetchResources()}
         isLoading={loading}
@@ -483,205 +592,26 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       </FiltersBar>
 
       {/* Table */}
-      {loading ? (
-        <Card elevation="sm" className="overflow-hidden rounded-xl">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Category</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Title</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Notes</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Uploaded By</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Visible To</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Valid Until</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Last Updated</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <tr key={i}>
-                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
-                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
-                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
-                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
-                  <td className="px-4 py-3"><div className="h-6 bg-gray-100 rounded animate-pulse w-20"></div></td>
-                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
-                  <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
-                  <td className="px-4 py-3"><div className="h-6 bg-gray-100 rounded animate-pulse w-16"></div></td>
-                  <td className="px-4 py-3"><div className="h-8 bg-gray-100 rounded animate-pulse w-16"></div></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      ) : resources.length === 0 ? (
-        <Card elevation="sm" className="flex flex-col items-center justify-center py-12 px-4 rounded-xl">
-          <FileText size={40} className="text-slate-400 mb-3" />
-          <p className="text-slate-600 font-medium">No resources found</p>
-          <p className="text-sm text-slate-500">Try adjusting your filters</p>
-        </Card>
-      ) : (
-        <Card elevation="sm" className="overflow-hidden rounded-xl">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Category</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Title</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Notes</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Uploaded By</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Visible To</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Valid Until</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Last Updated</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Details</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-700 uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {resources.map((resource) => (
-                <tr key={resource._id} className="border-b hover:bg-slate-50 transition-colors">
-                  <td className="px-4 py-3 text-sm">
-                    <span className="inline-block text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
-                      {resource.category === 'Other' ? resource.customCategory : resource.category}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-sm font-medium text-slate-900">{resource.title}</td>
-                  <td className="px-4 py-3 text-sm text-slate-600">
-                    {resource.notes ? (
-                      <span title={resource.notes} className="truncate block max-w-xs">
-                        {resource.notes}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-sm">{getUploadedByName(resource.uploadedBy)}</td>
-                  <td className="px-4 py-3 text-sm">
-                    <div className="flex flex-wrap gap-1">
-                      {(Array.isArray(resource.visibleTo) ? resource.visibleTo : ['all']).map((role) => (
-                        <span
-                          key={role}
-                          className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                        >
-                          {role === 'all' ? 'All Employees' : role.toUpperCase()}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {isExpired(resource.validUntil) ? (
-                      <span className="text-red-600 font-medium">
-                        {formatDate(resource.validUntil)}
-                      </span>
-                    ) : isDueSoon(resource.validUntil) ? (
-                      <span className="text-amber-600 font-medium">
-                        {formatDate(resource.validUntil)}
-                      </span>
-                    ) : (
-                      formatDate(resource.validUntil)
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-sm text-slate-600">
-                    {formatDate(resource.updatedAt || resource.createdAt)}
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {resource.status === 'active' ? (
-                      <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-green-50 text-green-700 border border-green-200">Active</span>
-                    ) : resource.status === 'expired' ? (
-                      <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-red-50 text-red-700 border border-red-200">Expired</span>
-                    ) : resource.status === 'archived' ? (
-                      <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-gray-100 text-gray-500 border border-gray-200">Archived</span>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => {
-                          setDetailResource(resource);
-                          setIsDetailOpen(true);
-                        }}
-                        className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-600 hover:text-slate-900"
-                        title="View Details"
-                      >
-                        <Info size={14} />
-                      </button>
-                      <a
-                        href={resource.fileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-600 hover:text-slate-900"
-                        title="Download File"
-                      >
-                        <Download size={14} />
-                      </a>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-right relative">
-                    <button
-                      onClick={(e) => handleMenuClick(e, resource)}
-                      className="p-1 hover:bg-slate-200 rounded transition-colors"
-                      title="More options"
-                    >
-                      <MoreVertical size={16} className="text-slate-600" />
-                    </button>
-                    {openMenuId === resource._id && (
-                      <div
-                        className="fixed bg-white border border-slate-200 rounded shadow-lg py-1 z-50"
-                        style={menuPosition}
-                      >
-                        <button
-                          onClick={() => {
-                            handleOpenEditModal(resource);
-                          }}
-                          className="w-full text-left flex items-center gap-2 px-4 py-2 hover:bg-slate-100 text-slate-700 text-xs hover:text-slate-900"
-                        >
-                          <Edit2 size={13} />
-                          Edit
-                        </button>
-                        {resource.status === 'archived' ? (
-                          <button
-                            onClick={() => {
-                              setConfirmUnarchive(resource);
-                              setOpenMenuId(null);
-                            }}
-                            className="w-full text-left flex items-center gap-2 px-4 py-2 hover:bg-slate-100 text-slate-700 text-xs hover:text-slate-900"
-                          >
-                            <Archive size={13} />
-                            Unarchive
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => {
-                              setConfirmArchive(resource);
-                              setOpenMenuId(null);
-                            }}
-                            className="w-full text-left flex items-center gap-2 px-4 py-2 hover:bg-slate-100 text-slate-700 text-xs hover:text-slate-900"
-                          >
-                            <Archive size={13} />
-                            Archive
-                          </button>
-                        )}
-                        <button
-                          onClick={() => {
-                            setConfirmDelete(resource);
-                            setOpenMenuId(null);
-                          }}
-                          className="w-full text-left flex items-center gap-2 px-4 py-2 hover:bg-red-50 text-red-600 text-xs hover:text-red-700"
-                        >
-                          <Trash2 size={13} />
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+      <div>
+        <Table
+          columns={columns}
+          data={resources}
+          isLoading={loading}
+          emptyMessage="No resources found"
+          rowClassName={(row) => (row?.status === 'archived' ? 'opacity-70 bg-slate-50' : '')}
+        />
+        {pagination ? (
+          <PaginationBar
+            pagination={{
+              ...pagination,
+              hasPrevPage: pagination.hasPrevPage ?? (pagination.page > 1),
+              hasNextPage: pagination.hasNextPage ?? (pagination.page < (pagination.totalPages || Math.ceil((pagination.total || 0) / (pagination.limit || 1)))),
+            }}
+            onPageChange={setPage}
+            compact
+          />
+        ) : null}
+      </div>
 
       {/* Create/Edit Modal */}
       {(isCreateModalOpen || isEditModalOpen) && (

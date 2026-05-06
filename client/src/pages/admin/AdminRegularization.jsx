@@ -1,5 +1,5 @@
 import React from 'react';
-import { Table, Badge, PageHeader, FiltersBar, Select } from '../../components/ui';
+import { Table, Badge, PageHeader, FiltersBar, Select, PaginationBar } from '../../components/ui';
 import api from '../../lib/api.js';
 
 const formatDisplayDate = (value) => {
@@ -75,16 +75,33 @@ export default function AdminRegularization() {
   const [error, setError] = React.useState('');
   const [departmentFilter, setDepartmentFilter] = React.useState('');
   const [classificationFilter, setClassificationFilter] = React.useState('');
+  const [page, setPage] = React.useState(1);
+  const [pagination, setPagination] = React.useState(null);
 
   React.useEffect(() => {
     let mounted = true;
     if (mounted) setLoading(true);
-    api.get('/employees?employmentStatus=regular')
+    const params = { employmentStatus: 'regular', page, limit: 20 };
+    if (departmentFilter) params.department = departmentFilter;
+    if (classificationFilter) params.classification = classificationFilter;
+    api.get('/employees', { params })
       .then(res => {
-        const arr = res.data?.data?.employees || res.data?.employees || [];
+        const arr = res.data?.data?.employees || res.data?.employees || res.data?.data || [];
         if (!mounted) return;
         setData(Array.isArray(arr) ? arr : []);
         setError('');
+        const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
+        if (apiPagination) {
+          setPagination(apiPagination);
+        } else {
+          const total = Array.isArray(arr) ? arr.length : 0;
+          setPagination({
+            page,
+            limit: params.limit,
+            total,
+            totalPages: Math.max(1, Math.ceil(total / params.limit)),
+          });
+        }
       })
       .catch(err => {
         if (!mounted) return;
@@ -93,7 +110,7 @@ export default function AdminRegularization() {
       })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
-  }, []);
+  }, [page, departmentFilter, classificationFilter]);
 
   const filteredData = React.useMemo(() => {
     return data.filter(row => {
@@ -120,11 +137,26 @@ export default function AdminRegularization() {
 
   const handleRefresh = () => {
     setLoading(true);
-    api.get('/employees?employmentStatus=regular')
+    const params = { employmentStatus: 'regular', page, limit: 20 };
+    if (departmentFilter) params.department = departmentFilter;
+    if (classificationFilter) params.classification = classificationFilter;
+    api.get('/employees', { params })
       .then(res => {
-        const arr = res.data?.data?.employees || res.data?.employees || [];
+        const arr = res.data?.data?.employees || res.data?.employees || res.data?.data || [];
         setData(Array.isArray(arr) ? arr : []);
         setError('');
+        const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
+        if (apiPagination) {
+          setPagination(apiPagination);
+        } else {
+          const total = Array.isArray(arr) ? arr.length : 0;
+          setPagination({
+            page,
+            limit: params.limit,
+            total,
+            totalPages: Math.max(1, Math.ceil(total / params.limit)),
+          });
+        }
       })
       .catch(err => {
         setError(err?.response?.data?.error || 'Failed to load regularization data');
@@ -132,6 +164,8 @@ export default function AdminRegularization() {
       })
       .finally(() => setLoading(false));
   };
+
+  React.useEffect(() => { setPage(1); }, [departmentFilter, classificationFilter]);
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
@@ -171,7 +205,18 @@ export default function AdminRegularization() {
       {error ? (
         <div className="text-center py-8 text-red-500">{error}</div>
       ) : (
-        <Table columns={columns} data={filteredData} isLoading={loading} emptyMessage="No regularized employees found." />
+        <>
+          <Table columns={columns} data={filteredData} isLoading={loading} emptyMessage="No regularized employees found." />
+          <PaginationBar
+            pagination={{
+              ...pagination,
+              hasPrevPage: pagination?.hasPrevPage ?? (pagination?.page > 1),
+              hasNextPage: pagination?.hasNextPage ?? (pagination?.page < (pagination?.totalPages || Math.max(1, Math.ceil((pagination?.total || 0) / (pagination?.limit || 1))))),
+            }}
+            onPageChange={setPage}
+            compact
+          />
+        </>
       )}
     </div>
   );

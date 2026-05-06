@@ -14,6 +14,7 @@ import {
   Table,
   Toast,
   FiltersBar,
+  PaginationBar,
 } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
@@ -139,6 +140,8 @@ const getRequirementStatus = (requirement) => {
 
 export default function AdminCompliance() {
   const [requirements, setRequirements] = useState([]);
+  const [requirementsPage, setRequirementsPage] = useState(1);
+  const [requirementsPagination, setRequirementsPagination] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [openMenuId, setOpenMenuId] = useState(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, right: 0 });
@@ -215,12 +218,25 @@ export default function AdminCompliance() {
   });
 
   const fetchRequirements = useCallback(async (includeInactive = false) => {
-    const res = await api.get('/compliance/requirements', {
-      params: includeInactive ? { showInactive: true } : undefined,
-    });
-    const list = res.data?.data || [];
+    const params = includeInactive ? { showInactive: true } : {};
+    params.page = requirementsPage;
+    params.limit = 20;
+    const res = await api.get('/compliance/requirements', { params });
+    const list = res.data?.data || res.data?.requirements || [];
     setRequirements(Array.isArray(list) ? list : []);
-  }, []);
+    const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
+    if (apiPagination) {
+      setRequirementsPagination(apiPagination);
+    } else if (typeof res.data?.total === 'number' || typeof res.data?.data?.total === 'number' || typeof res.data?.totalPages === 'number' || typeof res.data?.data?.totalPages === 'number') {
+      const total = res.data?.total ?? res.data?.data?.total ?? list.length;
+      const totalPages = res.data?.totalPages ?? res.data?.data?.totalPages ?? Math.max(1, Math.ceil(total / params.limit));
+      setRequirementsPagination({ page: params.page, limit: params.limit, total, totalPages });
+    } else if (list.length > 0) {
+      setRequirementsPagination({ page: params.page, limit: params.limit, total: list.length, totalPages: 1 });
+    } else {
+      setRequirementsPagination(null);
+    }
+  }, [requirementsPage]);
 
   const fetchEmployees = useCallback(async () => {
     const res = await api.get('/employees', { params: { page: 1, limit: 500 } });
@@ -272,6 +288,8 @@ export default function AdminCompliance() {
     };
     load();
   }, [fetchRequirements, fetchEmployees, fetchAssignments]);
+
+  useEffect(() => { setRequirementsPage(1); }, [requirementsSearch, requirementsTypeFilter, statusFilter]);
 
   useEffect(() => {
     if (activeTab === 'submissions') {
@@ -396,6 +414,24 @@ export default function AdminCompliance() {
       return matchesSearch && matchesStatus && matchesRequirement;
     });
   }, [submissionRows, submissionsSearch, submissionsStatusFilter, submissionsRequirementFilter]);
+
+  const requirementsPaginationView = useMemo(() => ({
+    page: requirementsPagination?.page || requirementsPage,
+    limit: requirementsPagination?.limit || 20,
+    total: requirementsPagination?.total ?? filteredRequirements.length,
+    totalPages: Math.max(1, requirementsPagination?.totalPages || Math.ceil((requirementsPagination?.total ?? filteredRequirements.length) / (requirementsPagination?.limit || 20))),
+    hasPrevPage: requirementsPagination?.hasPrevPage ?? ((requirementsPagination?.page || requirementsPage) > 1),
+    hasNextPage: requirementsPagination?.hasNextPage ?? ((requirementsPagination?.page || requirementsPage) < Math.max(1, requirementsPagination?.totalPages || Math.ceil((requirementsPagination?.total ?? filteredRequirements.length) / (requirementsPagination?.limit || 20)))),
+  }), [requirementsPagination, requirementsPage, filteredRequirements.length]);
+
+  const submissionsPaginationView = useMemo(() => ({
+    page: 1,
+    limit: 20,
+    total: filteredSubmissionRows.length,
+    totalPages: Math.max(1, Math.ceil(filteredSubmissionRows.length / 20)),
+    hasPrevPage: false,
+    hasNextPage: false,
+  }), [filteredSubmissionRows.length]);
 
   const visibleDetailAssignments = useMemo(() => {
     return detailAssignments
@@ -1130,6 +1166,9 @@ export default function AdminCompliance() {
             emptyMessage="No compliance requirements found"
             rowClassName={row => row.isActive === false ? 'opacity-60 bg-gray-50' : ''}
           />
+          <div className="mt-3">
+            <PaginationBar pagination={requirementsPaginationView} onPageChange={setRequirementsPage} compact />
+          </div>
         </>
       ) : (
         <>
@@ -1194,6 +1233,9 @@ export default function AdminCompliance() {
             isLoading={isLoadingSubmissions}
             emptyMessage="No submissions found"
           />
+          <div className="mt-3">
+            <PaginationBar pagination={submissionsPaginationView} onPageChange={() => {}} compact />
+          </div>
         </>
       )}
 

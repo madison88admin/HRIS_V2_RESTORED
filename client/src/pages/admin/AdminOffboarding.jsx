@@ -53,7 +53,16 @@ export default function AdminOffboarding() {
         }
       })
       setOffboardings(res.data.offboardings ?? [])
-      setPagination(res.data.pagination ?? null)
+      const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
+      if (apiPagination) {
+        setPagination(apiPagination);
+      } else if (typeof res.data?.total === 'number') {
+        const total = res.data.total;
+        const limit = 20;
+        setPagination({ page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) });
+      } else {
+        setPagination(null);
+      }
     } catch (err) {
       setOffboardings([])
       console.error('Offboarding fetch failed:', err)
@@ -391,7 +400,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
       {/* Pagination */}
       {pagination ? (
-        <PaginationBar pagination={pagination} onPageChange={setPage} compact />
+        <PaginationBar
+          pagination={{
+            ...pagination,
+            hasPrevPage: pagination.hasPrevPage ?? (pagination.page > 1),
+            hasNextPage: pagination.hasNextPage ?? (pagination.page < (pagination.totalPages || Math.ceil((pagination.total || 0) / (pagination.limit || 1)))),
+          }}
+          onPageChange={setPage}
+          compact
+        />
       ) : null}
 
       {/* Initiate Modal */}

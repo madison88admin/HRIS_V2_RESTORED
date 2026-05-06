@@ -1,5 +1,5 @@
 import React from 'react';
-import { Table, Badge, PageHeader, FiltersBar, Select } from '../../components/ui';
+import { Table, Badge, PageHeader, FiltersBar, Select, PaginationBar } from '../../components/ui';
 import api from '../../lib/api.js';
 
 const columns = [
@@ -46,15 +46,30 @@ export default function AdminPIPs() {
   const [error, setError] = React.useState('');
   const [departmentFilter, setDepartmentFilter] = React.useState('');
   const [outcomeFilter, setOutcomeFilter] = React.useState('');
+  const [page, setPage] = React.useState(1);
+  const [pagination, setPagination] = React.useState(null);
 
   React.useEffect(() => {
     let mounted = true;
     setLoading(true);
-    api.get('/onboarding/pips/active')
+    const params = { page, limit: 20 };
+    if (departmentFilter) params.department = departmentFilter;
+    if (outcomeFilter) params.outcome = outcomeFilter;
+    api.get('/onboarding/pips/active', { params })
       .then(res => {
-        const arr = res.data?.data || [];
+        const arr = res.data?.data || res.data?.pips || [];
         setData(Array.isArray(arr) ? arr : []);
         setError('');
+        const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
+         if (apiPagination) {
+           setPagination(apiPagination);
+         } else if (typeof res.data?.total === 'number' || typeof res.data?.data?.total === 'number' || typeof res.data?.totalPages === 'number' || typeof res.data?.data?.totalPages === 'number') {
+           const total = res.data?.total ?? res.data?.data?.total ?? arr.length;
+           const totalPages = res.data?.totalPages ?? res.data?.data?.totalPages ?? Math.max(1, Math.ceil(total / params.limit));
+           setPagination({ page, limit: params.limit, total, totalPages });
+         } else {
+           setPagination({ page, limit: params.limit, total: arr.length, totalPages: Math.max(1, Math.ceil(Math.max(0, arr.length) / params.limit)) });
+        }
       })
       .catch(err => {
         setError(err?.response?.data?.error || 'Failed to load PIPs');
@@ -62,7 +77,7 @@ export default function AdminPIPs() {
       })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
-  }, []);
+  }, [page, departmentFilter, outcomeFilter]);
 
   const filteredData = React.useMemo(() => {
     return data.filter(row => {
@@ -87,11 +102,20 @@ export default function AdminPIPs() {
 
   const handleRefresh = () => {
     setLoading(true);
-    api.get('/onboarding/pips/active')
+    const params = { page, limit: 20 };
+    if (departmentFilter) params.department = departmentFilter;
+    if (outcomeFilter) params.outcome = outcomeFilter;
+    api.get('/onboarding/pips/active', { params })
       .then(res => {
-        const arr = res.data?.data || [];
+        const arr = res.data?.data || res.data?.pips || [];
         setData(Array.isArray(arr) ? arr : []);
         setError('');
+        const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
+        if (apiPagination) {
+          setPagination(apiPagination);
+        } else {
+          setPagination({ page, limit: 20, total: arr.length, totalPages: Math.max(1, Math.ceil(Math.max(0, arr.length) / 20)) });
+        }
       })
       .catch(err => {
         setError(err?.response?.data?.error || 'Failed to load PIPs');
@@ -99,6 +123,8 @@ export default function AdminPIPs() {
       })
       .finally(() => setLoading(false));
   };
+
+  React.useEffect(() => { setPage(1); }, [departmentFilter, outcomeFilter]);
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
@@ -140,7 +166,20 @@ export default function AdminPIPs() {
       {error ? (
         <div className="text-center py-8 text-red-500">{error}</div>
       ) : (
-        <Table columns={columns} data={filteredData} isLoading={loading} emptyMessage="No active PIPs found." />
+        <>
+          <Table columns={columns} data={filteredData} isLoading={loading} emptyMessage="No active PIPs found." />
+          {pagination ? (
+            <PaginationBar
+              pagination={{
+                ...pagination,
+                hasPrevPage: pagination.hasPrevPage ?? (pagination.page > 1),
+                hasNextPage: pagination.hasNextPage ?? (pagination.page < (pagination.totalPages || Math.ceil((pagination.total || 0) / (pagination.limit || 1)))),
+              }}
+              onPageChange={setPage}
+              compact
+            />
+          ) : null}
+        </>
       )}
     </div>
   );
