@@ -1583,11 +1583,11 @@ export default function AdminOnboardingSurveys() {
 
         {/* Stats Cards */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <StatCard title="Actionable Now" value={allExpectedStats.actionableNow} subtitle="Ready to assign" valueClassName={getStatValueColor('Actionable Now')} />
-          <StatCard title="Pending Response" value={allExpectedStats.pendingResponse} subtitle="Awaiting submission" valueClassName={getStatValueColor('Pending Response')} />
-          <StatCard title="Overdue" value={allExpectedStats.overdue} subtitle="Past due date" valueClassName={getStatValueColor('Overdue')} />
-          <StatCard title="Submitted" value={allExpectedStats.submitted} subtitle="Completed" valueClassName={getStatValueColor('Submitted')} />
-          <StatCard title="Completion" value={`${allExpectedStats.completionRate}%`} subtitle="Overall progress" valueClassName={getStatValueColor('Completion')} />
+          <StatCard title="Actionable Now" value={allExpectedStats.actionableNow} subtitle="Ready to assign" valueClassName={getStatValueColor('Actionable Now')} isLoading={surveysLoading} />
+          <StatCard title="Pending Response" value={allExpectedStats.pendingResponse} subtitle="Awaiting submission" valueClassName={getStatValueColor('Pending Response')} isLoading={surveysLoading} />
+          <StatCard title="Overdue" value={allExpectedStats.overdue} subtitle="Past due date" valueClassName={getStatValueColor('Overdue')} isLoading={surveysLoading} />
+          <StatCard title="Submitted" value={allExpectedStats.submitted} subtitle="Completed" valueClassName={getStatValueColor('Submitted')} isLoading={surveysLoading} />
+          <StatCard title="Completion" value={`${allExpectedStats.completionRate}%`} subtitle="Overall progress" valueClassName={getStatValueColor('Completion')} isLoading={surveysLoading} />
         </div>
 
         {/* Tabs */}
@@ -1672,6 +1672,7 @@ export default function AdminOnboardingSurveys() {
               <Table
                 columns={allEmployeesColumns}
                 data={paginatedAllEmployees}
+                isLoading={allEmployeesLoading}
                 emptyMessage="No employees found"
               />
               <PaginationBar pagination={allEmployeesPagination} onPageChange={setAllEmployeesPage} compact />

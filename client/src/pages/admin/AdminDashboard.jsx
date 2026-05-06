@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../lib/api';
-import { LoadingSpinner, StatusBadge, Card, NotificationBell } from '../../components/ui';
+import { LoadingSpinner, StatusBadge, Card, NotificationBell, StatCard } from '../../components/ui';
 import { useAuthStore } from '../../store/authStore';
 import { ActionItemRow, PendingActionsCard } from '../../components/ui/PendingActionsWidget';
 
@@ -1179,22 +1179,19 @@ export default function AdminDashboard() {
             : item.delta < 0
               ? 'bg-danger-bg text-danger-text border-danger-border'
               : 'bg-gray-100 text-gray-500 border-gray-200';
+          if (isLoading) {
+            return <StatCard key={item.label} title={item.label} value="" subtitle="" isLoading={true} />;
+          }
           return (
             <Card key={item.label} elevation="sm" className="rounded-xl">
-              {isLoading ? (
-                <div className="h-[78px] flex items-center justify-center"><LoadingSpinner size="sm" /></div>
-              ) : (
-                <>
-                  <div className="flex items-start justify-between mb-2">
-                    <p className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">{item.label}</p>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${deltaClass}`}>
-                      {item.delta > 0 ? `+${item.delta}%` : `${item.delta}%`}
-                    </span>
-                  </div>
-                  <p className="text-[30px] leading-none font-bold text-brand-primary">{item.value}</p>
-                  <p className="text-[11px] text-gray-500 mt-2">{item.subLabel}</p>
-                </>
-              )}
+              <div className="flex items-start justify-between mb-2">
+                <p className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">{item.label}</p>
+                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${deltaClass}`}>
+                  {item.delta > 0 ? `+${item.delta}%` : `${item.delta}%`}
+                </span>
+              </div>
+              <p className="text-[30px] leading-none font-bold text-brand-primary">{item.value}</p>
+              <p className="text-[11px] text-gray-500 mt-2">{item.subLabel}</p>
             </Card>
           );
         })}
@@ -1205,23 +1202,29 @@ export default function AdminDashboard() {
           const deltaClass = item.tone === 'danger'
             ? 'bg-danger-bg text-danger-text border-danger-border'
             : 'bg-warning-bg text-warning-text border-warning-border';
+          if (isLoading) {
+            return (
+              <div key={item.label} className="rounded-xl bg-white/5 p-4">
+                <div className="flex items-start justify-between mb-2">
+                  <div className="h-3 bg-white/20 rounded animate-pulse w-24"></div>
+                  <div className="h-5 bg-white/20 rounded animate-pulse w-12"></div>
+                </div>
+                <div className="h-8 bg-white/20 rounded animate-pulse w-16 mb-2"></div>
+                <div className="h-3 bg-white/20 rounded animate-pulse w-32"></div>
+              </div>
+            );
+          }
           return (
             <Link key={item.label} to={item.href}>
               <div className="rounded-xl bg-brand-primary p-4 hover:opacity-90 transition-opacity cursor-pointer">
-                {isLoading ? (
-                  <div className="h-[78px] flex items-center justify-center"><LoadingSpinner size="sm" /></div>
-                ) : (
-                  <>
-                    <div className="flex items-start justify-between mb-2">
-                      <p className="text-[10px] uppercase tracking-wider text-white/65 font-semibold">{item.label}</p>
-                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${deltaClass}`}>
-                        {item.deltaLabel}
-                      </span>
-                    </div>
-                    <p className="text-[30px] leading-none font-bold text-white">{item.value}</p>
-                    <p className="text-[11px] text-white/65 mt-2">{item.subLabel}</p>
-                  </>
-                )}
+                <div className="flex items-start justify-between mb-2">
+                  <p className="text-[10px] uppercase tracking-wider text-white/65 font-semibold">{item.label}</p>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${deltaClass}`}>
+                    {item.deltaLabel}
+                  </span>
+                </div>
+                <p className="text-[30px] leading-none font-bold text-white">{item.value}</p>
+                <p className="text-[11px] text-white/65 mt-2">{item.subLabel}</p>
               </div>
             </Link>
           );

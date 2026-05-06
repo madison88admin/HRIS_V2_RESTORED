@@ -693,17 +693,56 @@ export default function Reports() {
         )}
 
         {/* ===== TAB 1: ATS FUNNEL ===== */}
-        {activeTab === 'ats' && !isLoading && reportData ? (
+        {activeTab === 'ats' && isLoading ? (
+          <div className="space-y-6">
+            {/* Loading stat cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
+              {Array.from({ length: 7 }).map((_, i) => (
+                <div key={i} className="bg-white p-4 rounded-lg border border-gray-200">
+                  <div className="h-4 bg-gray-100 rounded animate-pulse mb-2"></div>
+                  <div className="h-6 bg-gray-100 rounded animate-pulse w-3/4"></div>
+                  <div className="h-3 bg-gray-100 rounded animate-pulse w-1/2 mt-1"></div>
+                </div>
+              ))}
+            </div>
+
+            {/* Loading trend tables */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white rounded-lg border border-gray-200 p-4">
+                <div className="h-5 bg-gray-100 rounded animate-pulse mb-4 w-48"></div>
+                <div className="space-y-3">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="flex justify-between">
+                      <div className="h-4 bg-gray-100 rounded animate-pulse w-20"></div>
+                      <div className="h-4 bg-gray-100 rounded animate-pulse w-12"></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="bg-white rounded-lg border border-gray-200 p-4">
+                <div className="h-5 bg-gray-100 rounded animate-pulse mb-4 w-48"></div>
+                <div className="space-y-3">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="flex justify-between">
+                      <div className="h-4 bg-gray-100 rounded animate-pulse w-20"></div>
+                      <div className="h-4 bg-gray-100 rounded animate-pulse w-12"></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : activeTab === 'ats' && !isLoading && reportData ? (
           <div className="space-y-6">
             {/* Stat cards - unified 7-column layout */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
-              <StatCard title="Total Applicants" value={reportData?.stats?.totalApplicants ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Applied" value={reportData?.funnelStages?.applied ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Screening" value={reportData?.funnelStages?.screening ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Interview" value={reportData?.funnelStages?.interview ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Offer" value={reportData?.funnelStages?.offer ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Hired" value={reportData?.funnelStages?.hired ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Rejected" value={reportData?.funnelStages?.rejected ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Total Applicants" value={reportData?.stats?.totalApplicants ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Applied" value={reportData?.funnelStages?.applied ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Screening" value={reportData?.funnelStages?.screening ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Interview" value={reportData?.funnelStages?.interview ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Offer" value={reportData?.funnelStages?.offer ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Hired" value={reportData?.funnelStages?.hired ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Rejected" value={reportData?.funnelStages?.rejected ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
             </div>
 
             {filtersActive ? (
@@ -814,14 +853,38 @@ export default function Reports() {
         ) : null}
 
         {/* ===== TAB 2: HEADCOUNT ===== */}
-        {activeTab === 'headcount' && !isLoading && reportData ? (
+        {activeTab === 'headcount' && isLoading ? (
+          <div className="space-y-6">
+            {/* Loading stat cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="bg-white p-4 rounded-lg border border-gray-200">
+                  <div className="h-4 bg-gray-100 rounded animate-pulse mb-2"></div>
+                  <div className="h-6 bg-gray-100 rounded animate-pulse w-3/4"></div>
+                  <div className="h-3 bg-gray-100 rounded animate-pulse w-1/2 mt-1"></div>
+                </div>
+              ))}
+            </div>
+            {/* Loading table */}
+            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+              <div className="p-4">
+                <div className="h-5 bg-gray-100 rounded animate-pulse mb-4 w-32"></div>
+                <div className="space-y-3">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="h-4 bg-gray-100 rounded animate-pulse"></div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : activeTab === 'headcount' && !isLoading && reportData ? (
           <div className="space-y-6">
             {/* Stat cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard title="Total Headcount" value={reportData?.stats?.totalHeadcount ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Active" value={reportData?.stats?.active ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Inactive" value={reportData?.stats?.inactive ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Departments" value={reportData?.stats?.departments ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Total Headcount" value={reportData?.stats?.totalHeadcount ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Active" value={reportData?.stats?.active ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Inactive" value={reportData?.stats?.inactive ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Departments" value={reportData?.stats?.departments ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
             </div>
 
             {filtersActive ? (
@@ -886,14 +949,38 @@ export default function Reports() {
         ) : null}
 
         {/* ===== TAB 3: EMPLOYEE STATUS ===== */}
-        {activeTab === 'employees' && !isLoading && reportData ? (
+        {activeTab === 'employees' && isLoading ? (
+          <div className="space-y-6">
+            {/* Loading stat cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="bg-white p-4 rounded-lg border border-gray-200">
+                  <div className="h-4 bg-gray-100 rounded animate-pulse mb-2"></div>
+                  <div className="h-6 bg-gray-100 rounded animate-pulse w-3/4"></div>
+                  <div className="h-3 bg-gray-100 rounded animate-pulse w-1/2 mt-1"></div>
+                </div>
+              ))}
+            </div>
+            {/* Loading table */}
+            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+              <div className="p-4">
+                <div className="h-5 bg-gray-100 rounded animate-pulse mb-4 w-40"></div>
+                <div className="space-y-3">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="h-4 bg-gray-100 rounded animate-pulse"></div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : activeTab === 'employees' && !isLoading && reportData ? (
           <div className="space-y-6">
             {/* Stat cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard title="Total Employees" value={reportData?.stats?.totalEmployees ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Active" value={reportData?.stats?.active ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Inactive" value={reportData?.stats?.inactive ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Terminated" value={reportData?.stats?.terminated ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Total Employees" value={reportData?.stats?.totalEmployees ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Active" value={reportData?.stats?.active ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Inactive" value={reportData?.stats?.inactive ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Terminated" value={reportData?.stats?.terminated ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
             </div>
 
             {filtersActive ? (
@@ -943,15 +1030,39 @@ export default function Reports() {
         ) : null}
 
         {/* ===== TAB 4: TRAINING ===== */}
-        {activeTab === 'training' && !isLoading && reportData ? (
+        {activeTab === 'training' && isLoading ? (
+          <div className="space-y-6">
+            {/* Loading stat cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="bg-white p-4 rounded-lg border border-gray-200">
+                  <div className="h-4 bg-gray-100 rounded animate-pulse mb-2"></div>
+                  <div className="h-6 bg-gray-100 rounded animate-pulse w-3/4"></div>
+                  <div className="h-3 bg-gray-100 rounded animate-pulse w-1/2 mt-1"></div>
+                </div>
+              ))}
+            </div>
+            {/* Loading table */}
+            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+              <div className="p-4">
+                <div className="h-5 bg-gray-100 rounded animate-pulse mb-4 w-36"></div>
+                <div className="space-y-3">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="h-4 bg-gray-100 rounded animate-pulse"></div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : activeTab === 'training' && !isLoading && reportData ? (
           <div className="space-y-6">
             {/* Stat cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-              <StatCard title="Total Programs" value={reportData?.stats?.totalPrograms ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Total Assignments" value={reportData?.stats?.totalAssignments ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Completed" value={reportData?.stats?.completed ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Pending" value={reportData?.stats?.pending ?? 0} valueClassName="text-brand-primary" />
-              <StatCard title="Overdue" value={reportData?.stats?.overdue ?? 0} valueClassName="text-brand-primary" />
+              <StatCard title="Total Programs" value={reportData?.stats?.totalPrograms ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Total Assignments" value={reportData?.stats?.totalAssignments ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Completed" value={reportData?.stats?.completed ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Pending" value={reportData?.stats?.pending ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
+              <StatCard title="Overdue" value={reportData?.stats?.overdue ?? 0} valueClassName="text-brand-primary" isLoading={isLoading} />
             </div>
 
             {filtersActive ? (

@@ -368,9 +368,9 @@ export default function AdminList() {
 
       {/* Stats Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-        <StatCard title="Total Admins" value={total} subtitle="All administrators" valueClassName={getStatValueColor('Total Admins')} />
-        <StatCard title="Admins" value={admins.filter((a) => a.role === 'admin').length} subtitle="Admin role users" valueClassName={getStatValueColor('Admins')} />
-        <StatCard title="HR Users" value={admins.filter((a) => a.role === 'hr').length} subtitle="HR role users" valueClassName={getStatValueColor('HR Users')} />
+        <StatCard title="Total Admins" value={total} subtitle="All administrators" valueClassName={getStatValueColor('Total Admins')} isLoading={isLoading} />
+        <StatCard title="Admins" value={admins.filter((a) => a.role === 'admin').length} subtitle="Admin role users" valueClassName={getStatValueColor('Admins')} isLoading={isLoading} />
+        <StatCard title="HR Users" value={admins.filter((a) => a.role === 'hr').length} subtitle="HR role users" valueClassName={getStatValueColor('HR Users')} isLoading={isLoading} />
       </div>
 
       {/* Filters */}

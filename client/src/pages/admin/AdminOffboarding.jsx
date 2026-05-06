@@ -320,10 +320,10 @@ export default function AdminOffboarding() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard title="Total" value={offboardings.length} subtitle="All offboarding" valueClassName={getStatValueColor('Total')} />
-        <StatCard title="Initiated" value={initiatedCount} subtitle="Just started" valueClassName={getStatValueColor('Initiated')} />
-        <StatCard title="In Progress" value={inProgressCount} subtitle="Currently processing" valueClassName={getStatValueColor('In Progress')} />
-        <StatCard title="Completed" value={completedCount} subtitle="Finalized" valueClassName={getStatValueColor('Completed')} />
+        <StatCard title="Total" value={offboardings.length} subtitle="All offboarding" valueClassName={getStatValueColor('Total')} isLoading={loading} />
+        <StatCard title="Initiated" value={initiatedCount} subtitle="Just started" valueClassName={getStatValueColor('Initiated')} isLoading={loading} />
+        <StatCard title="In Progress" value={inProgressCount} subtitle="Currently processing" valueClassName={getStatValueColor('In Progress')} isLoading={loading} />
+        <StatCard title="Completed" value={completedCount} subtitle="Finalized" valueClassName={getStatValueColor('Completed')} isLoading={loading} />
       </div>
 
       {/* Toast */}

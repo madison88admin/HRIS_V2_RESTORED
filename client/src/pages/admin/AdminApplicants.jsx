@@ -518,6 +518,7 @@ export default function Applicants() {
               value={stat.value}
               subtitle={getSubtitle()}
               valueClassName={getStatValueColor(stat.label)}
+              isLoading={isLoading}
             />
           );
         })}

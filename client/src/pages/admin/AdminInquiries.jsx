@@ -123,9 +123,9 @@ export default function AdminInquiries() {
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-2">
-        <StatCard title="Unread" value={inquiries.filter((x) => x.status === 'unread').length} subtitle="Awaiting attention" valueClassName={getStatValueColor('Unread')} />
-        <StatCard title="Read" value={inquiries.filter((x) => x.status === 'read').length} subtitle="Reviewed messages" valueClassName={getStatValueColor('Read')} />
-        <StatCard title="Archived" value={inquiries.filter((x) => x.status === 'archived').length} subtitle="Stored inquiries" valueClassName={getStatValueColor('Archived')} />
+        <StatCard title="Unread" value={inquiries.filter((x) => x.status === 'unread').length} subtitle="Awaiting attention" valueClassName={getStatValueColor('Unread')} isLoading={isLoading} />
+        <StatCard title="Read" value={inquiries.filter((x) => x.status === 'read').length} subtitle="Reviewed messages" valueClassName={getStatValueColor('Read')} isLoading={isLoading} />
+        <StatCard title="Archived" value={inquiries.filter((x) => x.status === 'archived').length} subtitle="Stored inquiries" valueClassName={getStatValueColor('Archived')} isLoading={isLoading} />
       </div>
 
       <FiltersBar

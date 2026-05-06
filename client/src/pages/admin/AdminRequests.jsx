@@ -152,10 +152,10 @@ export default function AdminRequests() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard title="Total" value={requests.length} subtitle="All requests" valueClassName={getStatValueColor('Total')} />
-        <StatCard title="Pending" value={pendingCount} subtitle="Awaiting action" valueClassName={getStatValueColor('Pending')} />
-        <StatCard title="Reviewed" value={reviewedCount} subtitle="Processed" valueClassName={getStatValueColor('Reviewed')} />
-        <StatCard title="Resolved" value={resolvedCount} subtitle="Completed" valueClassName={getStatValueColor('Resolved')} />
+        <StatCard title="Total" value={requests.length} subtitle="All requests" valueClassName={getStatValueColor('Total')} isLoading={isLoading} />
+        <StatCard title="Pending" value={pendingCount} subtitle="Awaiting action" valueClassName={getStatValueColor('Pending')} isLoading={isLoading} />
+        <StatCard title="Reviewed" value={reviewedCount} subtitle="Processed" valueClassName={getStatValueColor('Reviewed')} isLoading={isLoading} />
+        <StatCard title="Resolved" value={resolvedCount} subtitle="Completed" valueClassName={getStatValueColor('Resolved')} isLoading={isLoading} />
       </div>
 
       <FiltersBar

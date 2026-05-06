@@ -1,5 +1,5 @@
 import React from 'react';
-import { Table, Badge, PageHeader, LoadingSpinner } from '../../components/ui';
+import { Table, Badge, PageHeader, FiltersBar, Select } from '../../components/ui';
 import api from '../../lib/api.js';
 
 const formatDisplayDate = (value) => {
@@ -73,6 +73,8 @@ export default function AdminRegularization() {
   const [data, setData] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
+  const [departmentFilter, setDepartmentFilter] = React.useState('');
+  const [classificationFilter, setClassificationFilter] = React.useState('');
 
   React.useEffect(() => {
     let mounted = true;
@@ -93,15 +95,83 @@ export default function AdminRegularization() {
     return () => { mounted = false; };
   }, []);
 
+  const filteredData = React.useMemo(() => {
+    return data.filter(row => {
+      if (departmentFilter && row.department !== departmentFilter) return false;
+      if (classificationFilter && row.classification !== classificationFilter) return false;
+      return true;
+    });
+  }, [data, departmentFilter, classificationFilter]);
+
+  const departments = React.useMemo(() => {
+    const depts = [...new Set(data.map(row => row.department).filter(Boolean))];
+    return depts.sort();
+  }, [data]);
+
+  const classifications = React.useMemo(() => {
+    const classes = [...new Set(data.map(row => row.classification).filter(Boolean))];
+    return classes.sort();
+  }, [data]);
+
+  const handleReset = () => {
+    setDepartmentFilter('');
+    setClassificationFilter('');
+  };
+
+  const handleRefresh = () => {
+    setLoading(true);
+    api.get('/employees?employmentStatus=regular')
+      .then(res => {
+        const arr = res.data?.data?.employees || res.data?.employees || [];
+        setData(Array.isArray(arr) ? arr : []);
+        setError('');
+      })
+      .catch(err => {
+        setError(err?.response?.data?.error || 'Failed to load regularization data');
+        setData([]);
+      })
+      .finally(() => setLoading(false));
+  };
+
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
       <PageHeader title="Regularization" />
-      {loading ? (
-        <div className="py-12"><LoadingSpinner /></div>
-      ) : error ? (
+      <FiltersBar
+        onReset={handleReset}
+        onRefresh={handleRefresh}
+        isLoading={loading}
+      >
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Department</span>
+          <Select
+            label=""
+            name="department"
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            options={[
+              { value: '', label: 'All Departments' },
+              ...departments.map(dept => ({ value: dept, label: dept }))
+            ]}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Classification</span>
+          <Select
+            label=""
+            name="classification"
+            value={classificationFilter}
+            onChange={(e) => setClassificationFilter(e.target.value)}
+            options={[
+              { value: '', label: 'All Classifications' },
+              ...classifications.map(cls => ({ value: cls, label: cls }))
+            ]}
+          />
+        </div>
+      </FiltersBar>
+      {error ? (
         <div className="text-center py-8 text-red-500">{error}</div>
       ) : (
-        <Table columns={columns} data={data} emptyMessage="No regularized employees found." />
+        <Table columns={columns} data={filteredData} isLoading={loading} emptyMessage="No regularized employees found." />
       )}
     </div>
   );

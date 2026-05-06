@@ -366,18 +366,20 @@ export default function Employees() {
       />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-        <StatCard title="Total Employees" value={total} subtitle="Active and inactive" valueClassName={getStatValueColor('Total Employees')} />
+        <StatCard title="Total Employees" value={total} subtitle="Active and inactive" valueClassName={getStatValueColor('Total Employees')} isLoading={isLoading} />
         <StatCard
           title="Active"
           value={activeCount}
           subtitle="Employed staff"
           valueClassName={getStatValueColor('Active')}
+          isLoading={isLoading}
         />
         <StatCard
           title="Inactive"
           value={inactiveCount}
           subtitle="Terminated staff"
           valueClassName={getStatValueColor('Inactive')}
+          isLoading={isLoading}
         />
       </div>
 

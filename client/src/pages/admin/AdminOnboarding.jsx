@@ -410,17 +410,13 @@ export default function AdminOnboarding() {
         null
       )}
 
-      {overviewSummary ? (
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-        <StatCard title="Total" value={overviewSummary.total || 0} subtitle="All employees" valueClassName={getStatValueColor('Total')} />
-        <StatCard title="Pending" value={overviewSummary.pending || 0} subtitle="Not started" valueClassName={getStatValueColor('Pending')} />
-        <StatCard title="In Progress" value={overviewSummary.inProgress || 0} subtitle="Currently onboarding" valueClassName={getStatValueColor('In Progress')} />
-        <StatCard title="Completed" value={overviewSummary.completed || 0} subtitle="Finished" valueClassName={getStatValueColor('Completed')} />
-        <StatCard title="Completion Rate" value={`${overviewSummary.completionRate || 0}%`} subtitle="Overall progress" valueClassName={getStatValueColor('Completion Rate')} />
-        </div>
-      ) : (
-        null
-      )}
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+        <StatCard title="Total" value={overviewSummary?.total || 0} subtitle="All employees" valueClassName={getStatValueColor('Total')} isLoading={isLoading} />
+        <StatCard title="Pending" value={overviewSummary?.pending || 0} subtitle="Not started" valueClassName={getStatValueColor('Pending')} isLoading={isLoading} />
+        <StatCard title="In Progress" value={overviewSummary?.inProgress || 0} subtitle="Currently onboarding" valueClassName={getStatValueColor('In Progress')} isLoading={isLoading} />
+        <StatCard title="Completed" value={overviewSummary?.completed || 0} subtitle="Finished" valueClassName={getStatValueColor('Completed')} isLoading={isLoading} />
+        <StatCard title="Completion Rate" value={`${overviewSummary?.completionRate || 0}%`} subtitle="Overall progress" valueClassName={getStatValueColor('Completion Rate')} isLoading={isLoading} />
+      </div>
 
 
       <Card className="border border-gray-200">
@@ -505,7 +501,39 @@ export default function AdminOnboarding() {
       </FiltersBar>
 
       <Card className="border border-gray-200 overflow-hidden">
-        {rows.length > 0 ? (
+        {isLoading ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 border-b border-gray-200">
+                <tr>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Employee</th>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Department</th>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Pre-employment</th>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Current Phase</th>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Status</th>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Progress</th>
+                  <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wide text-gray-500">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <tr key={i}>
+                    <td className="px-4 py-3">
+                      <div className="h-4 bg-gray-100 rounded animate-pulse mb-1"></div>
+                      <div className="h-3 bg-gray-100 rounded animate-pulse w-3/4"></div>
+                    </td>
+                    <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse"></div></td>
+                    <td className="px-4 py-3"><div className="h-6 bg-gray-100 rounded animate-pulse w-20"></div></td>
+                    <td className="px-4 py-3"><div className="h-6 bg-gray-100 rounded animate-pulse w-24"></div></td>
+                    <td className="px-4 py-3"><div className="h-6 bg-gray-100 rounded animate-pulse w-16"></div></td>
+                    <td className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse w-12"></div></td>
+                    <td className="px-4 py-3"><div className="h-8 bg-gray-100 rounded animate-pulse w-16"></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : rows.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">

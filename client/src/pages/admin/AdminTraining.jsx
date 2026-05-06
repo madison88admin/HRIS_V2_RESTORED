@@ -451,10 +451,10 @@ export default function AdminTraining() {
       ) : null}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard title="Total" value={totalRecords} subtitle="All training" valueClassName={getStatValueColor('Total')} />
-        <StatCard title="In Progress" value={inProgressRecords} subtitle="Currently enrolled" valueClassName={getStatValueColor('In Progress')} />
-        <StatCard title="Completed" value={completedRecords} subtitle="Finished" valueClassName={getStatValueColor('Completed')} />
-        <StatCard title="Expiring" value={expiringCount} subtitle="Renewal needed" valueClassName={getStatValueColor('Expiring')} />
+        <StatCard title="Total" value={totalRecords} subtitle="All training" valueClassName={getStatValueColor('Total')} isLoading={loading} />
+        <StatCard title="In Progress" value={inProgressRecords} subtitle="Currently enrolled" valueClassName={getStatValueColor('In Progress')} isLoading={loading} />
+        <StatCard title="Completed" value={completedRecords} subtitle="Finished" valueClassName={getStatValueColor('Completed')} isLoading={loading} />
+        <StatCard title="Expiring" value={expiringCount} subtitle="Renewal needed" valueClassName={getStatValueColor('Expiring')} isLoading={loading} />
       </div>
 
      
