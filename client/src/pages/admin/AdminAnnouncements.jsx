@@ -75,9 +75,18 @@ export default function Announcements() {
       if (search.trim()) query += `&search=${encodeURIComponent(search.trim())}`;
 
       const response = await api.get(query);
-      setAnnouncements(response.data?.data || []);
-      setTotalPages(response.data?.totalPages || 1);
-      setTotal(response.data?.total || 0);
+      const announcements = response.data?.data || [];
+      setAnnouncements(announcements);
+      const apiPagination = response.data?.pagination ?? response.data?.data?.pagination ?? null;
+      if (apiPagination) {
+        setTotalPages(apiPagination.totalPages || 1);
+        setTotal(apiPagination.total || 0);
+      } else {
+        const total = response.data?.total ?? response.data?.data?.total ?? announcements.length;
+        const totalPages = response.data?.totalPages ?? response.data?.data?.totalPages ?? Math.max(1, Math.ceil(total / 20));
+        setTotalPages(totalPages);
+        setTotal(total);
+      }
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load announcements'));
       setAnnouncements([]);
@@ -303,7 +312,7 @@ export default function Announcements() {
           setFilterAudience('all');
           setPage(1);
         }}
-        onRefresh={() => loadAnnouncements()}
+        onRefresh={() => fetchAnnouncements()}
         isLoading={isLoading}
       >
         <div className="flex items-center gap-2">
@@ -412,8 +421,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 <tr
                   key={announcement._id}
                   className="border-b border-gray-100 hover:bg-gray-50 transition-colors last:border-b-0"
-                        isLoading={isLoading}
->
+                >
                   {columns.map((col) => (
                     <td key={col.key} className="px-6 py-4 text-[13px] text-gray-700">
                       {col.render(announcement)}
@@ -431,20 +439,18 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         </div>
       )}
 
-      {totalPages > 1 ? (
-        <PaginationBar
-          pagination={{
-            page,
-            limit: 20,
-            total,
-            totalPages,
-            hasPrevPage: page > 1,
-            hasNextPage: page < totalPages,
-          }}
-          onPageChange={setPage}
-          compact
-        />
-      ) : null}
+      <PaginationBar
+        pagination={{
+          page,
+          limit: 20,
+          total,
+          totalPages: Math.max(1, totalPages),
+          hasPrevPage: page > 1,
+          hasNextPage: page < Math.max(1, totalPages),
+        }}
+        onPageChange={setPage}
+        compact
+      />
 
       {/* Modal */}
       {isModalOpen ? (

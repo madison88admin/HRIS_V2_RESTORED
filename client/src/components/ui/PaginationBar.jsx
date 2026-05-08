@@ -27,8 +27,12 @@ export default function PaginationBar({
 }) {
   if (!pagination) return null;
 
-  const start = (pagination.page - 1) * pagination.limit + 1;
-  const end = Math.min(pagination.page * pagination.limit, pagination.total);
+  const total = Math.max(0, pagination.total || 0);
+  const limit = Math.max(1, pagination.limit || 1);
+  const page = Math.max(1, pagination.page || 1);
+  const totalPages = Math.max(1, pagination.totalPages || 1);
+  const start = total === 0 ? 0 : (page - 1) * limit + 1;
+  const end = total === 0 ? 0 : Math.min(page * limit, total);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-gray-200 rounded-lg px-4 py-3">
@@ -39,12 +43,12 @@ export default function PaginationBar({
           {' – '}
           <span className="font-medium text-gray-700">{end}</span>
           {' of '}
-          <span className="font-medium text-gray-700">{pagination.total}</span>
+          <span className="font-medium text-gray-700">{total}</span>
         </span>
         {onPageSizeChange && (
           <Select
             name="pageSize"
-            value={pagination.limit}
+            value={limit}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
             options={PAGE_SIZE_OPTIONS}
           />
@@ -53,20 +57,20 @@ export default function PaginationBar({
 
       <div className="flex items-center gap-2">
         <span className="text-sm text-gray-500">
-          Page {pagination.page} of {pagination.totalPages}
+          Page {page} of {totalPages}
         </span>
 
         <Button
           variant="secondary"
           size="sm"
-          isDisabled={!pagination.hasPrevPage}
-          onClick={() => onPageChange(Math.max(1, pagination.page - 1))}
+          isDisabled={!pagination.hasPrevPage || !onPageChange}
+          onClick={() => onPageChange(Math.max(1, page - 1))}
         >
           Prev
         </Button>
 
         {!compact &&
-          getDisplayPages(pagination.page, pagination.totalPages).map((p, idx) =>
+          getDisplayPages(page, totalPages).map((p, idx) =>
             p === '...' ? (
               <span key={`ellipsis-${idx}`} className="text-xs text-gray-400 px-1">
                 ...
@@ -77,7 +81,7 @@ export default function PaginationBar({
                 type="button"
                 onClick={() => onPageChange(p)}
                 className={`h-[26px] w-[26px] rounded-md text-xs border transition-colors ${
-                  pagination.page === p
+                  page === p
                     ? 'bg-brand-accent text-white border-brand-accent'
                     : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
                 }`}
@@ -90,8 +94,8 @@ export default function PaginationBar({
         <Button
           variant="secondary"
           size="sm"
-          isDisabled={!pagination.hasNextPage}
-          onClick={() => onPageChange(Math.min(pagination.totalPages, pagination.page + 1))}
+          isDisabled={!pagination.hasNextPage || !onPageChange}
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
         >
           Next
         </Button>

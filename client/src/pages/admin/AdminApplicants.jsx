@@ -621,11 +621,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       />
 
       {/* PAGINATION */}
-      {pagination ? (
-        <div className="mt-4">
-          <PaginationBar pagination={pagination} onPageChange={setPage} />
-        </div>
-      ) : null}
+      <PaginationBar pagination={pagination} onPageChange={setPage} compact />
 
       {/* TOAST */}
       {toast && (

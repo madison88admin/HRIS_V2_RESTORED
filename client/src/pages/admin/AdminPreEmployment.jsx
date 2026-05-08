@@ -413,9 +413,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         striped
       />
 
-      {pagination.total > 0 ? (
-        <PaginationBar pagination={pagination} onPageChange={setPage} />
-      ) : null}
+      <PaginationBar pagination={pagination} onPageChange={setPage} compact />
 
       {isPanelOpen && selectedRecord ? (
         <div className="fixed inset-0 z-50 flex items-center justify-end">

@@ -119,17 +119,16 @@ export default function AdminLayout() {
   const atsItems = [
     { path: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { path: '/admin/jobs', label: 'Jobs', icon: Briefcase },
-{ path: '/admin/applicants', label: 'Applicants', icon: UserPlus },
-{ path: '/admin/bulk-import', label: 'Bulk Import', icon: Download },
+    { path: '/admin/applicants', label: 'Applicants', icon: UserPlus },
+    { path: '/admin/bulk-import', label: 'Bulk Import', icon: Download },
     { path: '/admin/ats', label: 'ATS Pipeline', icon: GitBranch },
     { path: '/admin/interviews', label: 'Interviews', icon: Calendar },
-{ path: '/admin/pre-employment', label: 'Pre-Employment', icon: Stethoscope },
+    { path: '/admin/pre-employment', label: 'Pre-Employment', icon: Stethoscope },
   ];
 
   const learningItems = [
     { path: '/admin/employees', label: 'Employees', icon: Users2 },
     { path: '/admin/training', label: 'Training', icon: BookOpen },
-{ path: '/admin/regularization', label: 'Regularization', icon: GraduationCap },
   ];
 
   const onboardingParentItem = { path: '/admin/onboarding', label: 'Onboarding', icon: ClipboardCheck };
@@ -141,6 +140,7 @@ export default function AdminLayout() {
   const performanceParentItem = { path: '/admin/performance', label: 'Performance', icon: TrendingUp };
 
   const performanceSubItems = [
+    { path: '/admin/regularization', label: 'Regularization', icon: GraduationCap },
     { path: '/admin/pips', label: 'Active PIPs', icon: BarChart3 },
   ];
 
@@ -149,10 +149,10 @@ export default function AdminLayout() {
     { path: '/admin/requests', label: 'Requests', icon: MessageSquare },
     { path: '/admin/inquiries', label: 'Inquiries', icon: Mail },
     { path: '/admin/offboarding', label: 'Offboarding', icon: LogOut },
-{ path: '/admin/reports', label: 'Reports', icon: PieChart },
-{ path: '/admin/compliance', label: 'Compliance', icon: Scale },
+    { path: '/admin/reports', label: 'Reports', icon: PieChart },
+    { path: '/admin/compliance', label: 'Compliance', icon: Scale },
     { path: '/admin/resources', label: 'Resources', icon: FolderOpen },
-{ path: '/admin/privacy-policy', label: 'Privacy Policy', icon: KeyRound },
+    { path: '/admin/privacy-policy', label: 'Privacy Policy', icon: KeyRound },
   ];
 
   const systemManagementItems = [

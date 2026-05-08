@@ -468,8 +468,22 @@ export default function AdminPerformance() {
           limit: 20,
         },
       });
-      setPes(res.data.evaluations ?? []);
-      setPagination(res.data.pagination ?? null);
+      const rows = res.data?.evaluations ?? [];
+      setPes(rows);
+      const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
+      if (apiPagination) {
+        setPagination(apiPagination);
+      } else {
+        const total = Array.isArray(rows) ? rows.length : 0;
+        setPagination({
+          page,
+          limit: 20,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / 20)),
+          hasPrevPage: page > 1,
+          hasNextPage: page < Math.max(1, Math.ceil(total / 20)),
+        });
+      }
     } catch (err) {
       setToast({
         message: 'Failed to load performance evaluations',
@@ -1617,9 +1631,19 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       <Table columns={columns} data={filteredPes} isLoading={loading} />
 
       {/* Pagination */}
-      {pagination ? (
-        <PaginationBar pagination={pagination} onPageChange={setPage} />
-      ) : null}
+      <PaginationBar
+        pagination={{
+          ...(pagination || {}),
+          page: pagination?.page || page,
+          limit: pagination?.limit || 20,
+          total: pagination?.total ?? filteredPes.length,
+          totalPages: Math.max(1, pagination?.totalPages || Math.ceil((pagination?.total ?? filteredPes.length) / (pagination?.limit || 20))),
+          hasPrevPage: pagination?.hasPrevPage ?? ((pagination?.page || page) > 1),
+          hasNextPage: pagination?.hasNextPage ?? ((pagination?.page || page) < Math.max(1, pagination?.totalPages || Math.ceil((pagination?.total ?? filteredPes.length) / (pagination?.limit || 20)))),
+        }}
+        onPageChange={setPage}
+        compact
+      />
       </>
       )}
 
