@@ -553,7 +553,6 @@ export const submitSelfRating = async (
       'teamKpi',
       'mvvEmbrace',
       'humanRelations',
-      'quality',
     ]
     const missingCommentFactor = requiredCommentFactors.find(
       (factor) => !String(factorComments?.[factor] ?? '').trim()
@@ -566,7 +565,7 @@ export const submitSelfRating = async (
     }
 
     const factors = [
-      'kpi1', 'kpi2', 'kpi3', 'kpi4', 'teamKpi',
+      'kpi1', 'kpi2', 'kpi3', 'teamKpi',
       'mvvEmbrace', 'adherenceCRR', 'humanRelations',
       'quality'
     ]

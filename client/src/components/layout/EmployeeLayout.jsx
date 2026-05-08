@@ -39,20 +39,51 @@ const ROUTE_TITLE_MAP = {
   '/employee/settings': 'Settings',
 };
 
-const navigationItems = [
-  { label: 'Dashboard', path: '/employee/dashboard', icon: LayoutDashboard },
-  { label: 'My Profile', path: '/employee/profile', icon: User },
-  { label: 'Announcements', path: '/employee/announcements', icon: Bell },
-  { label: 'Contact HR', path: '/employee/contact-hr', icon: MessageSquare },
-  { label: 'Training', path: '/employee/training', icon: BookOpen },
-  { label: 'Performance', path: '/employee/performance', icon: TrendingUp },
-  { label: 'Compliance', path: '/employee/compliance', icon: Scale },
-  { label: 'Resources', path: '/employee/resources', icon: FolderOpen },
-  { label: 'Privacy Policy', path: '/employee/privacy-policy', icon: KeyRound },
-  { label: 'Onboarding', path: '/employee/onboarding', icon: ClipboardCheck },
-  { label: 'Onboarding Surveys', path: '/employee/onboarding-surveys', icon: ClipboardList, parent: '/employee/onboarding' },
-  { label: 'Documents', path: '/employee/documents', icon: File },
-  { label: 'Settings', path: '/employee/settings', icon: Settings },
+// Grouped navigation following HRIS standard (Workday / BambooHR pattern)
+const navigationGroups = [
+  {
+    label: 'General',
+    items: [
+      { label: 'Dashboard', path: '/employee/dashboard', icon: LayoutDashboard },
+      { label: 'My Profile', path: '/employee/profile', icon: User },
+    ],
+  },
+  {
+    label: 'My Work',
+    items: [
+      { label: 'Training', path: '/employee/training', icon: BookOpen },
+      { label: 'Performance', path: '/employee/performance', icon: TrendingUp },
+      { label: 'Compliance', path: '/employee/compliance', icon: Scale },
+    ],
+  },
+  {
+    label: 'Onboarding',
+    items: [
+      { label: 'Onboarding', path: '/employee/onboarding', icon: ClipboardCheck },
+      { label: 'Onboarding Surveys', path: '/employee/onboarding-surveys', icon: ClipboardList, indent: true },
+    ],
+  },
+  {
+    label: 'Documents & Files',
+    items: [
+      { label: 'Documents', path: '/employee/documents', icon: File },
+      { label: 'Resources', path: '/employee/resources', icon: FolderOpen },
+    ],
+  },
+  {
+    label: 'Communication',
+    items: [
+      { label: 'Announcements', path: '/employee/announcements', icon: Bell },
+      { label: 'Contact HR', path: '/employee/contact-hr', icon: MessageSquare },
+    ],
+  },
+  {
+    label: 'Account',
+    items: [
+      { label: 'Privacy Policy', path: '/employee/privacy-policy', icon: KeyRound },
+      { label: 'Settings', path: '/employee/settings', icon: Settings },
+    ],
+  },
 ];
 
 export default function EmployeeLayout() {
@@ -62,7 +93,6 @@ export default function EmployeeLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  // Role guard
   if (!user || user.role !== 'employee') {
     return <Navigate to="/login" replace />;
   }
@@ -91,7 +121,11 @@ export default function EmployeeLayout() {
           lg:static lg:transform-none`}
       >
         {/* Sidebar Header */}
-        <div className={`flex items-center h-16 border-b border-slate-700 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-6'}`}>
+        <div
+          className={`flex items-center h-16 border-b border-slate-700 ${
+            isCollapsed ? 'justify-center px-2' : 'justify-between px-6'
+          }`}
+        >
           {!isCollapsed && (
             <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-8 w-auto" />
           )}
@@ -105,43 +139,65 @@ export default function EmployeeLayout() {
 
         {/* Navigation */}
         <nav className="flex-1 py-4 overflow-y-auto overflow-x-hidden">
-          <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-4'}`}>
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const active = location.pathname === item.path;
-              const isChildItem = item.parent === '/employee/onboarding';
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  onClick={() => setIsSidebarOpen(false)}
-                  title={isCollapsed ? item.label : undefined}
-                  className={`flex items-center h-[36px] rounded-md text-[13px] transition-colors ${
-                    isCollapsed ? 'justify-center px-2' : `gap-3 ${isChildItem ? 'px-8' : 'px-4'}`
-                  } ${
-                    active
-                      ? 'bg-brand-accent text-white font-medium'
-                      : 'text-slate-200 hover:bg-slate-700 hover:text-white'
-                  }`}
-                >
-                  <Icon size={18} className="shrink-0" />
-                  {!isCollapsed && <span>{item.label}</span>}
-                </Link>
-              );
-            })}
-          </div>
+          {navigationGroups.map((group, groupIdx) => (
+            <div key={group.label} className={groupIdx !== 0 ? 'mt-4' : ''}>
+              {/* Group Label — hidden when collapsed */}
+              {!isCollapsed && (
+                <p className="px-5 mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400 select-none">
+                  {group.label}
+                </p>
+              )}
+
+              {/* Group Items */}
+              <div className={`space-y-0.5 ${isCollapsed ? 'px-2' : 'px-3'}`}>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = location.pathname === item.path;
+                  return (
+                    <Link
+                      key={item.path}
+                      to={item.path}
+                      onClick={() => setIsSidebarOpen(false)}
+                      title={isCollapsed ? item.label : undefined}
+                      className={`flex items-center h-[36px] rounded-md text-[13px] transition-colors ${
+                        isCollapsed
+                          ? 'justify-center px-2'
+                          : `gap-3 ${item.indent ? 'pl-8 pr-3' : 'px-3'}`
+                      } ${
+                        active
+                          ? 'bg-brand-accent text-white font-medium'
+                          : 'text-slate-300 hover:bg-slate-700 hover:text-white'
+                      }`}
+                    >
+                      <Icon size={17} className="shrink-0" />
+                      {!isCollapsed && <span>{item.label}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {/* Divider between groups — hidden when collapsed */}
+              {!isCollapsed && groupIdx < navigationGroups.length - 1 && (
+                <div className="mx-4 mt-3 border-t border-slate-700/60" />
+              )}
+            </div>
+          ))}
         </nav>
 
         {/* Sidebar Footer */}
-        <div className={`p-4 border-t border-slate-700 ${isCollapsed ? 'flex justify-center' : ''}`}>
+        <div
+          className={`p-4 border-t border-slate-700 ${
+            isCollapsed ? 'flex justify-center' : ''
+          }`}
+        >
           <button
             onClick={handleLogout}
             title={isCollapsed ? 'Logout' : undefined}
-            className={`flex items-center h-[36px] rounded-md text-[13px] text-slate-200 hover:text-white hover:bg-slate-700 font-medium transition-colors ${
-              isCollapsed ? 'justify-center w-10 px-2' : 'gap-3 w-full px-4'
+            className={`flex items-center h-[36px] rounded-md text-[13px] text-slate-300 hover:text-white hover:bg-slate-700 font-medium transition-colors ${
+              isCollapsed ? 'justify-center w-10 px-2' : 'gap-3 w-full px-3'
             }`}
           >
-            <LogOut size={20} className="shrink-0" />
+            <LogOut size={17} className="shrink-0" />
             {!isCollapsed && <span>Logout</span>}
           </button>
         </div>
@@ -161,32 +217,21 @@ export default function EmployeeLayout() {
                   setIsCollapsed((c) => !c);
                 }
               }}
-              className="text-gray-600 hover:text-gray-900"
+              className="text-gray-500 hover:text-gray-900"
               aria-label="Toggle sidebar"
             >
-              <Menu size={24} />
+              <Menu size={22} />
             </button>
-            <h1 className="text-[20px] font-semibold text-brand-primary">
-              {pageTitle}
-            </h1>
           </div>
 
-          {/* Center: Welcome message */}
-          <div className="hidden md:block">
-            <p className="text-[13px] text-gray-700">
-              Welcome, {user?.personalInfo?.firstName || 'Employee'}
-            </p>
-          </div>
 
-          {/* Right: NotificationBell, Avatar & Email */}
+          {/* Right: Bell, Avatar, Email */}
           <div className="flex items-center gap-3">
             <NotificationBell />
             <div className="w-8 h-8 rounded-full bg-brand-accent text-white text-xs flex items-center justify-center font-semibold">
               {initials}
             </div>
-            <p className="hidden sm:block text-[13px] text-gray-700">
-              {user?.email}
-            </p>
+            <p className="hidden sm:block text-[13px] text-gray-500">{user?.email}</p>
           </div>
         </header>
 
@@ -198,7 +243,7 @@ export default function EmployeeLayout() {
         </main>
       </div>
 
-      {/* Mobile Sidebar Overlay */}
+      {/* Mobile Overlay */}
       {isSidebarOpen && (
         <div
           className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
