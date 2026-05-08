@@ -634,7 +634,7 @@ export const exportPEPdfController =
       criteriaRow('Individual KPI 2 (Specify for next evaluation period)', 10, '-', '-', { sub: true })
       criteriaRow('Individual KPI 3 (Specify for next evaluation period)', 10, '-', '-', { sub: true })
       criteriaRow('Individual KPI 4 (Specify for next evaluation period)', 10, '-', '-', { sub: true })
-      criteriaRow('Team KPI', 10, scoreSelf('teamKpi'), scoreMgr('teamKpi'), { sub: true })
+      criteriaRow('Teamwork / Team KPI', 10, scoreSelf('teamKpi'), scoreMgr('teamKpi'), { sub: true })
 
       criteriaRow('Quality', 20, '', '', { group: true, bold: true })
       criteriaRow('Quality', 20, scoreSelf('quality'), scoreMgr('quality'), { sub: true })
@@ -759,7 +759,7 @@ export const exportPEPdfController =
       commentRow('KPI 2', '-', '-', { sub: true })
       commentRow('KPI 3', '-', '-', { sub: true })
       commentRow('KPI 4', '-', '-', { sub: true })
-      commentRow('Team KPI', getSelfComment('teamKpi'), getManagerComment('teamKpi'), { sub: true })
+      commentRow('Teamwork / Team KPI', getSelfComment('teamKpi'), getManagerComment('teamKpi'), { sub: true })
 
       commentRow('Quality', '', '', { group: true, bold: true })
       commentRow('Quality', getSelfComment('quality'), getManagerComment('quality'), { sub: true })

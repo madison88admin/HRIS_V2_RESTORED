@@ -216,6 +216,8 @@ const userSchema = new mongoose.Schema(
       accountNumber: String,
       basicSalary: String,
       accountName: String,
+      accountType: String,
+      bankBranch: String,
     },
 
     // Password Reset (for migration invites and future password reset)
