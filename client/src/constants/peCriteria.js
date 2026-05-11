@@ -61,7 +61,6 @@ export const PE_CRITERIA = {
         text: 'Work output is often below what is expected' },
     ]
   },
-  /* kpi4 removed per product decision - KPI 4 will no longer be part of the PE criteria */
   teamKpi: {
     label: 'Teamwork / Team KPI',
     description: 'Contribution to team KPI targets',
@@ -82,25 +81,67 @@ export const PE_CRITERIA = {
         text: 'Team KPI output is often below what is expected' },
     ]
   },
-  quality: {
-    label: 'Quality',
-    description: 'Overall quality (quality of work, accuracy, customer satisfaction)',
-    max: 30,
+  qualityOfWork: {
+    label: 'Quality of Work',
+    description: 'Ability to produce work that meets or exceeds quality standards',
+    max: 10,
     group: 'Quality',
     supervisorOnly: true,
     options: [
-      { score: 30, grade: 'S',
-        text: 'Outstanding performance. Consistently exceeds quality, accuracy, and customer satisfaction expectations' },
-      { score: 27, grade: 'A',
-        text: 'Quality of work exceeds requirements; strong accuracy and customer feedback' },
-      { score: 24, grade: 'B',
-        text: 'Quality of work is consistently satisfactory with minor issues' },
-      { score: 21, grade: 'C',
-        text: 'Quality of work is frequently satisfactory but needs improvement in some areas' },
-      { score: 18, grade: 'D',
-        text: 'Quality improves after coaching; accuracy or satisfaction issues observed' },
-      { score: 15, grade: 'E',
-        text: 'Quality is below expected standards despite coaching' },
+      { score: 10, grade: 'S',
+        text: 'Work output consistently exceeds quality standards and expectations' },
+      { score: 9, grade: 'A',
+        text: 'Work quality exceeds requirements most of the time' },
+      { score: 8, grade: 'B',
+        text: 'Work quality is consistently satisfactory with minor issues' },
+      { score: 7, grade: 'C',
+        text: 'Work quality is frequently satisfactory but needs improvement' },
+      { score: 6, grade: 'D',
+        text: 'Work quality improves after coaching; some issues observed' },
+      { score: 5, grade: 'E',
+        text: 'Work quality is below expected standards despite coaching' },
+    ]
+  },
+  accuracy: {
+    label: 'Accuracy',
+    description: 'Attention to detail and precision in completing tasks',
+    max: 10,
+    group: 'Quality',
+    supervisorOnly: true,
+    options: [
+      { score: 10, grade: 'S',
+        text: 'Work is accurate and error-free; consistently attention to detail' },
+      { score: 9, grade: 'A',
+        text: 'Accuracy is high with minimal errors; strong attention to detail' },
+      { score: 8, grade: 'B',
+        text: 'Accuracy is satisfactory with only occasional minor errors' },
+      { score: 7, grade: 'C',
+        text: 'Accuracy is acceptable but occasional errors need improvement' },
+      { score: 6, grade: 'D',
+        text: 'Accuracy improves after coaching; more errors than acceptable' },
+      { score: 5, grade: 'E',
+        text: 'Accuracy is below standards; frequent errors despite coaching' },
+    ]
+  },
+  customerSatisfaction: {
+    label: 'Customer Satisfaction',
+    description: 'Ability to meet customer expectations and deliver value',
+    max: 10,
+    group: 'Quality',
+    supervisorOnly: true,
+    options: [
+      { score: 10, grade: 'S',
+        text: 'Consistently exceeds customer expectations; outstanding customer feedback' },
+      { score: 9, grade: 'A',
+        text: 'Meets and often exceeds customer expectations; positive feedback' },
+      { score: 8, grade: 'B',
+        text: 'Consistently meets customer expectations; satisfactory feedback' },
+      { score: 7, grade: 'C',
+        text: 'Generally meets customer expectations but improvement needed in some areas' },
+      { score: 6, grade: 'D',
+        text: 'Customer satisfaction improves after coaching; some concerns noted' },
+      { score: 5, grade: 'E',
+        text: 'Customer satisfaction is below expected standards despite coaching' },
     ]
   },
   mvvEmbrace: {
@@ -171,10 +212,61 @@ export const EVALUATOR_RATEABLE_KEYS = SCORING_FACTOR_KEYS.filter((key) => !PE_C
 export const HR_RATEABLE_KEYS = SCORING_FACTOR_KEYS.filter((key) => PE_CRITERIA[key]?.hrOnly)
 
 export const GRADE_COLORS = {
-  S: { bg: '#f3e8ff', text: '#7c3aed', border: '#ddd6fe' },
-  A: { bg: '#dcfce7', text: '#15803d', border: '#bbf7d0' },
-  B: { bg: '#eff6ff', text: '#1d4ed8', border: '#bfdbfe' },
-  C: { bg: '#fef3c7', text: '#b45309', border: '#fde68a' },
-  D: { bg: '#fed7aa', text: '#c2410c', border: '#fdba74' },
-  E: { bg: '#fee2e2', text: '#b91c1c', border: '#fecaca' },
+  'S': { bg: '#eef2ff', text: '#1a3a5c', border: '#c7d2fe' },
+  'A': { bg: '#d1fae5', text: '#065f46', border: '#6ee7b7' },
+  'B': { bg: '#dcfce7', text: '#14532d', border: '#86efac' },
+  'C': { bg: '#ffedd5', text: '#7c2d12', border: '#fdba74' },
+  'D': { bg: '#fee2e2', text: '#7f1d1d', border: '#fca5a5' },
+  'E': { bg: '#fce7f3', text: '#831843', border: '#f9a8d4' },
+}
+
+// 8-grade colors for overall performance scoring (0-100 total score)
+export const GRADE_COLORS_8 = {
+  'S':  { bg: '#eef2ff', text: '#1a3a5c', border: '#c7d2fe' },
+  'A+': { bg: '#d1fae5', text: '#065f46', border: '#6ee7b7' },
+  'A-': { bg: '#dcfce7', text: '#14532d', border: '#86efac' },
+  'B+': { bg: '#ecfccb', text: '#3f6212', border: '#bef264' },
+  'B-': { bg: '#fef9c3', text: '#713f12', border: '#fde047' },
+  'C':  { bg: '#ffedd5', text: '#7c2d12', border: '#fdba74' },
+  'D':  { bg: '#fee2e2', text: '#7f1d1d', border: '#fca5a5' },
+  'E':  { bg: '#fce7f3', text: '#831843', border: '#f9a8d4' },
+}
+
+export const EVALUATION_TYPES_BY_CLASSIFICATION = {
+  Probationary: [
+    { value: '1st-month', label: '1st Month' },
+    { value: '3rd-month', label: '3rd Month' },
+    { value: '5th-month', label: '5th Month' },
+  ],
+  Contractual: [
+    { value: '1st-month', label: '1st Month' },
+    { value: '2nd-month', label: '2nd Month' },
+    { value: '4th-month', label: '4th Month' },
+  ],
+  Regular: [
+    { value: '1st-half', label: '1st Half (Jan – Jun)' },
+    { value: '2nd-half', label: '2nd Half (Jul – Dec)' },
+  ],
+}
+
+export const TYPE_LABEL_MAP = {
+  '1st-month': '1st Month',
+  '2nd-month': '2nd Month',
+  '3rd-month': '3rd Month',
+  '4th-month': '4th Month',
+  '5th-month': '5th Month',
+  '1st-half':  '1st Half (Jan – Jun)',
+  '2nd-half':  '2nd Half (Jul – Dec)',
+  'annual':    'Annual',
+}
+
+export const getAllowedEvaluationTypes = (employee) => {
+  const classification =
+    employee?.classification ??
+    employee?.employmentInfo?.classification ??
+    'Regular'
+  return (
+    EVALUATION_TYPES_BY_CLASSIFICATION[classification] ??
+    EVALUATION_TYPES_BY_CLASSIFICATION.Regular
+  )
 }

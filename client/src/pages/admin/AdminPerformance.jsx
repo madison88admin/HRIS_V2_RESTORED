@@ -5,7 +5,7 @@ import api from '../../lib/api';
 import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import StatCard from '../../components/ui/StatCard';
-import { Download, Bell } from 'lucide-react';
+import { Download, Bell, Star, Users, Heart } from 'lucide-react';
 
 const getStatValueColor = (title) => {
   const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
@@ -17,11 +17,11 @@ const getStatValueColor = (title) => {
   if (warningStats.includes(title)) return 'text-warning-text';
   return 'text-brand-primary';
 };
-import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
+import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS, getAllowedEvaluationTypes, TYPE_LABEL_MAP } from '../../constants/peCriteria';
 
 const formatEvaluationTypeLabel = (value) => {
   if (!value) return '—';
-  return String(value)
+  return TYPE_LABEL_MAP[value] ?? String(value)
     .split('-')
     .map((part) => (part ? `${part[0].toUpperCase()}${part.slice(1)}` : part))
     .join(' ');
@@ -142,6 +142,104 @@ const getAttentionMessage = (status, pe = null) => {
   return '';
 };
 
+const SECTION_GROUPS = [
+  {
+    id: 'productivity',
+    label: 'A1 — Productivity',
+    subtitle: 'Individual KPIs + Teamwork KPI',
+    icon: Star,
+    color: 'blue',
+    factors: ['kpi1', 'kpi2', 'kpi3', 'teamKpi'],
+  },
+  {
+    id: 'quality',
+    label: 'A2 — Quality',
+    subtitle: 'Quality of work · Accuracy · Customer satisfaction',
+    icon: Users,
+    color: 'emerald',
+    factors: ['qualityOfWork', 'accuracy', 'customerSatisfaction'],
+  },
+  {
+    id: 'values',
+    label: 'A3 — Core Values & Conduct',
+    subtitle: 'MVV Embrace · Human Relations · CR&R Adherence',
+    icon: Heart,
+    color: 'purple',
+    factors: ['mvvEmbrace', 'humanRelations', 'adherenceCRR'],
+  },
+];
+
+const GROUP_PALETTE = {
+  blue: {
+    header: 'from-gray-500 to-gray-700',
+    badge: 'bg-blue-100 text-blue-800 border-blue-200',
+    subtotal: 'bg-blue-50 border-blue-200 text-blue-900',
+    subtotalLabel: 'text-blue-600',
+    progress: 'bg-blue-500',
+    progressTrack: 'bg-blue-100',
+    commentBg: 'bg-blue-50 border-blue-200',
+    commentLabel: 'text-blue-700',
+  },
+  emerald: {
+    header: 'from-gray-500 to-gray-700',
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    subtotal: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+    subtotalLabel: 'text-emerald-600',
+    progress: 'bg-emerald-500',
+    progressTrack: 'bg-emerald-100',
+    commentBg: 'bg-emerald-50 border-emerald-200',
+    commentLabel: 'text-emerald-700',
+  },
+  purple: {
+    header: 'from-gray-500 to-gray-700',
+    badge: 'bg-purple-100 text-purple-800 border-purple-200',
+    subtotal: 'bg-purple-50 border-purple-200 text-purple-900',
+    subtotalLabel: 'text-purple-600',
+    progress: 'bg-purple-500',
+    progressTrack: 'bg-purple-100',
+    commentBg: 'bg-purple-50 border-purple-200',
+    commentLabel: 'text-purple-700',
+  },
+};
+
+function SectionGroup({ group, children, subtotalCurrent, subtotalMax }) {
+  const pal = GROUP_PALETTE[group.color];
+  const Icon = group.icon;
+  const pct = subtotalMax > 0 ? Math.min(100, Math.round((subtotalCurrent / subtotalMax) * 100)) : 0;
+
+  return (
+    <div className="rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+      <div className={`bg-gradient-to-r ${pal.header} px-5 py-3 flex items-center justify-between`}>
+        <div className="flex items-center gap-3">
+          <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center">
+            <Icon size={15} className="text-white" />
+          </div>
+          <div>
+            <p className="text-[14px] font-bold text-white">{group.label}</p>
+            <p className="text-[11px] text-white/60 mt-0.5">{group.subtitle}</p>
+          </div>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          <span className="text-[13px] font-bold text-white">
+            {subtotalCurrent}
+            <span className="text-white/50 font-normal text-[11px]"> / {subtotalMax} pts</span>
+          </span>
+          <div className="w-24 h-1.5 rounded-full bg-white/20">
+            <div
+              className="h-1.5 rounded-full bg-white transition-all duration-300"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="p-4 flex flex-col gap-3 bg-gray-50/50">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminPerformance() {
   const { user } = useAuthStore();
   const isHRAdmin = ['super-admin', 'admin', 'hr'].includes(user?.role);
@@ -201,6 +299,7 @@ export default function AdminPerformance() {
     progress: '',
     mistakes: '',
     corrections: '',
+    overallComment: '',
   });
   const [supervisorComments, setSupervisorComments] = useState({
     kpi1: '',
@@ -237,7 +336,9 @@ export default function AdminPerformance() {
     { key: 'kpi2', label: 'KPI 2', max: 10 },
     { key: 'kpi3', label: 'KPI 3', max: 10 },
     { key: 'teamKpi', label: 'Teamwork / Team KPI', max: 10 },
-    { key: 'quality', label: 'Quality', max: 30 },
+    { key: 'qualityOfWork', label: 'Quality of Work', max: 10 },
+    { key: 'accuracy', label: 'Accuracy', max: 10 },
+    { key: 'customerSatisfaction', label: 'Customer Satisfaction', max: 10 },
     { key: 'mvvEmbrace', label: 'Core Values (MVP)', max: 10 },
     { key: 'humanRelations', label: 'Human Relations', max: 10 },
     { key: 'adherenceCRR', label: 'Compliance (CR&R)', max: 10 },
@@ -287,43 +388,6 @@ export default function AdminPerformance() {
   }, [pes, peSearch]);
 
   // Get allowed evaluation types based on employee classification
-  const getAllowedEvaluationTypes = (employee) => {
-    if (!employee) return [];
-    const classification = employee.classification ?? employee.employmentInfo?.classification ?? 'Regular';
-    const allTypes = [
-      { value: '1st-month', label: '1st Month' },
-      { value: '2nd-month', label: '2nd Month' },
-      { value: '3rd-month', label: '3rd Month' },
-      { value: '4th-month', label: '4th Month' },
-      { value: '5th-month', label: '5th Month' },
-      { value: '1st-half', label: '1st Half (Jan-Jun)' },
-      { value: '2nd-half', label: '2nd Half (Jul-Dec)' },
-      { value: 'annual', label: 'Annual' },
-    ];
-    if (classification === 'Probationary') {
-      return allTypes.filter(t => ['1st-month', '3rd-month', '5th-month'].includes(t.value));
-    }
-    if (classification === 'Contractual') {
-      return allTypes.filter(t => ['1st-month', '2nd-month', '3rd-month', '4th-month', '5th-month'].includes(t.value));
-    }
-    // Regular/FTE
-    return allTypes.filter(t => ['1st-half', '2nd-half'].includes(t.value));
-  };
-
-  // Convert evaluation type to label format
-  const getTypeLabel = (typeValue) => {
-    const typeMap = {
-      '1st-month': '1st Month',
-      '2nd-month': '2nd Month',
-      '3rd-month': '3rd Month',
-      '4th-month': '4th Month',
-      '5th-month': '5th Month',
-      'annual': 'Annual',
-      '1st-half': '1st Half',
-      '2nd-half': '2nd Half',
-    };
-    return typeMap[typeValue] || typeValue;
-  };
 
   // Format date for input without timezone conversion
   const formatDateForInput = (date) => {
@@ -333,74 +397,42 @@ export default function AdminPerformance() {
     return `${year}-${month}-${day}`;
   };
 
-  const autoSetDates = (type, hireDate) => {
+  const autoSetDates = (typeValue, hireDate) => {
     const base = new Date(
       hireDate && typeof hireDate === 'object' && hireDate['$date']
         ? hireDate['$date']
         : hireDate
     );
     if (!base || isNaN(base.getTime())) return;
-    let periodFrom, periodTo;
-    
-    if (type === '1st Month') {
-      const from = new Date(base);
-      const to = new Date(base);
-      to.setDate(to.getDate() + 30);
-      periodFrom = formatDateForInput(from);
-      periodTo = formatDateForInput(to);
-    } else if (type === '2nd Month') {
-      const from = new Date(base);
-      from.setDate(from.getDate() + 30);
-      const to = new Date(base);
-      to.setDate(to.getDate() + 60);
-      periodFrom = formatDateForInput(from);
-      periodTo = formatDateForInput(to);
-    } else if (type === '3rd Month') {
-      const from = new Date(base);
-      from.setDate(from.getDate() + 60);
-      const to = new Date(base);
-      to.setDate(to.getDate() + 90);
-      periodFrom = formatDateForInput(from);
-      periodTo = formatDateForInput(to);
-    } else if (type === '4th Month') {
-      const from = new Date(base);
-      from.setDate(from.getDate() + 90);
-      const to = new Date(base);
-      to.setDate(to.getDate() + 120);
-      periodFrom = formatDateForInput(from);
-      periodTo = formatDateForInput(to);
-    } else if (type === '5th Month') {
-      const from = new Date(base);
-      from.setDate(from.getDate() + 120);
-      const to = new Date(base);
-      to.setDate(to.getDate() + 150);
-      periodFrom = formatDateForInput(from);
-      periodTo = formatDateForInput(to);
-    } else if (type === '1st Half') {
-      // Construct YYYY-MM-DD strings directly for Jan 1 - Jun 30 of current year
-      const year = new Date().getFullYear();
-      periodFrom = `${year}-01-01`;
-      periodTo = `${year}-06-30`;
-    } else if (type === '2nd Half') {
-      // Construct YYYY-MM-DD strings directly for Jul 1 - Dec 31 of current year
-      const year = new Date().getFullYear();
-      periodFrom = `${year}-07-01`;
-      periodTo = `${year}-12-31`;
-    } else if (type === 'Annual') {
-      const year = new Date().getFullYear();
-      const from = new Date(year, 0, 1);
-      const to = new Date(year, 11, 31);
-      periodFrom = formatDateForInput(from);
-      periodTo = formatDateForInput(to);
-    }
-    
-    if (periodFrom && periodTo) {
-      setCreateForm(prev => ({
-        ...prev,
-        periodFrom,
-        periodTo
-      }));
-    }
+
+    const addDays = (n) => {
+      const d = new Date(base);
+      d.setDate(d.getDate() + n);
+      return formatDateForInput(d);
+    };
+
+    const year = new Date().getFullYear();
+    const periodFrom = formatDateForInput(base);
+
+    const ranges = {
+      '1st-month': [periodFrom, addDays(29)],
+      '2nd-month': [periodFrom, addDays(59)],
+      '3rd-month': [periodFrom, addDays(89)],
+      '4th-month': [periodFrom, addDays(119)],
+      '5th-month': [periodFrom, addDays(149)],
+      '1st-half': [`${year}-01-01`, `${year}-06-30`],
+      '2nd-half': [`${year}-07-01`, `${year}-12-31`],
+      'annual': [`${year}-01-01`, `${year}-12-31`],
+    };
+
+    const range = ranges[typeValue];
+    if (!range) return;
+
+    setCreateForm(prev => ({
+      ...prev,
+      periodFrom: range[0],
+      periodTo: range[1],
+    }));
   };
 
   const fetchAllEmployees = async () => {
@@ -1037,11 +1069,16 @@ export default function AdminPerformance() {
   };
 
   const getStandardLabel = (overallGrade, disposition) => {
+    // Standard must be equivalent/rank-based (PASS only for top 5 ranks)
+    // Legend used across UI:
+    // S 98-100, A+ 95-97, A- 90-94, B+ 85-89, B- 80-84 => PASS
+    // C 75-79, D 70-74, E 69 & below => FAIL
     if (disposition === 'fail') return 'FAIL';
     if (disposition === 'pass' || disposition === 'regularize') return 'PASS';
-    const normalizedGrade = String(overallGrade || '').trim().toUpperCase();
-    if (['S', 'A', 'B'].includes(normalizedGrade)) return 'PASS';
-    if (['C', 'D', 'E'].includes(normalizedGrade)) return 'FAIL';
+
+    const g = String(overallGrade || '').trim().toUpperCase();
+    if (['S', 'A+', 'A-', 'B+', 'B-'].includes(g)) return 'PASS';
+    if (['C', 'D', 'E'].includes(g)) return 'FAIL';
     return '—';
   };
 
@@ -1068,10 +1105,11 @@ export default function AdminPerformance() {
             Overall Grade
           </div>
           <div
-            className="text-[20px] font-bold px-2 py-0.5 rounded text-center"
+            className="text-[20px] font-bold px-2 py-0.5 rounded-lg border inline-flex justify-center mx-auto"
             style={{
-              background: gradeColor?.bg,
+              background: 'transparent',
               color: gradeColor?.text,
+              borderColor: gradeColor?.border,
             }}
           >
             {overallGrade || '—'}
@@ -1270,18 +1308,21 @@ export default function AdminPerformance() {
             progress: peData.progress ?? '',
             mistakes: peData.mistakes ?? '',
             corrections: peData.corrections ?? '',
+            overallComment: peData.overallComment ?? '',
           });
           setSupervisorComments({
             kpi1: peData.supervisorFactorComments?.kpi1 ?? '',
             kpi2: peData.supervisorFactorComments?.kpi2 ?? '',
             teamKpi: peData.supervisorFactorComments?.teamKpi ?? '',
             mvvEmbrace: peData.supervisorFactorComments?.mvvEmbrace ?? '',
-            adherenceCRR: peData.supervisorFactorComments?.adherenceCRR ?? '',
+            qualityOfWork: peData.supervisorFactorComments?.qualityOfWork ?? '',
+            accuracy: peData.supervisorFactorComments?.accuracy ?? '',
+            customerSatisfaction: peData.supervisorFactorComments?.customerSatisfaction ?? '',
             humanRelations: peData.supervisorFactorComments?.humanRelations ?? '',
             adherenceCRR: rowIsHRReviewer
               ? (peData.hrFactorComments?.adherenceCRR ?? '')
               : (peData.supervisorFactorComments?.adherenceCRR ?? ''),
-            quality: peData.supervisorFactorComments?.quality ?? '',
+            quality: peData.supervisorFactorComments?.quality ?? peData.supervisorFactorComments?.qualityOfWork ?? '',
           });
           setDiscussionForm({
             scheduledAt: toDateTimeLocalValue(peData.discussionScheduledAt),
@@ -1742,9 +1783,14 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 variant="primary"
                 onClick={() => {
                   const hireDate = employeeDrawer?.dateOfEmployment?.$date ?? employeeDrawer?.dateOfEmployment ?? getEmploymentStartDateValue(employeeDrawer);
-                  const typeLabel = getTypeLabel(createForm.evaluationType);
-                  setCreateForm((prev) => ({ ...prev, employeeId: employeeDrawer._id }));
-                  if (hireDate) autoSetDates(typeLabel, hireDate);
+                  const allowedTypes = getAllowedEvaluationTypes(employeeDrawer);
+                  const firstType = allowedTypes[0]?.value ?? '1st-month';
+                  setCreateForm((prev) => ({
+                    ...prev,
+                    employeeId: employeeDrawer._id,
+                    evaluationType: firstType,
+                  }));
+                  if (hireDate) autoSetDates(firstType, hireDate);
                   setShowCreateModal(true);
                 }}
               >
@@ -1810,12 +1856,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 const employeeId = e.target.value;
                 const selectedEmployee = allEmployees.find((emp) => emp._id === employeeId) || employees.find((emp) => emp._id === employeeId);
                 const hireDate = getHireDateForEvaluation(selectedEmployee);
-                // Get allowed types for this employee and select the first one
                 const allowedTypes = getAllowedEvaluationTypes(selectedEmployee);
-                const firstAllowedType = allowedTypes.length > 0 ? allowedTypes[0].value : createForm.evaluationType;
-                const typeLabel = getTypeLabel(firstAllowedType);
-                setCreateForm((prev) => ({ ...prev, employeeId, evaluationType: firstAllowedType }));
-                if (hireDate) autoSetDates(typeLabel, hireDate);
+                const firstType = allowedTypes[0]?.value ?? '1st-month';
+                setCreateForm((prev) => ({ ...prev, employeeId, evaluationType: firstType }));
+                if (hireDate) autoSetDates(firstType, hireDate);
               }}
               className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
@@ -1877,9 +1921,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     || employees.find((emp) => emp._id === createForm.employeeId))
                   : null;
                 const hireDate = getHireDateForEvaluation(selectedEmp);
-                const typeLabel = getTypeLabel(newType);
                 setCreateForm((prev) => ({ ...prev, evaluationType: newType }));
-                if (hireDate) autoSetDates(typeLabel, hireDate);
+                if (hireDate) autoSetDates(newType, hireDate);
               }}
               className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
@@ -1960,22 +2003,34 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       >
         {selectedPE ? (
           <div className="space-y-6 max-h-[78vh] overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
-              {canManageDiscussion && !selectedIsEvaluator && ['under-review', 'completed'].includes(selectedPEStatus) ? (
-              <div className="flex justify-end">
-                <Button
-                  size="lg"
-                  variant="pdf"
-                  onClick={() => handleDownloadPDF(selectedPE._id)}
-                >
-                  <Download size={12} />
-                  Export PDF for Discussion
-                </Button>
+            {canManageDiscussion && !selectedIsEvaluator && ['under-review', 'completed'].includes(selectedPEStatus) ? (
+              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-[14px] font-semibold text-gray-800">Discussion PDF Export</p>
+                    <p className="text-[12px] text-gray-500 mt-1">Generate the discussion-ready evaluation PDF for review and sign-off.</p>
+                  </div>
+                  <Button
+                    size="lg"
+                    variant="action-blue"
+                    leftIcon={<Download size={14} />}
+                    onClick={() => handleDownloadPDF(selectedPE._id)}
+                  >
+                    Export PDF for Discussion
+                  </Button>
+                </div>
               </div>
             ) : null}
 
             {selectedPEStatus === 'under-review' ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
-                <p className="text-[13px] text-amber-800">📋 Supervisor rating submitted. Schedule a discussion meeting before locking scores.</p>
+                <p className="text-[13px] text-amber-800">
+                  {crrEditOnly
+                    ? '📋 HR CR&R rating is pending. Complete it before scheduling the discussion meeting.'
+                    : selectedIsEvaluator
+                      ? '📋 Supervisor rating submitted. Waiting for HR to rate CR&R and schedule the discussion meeting.'
+                      : '📋 Supervisor rating submitted. Schedule a discussion meeting before locking scores.'}
+                </p>
               </div>
             ) : null}
 
@@ -2055,169 +2110,203 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   Adherence to Employee Handbook / CR&R is required before scheduling discussion. Only this factor is editable at this stage.
                 </div>
               ) : null}
-              <div className="flex flex-col gap-4">
-                    {visibleSupervisorFactors.map((key) => {
-                      const factor = PE_CRITERIA[key];
-                      if (!factor) return null; // Skip if factor not found
-                      const selfVal = selectedPE?.scores?.[key]?.self ?? null;
-                      const hrVal = selectedPE?.scores?.[key]?.hr ?? null;
-                      const supervisorVal = selectedPE?.scores?.[key]?.supervisor ?? null;
-                      if (isHRSummaryView && !factor.hrOnly) {
-                        return (
-                          <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
-                            <div className="grid grid-cols-2 gap-4 items-start bg-brand-primary px-4 py-3">
-                              <div>
-                                <p className="text-[14px] font-semibold text-white">{factor.label}</p>
-                                <p className="text-[12px] text-blue-200 mt-0.5">{factor.description}</p>
-                              </div>
-                              <div className="flex justify-end items-center">
-                                <span className="text-[12px] font-semibold text-white bg-white/20 px-3 py-1 rounded">Max {factor.max} pts</span>
-                              </div>
-                            </div>
-                            <div className="px-4 py-3 bg-gray-50 border-t border-gray-100 flex flex-wrap gap-2">
-                              <span className="text-[12px] font-semibold text-blue-700 bg-blue-100 px-2 py-1 rounded">
-                                Employee: {selfVal ?? '—'}
-                              </span>
-                              <span className="text-[12px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-1 rounded">
-                                Supervisor: {supervisorVal ?? '—'}
-                              </span>
-                              {factor.hrOnly ? (
-                                <span className="text-[12px] font-semibold text-purple-700 bg-purple-100 px-2 py-1 rounded">
-                                  HR: {hrVal ?? '—'}
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        );
-                      }
-                      const selected = Number(scoreForm[key]);
-                      const editable = canEditFactor(key);
-                      const cannotRateHrFactor = factor.hrOnly && !canRateHrOnly;
-                      if (factor.futureOnly) {
-                        return (
-                          <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
-                            <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
-                              <div>
-                                <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
-                                <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
-                              </div>
-                              <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Max {factor.max} pts</span>
-                            </div>
-                            <div className="px-4 py-4 bg-blue-50 border-t border-blue-100">
-                              <div className="flex items-center gap-2 mb-2">
-                                <span className="text-[14px]">🔄</span>
-                                <p className="text-[13px] text-blue-700 font-medium">Next Evaluation Period</p>
-                              </div>
-                              <p className="text-[13px] text-blue-600">
-                                This KPI will be specified for the next evaluation period.
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      }
-                      if (cannotRateHrFactor) {
-                        return (
-                          <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
-                            <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
-                              <div>
-                                <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
-                                <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
-                              </div>
-                              <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Max {factor.max} pts</span>
-                            </div>
-                            <div className="px-4 py-4 bg-purple-50 border-t border-purple-100">
-                              <div className="flex items-center gap-2 mb-2">
-                                <span className="text-[14px]">🔒</span>
-                                <p className="text-[13px] text-purple-700 font-medium">HR-rated only</p>
-                              </div>
-                              <p className="text-[13px] text-purple-600">
-                                This factor is reserved for HR and cannot be rated by the assigned evaluator.
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      }
+              <div className="space-y-4">
+                    {SECTION_GROUPS.map((group) => {
+                      const groupFactorKeys = group.factors.filter((key) => visibleSupervisorFactors.includes(key));
+                      if (!groupFactorKeys.length) return null;
+
+                      const subtotalCurrent = groupFactorKeys.reduce((sum, key) => {
+                        const factor = PE_CRITERIA[key];
+                        if (factor?.futureOnly) return sum;
+                        const currentValue = Number(scoreForm[key])
+                          || Number(selectedPE?.scores?.[key]?.hr ?? selectedPE?.scores?.[key]?.supervisor ?? 0)
+                          || 0;
+                        return sum + currentValue;
+                      }, 0);
+                      const subtotalMax = groupFactorKeys.reduce((sum, key) => {
+                        const factor = PE_CRITERIA[key];
+                        if (factor?.futureOnly) return sum;
+                        return sum + (factor?.max || 0);
+                      }, 0);
+
                       return (
-                        <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
-                          <div className="grid grid-cols-2 gap-4 items-start bg-brand-primary px-4 py-3">
-                            <div>
-                              <p className="text-[14px] font-semibold text-white">{factor.label}</p>
-                              <p className="text-[12px] text-blue-200 mt-0.5">{factor.description}</p>
-                            </div>
-                            <div className="flex flex-col items-end">
-                              <div className="flex items-center justify-end gap-3">
-                                <span className="text-[12px] font-semibold text-white bg-white/20 px-3 py-1 rounded">Max {factor.max} pts</span>
-                                {(canRateHrOnly && factor.hrOnly && Number(scoreForm[key]) > 0) ? (
-                                  <span className="text-[12px] font-semibold text-white bg-purple-600 px-3 py-1 rounded">HR: {scoreForm[key]} pts</span>
-                                ) : selfVal && Number(selfVal) > 0 ? (
-                                  <span className="text-[12px] font-semibold text-white bg-blue-600 px-3 py-1 rounded">Employee: {selfVal} pts</span>
-                                ) : (
-                                  <span className="text-[12px] font-semibold text-gray-300 bg-gray-100 px-3 py-1 rounded">—</span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-gray-200 mt-2">
-                                {(canRateHrOnly && factor.hrOnly)
-                                  ? ((Number(scoreForm[key]) > 0 || Number(hrVal) > 0) ? 'HR rating submitted' : 'Not yet submitted')
-                                  : (selfVal && Number(selfVal) > 0 ? 'Self-rating submitted' : 'Not yet submitted')}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="divide-y divide-gray-100">
-                            {factor.options.map((opt) => {
-                              const isSelected = selected === opt.score;
-                              const gc = GRADE_COLORS[opt.grade];
-                              const labelClass = `grid grid-cols-[48px_48px_1fr] items-center gap-3 px-4 py-3 transition-colors ${isSelected ? 'bg-blue-50' : 'bg-white hover:bg-gray-50'}`;
+                        <SectionGroup
+                          key={group.id}
+                          group={group}
+                          subtotalCurrent={subtotalCurrent}
+                          subtotalMax={subtotalMax}
+                        >
+                          {groupFactorKeys.map((key) => {
+                            const factor = PE_CRITERIA[key];
+                            if (!factor) return null; // Skip if factor not found
+                            const selfVal = selectedPE?.scores?.[key]?.self ?? null;
+                            const hrVal = selectedPE?.scores?.[key]?.hr ?? null;
+                            const supervisorVal = selectedPE?.scores?.[key]?.supervisor ?? null;
+                            if (isHRSummaryView && !factor.hrOnly) {
                               return (
-                                <label
-                                  key={opt.score}
-                                  className={`${labelClass} ${!editable ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
-                                  onClick={() => editable && setScoreForm((f) => ({ ...f, [key]: opt.score }))}
-                                >
-                                  <div className="flex items-center justify-center">
-                                    <input
-                                      type="radio"
-                                      name={`supervisor-${key}`}
-                                      value={opt.score}
-                                      checked={isSelected}
-                                      onChange={() => editable && setScoreForm((f) => ({ ...f, [key]: opt.score }))}
-                                      className="w-5 h-5 accent-brand-accent"
-                                      disabled={!editable}
-                                    />
-                                  </div>
-                                  <div className="flex items-center justify-center">
-                                    <div style={{ width: 26, height: 26, background: gc.bg, color: gc.text, border: `1px solid ${gc.border}` }} className="flex items-center justify-center rounded-sm">
-                                      <span className="text-[12px] font-bold">{opt.grade}</span>
+                                <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                                  <div className="grid grid-cols-2 gap-4 items-start bg-brand-primary px-4 py-3">
+                                    <div>
+                                      <p className="text-[14px] font-semibold text-white">{factor.label}</p>
+                                      <p className="text-[12px] text-blue-200 mt-0.5">{factor.description}</p>
+                                    </div>
+                                    <div className="flex justify-end items-center">
+                                      <span className="text-[12px] font-semibold text-white bg-white/20 px-3 py-1 rounded">Max {factor.max} pts</span>
                                     </div>
                                   </div>
-                                  <div className="flex flex-col">
-                                    <div className="flex items-center gap-3">
-                                      <span className="text-[13px] font-semibold text-gray-800">{opt.score} pts</span>
-                                    </div>
-                                    <div className={`text-[14px] leading-snug ${isSelected ? 'text-brand-accent font-medium' : 'text-gray-700'}`}>{opt.text}</div>
+                                  <div className="px-4 py-3 bg-gray-50 border-t border-gray-100 flex flex-wrap gap-2">
+                                    <span className="text-[12px] font-semibold text-blue-700 bg-blue-100 px-2 py-1 rounded">
+                                      Employee: {selfVal ?? '—'}
+                                    </span>
+                                    <span className="text-[12px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-1 rounded">
+                                      Supervisor: {supervisorVal ?? '—'}
+                                    </span>
+                                    {factor.hrOnly ? (
+                                      <span className="text-[12px] font-semibold text-purple-700 bg-purple-100 px-2 py-1 rounded">
+                                        HR: {hrVal ?? '—'}
+                                      </span>
+                                    ) : null}
                                   </div>
-                                </label>
+                                </div>
                               );
-                            })}
-                          </div>
-                          <div className="border-t border-blue-100 px-4 py-3 bg-blue-50">
-                            <label className="text-[14px] font-medium text-gray-700 mb-2 flex items-center">
-                              <span className="inline-block w-[5px] h-[5px] bg-red-500 rounded-full mr-2" />
-                              Comment Required
-                            </label>
-                            <textarea
-                              value={supervisorComments[key] || ''}
-                              onChange={(e) => setSupervisorComments((prev) => ({
-                                ...prev,
-                                [key]: e.target.value,
-                              }))}
-                              placeholder={`Provide specific examples that justify your rating for ${factor.label}...`}
-                              className="w-full h-[96px] px-3 py-2 border border-blue-200 rounded-md text-[14px] focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
-                            />
-                            {(!supervisorComments[key] || supervisorComments[key].trim() === '') ? (
-                              <p className="text-[13px] text-red-600 mt-1">Comment is required</p>
-                            ) : null}
-                          </div>
-                        </div>
+                            }
+                            const selected = scoreForm[key] === '' || scoreForm[key] == null ? null : Number(scoreForm[key]);
+                            const editable = canEditFactor(key);
+                            const cannotRateHrFactor = factor.hrOnly && !canRateHrOnly;
+                            if (factor.futureOnly) {
+                              return (
+                                <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                                  <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
+                                    <div>
+                                      <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
+                                      <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
+                                    </div>
+                                    <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Max {factor.max} pts</span>
+                                  </div>
+                                  <div className="px-4 py-4 bg-blue-50 border-t border-blue-100">
+                                    <div className="flex items-center gap-2 mb-2">
+                                      <span className="text-[14px]">🔄</span>
+                                      <p className="text-[13px] text-blue-700 font-medium">Next Evaluation Period</p>
+                                    </div>
+                                    <p className="text-[13px] text-blue-600">
+                                      This KPI will be specified for the next evaluation period.
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            }
+                            if (cannotRateHrFactor) {
+                              return (
+                                <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                                  <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
+                                    <div>
+                                      <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
+                                      <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
+                                    </div>
+                                    <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Max {factor.max} pts</span>
+                                  </div>
+                                  <div className="px-4 py-4 bg-purple-50 border-t border-purple-100">
+                                    <div className="flex items-center gap-2 mb-2">
+                                      <span className="text-[14px]">🔒</span>
+                                      <p className="text-[13px] text-purple-700 font-medium">HR-rated only</p>
+                                    </div>
+                                    <p className="text-[13px] text-purple-600">
+                                      This factor is reserved for HR and cannot be rated by the assigned evaluator.
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return (
+                              <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                                <div className="grid grid-cols-2 gap-4 items-start bg-brand-primary px-4 py-3">
+                                  <div>
+                                    <p className="text-[14px] font-semibold text-white">{factor.label}</p>
+                                    <p className="text-[12px] text-blue-200 mt-0.5">{factor.description}</p>
+                                  </div>
+                                  <div className="flex flex-col items-end">
+                                    <div className="flex items-center justify-end gap-3">
+                                      <span className="text-[12px] font-semibold text-white bg-white/20 px-3 py-1 rounded">Max {factor.max} pts</span>
+                                      {(canRateHrOnly && factor.hrOnly && Number(scoreForm[key]) > 0) ? (
+                                        <span className="text-[12px] font-semibold text-white bg-purple-600 px-3 py-1 rounded">HR: {scoreForm[key]} pts</span>
+                                      ) : selfVal && Number(selfVal) > 0 ? (
+                                        <span className="text-[12px] font-semibold text-white bg-blue-600 px-3 py-1 rounded">Employee: {selfVal} pts</span>
+                                      ) : (
+                                        <span className="text-[12px] font-semibold text-gray-300 bg-gray-100 px-3 py-1 rounded">—</span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11px] text-gray-200 mt-2">
+                                      {(canRateHrOnly && factor.hrOnly)
+                                        ? ((Number(scoreForm[key]) > 0 || Number(hrVal) > 0) ? 'HR rating submitted' : 'Not yet submitted')
+                                        : (selfVal && Number(selfVal) > 0 ? 'Self-rating submitted' : 'Not yet submitted')}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="divide-y divide-gray-100">
+                                  {factor.options.map((opt) => {
+                                    const isSelected = selected === opt.score;
+                                    const gc = GRADE_COLORS[opt.grade];
+                                    return (
+                                      <label
+                                        key={opt.score}
+                                        className={`flex items-start gap-3 px-4 py-2.5 transition-colors ${isSelected ? 'bg-blue-50' : 'bg-white hover:bg-gray-50'} ${!editable ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                                        onClick={() => editable && setScoreForm((f) => ({ ...f, [key]: opt.score }))}
+                                      >
+                                        <input
+                                          type="radio"
+                                          name={`supervisor-${key}`}
+                                          value={opt.score}
+                                          checked={isSelected}
+                                          onChange={() => editable && setScoreForm((f) => ({ ...f, [key]: opt.score }))}
+                                          className="mt-0.5 flex-shrink-0 accent-brand-accent"
+                                          disabled={!editable}
+                                        />
+                                        <div className="flex items-start gap-2 flex-1 min-w-0">
+                                          <span
+                                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold flex-shrink-0 border"
+                                            style={{ background: gc.bg, color: gc.text, borderColor: gc.border }}
+                                          >
+                                            {opt.grade}
+                                          </span>
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold flex-shrink-0 border border-gray-200 bg-gray-50 text-gray-600">
+                                            {opt.score} pts
+                                          </span>
+                                          <span className={`text-[13px] leading-snug ${isSelected ? 'text-brand-accent font-medium' : 'text-gray-700'}`}>
+                                            {opt.text}
+                                          </span>
+                                        </div>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                                <div className="border-t border-gray-100 px-4 py-3 bg-gray-50">
+                                  <label className="block text-[12px] font-semibold text-gray-600 mb-1.5 uppercase tracking-wider">
+                                    Comment <span className="text-red-500">*</span>
+                                  </label>
+                                  <textarea
+                                    value={supervisorComments[key] || ''}
+                                    onChange={(e) => setSupervisorComments((prev) => ({
+                                      ...prev,
+                                      [key]: e.target.value,
+                                    }))}
+                                    placeholder={`Provide specific examples that justify your rating for ${factor.label}...`}
+                                    className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent transition-colors ${
+                                      supervisorComments[key] && supervisorComments[key].trim() !== ''
+                                        ? 'border-gray-200 bg-white'
+                                        : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'
+                                    }`}
+                                    rows={3}
+                                  />
+                                  {(!supervisorComments[key] || supervisorComments[key].trim() === '') ? (
+                                    <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                                      <span>⚠</span> Comment is required
+                                    </p>
+                                  ) : null}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </SectionGroup>
                       );
                     })}
 
@@ -2262,7 +2351,20 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         });
                       const totalScore = rateableFactorKeys.reduce((sum, k) => sum + (Number(scoreForm[k]) || 0), 0);
                       const maxScore = rateableFactorKeys.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
-                      const grade = totalScore >= maxScore * 0.9 ? 'S' : totalScore >= maxScore * 0.8 ? 'A' : totalScore >= maxScore * 0.66 ? 'B' : totalScore >= maxScore * 0.47 ? 'C' : totalScore >= maxScore * 0.3 ? 'D' : 'E';
+                      // 8-grade threshold mapping (0-100 percentage)
+                      // totalScore is pts; convert using computed max for this view.
+                      const score100 = maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
+                      // Legend:
+                      // S: 98-100, A+: 95-97, A-: 90-94, B+: 85-89,
+                      // B-: 80-84, C: 75-79, D: 70-74, E: 69 & below
+                      const grade = score100 >= 98 ? 'S'
+                        : score100 >= 95 ? 'A+'
+                        : score100 >= 90 ? 'A-'
+                        : score100 >= 85 ? 'B+'
+                        : score100 >= 80 ? 'B-'
+                        : score100 >= 75 ? 'C'
+                        : score100 >= 70 ? 'D'
+                        : 'E';
                       return (
                         <div className="bg-brand-primary rounded-lg px-4 py-3 flex items-center justify-between">
                           <span className="text-[15px] font-semibold text-white">Total Score</span>
@@ -2320,6 +2422,17 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         onChange={(e) => setSections({ ...sections, corrections: e.target.value })}
                         placeholder="Describe corrections and goals for next period..."
                         className="w-full h-[120px] px-3 py-2 border border-gray-200 rounded-md text-[14px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+                      />
+                    </div>
+
+                    <div>
+                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">Section F — Overall Comment</h4>
+                      <textarea
+                        value={sections.overallComment}
+                        onChange={(e) => setSections({ ...sections, overallComment: e.target.value })}
+                        placeholder="Add an overall comment for the evaluation..."
+                        rows={5}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-md text-[14px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent"
                       />
                     </div>
                   </>
@@ -2541,38 +2654,54 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
                 {(() => {
                   if (!selectedPE) return null;
-                  const computedTotal = FACTOR_KEYS.reduce((sum, k) => {
-                    const factor = PE_CRITERIA[k] || {};
-                    const reviewerVal = factor.hrOnly
-                      ? (Number(selectedPE?.scores?.[k]?.hr) || 0)
-                      : (Number(selectedPE?.scores?.[k]?.supervisor) || 0);
-                    return sum + reviewerVal;
-                  }, 0);
-                  const computedMax = FACTOR_KEYS.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
-                  const computedGrade = computedTotal >= computedMax * 0.9
-                    ? 'S'
-                    : computedTotal >= computedMax * 0.8
-                      ? 'A'
-                      : computedTotal >= computedMax * 0.66
-                        ? 'B'
-                        : computedTotal >= computedMax * 0.47
-                          ? 'C'
-                          : computedTotal >= computedMax * 0.3
-                            ? 'D'
-                            : 'E';
+                      const computedTotal = FACTOR_KEYS.reduce((sum, k) => {
+                        const factor = PE_CRITERIA[k] || {};
+                        // HR-only factors must use HR score.
+                        // Non-HR factors must use supervisor score.
+                        // This keeps Total Score and Overall Grade consistent for the selected view.
+                        const reviewerVal = factor.hrOnly
+                          ? (Number(selectedPE?.scores?.[k]?.hr) || 0)
+                          : (Number(selectedPE?.scores?.[k]?.supervisor) || 0);
+                        return sum + reviewerVal;
+                      }, 0);
+                      const computedMax = FACTOR_KEYS.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
 
-                  return renderScoreSummaryCards({
-                    totalScore: computedTotal,
-                    overallGrade: computedGrade,
-                    standard: getStandardLabel(computedGrade, selectedPE?.disposition),
-                  });
+                  // 8-grade threshold mapping (0-100 total score)
+                  const score100 = computedMax > 0 ? (computedTotal / computedMax) * 100 : 0;
+                  const computedGrade = score100 >= 98
+                    ? 'S'
+                    : score100 >= 95
+                      ? 'A+'
+                      : score100 >= 90
+                        ? 'A-'
+                        : score100 >= 85
+                          ? 'B+'
+                          : score100 >= 80
+                            ? 'B-'
+                            : score100 >= 75
+                              ? 'C'
+                              : score100 >= 70
+                                ? 'D'
+                                : 'E';
+
+
+
+                      const standard = getStandardLabel(computedGrade, selectedPE?.disposition);
+                      // Debug helper: uncomment to verify computations in the browser.
+                      // console.debug('PE grade calc', { computedTotal, computedMax, score100, computedGrade, disposition: selectedPE?.disposition, standard });
+
+                      return renderScoreSummaryCards({
+                        totalScore: computedTotal,
+                        overallGrade: computedGrade,
+                        standard,
+                      });
                 })()}
 
-                {selectedPE.strengths || selectedPE.progress || selectedPE.mistakes || selectedPE.corrections ? (
+                {selectedPE.strengths || selectedPE.progress || selectedPE.mistakes || selectedPE.corrections || selectedPE.overallComment ? (
                   <div className="space-y-4">
                     {selectedPE.strengths ? (
                       <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section B — Strengths</h4>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section B — Strengths & Superior Performance</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap">{selectedPE.strengths}</p>
                       </div>
                     ) : null}
@@ -2592,6 +2721,12 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section E — Corrections/Goals</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap">{selectedPE.corrections}</p>
+                      </div>
+                    ) : null}
+                    {selectedPE.overallComment ? (
+                      <div>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section F — Overall Comment</h4>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap">{selectedPE.overallComment}</p>
                       </div>
                     ) : null}
                   </div>
@@ -2860,13 +2995,59 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       })}
                     </div>
 
-                    {renderScoreSummaryCards({
-                      totalScore: selectedPE.totalScore ?? '—',
-                      overallGrade: selectedPE.overallRating ?? '—',
-                      standard: getStandardLabel(selectedPE.overallRating, selectedPE.disposition),
-                    })}
+                    {(() => {
+                      const computedTotal = FACTOR_KEYS.reduce((sum, k) => {
+                        const factor = PE_CRITERIA[k] || {};
+                        const reviewerVal = factor.hrOnly
+                          ? (Number(selectedPE?.scores?.[k]?.hr) || 0)
+                          : (Number(selectedPE?.scores?.[k]?.supervisor) || 0);
+                        return sum + reviewerVal;
+                      }, 0);
+                      const computedMax = FACTOR_KEYS.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
+                      const score100 = computedMax > 0 ? (computedTotal / computedMax) * 100 : 0;
+                      const computedGrade = score100 >= 98
+                        ? 'S'
+                        : score100 >= 95
+                          ? 'A+'
+                          : score100 >= 90
+                            ? 'A-'
+                            : score100 >= 85
+                              ? 'B+'
+                              : score100 >= 80
+                                ? 'B-'
+                                : score100 >= 75
+                                  ? 'C'
+                                  : score100 >= 70
+                                    ? 'D'
+                                    : 'E';
+
+                      const standard = getStandardLabel(computedGrade, selectedPE?.disposition);
+                      return renderScoreSummaryCards({
+                        totalScore: computedTotal,
+                        overallGrade: computedGrade,
+                        standard,
+                      });
+                    })()}
                   </div>
                 ) : null}
+
+                <div className="rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+                  <div className="bg-brand-primary px-4 py-3 flex items-center justify-between">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-200">
+                        Section F — Overall Comment
+                      </p>
+                      <p className="text-[11px] text-blue-100 mt-0.5">
+                        Admin overall evaluation comment
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-4 py-4 bg-white">
+                      <p className="text-[13px] text-gray-700 leading-relaxed italic whitespace-pre-wrap">
+                        {sections.overallComment || selectedPE?.overallComment || '—'}
+                      </p>
+                    </div>
+                </div>
 
                 {canManageDiscussion && !selectedIsEvaluator ? (
                   <div className="space-y-3 border-t border-gray-200 pt-4">
