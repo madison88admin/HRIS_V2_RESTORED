@@ -17,7 +17,7 @@ const getStatValueColor = (title) => {
   if (warningStats.includes(title)) return 'text-warning-text';
   return 'text-brand-primary';
 };
-import { PE_CRITERIA, FACTOR_KEYS, GRADE_COLORS, getAllowedEvaluationTypes, TYPE_LABEL_MAP } from '../../constants/peCriteria';
+import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, GRADE_COLORS, GRADE_COLORS_8, getAllowedEvaluationTypes, TYPE_LABEL_MAP, EVALUATION_TYPES_BY_CLASSIFICATION, CLASSIFICATION_LABELS } from '../../constants/peCriteria';
 
 const formatEvaluationTypeLabel = (value) => {
   if (!value) return '—';
@@ -112,11 +112,22 @@ const formatDiscussionDate = (value) => {
 
 const computeManagerTotal = (row) => {
   try {
-    const keys = ['kpi1','kpi2','teamKpi','mvvEmbrace','adherenceCRR','humanRelations','quality']
+    const keys = SCORING_FACTOR_KEYS
     return keys.reduce((s,k) => s + (Number(row?.scores?.[k]?.hr ?? row?.scores?.[k]?.supervisor ?? 0) || 0), 0)
   } catch (e) {
     return row?.totalScore ?? null
   }
+}
+
+const computeGrade = (total) => {
+  if (total >= 98) return 'S';
+  if (total >= 95) return 'A+';
+  if (total >= 90) return 'A-';
+  if (total >= 85) return 'B+';
+  if (total >= 80) return 'B-';
+  if (total >= 75) return 'C';
+  if (total >= 70) return 'D';
+  return 'E';
 }
 
 const isSameDay = (a, b) => {
@@ -325,6 +336,17 @@ export default function AdminPerformance() {
   const [employeeDrawer, setEmployeeDrawer] = useState(null);
   const [employeeEvalHistory, setEmployeeEvalHistory] = useState([]);
   const [employeeEvalLoading, setEmployeeEvalLoading] = useState(false);
+  const [needsCreateItems, setNeedsCreateItems] = useState([]);
+  const [needsCreateSummary, setNeedsCreateSummary] = useState({
+    total: 0,
+    byClassification: {
+      Probationary: 0,
+      Contractual: 0,
+      Regular: 0,
+    },
+  });
+  const [needsCreateLoading, setNeedsCreateLoading] = useState(false);
+  const [filterNeedsPE, setFilterNeedsPE] = useState(false);
   const [onboardingGate, setOnboardingGate] = useState({
     loading: false,
     allowed: true,
@@ -395,6 +417,17 @@ export default function AdminPerformance() {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+  };
+
+  const formatShortDate = (value) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString('en-PH', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
   };
 
   const autoSetDates = (typeValue, hireDate) => {
@@ -469,6 +502,51 @@ export default function AdminPerformance() {
   const closeEmployeeDrawer = () => {
     setEmployeeDrawer(null);
     setEmployeeEvalHistory([]);
+  };
+
+  const fetchNeedsCreate = async () => {
+    try {
+      setNeedsCreateLoading(true);
+      const res = await api.get('/performance/needs-create');
+      const data = res.data?.data || {};
+      setNeedsCreateItems(Array.isArray(data.items) ? data.items : []);
+      setNeedsCreateSummary(data.summary || {
+        total: 0,
+        byClassification: {
+          Probationary: 0,
+          Contractual: 0,
+          Regular: 0,
+        },
+      });
+    } catch {
+      setNeedsCreateItems([]);
+      setNeedsCreateSummary({
+        total: 0,
+        byClassification: {
+          Probationary: 0,
+          Contractual: 0,
+          Regular: 0,
+        },
+      });
+    } finally {
+      setNeedsCreateLoading(false);
+    }
+  };
+
+  const openCreateModalForNeed = (need, employeeOverride = null) => {
+    const employeeId = need?.employeeId || employeeOverride?._id || '';
+    if (!employeeId) return;
+
+    const nextType = need?.nextEvaluationType || need?.evaluationType;
+    setCreateForm((prev) => ({
+      ...prev,
+      employeeId,
+      evaluatorId: '',
+      evaluationType: nextType || prev.evaluationType,
+      periodFrom: need?.periodFrom ? formatDateForInput(new Date(need.periodFrom)) : prev.periodFrom,
+      periodTo: need?.periodTo ? formatDateForInput(new Date(need.periodTo)) : prev.periodTo,
+    }));
+    setShowCreateModal(true);
   };
 
   const syncPerformanceEvaluation = (updatedPE) => {
@@ -558,6 +636,11 @@ export default function AdminPerformance() {
   }, []);
 
   useEffect(() => {
+    if (!isHRAdmin) return;
+    fetchNeedsCreate();
+  }, [isHRAdmin]);
+
+  useEffect(() => {
     if (!showCreateModal) return;
     fetchEmployees();
   }, [showCreateModal]);
@@ -565,6 +648,16 @@ export default function AdminPerformance() {
   useEffect(() => {
     if (activeTab !== 'employees') return;
     fetchAllEmployees();
+  }, [activeTab]);
+
+  useEffect(() => {
+    setAllEmployeesPage(1);
+  }, [filterNeedsPE]);
+
+  useEffect(() => {
+    if (activeTab !== 'employees') {
+      setFilterNeedsPE(false);
+    }
   }, [activeTab]);
 
   useEffect(() => {
@@ -638,6 +731,7 @@ export default function AdminPerformance() {
         periodTo: '',
       });
       await fetchPEs();
+      await fetchNeedsCreate();
     } catch (err) {
       const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'Something went wrong.';
       setToast({
@@ -1082,9 +1176,9 @@ export default function AdminPerformance() {
     return '—';
   };
 
-  const renderScoreSummaryCards = ({ totalScore, overallGrade, standard }) => {
-    const normalizedGrade = String(overallGrade || '').trim().toUpperCase();
-    const gradeColor = GRADE_COLORS[normalizedGrade];
+  const renderScoreSummaryCards = ({ totalScore, equivalentRank, standard }) => {
+    const normalizedRank = String(equivalentRank || '').trim().toUpperCase();
+    const gradeColor = GRADE_COLORS_8[normalizedRank];
     const normalizedStandard = String(standard || '').trim().toUpperCase();
     const isPass = normalizedStandard === 'PASS';
     const isFail = normalizedStandard === 'FAIL';
@@ -1102,17 +1196,16 @@ export default function AdminPerformance() {
 
         <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
           <div className="text-[10px] font-semibold uppercase text-purple-700 mb-1">
-            Overall Grade
+            EQUIVALENT RANK
           </div>
           <div
-            className="text-[20px] font-bold px-2 py-0.5 rounded-lg border inline-flex justify-center mx-auto"
+            className="text-[20px] font-bold px-2 py-0.5 rounded-lg inline-flex justify-center mx-auto"
             style={{
               background: 'transparent',
               color: gradeColor?.text,
-              borderColor: gradeColor?.border,
             }}
           >
-            {overallGrade || '—'}
+            {equivalentRank || '—'}
           </div>
         </div>
 
@@ -1150,6 +1243,24 @@ export default function AdminPerformance() {
     : 'Section A — HR Review';
   const isHRSummaryView = isHRAdmin && !selectedIsEvaluator;
 
+  const needsCreateByEmployeeId = React.useMemo(() => {
+    const entries = needsCreateItems.map((item) => [String(item.employeeId), item]);
+    return new Map(entries);
+  }, [needsCreateItems]);
+
+  const needsCreateBreakdown = React.useMemo(() => {
+    return Object.entries(
+      needsCreateItems.reduce((acc, item) => {
+        const label = item.classificationLabel || item.classification || 'Regular';
+        acc[label] = (acc[label] || 0) + 1;
+        return acc;
+      }, {})
+    )
+      .filter(([, count]) => count > 0)
+      .map(([label, count]) => `${label}: ${count}`)
+      .join(' · ');
+  }, [needsCreateItems]);
+
   const allEmployeesDepartments = Array.from(
     new Set(
       allEmployees
@@ -1158,19 +1269,37 @@ export default function AdminPerformance() {
     )
   ).sort((a, b) => a.localeCompare(b));
 
-  const filteredAllEmployees = allEmployees.filter((emp) => {
-    const displayName = String(getEmployeeDisplayName(emp) || '').toLowerCase();
-    const email = String(emp.email || '').toLowerCase();
-    const search = allEmployeesSearch.trim().toLowerCase();
-    const department = emp.department || emp.employmentInfo?.department || '';
-    const status = String(emp.status || emp.employmentStatus || (emp.isActive ? 'active' : 'inactive') || '').toLowerCase();
+  const filteredAllEmployees = allEmployees
+    .filter((emp) => {
+      const displayName = String(getEmployeeDisplayName(emp) || '').toLowerCase();
+      const email = String(emp.email || '').toLowerCase();
+      const search = allEmployeesSearch.trim().toLowerCase();
+      const department = emp.department || emp.employmentInfo?.department || '';
+      const status = String(emp.status || emp.employmentStatus || (emp.isActive ? 'active' : 'inactive') || '').toLowerCase();
 
-    const matchesSearch = !search || displayName.includes(search) || email.includes(search);
-    const matchesDepartment = !allEmployeesDepartment || department === allEmployeesDepartment;
-    const matchesStatus = !allEmployeesStatus || status === allEmployeesStatus;
+      const matchesSearch = !search || displayName.includes(search) || email.includes(search);
+      const matchesDepartment = !allEmployeesDepartment || department === allEmployeesDepartment;
+      const matchesStatus = !allEmployeesStatus || status === allEmployeesStatus;
 
-    return matchesSearch && matchesDepartment && matchesStatus;
-  });
+      const matchesNeedsPE = !filterNeedsPE || needsCreateByEmployeeId.has(String(emp._id));
+
+      return matchesSearch && matchesDepartment && matchesStatus && matchesNeedsPE;
+    })
+    .map((emp) => {
+      const resolvedHireDate = getEmploymentStartDateValue(emp);
+      const resolvedPosition =
+        emp.positionTitle ||
+        emp.employmentInfo?.position ||
+        emp.position ||
+        emp.jobTitle ||
+        null;
+
+      return {
+        ...emp,
+        positionTitle: resolvedPosition || emp.positionTitle,
+        dateOfEmployment: resolvedHireDate || emp.dateOfEmployment,
+      };
+    });
 
   const allEmployeesPageSize = pagination?.limit || 20;
   const allEmployeesTotal = filteredAllEmployees.length;
@@ -1237,11 +1366,12 @@ export default function AdminPerformance() {
       render: (row) => {
         const computed = computeManagerTotal(row)
         const display = computed != null ? computed : (row.totalScore != null ? row.totalScore : null)
+        const grade = display != null ? computeGrade(display) : (row.overallRating ?? '—')
         return display != null ? (
           <span className="font-medium text-brand-primary">
             {display}
             <span className="text-[11px] text-gray-400 font-normal ml-1">
-              ({row.overallRating})
+              ({grade})
             </span>
           </span>
         ) : (
@@ -1511,6 +1641,27 @@ export default function AdminPerformance() {
       render: (emp) => (emp.dateOfEmployment ? new Date(emp.dateOfEmployment?.$date ?? emp.dateOfEmployment).toLocaleDateString('en-PH') : '—'),
     },
     {
+      key: 'neededEvaluation',
+      label: 'PE Needed',
+      render: (emp) => {
+        const need = needsCreateByEmployeeId.get(String(emp._id));
+        if (!need) {
+          return <span className="text-gray-400 text-[12px]">-</span>;
+        }
+
+        return (
+          <div className="flex flex-col gap-0.5">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 w-fit">
+              {need.nextEvaluationTypeLabel}
+            </span>
+            <span className="text-[11px] text-gray-400">
+              Due by {formatShortDate(need.dueBy)}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
       key: 'action',
       label: 'Action',
       render: (emp) => (
@@ -1545,6 +1696,57 @@ export default function AdminPerformance() {
           </Button>
         }
       /> 
+      {false && showPEAttentionBanner && attentionItems.length > 0 ? (
+        <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 text-[11px] text-warning-text">
+          <span className="font-semibold">{attentionItems.length} evaluation{attentionItems.length === 1 ? '' : 's'} need{attentionItems.length === 1 ? 's' : ''} your attention</span>
+          <span className="ml-1">— {attentionItems.length === 1
+            ? (() => {
+              const p = attentionItems[0];
+              const status = p.status;
+              const typeLabel = formatEvaluationTypeLabel(p.evaluationType || p.type);
+              const name = p.employeeId?.personalInfo?.givenName
+                ? `${p.employeeId.personalInfo.givenName} ${p.employeeId.personalInfo.lastName || ''}`.trim()
+                : p.employeeId?.email || 'Employee';
+              const message = getAttentionMessage(status, p).toLowerCase();
+              return `${name} · ${typeLabel} · ${message}`;
+            })()
+            : 'Review the evaluations below, complete required steps, and send reminders as needed.'}
+          </span>
+        </div>
+      ) : null}
+
+      {false && showPEAttentionBanner && !needsCreateLoading && needsCreateSummary.total > 0 ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div>
+              <p className="text-[13px] font-semibold text-amber-900">
+                {needsCreateSummary.total} employee{needsCreateSummary.total === 1 ? '' : 's'} need a new performance evaluation created
+              </p>
+              {needsCreateBreakdown ? (
+                <p className="mt-1 text-[11px] text-amber-800">
+                  {needsCreateBreakdown}
+                </p>
+              ) : null}
+              <p className="hidden mt-1 text-[11px] text-amber-800">
+                Probationary: {needsCreateSummary.byClassification?.Probationary || 0} · Contractual: {needsCreateSummary.byClassification?.Contractual || 0} · Regular: {needsCreateSummary.byClassification?.Regular || 0}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setActiveTab('employees');
+                  setFilterNeedsPE(true);
+                }}
+              >
+                View Needed Employees
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {showPEAttentionBanner && attentionItems.length > 0 ? (
         <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 text-[11px] text-warning-text">
           <span className="font-semibold">{attentionItems.length} evaluation{attentionItems.length === 1 ? '' : 's'} need{attentionItems.length === 1 ? 's' : ''} your attention</span>
@@ -1564,6 +1766,37 @@ export default function AdminPerformance() {
         </div>
       ) : null}
 
+      {isHRAdmin && needsCreateItems.length > 0 ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-[13px] font-semibold text-amber-900 whitespace-nowrap">
+              {needsCreateItems.length} employee{needsCreateItems.length === 1 ? '' : 's'} need{needsCreateItems.length === 1 ? 's' : ''} a new Performance Evaluation · {Object.entries(
+                needsCreateItems.reduce((acc, item) => {
+                  acc[item.classificationLabel] = (acc[item.classificationLabel] || 0) + 1;
+                  return acc;
+                }, {})
+              )
+                .filter(([, count]) => count > 0)
+                .map(([label, count], idx, arr) => (
+                  <span key={label} className="inline-flex items-center px-2 py-0.5 rounded border border-amber-300 text-[11px] font-semibold bg-white text-amber-800">
+                    {label}: {count}
+                  </span>
+                ))}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('employees');
+                setFilterNeedsPE(true);
+              }}
+              className="flex-shrink-0 px-3 py-1 rounded-lg border border-amber-300 bg-white text-[11px] leading-4 font-medium text-amber-800 hover:bg-amber-50 transition-colors whitespace-nowrap"
+            >
+              View Employees →
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <StatCard title="Total" value={totalPE} subtitle="All evaluations" valueClassName={getStatValueColor('Total')} isLoading={loading} />
         <StatCard title="Pending" value={pendingPE} subtitle="Awaiting submission" valueClassName={getStatValueColor('Pending')} isLoading={loading} />
@@ -1576,7 +1809,10 @@ export default function AdminPerformance() {
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => setActiveTab('evaluations')}
+          onClick={() => {
+            setActiveTab('evaluations');
+            setFilterNeedsPE(false);
+          }}
           className={`px-3 py-1.5 rounded-full text-[12px] font-medium border ${activeTab === 'evaluations' ? 'bg-brand-primary text-white border-brand-primary' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
         >
           Evaluations
@@ -1694,6 +1930,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               setAllEmployeesSearch('');
               setAllEmployeesDepartment('');
               setAllEmployeesStatus('');
+              setFilterNeedsPE(false);
               setAllEmployeesPage(1);
             }}
             onRefresh={() => fetchAllEmployees()}
@@ -1745,6 +1982,18 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 ]}
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setFilterNeedsPE((prev) => !prev)}
+              className={`px-3 py-1.5 text-[12px] font-medium rounded-md border transition-colors ${
+                filterNeedsPE
+                  ? 'bg-brand-primary text-white border-brand-primary'
+                  : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              {filterNeedsPE ? '✓ Needs PE' : 'Filter Needed PE'}
+            </button>
           </FiltersBar>
 
           <div className="w-full space-y-4">
@@ -1752,7 +2001,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               columns={allEmployeesColumns}
               data={paginatedAllEmployees}
               isLoading={allEmployeesLoading}
-              emptyMessage="No employees found"
+              emptyMessage={filterNeedsPE ? 'No employees currently need a new performance evaluation.' : 'No employees found'}
             />
 
           {!allEmployeesLoading ? (
@@ -1777,24 +2026,42 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               <p className="text-[12px] text-gray-600 mt-1">Date Hired: {employeeDrawer.dateOfEmployment ? new Date(employeeDrawer.dateOfEmployment?.['$date'] ?? employeeDrawer.dateOfEmployment).toLocaleDateString('en-PH') : '—'}</p>
             </div>
 
+            {(() => {
+              const need = needsCreateItems.find((n) => String(n.employeeId) === String(employeeDrawer?._id));
+              if (!need) return null;
+              return (
+                <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+                  <span className="font-semibold">Next required PE:</span>{' '}
+                  {need.nextEvaluationTypeLabel}
+                  <span className="ml-1 text-amber-600">({need.classificationLabel})</span>
+                  {need.dueBy ? (
+                    <span className="ml-2 text-amber-500">
+                      · Due by {new Date(need.dueBy).toLocaleDateString('en-PH')}
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })()}
             <div className="flex justify-end mb-4">
               <Button
                 size="sm"
                 variant="primary"
                 onClick={() => {
+                  const need = needsCreateItems.find((n) => String(n.employeeId) === String(employeeDrawer?._id));
                   const hireDate = employeeDrawer?.dateOfEmployment?.$date ?? employeeDrawer?.dateOfEmployment ?? getEmploymentStartDateValue(employeeDrawer);
                   const allowedTypes = getAllowedEvaluationTypes(employeeDrawer);
-                  const firstType = allowedTypes[0]?.value ?? '1st-month';
+                  const firstType = need?.nextEvaluationType ?? allowedTypes[0]?.value ?? '1st-month';
                   setCreateForm((prev) => ({
                     ...prev,
-                    employeeId: employeeDrawer._id,
+                    employeeId: String(employeeDrawer._id),
+                    evaluatorId: '',
                     evaluationType: firstType,
                   }));
                   if (hireDate) autoSetDates(firstType, hireDate);
                   setShowCreateModal(true);
                 }}
               >
-                Create Evaluation
+                {needsCreateByEmployeeId.has(String(employeeDrawer?._id)) ? 'Create Needed Evaluation' : 'Create Evaluation'}
               </Button>
             </div>
 
@@ -1926,16 +2193,23 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               }}
               className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
-              {createForm.employeeId ? (
-                getAllowedEvaluationTypes(
-                  allEmployees.find((emp) => emp._id === createForm.employeeId)
-                  || employees.find((emp) => emp._id === createForm.employeeId)
-                ).map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))
-              ) : (
+              {createForm.employeeId ? (() => {
+                const selectedEmp = allEmployees.find((emp) => emp._id === createForm.employeeId)
+                  || employees.find((emp) => emp._id === createForm.employeeId);
+                const classification = selectedEmp?.classification 
+                  ?? selectedEmp?.employmentInfo?.classification 
+                  ?? 'Regular';
+                
+                return (
+                  <optgroup label={CLASSIFICATION_LABELS[classification] || 'REGULAR / FTE'}>
+                    {(EVALUATION_TYPES_BY_CLASSIFICATION[classification] || EVALUATION_TYPES_BY_CLASSIFICATION.Regular).map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })() : (
                 <option value="">Select employee first</option>
               )}
             </select>
@@ -2245,7 +2519,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                 <div className="divide-y divide-gray-100">
                                   {factor.options.map((opt) => {
                                     const isSelected = selected === opt.score;
-                                    const gc = GRADE_COLORS[opt.grade];
+                                    const gc = GRADE_COLORS[opt.grade] || GRADE_COLORS_8[opt.grade];
                                     return (
                                       <label
                                         key={opt.score}
@@ -2371,8 +2645,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           <div className="flex items-center gap-3">
                             <span className="text-[24px] font-bold text-white">{totalScore}</span>
                             <span className="text-[15px] font-bold px-2 py-1 rounded" style={{
-                              background: GRADE_COLORS[grade]?.bg,
-                              color: GRADE_COLORS[grade]?.text,
+                              background: GRADE_COLORS[grade]?.bg || GRADE_COLORS_8[grade]?.bg,
+                              color: GRADE_COLORS[grade]?.text || GRADE_COLORS_8[grade]?.text,
                             }}>
                               {grade}
                             </span>
@@ -2487,9 +2761,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     const selfOption = factor.options.find((o) => o.score === selfScore);
                     const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
                     const hrOption = factor.options.find((o) => o.score === hrScore);
-                    const selfGradeCfg = selfOption ? GRADE_COLORS[selfOption.grade] : null;
-                    const supGradeCfg = supervisorOption ? GRADE_COLORS[supervisorOption.grade] : null;
-                    const hrGradeCfg = hrOption ? GRADE_COLORS[hrOption.grade] : null;
+                    const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
+                    const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
+                    const hrGradeCfg = hrOption ? (GRADE_COLORS[hrOption.grade] || GRADE_COLORS_8[hrOption.grade]) : null;
 
                     return (
                       <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -2664,25 +2938,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           : (Number(selectedPE?.scores?.[k]?.supervisor) || 0);
                         return sum + reviewerVal;
                       }, 0);
-                      const computedMax = FACTOR_KEYS.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
-
-                  // 8-grade threshold mapping (0-100 total score)
-                  const score100 = computedMax > 0 ? (computedTotal / computedMax) * 100 : 0;
-                  const computedGrade = score100 >= 98
-                    ? 'S'
-                    : score100 >= 95
-                      ? 'A+'
-                      : score100 >= 90
-                        ? 'A-'
-                        : score100 >= 85
-                          ? 'B+'
-                          : score100 >= 80
-                            ? 'B-'
-                            : score100 >= 75
-                              ? 'C'
-                              : score100 >= 70
-                                ? 'D'
-                                : 'E';
+                      const computedGrade = computeGrade(computedTotal);
 
 
 
@@ -2692,7 +2948,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
                       return renderScoreSummaryCards({
                         totalScore: computedTotal,
-                        overallGrade: computedGrade,
+                        equivalentRank: computedGrade,
                         standard,
                       });
                 })()}
@@ -2877,8 +3133,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         const rightCommentLabel = 'Supervisor Comment';
                         const selfOption = factor.options.find((o) => o.score === selfScore);
                         const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
-                        const selfGradeCfg = selfOption ? GRADE_COLORS[selfOption.grade] : null;
-                        const supGradeCfg = supervisorOption ? GRADE_COLORS[supervisorOption.grade] : null;
+                        const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
+                        const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
 
                         return (
                           <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -3003,23 +3259,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           : (Number(selectedPE?.scores?.[k]?.supervisor) || 0);
                         return sum + reviewerVal;
                       }, 0);
-                      const computedMax = FACTOR_KEYS.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
-                      const score100 = computedMax > 0 ? (computedTotal / computedMax) * 100 : 0;
-                      const computedGrade = score100 >= 98
-                        ? 'S'
-                        : score100 >= 95
-                          ? 'A+'
-                          : score100 >= 90
-                            ? 'A-'
-                            : score100 >= 85
-                              ? 'B+'
-                              : score100 >= 80
-                                ? 'B-'
-                                : score100 >= 75
-                                  ? 'C'
-                                  : score100 >= 70
-                                    ? 'D'
-                                    : 'E';
+                      const computedGrade = computeGrade(computedTotal);
 
                       const standard = getStandardLabel(computedGrade, selectedPE?.disposition);
                       return renderScoreSummaryCards({
@@ -3166,7 +3406,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     const factor = PE_CRITERIA[key];
                     const selfVal = selectedPE.scores?.[key]?.self;
                     const selfOpt = factor.options.find((o) => o.score === selfVal);
-                    const gc = selfOpt ? GRADE_COLORS[selfOpt.grade] : null;
+                    const gc = selfOpt ? (GRADE_COLORS[selfOpt.grade] || GRADE_COLORS_8[selfOpt.grade]) : null;
                     const comment = selectedPE.factorComments?.[key];
 
                     return (

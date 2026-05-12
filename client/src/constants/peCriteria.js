@@ -244,9 +244,15 @@ export const EVALUATION_TYPES_BY_CLASSIFICATION = {
     { value: '4th-month', label: '4th Month' },
   ],
   Regular: [
-    { value: '1st-half', label: '1st Half (Jan – Jun)' },
-    { value: '2nd-half', label: '2nd Half (Jul – Dec)' },
+    { value: '1st-half', label: '1st Half (Jan. 1 - Jun. 30)' },
+    { value: '2nd-half', label: '2nd Half (Jul. 1 - Dec. 31)' },
   ],
+}
+
+export const CLASSIFICATION_LABELS = {
+  Probationary: 'PROBATIONARY / NEW HIRE',
+  Contractual: 'CONTRACTUAL',
+  Regular: 'REGULAR / FTE ',
 }
 
 export const TYPE_LABEL_MAP = {
@@ -255,8 +261,8 @@ export const TYPE_LABEL_MAP = {
   '3rd-month': '3rd Month',
   '4th-month': '4th Month',
   '5th-month': '5th Month',
-  '1st-half':  '1st Half (Jan – Jun)',
-  '2nd-half':  '2nd Half (Jul – Dec)',
+  '1st-half':  '1st Half (Jan. 1 - Jun. 30)',
+  '2nd-half':  '2nd Half (Jul. 1 - Dec. 31)',
   'annual':    'Annual',
 }
 

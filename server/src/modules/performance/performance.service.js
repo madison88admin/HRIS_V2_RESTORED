@@ -23,6 +23,22 @@ const computeGrade = (total) => {
   return 'E'
 }
 
+// Recalculate totalScore and overallRating from raw scores using HR override
+const recalculatePEScores = (pe) => {
+  if (!pe?.scores) return pe
+  const factors = [
+    'kpi1', 'teamKpi',
+    'qualityOfWork', 'accuracy', 'customerSatisfaction',
+    'mvvEmbrace', 'adherenceCRR', 'humanRelations'
+  ]
+  const total = factors.reduce((sum, factor) => {
+    return sum + (Number(pe.scores[factor]?.hr ?? pe.scores[factor]?.supervisor ?? 0))
+  }, 0)
+  pe.totalScore = total
+  pe.overallRating = computeGrade(total)
+  return pe
+}
+
 const getEvaluationTypeLabel = (evaluationType) => {
   if (evaluationType === '1st-month') return '1st Month'
   if (evaluationType === '2nd-month') return '2nd Month'
@@ -48,6 +64,143 @@ const getRequiredPreviousEvaluationType = (evaluationType) => {
   if (evaluationType === '5th-month') return '3rd-month'
   if (evaluationType === '2nd-half') return '1st-half'
   if (evaluationType === 'annual') return '5th-month'
+  return null
+}
+
+const ACTIVE_PE_STATUSES = ['self-rating', 'supervisor-rating', 'under-review', 'completed']
+
+const NEXT_PE_FLOW_BY_CLASSIFICATION = {
+  Probationary: ['1st-month', '3rd-month', '5th-month'],
+  Contractual: ['1st-month', '2nd-month', '4th-month'],
+  Regular: ['1st-half', '2nd-half'],
+}
+
+const MONTHLY_PE_WINDOWS = {
+  '1st-month': { periodDays: 29, dueDays: 30 },
+  '2nd-month': { periodDays: 59, dueDays: 60 },
+  '3rd-month': { periodDays: 89, dueDays: 90 },
+  '4th-month': { periodDays: 119, dueDays: 120 },
+  '5th-month': { periodDays: 149, dueDays: 150 },
+}
+
+const toValidDate = (value) => {
+  if (!value) return null
+
+  let normalized = value
+  if (normalized && typeof normalized === 'object' && !(normalized instanceof Date)) {
+    if (Object.prototype.hasOwnProperty.call(normalized, '$date')) {
+      normalized = normalized.$date
+    } else {
+      return null
+    }
+  }
+
+  const parsed = new Date(normalized)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+const addDays = (baseDate, days) => {
+  const next = new Date(baseDate)
+  next.setDate(next.getDate() + days)
+  return next
+}
+
+const normalizePerformanceClassification = (employee = {}) => {
+  const rawValue =
+    employee?.classification ??
+    employee?.employmentInfo?.classification ??
+    employee?.employmentStatus ??
+    employee?.status ??
+    ''
+
+  const normalized = String(rawValue).trim().toLowerCase()
+  if (
+    normalized.includes('probation') ||
+    normalized.includes('new hire')
+  ) return 'Probationary'
+  if (
+    normalized.includes('contract') ||
+    normalized.includes('fixed-term') ||
+    normalized.includes('fixed term')
+  ) return 'Contractual'
+  if (normalized.includes('regular')) return 'Regular'
+  return 'Regular'
+}
+
+const resolvePEBaseDate = (employee = {}) => {
+  return (
+    toValidDate(employee?.dateOfEmployment) ||
+    toValidDate(employee?.hireDate) ||
+    toValidDate(employee?.employmentInfo?.hireDate) ||
+    toValidDate(employee?.employmentInfo?.dateOfEmployment) ||
+    toValidDate(employee?.employmentInfo?.dateHired) ||
+    toValidDate(employee?.employmentInfo?.startDate) ||
+    toValidDate(employee?.createdAt)
+  )
+}
+
+const getNeededEvaluationWindow = (evaluationType, baseDate, referenceDate = new Date()) => {
+  if (MONTHLY_PE_WINDOWS[evaluationType]) {
+    if (!baseDate) return null
+    const { periodDays, dueDays } = MONTHLY_PE_WINDOWS[evaluationType]
+    return {
+      periodFrom: new Date(baseDate),
+      periodTo: addDays(baseDate, periodDays),
+      dueAt: addDays(baseDate, dueDays),
+      cycleKey: evaluationType,
+    }
+  }
+
+  const year = referenceDate.getFullYear()
+  if (evaluationType === '1st-half') {
+    return {
+      periodFrom: new Date(year, 0, 1),
+      periodTo: new Date(year, 5, 30),
+      dueAt: new Date(year, 0, 1),
+      cycleKey: `${evaluationType}-${year}`,
+    }
+  }
+
+  if (evaluationType === '2nd-half') {
+    return {
+      periodFrom: new Date(year, 6, 1),
+      periodTo: new Date(year, 11, 31),
+      dueAt: new Date(year, 6, 1),
+      cycleKey: `${evaluationType}-${year}`,
+    }
+  }
+
+  return null
+}
+
+const findEvaluationForWindow = (evaluations, evaluationType, window) => {
+  if (!Array.isArray(evaluations) || !window) return null
+
+  if (MONTHLY_PE_WINDOWS[evaluationType]) {
+    return evaluations.find((evaluation) => evaluation.evaluationType === evaluationType) ?? null
+  }
+
+  const targetYear = window.periodFrom.getFullYear()
+  return (
+    evaluations.find((evaluation) => {
+      if (evaluation.evaluationType !== evaluationType) return false
+      const evaluationYear = toValidDate(evaluation.periodFrom)?.getFullYear()
+      return evaluationYear === targetYear
+    }) ?? null
+  )
+}
+
+const computeDueBy = (nextType, hireDate) => {
+  const year = new Date().getFullYear()
+
+  if (nextType === '1st-month' && hireDate) return addDays(new Date(hireDate), 29).toISOString()
+  if (nextType === '2nd-month' && hireDate) return addDays(new Date(hireDate), 59).toISOString()
+  if (nextType === '3rd-month' && hireDate) return addDays(new Date(hireDate), 89).toISOString()
+  if (nextType === '4th-month' && hireDate) return addDays(new Date(hireDate), 119).toISOString()
+  if (nextType === '5th-month' && hireDate) return addDays(new Date(hireDate), 149).toISOString()
+  if (nextType === '1st-half') return new Date(`${year}-06-30`).toISOString()
+  if (nextType === '2nd-half') return new Date(`${year}-12-31`).toISOString()
+  if (nextType === 'annual') return new Date(`${year}-12-31`).toISOString()
   return null
 }
 
@@ -431,12 +584,16 @@ export const createPerformanceEvaluation = async (data) => {
 
     // Validate that probationary/contractual evaluations start after hired date
     if ((classification === 'Probationary' || classification === 'Contractual') && employee.dateOfEmployment) {
-      const hiredDate = new Date(
-        employee.dateOfEmployment && typeof employee.dateOfEmployment === 'object' && employee.dateOfEmployment['$date']
-          ? employee.dateOfEmployment['$date']
-          : employee.dateOfEmployment
-      )
-      if (normalizedPeriodFrom < hiredDate) {
+      const rawHiredDate = employee.dateOfEmployment && typeof employee.dateOfEmployment === 'object' && employee.dateOfEmployment['$date']
+        ? employee.dateOfEmployment['$date']
+        : employee.dateOfEmployment;
+      
+      // Parse hired date the same way as period dates (as local date)
+      const hiredDateObj = new Date(rawHiredDate);
+      const hiredDateStr = `${hiredDateObj.getUTCFullYear()}-${String(hiredDateObj.getUTCMonth() + 1).padStart(2, '0')}-${String(hiredDateObj.getUTCDate()).padStart(2, '0')}`;
+      const normalizedHiredDate = parseLocalDateString(hiredDateStr);
+      
+      if (normalizedPeriodFrom < normalizedHiredDate) {
         throw Object.assign(
           new Error('Evaluation period must start on or after the employee\'s hired date'),
           { status: 400 }
@@ -893,7 +1050,7 @@ export const acknowledgePE = async (peId, userId) => {
       ]
 
       const totalScore = factors.reduce((sum, factor) => {
-        return sum + (pe.scores?.[factor]?.supervisor ?? 0)
+        return sum + (Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0))
       }, 0)
 
       const thresholdResult = deriveThresholdResult(
@@ -1321,6 +1478,7 @@ export const listPerformanceEvaluations = async (
           const val = Number(evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
           return sum + (Number.isFinite(val) ? val : 0)
         }, 0)
+        const computedGrade = computeGrade(managerTotalComputed)
 
         return {
           ...evaluation,
@@ -1330,9 +1488,10 @@ export const listPerformanceEvaluations = async (
             evaluation.discussionScheduledBy,
             evaluation.discussionScheduledBy
           ),
-          // Expose computed manager total for UI display; also override totalScore for list views
+          // Expose computed manager total for UI display; also override totalScore and grade for list views
           totalScoreComputed: managerTotalComputed,
           totalScore: managerTotalComputed,
+          overallRating: computedGrade,
         }
       }),
       pagination: {
@@ -1517,7 +1676,7 @@ export const getMyPerformanceEvaluations = async (
       .sort({ createdAt: -1 })
       .lean()
 
-    return evaluations
+      return evaluations.map(pe => recalculatePEScores(pe))
   } catch (error) {
     logger.error(`getMyPE error: ${error.message}`)
     throw error
@@ -1559,9 +1718,165 @@ export const getPerformanceEvaluationById = async (
 
     pe.discussionScheduledByName = getDiscussionScheduledByName(pe.discussionScheduledBy)
 
+    // Recalculate scores to ensure they use HR override (fixes stale stored data)
+    recalculatePEScores(pe)
+
     return pe
   } catch (error) {
     logger.error(`getPE error: ${error.message}`)
+    throw error
+  }
+}
+
+export const peNeedsCreate = async () => {
+  try {
+    const OffboardingModel = (await import('../offboarding/offboarding.model.js')).default
+    const now = new Date()
+
+    const [employees, evaluations, activeOffboarding] = await Promise.all([
+      User.find({
+        role: 'employee',
+        isActive: true,
+        terminatedAt: null,
+      })
+        .select(
+          '_id personalInfo email department positionTitle classification employmentInfo employmentStatus status dateOfEmployment hireDate createdAt'
+        )
+        .lean(),
+      PerformanceEvaluation.find({})
+        .select(
+          'employeeId evaluationType status disposition periodFrom periodTo acknowledgedAt createdAt'
+        )
+        .sort({ createdAt: -1 })
+        .lean(),
+      OffboardingModel.find({
+        status: { $nin: ['completed'] },
+      })
+        .select('employeeId')
+        .lean(),
+    ])
+
+    const activeOffboardingEmployeeIds = new Set(
+      activeOffboarding
+        .map((record) => String(record.employeeId || ''))
+        .filter(Boolean)
+    )
+
+    const evaluationsByEmployee = new Map()
+    for (const evaluation of evaluations) {
+      const key = String(evaluation.employeeId || '')
+      if (!key) continue
+      if (!evaluationsByEmployee.has(key)) evaluationsByEmployee.set(key, [])
+      evaluationsByEmployee.get(key).push(evaluation)
+    }
+
+    const items = []
+
+    for (const employee of employees) {
+      const employeeId = String(employee._id)
+      if (!employeeId || activeOffboardingEmployeeIds.has(employeeId)) continue
+
+      const classification = normalizePerformanceClassification(employee)
+      const flow = NEXT_PE_FLOW_BY_CLASSIFICATION[classification] ?? NEXT_PE_FLOW_BY_CLASSIFICATION.Regular
+      const baseDate = resolvePEBaseDate(employee)
+      const employeeEvaluations = evaluationsByEmployee.get(employeeId) ?? []
+      const hasBlockingEvaluation = employeeEvaluations.some((evaluation) =>
+        ACTIVE_PE_STATUSES.includes(evaluation.status)
+      )
+
+      for (const evaluationType of flow) {
+        const window = getNeededEvaluationWindow(evaluationType, baseDate, now)
+        if (!window) break
+        if (now < window.dueAt) break
+
+        const existingEvaluation = findEvaluationForWindow(employeeEvaluations, evaluationType, window)
+        if (existingEvaluation) continue
+
+        const requiredPreviousType = getRequiredPreviousEvaluationType(evaluationType)
+        if (requiredPreviousType) {
+          const previousWindow = getNeededEvaluationWindow(requiredPreviousType, baseDate, now)
+          const previousEvaluation = findEvaluationForWindow(
+            employeeEvaluations,
+            requiredPreviousType,
+            previousWindow
+          )
+
+          if (!previousEvaluation || previousEvaluation.status !== 'acknowledged') {
+            break
+          }
+
+          if (
+            evaluationType === 'annual' &&
+            previousEvaluation.disposition !== 'regularize'
+          ) {
+            break
+          }
+        }
+
+        if (hasBlockingEvaluation) break
+
+        const overdueDays = Math.max(
+          0,
+          Math.floor((now.getTime() - window.dueAt.getTime()) / (24 * 60 * 60 * 1000))
+        )
+
+        items.push({
+          employeeId,
+          employee: {
+            _id: employee._id,
+            personalInfo: employee.personalInfo,
+            email: employee.email,
+            department: employee.department ?? employee.employmentInfo?.department ?? '',
+            positionTitle: employee.positionTitle ?? employee.employmentInfo?.position ?? '',
+            classification,
+            dateOfEmployment:
+              employee.dateOfEmployment ??
+              employee.hireDate ??
+              employee.employmentInfo?.hireDate ??
+              null,
+          },
+          classification,
+          classificationLabel: classification,
+          nextEvaluationType: evaluationType,
+          nextEvaluationTypeLabel: getEvaluationTypeLabel(evaluationType),
+          evaluationType,
+          evaluationTypeLabel: getEvaluationTypeLabel(evaluationType),
+          periodFrom: window.periodFrom,
+          periodTo: window.periodTo,
+          dueBy: computeDueBy(evaluationType, baseDate),
+          dueAt: window.dueAt,
+          overdueDays,
+        })
+        break
+      }
+    }
+
+    items.sort((left, right) => {
+      const dueDiff = new Date(left.dueAt).getTime() - new Date(right.dueAt).getTime()
+      if (dueDiff !== 0) return dueDiff
+      const leftName = getUserDisplayName(left.employee, left.employee?.email ?? 'Employee')
+      const rightName = getUserDisplayName(right.employee, right.employee?.email ?? 'Employee')
+      return leftName.localeCompare(rightName)
+    })
+
+    const summary = items.reduce((acc, item) => {
+      acc.byClassification[item.classification] = (acc.byClassification[item.classification] || 0) + 1
+      return acc
+    }, {
+      total: items.length,
+      byClassification: {
+        Probationary: 0,
+        Contractual: 0,
+        Regular: 0,
+      },
+    })
+
+    return {
+      items,
+      summary,
+    }
+  } catch (error) {
+    logger.error(`peNeedsCreate error: ${error.message}`)
     throw error
   }
 }

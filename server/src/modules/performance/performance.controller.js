@@ -10,7 +10,9 @@
   getMyPerformanceEvaluations,
   getPerformanceEvaluationById,
   sendReminder,
+  peNeedsCreate,
 } from './performance.service.js'
+
 import PerformanceEvaluation from './performanceEvaluation.model.js'
 import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
@@ -567,7 +569,7 @@ export const exportPEPdfController =
       // ═══════════════════════════════════════════════════════════
       let y = MARGIN
       y = drawPageHeader('Performance Evaluation Form', y)
-      y += 14
+      y += 4
 
       // ── Employee info grid ──────────────────────────────────────
       const ROW_H  = 20
@@ -702,23 +704,47 @@ export const exportPEPdfController =
       const sigW = CONTENT_W / 3
       const rbW  = CONTENT_W / 3
 
-      // ── Navy header bar ──
-      doc.rect(MARGIN, y, CONTENT_W, 20).fillAndStroke(NAVY, NAVY)
-      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(WHITE)
-         .text('EVALUATION RESULT', MARGIN + 10, y + 6)
-      y += 20
+      // Layout constants for the legend + result rows so they align column-to-column
+      const cellGap = 8  // gap between result cells and also vertical gap after legend
+      const resultRowH = 50
 
-      // ── Scoring legend card (with padding & border) ──
-      const legendCardPad = 6
-      const legendCardH = 44  // internal height for badges
+      // Outer rounded card that wraps the entire Evaluation Result area
+      const outerPad = 16
+      const headerH = 20
+
+      // Legend internal sizing
+      const legendCardPad = 8
+      const legendCardH = 26
       const legendCardTotal = legendCardPad + legendCardH + legendCardPad
-      
-      doc.rect(MARGIN, y, CONTENT_W, legendCardTotal)
-         .fillAndStroke('#fffef5', '#eadfbe')
 
-      // Legend title + badges inside the card
-      doc.font('Helvetica-Bold').fontSize(7).fillColor(NAVY)
-         .text('Scoring Legend:', MARGIN + legendCardPad + 2, y + legendCardPad)
+      const outerInnerHeight = headerH + legendCardTotal + cellGap + resultRowH + outerPad
+      // Draw outer rounded card
+      doc.rect(MARGIN, y, CONTENT_W, outerInnerHeight).fillAndStroke(WHITE, BORDER)
+
+      // Draw the navy header bar inside outer card (rounded corners are already on outer)
+      doc.rect(MARGIN, y, CONTENT_W, headerH).fillAndStroke(NAVY, NAVY)
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(WHITE)
+        .text('EVALUATION RESULT', MARGIN + 10, y + 6)
+
+      // compute inner left and width for inner components
+      const innerLeft = MARGIN + outerPad
+      const innerWidth = CONTENT_W - outerPad * 2
+
+      // three equal result cards that exactly fit the inner legend width
+      const cellW = (innerWidth - cellGap * 2) / 3
+
+      // compute column X positions for result boxes inside inner area
+      const colX = [
+        innerLeft,
+        innerLeft + cellW + cellGap,
+        innerLeft + (cellW + cellGap) * 2,
+      ]
+
+      // Legend card positioned inside outer card
+      let innerY = y + headerH + 8
+      doc.rect(innerLeft, innerY, innerWidth, legendCardTotal).fillAndStroke('#fffef5', '#eadfbe')
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(NAVY)
+        .text('SCORING LEGEND:', innerLeft + legendCardPad, innerY + 4)
 
       const legendBadges = [
         { grade: 'S',  range: '98-100', bg: '#1a3a5c' },
@@ -731,38 +757,35 @@ export const exportPEPdfController =
         { grade: 'E',  range: '69 & below', bg: '#a32d2d' },
       ]
 
-      const badgeW  = 20
-      const badgeH  = 11
-      const rangeW  = 38
-      const itemW   = badgeW + rangeW + 4
-      const itemGap = Math.floor((CONTENT_W - 16 - itemW * 4) / 3)
-      const row1Y   = y + legendCardPad + 12
-      const row2Y   = y + legendCardPad + 27
+      // Badge sizing and centered 4x2 grid inside legend card
+      const badgeW  = 19
+      const badgeH  = 10
+      const rangeW  = 40
+      const itemW   = badgeW + 6 + rangeW
+      const itemCellW = innerWidth / 4
+      const rowGap = 2
+      const row1Y = innerY + legendCardPad + 6
+      const row2Y = row1Y + badgeH + rowGap
 
       legendBadges.forEach((b, i) => {
-        const col  = i % 4
+        const col = i % 4
         const rowY = i < 4 ? row1Y : row2Y
-        const bx   = MARGIN + 8 + col * (itemW + itemGap)
+        const bx = innerLeft + (col * itemCellW) + Math.round((itemCellW - itemW) / 2)
         doc.rect(bx, rowY, badgeW, badgeH).fillAndStroke(b.bg, b.bg)
-        doc.font('Helvetica-Bold').fontSize(6.5).fillColor(WHITE)
-           .text(b.grade, bx, rowY + 2, { width: badgeW, align: 'center' })
-        doc.font('Helvetica').fontSize(6.5).fillColor(TEXT)
-           .text(b.range, bx + badgeW + 3, rowY + 2, { width: rangeW })
+        doc.font('Helvetica-Bold').fontSize(7.5).fillColor(WHITE)
+          .text(b.grade, bx, rowY + 2, { width: badgeW, align: 'center' })
+        doc.font('Helvetica').fontSize(7.5).fillColor(TEXT)
+          .text(b.range, bx + badgeW + 5, rowY + 1, { width: rangeW })
       })
-      
-      y += legendCardTotal
 
-      // ── Gap before result row ──
-      y += 8
+      // move innerY past legend
+      innerY += legendCardTotal
+      innerY += cellGap
 
-      // ── Three result cells with gaps ──
-      const resultRowH = 48
-      const cellGap = 8  // gap between cells
-      const cellW = (CONTENT_W - cellGap * 2) / 3  // 3 cells with 2 gaps
+      // draw 3 result cards inside inner area
       const isDispositionEligible =
         pe.classification === 'Contractual' || pe.classification === 'Probationary'
-      
-      // Grade color map (matches Scoring Legend)
+
       const gradeColorMap = {
         'S':  '#1a3a5c',
         'A+': '#0f6e56',
@@ -773,7 +796,7 @@ export const exportPEPdfController =
         'D':  '#993c1d',
         'E':  '#a32d2d',
       }
-      
+
       const resultBoxes = [
         { label: 'FINAL SCORE',     value: String(managerTotalComputed ?? '___'), big: true  },
         { label: 'EQUIVALENT RANK', value: managerGrade || '___',                 big: true  },
@@ -781,47 +804,76 @@ export const exportPEPdfController =
       ]
 
       resultBoxes.forEach((box, i) => {
-        const cellX = MARGIN + i * (cellW + cellGap)
-        // draw individual cell
-        doc.rect(cellX, y, cellW, resultRowH).fillAndStroke(WHITE, BORDER)
-        // label
-        doc.font('Helvetica-Bold').fontSize(7).fillColor(MUTED)
-           .text(box.label, cellX + 4, y + 9, { width: cellW - 8, align: 'center' })
-        // value
-        const valSize = box.big ? 15 : 9
-        // EQUIVALENT RANK uses grade-specific color; others use NAVY
-        const valColor = box.label === 'EQUIVALENT RANK' && gradeColorMap[box.value]
-          ? gradeColorMap[box.value]
-          : NAVY
-        doc.font('Helvetica-Bold').fontSize(valSize).fillColor(valColor)
-           .text(box.value, cellX + 4, y + 24, { width: cellW - 8, align: 'center' })
+        const cellX = colX[i]
+        // rounded white card
+        doc.rect(cellX, innerY, cellW, resultRowH).fillAndStroke(WHITE, BORDER)
+          // label (small, muted, uppercase)
+          doc.font('Helvetica-Bold').fontSize(7.5).fillColor(MUTED)
+            .text(box.label.toUpperCase(), cellX + 2, innerY + 8, { width: cellW - 4, align: 'center' })
+          // value (large, centered)
+          const valSize = box.big ? 20 : 13
+        const isRank = box.label === 'EQUIVALENT RANK'
+        const valColor = isRank && gradeColorMap[box.value] ? gradeColorMap[box.value] : NAVY
+        if (box.label === 'DISPOSITION') {
+           doc.font('Helvetica-Bold').fontSize(9.5).fillColor(NAVY)
+             .text(box.value, cellX + 6, innerY + 30, {
+               width: cellW - 12,
+               align: 'center',
+               lineBreak: false,
+             })
+        } else {
+           doc.font('Helvetica-Bold').fontSize(valSize).fillColor(valColor)
+             .text(box.value, cellX, innerY + 27, { width: cellW, align: 'center' })
+        }
       })
-      y += resultRowH
+
+      // advance y past outer card
+      y += outerInnerHeight
 
       // ══ SIGNATURES CARD (separate, with gap) ═════════════════
-      const cardGap = 10   // gap between the two cards
+      const cardGap = 14   // gap between the two cards
       y += cardGap
 
-      // signature cells with gaps (no label bar)
-      const sigRowH = 46
+      // signature cells spanning the full content width (aligned with Section A)
+      const sigRowH = 52
+      const sigCellGap = cellGap
+      const sigCardPad = 8
+      const sigCellPad = 6
+      const sigCellW = Math.round((CONTENT_W - sigCardPad * 2 - sigCellGap * 2) / 3)
+      const sigColX = [
+        MARGIN + sigCardPad,
+        MARGIN + sigCardPad + sigCellW + sigCellGap,
+        MARGIN + sigCardPad + (sigCellW + sigCellGap) * 2,
+      ]
+      // signature layout tweaks (shared)
+      const sigLabelOffset = 8
+      const sigLineBottomGap = 10
+      // explicit default underline width (adjustable). The actual line width
+      // will be clamped to the cell width minus padding and to a reasonable minimum.
+      const sigUnderlineDefault = 120
+      const sigLineWidth = Math.max(24, Math.min(sigCellW - 24, sigUnderlineDefault))
 
       ;["Employee's Name & Signature + Date",
         'Supervisor / Manager + Date',
         'Check and Noted By (HR) + Date',
       ].forEach((lbl, i) => {
-        const cellX = MARGIN + i * (cellW + cellGap)
+        const cellX = sigColX[i]
         // draw individual signature cell
-        doc.rect(cellX, y, cellW, sigRowH).fillAndStroke(GRAY, BORDER)
-        // signature underline — sits at 55% of cell height
-        const lineY = y + 24
-        doc.moveTo(cellX + 14, lineY).lineTo(cellX + cellW - 14, lineY)
-           .strokeColor(TEXT).lineWidth(0.8).stroke()
-        // label below line
+        doc.rect(cellX, y, sigCellW, sigRowH).fillAndStroke(GRAY, BORDER)
+        // place label at bottom of cell
+        const labelY = y + sigRowH - sigLabelOffset
+        // center underline horizontally and place it just above the bottom label
+        const lineW = sigLineWidth
+        const lineX = cellX + Math.round((sigCellW - lineW) / 2)
+        const lineY = labelY - sigLineBottomGap
+        doc.moveTo(lineX, lineY).lineTo(lineX + lineW, lineY)
+          .strokeColor(TEXT).lineWidth(0.8).stroke()
+        // label at bottom (respect inner padding)
         doc.font('Helvetica').fontSize(7).fillColor(MUTED)
-           .text(lbl, cellX + 4, lineY + 5, { width: cellW - 8, align: 'center' })
+          .text(lbl, cellX + sigCellPad, labelY, { width: sigCellW - sigCellPad * 2, align: 'center' })
       })
 
-      y += sigRowH + 14
+        y += sigRowH + sigCardPad + 8
 
       // Footer removed to fix page count
       // ═══════════════════════════════════════════════════════════
@@ -848,16 +900,16 @@ export const exportPEPdfController =
       const WA2 = (CONTENT_W - WA1) / 2
       const WA3 = WA2
       const CA2 = CA1 + WA1, CA3 = CA2 + WA2
-      const CMT_H = TR
+      const CMT_H = HEADER_H
 
       const drawCommentsTableHeader = () => {
         ;[[CA1,WA1],[CA2,WA2],[CA3,WA3]].forEach(([x,w]) =>
-          doc.rect(x, y, w, TR).fillAndStroke(NAVY_LT, BORDER))
+          doc.rect(x, y, w, HEADER_H).fillAndStroke(NAVY_LT, BORDER))
         doc.font('Helvetica-Bold').fontSize(8.5).fillColor(WHITE)
            .text('Categories / Benchmarks', CA1+6, y+8, { width: WA1-10 })
            .text('Team Member Comment', CA2+4, y+8, { width: WA2-8, align: 'center' })
            .text('Manager Comment', CA3+4, y+8, { width: WA3-8, align: 'center' })
-        y += TR
+        y += HEADER_H
       }
 
       const appendCommentsPage = () => {
@@ -875,8 +927,8 @@ export const exportPEPdfController =
         const bg = opts.header ? NAVY_LT : opts.dark ? NAVY : opts.group ? SILVER : opts.sub ? GRAY : WHITE
         const fg = opts.header ? WHITE : opts.dark ? WHITE : opts.group ? NAVY : TEXT
         const fn = opts.bold || opts.group ? 'Helvetica-Bold' : 'Helvetica'
-        const teamText = team || '—'
-        const managerText = manager || '—'
+        const teamText = opts.group ? (team || '') : (team || '—')
+        const managerText = opts.group ? (manager || '') : (manager || '—')
 
         const labelHeight = doc.font(fn).fontSize(8.5)
           .heightOfString(label, { width: WA1 - 10 })
@@ -885,7 +937,7 @@ export const exportPEPdfController =
         const managerHeight = doc.font('Helvetica').fontSize(8.5)
           .heightOfString(managerText, { width: WA3 - 10 })
 
-        const rowHeight = Math.max(CMT_H, Math.ceil(Math.max(labelHeight, teamHeight, managerHeight) + 14))
+        const rowHeight = opts.group ? TR : Math.max(CMT_H, Math.ceil(Math.max(labelHeight, teamHeight, managerHeight) + 14))
         const footerReserve = 120
 
         if (y + rowHeight > doc.page.height - MARGIN - footerReserve) {
@@ -897,8 +949,8 @@ export const exportPEPdfController =
         doc.font(fn).fontSize(8.5).fillColor(fg)
            .text(label, CA1 + (opts.sub ? 20 : 6), y+5, { width: WA1-10 })
         doc.font('Helvetica').fontSize(8.5).fillColor(fg)
-           .text(teamText, CA2+5, y+5, { width: WA2-10, align: 'left' })
-           .text(managerText, CA3+5, y+5, { width: WA3-10, align: 'left' })
+           .text(teamText, CA2+5, y+5, { width: WA2-10, align: 'justify' })
+           .text(managerText, CA3+5, y+5, { width: WA3-10, align: 'justify' })
         y += rowHeight
       }
 
@@ -919,7 +971,7 @@ export const exportPEPdfController =
       commentRow('Adherence to Employee Handbook / CR&R', '-', getManagerComment('adherenceCRR'), { sub: true })
 
       // Add Overall Comment row under Appendix A (Team Member / Manager)
-      commentRow('Overall Comment', pe?.employeeComment || '-', pe?.overallComment || '-', { header: true })
+      commentRow('Overall Comment', pe?.employeeComment || '-', pe?.overallComment || '-', { dark: true, bold: true })
 
       y += 16
 
@@ -948,11 +1000,11 @@ export const exportPEPdfController =
          .text('ACKNOWLEDGEMENT', MARGIN + 10, y + 7)
       doc.font('Helvetica').fontSize(8.5).fillColor(TEXT)
          .text(
-          `${acknowledgementPrefix}${acknowledgementDateLabel}${acknowledgementSuffix}`,
+          `${acknowledgementPrefix}${acknowledgementSuffix}`,
            MARGIN + 10, y + 19, { width: CONTENT_W - 20 },
          )
 
-      // Draw an underline beneath the actual date segment.
+      // Draw an underline for the date segment (replaces the underscores).
       const acknowledgementDateStartX = MARGIN + 10 + doc.widthOfString(acknowledgementPrefix)
       const acknowledgementDateWidth = doc.widthOfString(String(acknowledgementDateLabel || ''))
       const acknowledgementDateUnderlineY = y + 29
@@ -965,15 +1017,38 @@ export const exportPEPdfController =
       y += 50
 
       // ── Signatures page 2 ──────────────────────────────────────
-      ;["Employee's Name & Signature + Date", 'Supervisor / Manager + Date', 'Check and Noted By (HR) + Date']
+      ;["Employee's Name & Signature + Date",
+        'Supervisor / Manager + Date',
+        'Check and Noted By (HR) + Date']
         .forEach((lbl, i) => {
-          const sx = MARGIN + i * sigW
-          doc.rect(sx + 4, y, sigW - 8, 44).fillAndStroke(GRAY, BORDER)
-          doc.moveTo(sx + 14, y + 28).lineTo(sx + sigW - 14, y + 28)
-             .strokeColor(TEXT).lineWidth(0.7).stroke()
-          doc.font('Helvetica').fontSize(7.5).fillColor(MUTED)
-             .text(lbl, sx + 4, y + 32, { width: sigW - 8, align: 'center' })
+          const sx = sigColX[i]
+          // draw individual signature cell
+          doc.rect(sx, y, sigCellW, sigRowH).fillAndStroke(GRAY, BORDER)
+          const labelY = y + sigRowH - sigLabelOffset
+          const lineW = sigLineWidth
+          const lineX = sx + Math.round((sigCellW - lineW) / 2)
+          const lineY = labelY - sigLineBottomGap
+          doc.moveTo(lineX, lineY).lineTo(lineX + lineW, lineY)
+           .strokeColor(TEXT).lineWidth(0.8).stroke()
+          doc.font('Helvetica').fontSize(7).fillColor(MUTED)
+            .text(lbl, sx + sigCellPad, labelY, { width: sigCellW - sigCellPad * 2, align: 'center' })
         })
+
+      // ── Add footer to all pages (before ending doc) ────────────────────────────────
+      const footerClassification = emp?.classification || '—'
+      const pageCount = doc.bufferedPageRange().count
+      for (let i = 0; i < pageCount; i++) {
+        doc.switchToPage(i)
+        // footer separator line at bottom of each page (within safe margin zone)
+        // PAGE_H - MARGIN = 797 is the bottom margin boundary, so place at -20 from that
+        const footerY = PAGE_H - MARGIN - 20
+        doc.moveTo(MARGIN, footerY).lineTo(MARGIN + CONTENT_W, footerY)
+          .strokeColor(BORDER).lineWidth(0.5).stroke()
+        // footer text: Madison Performance Evaluation — Classification — Page X of Y
+        const footerText = `Madison Performance Evaluation — ${footerClassification} — Page ${i + 1} of ${pageCount}`
+        doc.font('Helvetica').fontSize(8).fillColor(MUTED)
+          .text(footerText, MARGIN, footerY + 4, { width: CONTENT_W, align: 'center', lineGap: 0 })
+      }
 
       doc.end()
 
@@ -1025,6 +1100,26 @@ export const remindPEController =
       logger.error(
         `remindPEController error: ${error.message} | evaluationId=${req.params?.id} | target=${req.body?.target} | status=${error?.status || 500} | stack=${error?.stack || 'n/a'}`
       )
+      next(error)
+    }
+  }
+
+export const peNeedsCreateController =
+  async (req, res, next) => {
+    try {
+      const cacheKey = 'performance:needs-create'
+      const cached = getCache(cacheKey)
+      if (cached) return res.status(200).json(cached)
+
+      const result = await peNeedsCreate()
+      const responseData = {
+        success: true,
+        data: result,
+      }
+
+      setCache(cacheKey, responseData, 60)
+      res.status(200).json(responseData)
+    } catch (error) {
       next(error)
     }
   }

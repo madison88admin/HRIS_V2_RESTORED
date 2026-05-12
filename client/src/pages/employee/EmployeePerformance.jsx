@@ -5,7 +5,7 @@ import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress } from '../
 import { Card } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Download, Users, Star, Heart, BookOpen, ChevronRight } from 'lucide-react';
-import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, GRADE_COLORS } from '../../constants/peCriteria';
+import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, GRADE_COLORS, GRADE_COLORS_8 } from '../../constants/peCriteria';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -19,7 +19,14 @@ const computeEmployeeTotal = (pe) => {
 };
 
 const gradeLabel = (t) =>
-  t >= 100 ? 'S' : t >= 90 ? 'A' : t >= 80 ? 'B' : t >= 66 ? 'C' : t >= 47 ? 'D' : 'E';
+  t >= 98 ? 'S'
+    : t >= 95 ? 'A+'
+    : t >= 90 ? 'A-'
+    : t >= 85 ? 'B+'
+    : t >= 80 ? 'B-'
+    : t >= 75 ? 'C'
+    : t >= 70 ? 'D'
+    : 'E';
 
 // ─── Section group definitions ───────────────────────────────────────────────
 const SECTION_GROUPS = [
@@ -452,9 +459,16 @@ export default function EmployeePerformance() {
     hasHRRemarks &&
     !selectedPE?.acknowledgedAt;
 
+  const canViewScore = Boolean(selectedPE)
+    && ['completed', 'acknowledged'].includes(selectedStatus)
+    && Boolean(selectedPE?.discussionDoneAt);
+
   // ── live self-rating grand total ──
   const selfGrandTotal = EMPLOYEE_RATEABLE_KEYS.reduce((s, k) => s + (Number(selfScores[k]) || 0), 0);
   const selfGrade = gradeLabel(selfGrandTotal);
+  const selectedComputedTotal = selectedPE ? computeEmployeeTotal(selectedPE) : null;
+  const selectedDisplayTotal = selectedComputedTotal ?? selectedPE?.totalScore ?? null;
+  const selectedEquivalentRank = selectedDisplayTotal != null ? gradeLabel(selectedDisplayTotal) : '—';
 
   if (loading) return <LoadingSpinner />;
 
@@ -478,10 +492,12 @@ export default function EmployeePerformance() {
       {/* PE list cards */}
       <div className="space-y-4">
         {pes.map((pe) => {
+          const canViewScoreInList = ['completed', 'acknowledged'].includes(pe.status) && Boolean(pe.discussionDoneAt);
           const liveTotal =
-            ['completed', 'acknowledged'].includes(pe.status) && pe.discussionDoneAt
+            canViewScoreInList
               ? computeEmployeeTotal(pe)
               : pe.totalScore ?? null;
+          const liveRank = liveTotal !== null ? gradeLabel(liveTotal) : '—';
 
           return (
             <div key={pe._id} className="bg-white border border-gray-200 rounded-lg p-4">
@@ -508,8 +524,12 @@ export default function EmployeePerformance() {
                   <div className="flex flex-wrap items-center gap-4">
                     {liveTotal !== null && (
                       <span className="text-[13px] font-medium text-brand-primary">
-                        {liveTotal}{' '}
-                        <span className="text-[11px] text-gray-400 font-normal">({gradeLabel(liveTotal)})</span>
+                        {canViewScoreInList
+                          ? <>
+                              {liveTotal}{' '}
+                              <span className="text-[11px] text-gray-400 font-normal">({liveRank})</span>
+                            </>
+                          : <span className="text-[12px] font-normal text-gray-500">Available after discussion</span>}
                       </span>
                     )}
                     {pe.disposition && <StatusBadge status={pe.disposition} />}
@@ -875,22 +895,24 @@ export default function EmployeePerformance() {
                 {/* summary row */}
                 <div className="mt-2 grid grid-cols-3 gap-3">
                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-center">
-                    <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Total Score</p>
+                      <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Total Score</p>
                     <p className="text-[22px] font-bold text-blue-900">
-                      {computeEmployeeTotal(selectedPE) || selectedPE.totalScore || '—'}
+                        {canViewScore
+                          ? (computeEmployeeTotal(selectedPE) || selectedPE.totalScore || '—')
+                          : '—'}
                     </p>
                   </div>
                   <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-center">
-                    <p className="text-[10px] font-semibold uppercase text-purple-600 mb-1">Overall Grade</p>
+                      <p className="text-[10px] font-semibold uppercase text-purple-600 mb-1">EQUIVALENT RANK</p>
                     <div
                       className="text-[22px] font-bold px-2 py-0.5 rounded-lg border"
                       style={{
                         background: 'transparent',
-                        color: GRADE_COLORS[selectedPE.overallRating]?.text,
-                        borderColor: GRADE_COLORS[selectedPE.overallRating]?.border,
+                        color: GRADE_COLORS_8[selectedEquivalentRank]?.text,
+                        borderColor: GRADE_COLORS_8[selectedEquivalentRank]?.border,
                       }}
                     >
-                      {selectedPE.overallRating ?? '—'}
+                      {selectedEquivalentRank}
                     </div>
                   </div>
                   <div className={`p-3 rounded-xl border text-center ${selectedPE.meetsStandard ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>

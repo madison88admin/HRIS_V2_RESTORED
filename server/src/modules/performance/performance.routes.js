@@ -14,7 +14,9 @@ import {
   exportPEPdfController,
   remindPEController,
   updateRemarksController,
+  peNeedsCreateController,
 } from './performance.controller.js'
+
 
 const router = express.Router()
 
@@ -54,6 +56,13 @@ router.post(
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
   createPEController
+)
+
+router.get(
+  '/needs-create',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  peNeedsCreateController
 )
 
 router.get(
