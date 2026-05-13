@@ -40,6 +40,12 @@ import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPESch
 dotenv.config();
 
 const app = express();
+// When behind a proxy (Render, Netlify, etc.) trust the first proxy so Express
+// can read correct client IPs from X-Forwarded-For. This is required for
+// express-rate-limit to key requests correctly in production.
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
 const devOrigins = String(process.env.DEV_ORIGINS ?? '')
   .split(',')
   .map((origin) => origin.trim())
