@@ -74,8 +74,8 @@ connectDB()
     }
   })
   .catch((err) => {
-    logger.error(`Failed to connect to MongoDB: ${err.message}`);
-    process.exit(1);
+    logger.error(`Failed to connect to MongoDB: ${err?.message || err}`);
+    // Do NOT exit the process here. connectDB() will retry.
   });
 
 // Middleware
