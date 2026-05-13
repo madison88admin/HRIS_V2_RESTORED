@@ -74,18 +74,20 @@ const reseedEmployee = async () => {
     onboardingStatus: 'pending',
     onboardingChecklist: [
       {
-        key: 'equipment-issuance',
-        title: 'Equipment Issuance',
-        ownerRole: 'it',
+        key: 'document-requirements',
+        title: 'Document Requirements Checklist',
+        ownerRole: 'hr',
+        phase: 'pre-onboarding',
         status: 'pending',
         dueInDays: 1,
       },
       {
-        key: 'policy-orientation',
-        title: 'Policy Orientation',
+        key: 'gov-benefits-registration',
+        title: 'Government Benefits Registration',
         ownerRole: 'hr',
+        phase: 'pre-onboarding',
         status: 'pending',
-        dueInDays: 3,
+        dueInDays: 2,
       },
     ],
   });
@@ -183,39 +185,121 @@ describe('Onboarding API', () => {
   });
 
   it('PATCH /api/onboarding/:employeeId/checklist/:key marks milestone complete and updates onboarding status', async () => {
+    // Create and approve pre-employment so document-requirements can be marked complete
+    await PreEmployment.create({
+      userId: employee._id,
+      overallStatus: 'approved',
+      documentVerification: 'approved',
+      backgroundCheck: 'approved',
+      referenceCheck: 'approved',
+    });
+
     let first = await request(app)
-      .patch(`/api/onboarding/${employee._id}/checklist/equipment-issuance`)
+      .patch(`/api/onboarding/${employee._id}/checklist/document-requirements`)
       .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
       .send({ status: 'completed' });
 
     if (shouldRetryChecklistPatch(first)) {
       await reseedEmployee();
+      await PreEmployment.create({
+        userId: employee._id,
+        overallStatus: 'approved',
+        documentVerification: 'approved',
+        backgroundCheck: 'approved',
+        referenceCheck: 'approved',
+      });
       first = await request(app)
-        .patch(`/api/onboarding/${employee._id}/checklist/equipment-issuance`)
+        .patch(`/api/onboarding/${employee._id}/checklist/document-requirements`)
         .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
         .send({ status: 'completed' });
     }
 
     expect(first.status).toBe(200);
     expect(first.body.success).toBe(true);
-    expect(['in-progress', 'completed']).toContain(first.body.data.onboardingStatus);
+    expect(first.body.data.onboardingStatus).toBe('in-progress');
 
     let second = await request(app)
-      .patch(`/api/onboarding/${employee._id}/checklist/policy-orientation`)
+      .patch(`/api/onboarding/${employee._id}/checklist/gov-benefits-registration`)
       .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
       .send({ status: 'completed' });
 
     if (shouldRetryChecklistPatch(second)) {
       await reseedEmployee();
       second = await request(app)
-        .patch(`/api/onboarding/${employee._id}/checklist/policy-orientation`)
+        .patch(`/api/onboarding/${employee._id}/checklist/gov-benefits-registration`)
         .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
         .send({ status: 'completed' });
     }
 
     expect(second.status).toBe(200);
     expect(second.body.success).toBe(true);
-    expect(second.body.data.onboardingStatus).toBe('completed');
+    expect(second.body.data.onboardingStatus).toBe('in-progress');
+  });
+
+  it('blocks pe-1st-month checklist completion until the 1st-month PE is acknowledged', async () => {
+    const preOnboardingKeys = ONBOARDING_WORKFLOW_TEMPLATE
+      .filter((item) => item.phase === 'pre-onboarding')
+      .map((item) => item.key);
+    const onboardingKeys = ONBOARDING_WORKFLOW_TEMPLATE
+      .filter((item) => item.phase === 'onboarding')
+      .map((item) => item.key);
+
+    const autoCompleteKeys = [...preOnboardingKeys, ...onboardingKeys];
+    const checklist = buildDefaultOnboardingChecklist({
+      autoCompleteKeys,
+      completedBy: admin._id,
+    });
+
+    const pastDate = new Date();
+    pastDate.setDate(pastDate.getDate() - 40);
+
+    const peEmployee = await User.create({
+      email: makeOnboardingEmail('pe-gate'),
+      password: 'Password123!',
+      role: 'employee',
+      isActive: true,
+      isVerified: true,
+      classification: 'Probationary',
+      dateOfEmployment: pastDate,
+      personalInfo: {
+        firstName: 'PE',
+        lastName: 'Gate',
+        fullName: 'PE Gate',
+      },
+      onboardingStatus: 'in-progress',
+      onboardingChecklist: checklist,
+    });
+
+    await PerformanceEvaluation.create({
+      employeeId: peEmployee._id,
+      evaluatorId: admin._id,
+      evaluationType: '1st-month',
+      periodFrom: pastDate,
+      periodTo: new Date(),
+      classification: 'Rank & File',
+      status: 'completed',
+      scores: {
+        productivity: { supervisor: 20 },
+        quality: { supervisor: 20 },
+        mvvEmbrace: { supervisor: 10 },
+        initiative: { supervisor: 10 },
+        attendance: { supervisor: 18 },
+        adherenceCRR: { supervisor: 12 },
+        humanRelations: { supervisor: 10 },
+      },
+      totalScore: 100,
+      overallRating: 'S',
+      meetsStandard: true,
+      disposition: 'next-pe',
+    });
+
+    const res = await request(app)
+      .patch(`/api/onboarding/${peEmployee._id}/checklist/pe-1st-month`)
+      .set('Authorization', makeToken({ id: admin._id.toString(), role: 'admin', email: admin.email }))
+      .send({ status: 'completed' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('until 1st-month PE is acknowledged');
   });
 
   it('returns 403 for employee role on onboarding visibility routes', async () => {
@@ -312,6 +396,7 @@ describe('Onboarding API', () => {
       overallRating: 'S',
       meetsStandard: true,
       disposition: 'next-pe',
+      remarks: 'Strong performance during probation period',
     });
 
     const acknowledgeRes = await request(app)

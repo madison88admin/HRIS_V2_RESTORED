@@ -3,7 +3,7 @@ import {
   assignSurvey,
   remindOnboardingSurvey,
 } from './onboardingSurveys.service.js';
-import { submitWeek1Survey, submit30DaySurvey, submit90DaySurvey, submit120DaySurvey } from '../onboarding/onboarding.service.js';
+import { submitPreJoiningSurvey, submitWeek1Survey, submit30DaySurvey, submit90DaySurvey, submit120DaySurvey } from '../onboarding/onboarding.service.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -21,6 +21,13 @@ export const submitSurveyController = async (req, res) => {
 
     let result;
     switch (surveyType) {
+      case 'pre-joining':
+        result = await submitPreJoiningSurvey({
+          employeeId: req.user.id,
+          rating,
+          responses
+        });
+        break;
       case 'week-1':
         result = await submitWeek1Survey({
           employeeId: req.user.id,

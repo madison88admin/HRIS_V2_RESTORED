@@ -39,6 +39,26 @@ const getStatus = (dueDateValue, submittedAt) => {
   return 'upcoming';
 };
 
+const getSurveyAvailability = (survey) => {
+  const dueDateValue = survey?.dueDate ? new Date(survey.dueDate) : null;
+  if (!dueDateValue || Number.isNaN(dueDateValue.getTime())) {
+    return { available: true, label: 'Submit Survey' };
+  }
+
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const surveyDue = new Date(dueDateValue.getFullYear(), dueDateValue.getMonth(), dueDateValue.getDate()).getTime();
+
+  if (surveyDue > startOfToday) {
+    return {
+      available: false,
+      label: `Available on ${dueDateValue.toLocaleDateString('en-PH')}`,
+    };
+  }
+
+  return { available: true, label: 'Submit Survey' };
+};
+
 export default function EmployeeOnboardingSurveys() {
   const [data, setData] = useState({ employee: {}, surveys: [] });
   const [loading, setLoading] = useState(true);
@@ -166,15 +186,19 @@ export default function EmployeeOnboardingSurveys() {
                     <span>{new Date(survey.submittedAt).toLocaleDateString('en-PH')}</span>
                   </div>
                 </div>
-              ) : (
-                <Button
-                  variant="primary"
-                  className="w-full"
-                  onClick={() => openSubmitModal(survey.surveyType)}
-                >
-                  Submit Survey
-                </Button>
-              )}
+              ) : (() => {
+                const availability = getSurveyAvailability(survey);
+                return (
+                  <Button
+                    variant="primary"
+                    className="w-full"
+                    onClick={() => availability.available && openSubmitModal(survey.surveyType)}
+                    isDisabled={!availability.available}
+                  >
+                    {availability.label}
+                  </Button>
+                );
+              })()}
             </div>
           ))}
         </div>

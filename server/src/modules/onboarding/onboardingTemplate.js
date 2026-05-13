@@ -33,7 +33,7 @@ const ONBOARDING_WORKFLOW_TEMPLATE = [
   { key: 'pe-5th-month', title: '5th Month Performance Evaluation', ownerRole: 'hr', phase: 'post-onboarding', dueInDays: 150 },
   { key: 'pip-flow', title: 'Performance Improvement Plan (PIP) Flow', ownerRole: 'hr', phase: 'post-onboarding', dueInDays: 150 },
   { key: 'regularization-trigger', title: 'Regularization or Termination Trigger', ownerRole: 'hr', phase: 'post-onboarding', dueInDays: 180 },
-  { key: 'hmo-enrollment', title: 'HMO Enrollment', ownerRole: 'hr', phase: 'post-onboarding', dueInDays: 30 },
+  { key: 'hmo-enrollment', title: 'HMO Enrollment', ownerRole: 'hr', phase: 'post-onboarding', dueInDays: 180 },
   { key: 'idp-creation', title: 'IDP Creation', ownerRole: 'hr', phase: 'post-onboarding', dueInDays: 180 },
   { key: 'payroll-benefits-update', title: 'Payroll + Benefits Update', ownerRole: 'hr', phase: 'post-onboarding', dueInDays: 180 },
 ];

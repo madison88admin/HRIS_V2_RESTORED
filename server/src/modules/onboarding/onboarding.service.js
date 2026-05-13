@@ -14,6 +14,8 @@ const getEmployeeHireDate = (employee) =>
   employee?.employmentInfo?.hireDate
   ?? employee?.hireDate
   ?? employee?.dateOfEmployment
+  ?? employee?.employmentInfo?.dateOfEmployment
+  ?? employee?.employmentInfo?.startDate
   ?? employee?.createdAt
   ?? null;
 
@@ -327,7 +329,7 @@ const TENURE_GATED_STEP_DAYS = {
 
 
 const resolveEmploymentStartDate = (employee) => {
-  const canonical = employee?.employmentInfo?.hireDate ?? employee?.createdAt;
+  const canonical = getEmployeeHireDate(employee);
   const parsed = toValidDate(canonical);
   if (parsed) return parsed;
   return null;
@@ -376,6 +378,31 @@ const assertChecklistCompletionAllowed = async ({ employeeId, stepKey, employee 
     const err = new Error('Employee not found');
     err.status = 404;
     throw err;
+  }
+
+  // Survey checklist items can only be completed after the matching survey has been submitted.
+  const surveyKeyToType = {
+    'pre-joining-feedback': 'pre-joining',
+    'survey-week-1': 'week-1',
+    'survey-30-day': '30-day',
+    'survey-90-day': '90-day',
+    'survey-120-day': '120-day',
+  };
+  const requiredSurveyType = surveyKeyToType[stepKey];
+  if (requiredSurveyType) {
+    const submittedSurvey = await OnboardingSurvey.findOne({
+      employeeId,
+      surveyType: requiredSurveyType,
+      status: 'submitted',
+    }).select('_id').lean();
+
+    if (!submittedSurvey) {
+      const err = new Error(
+        `Cannot complete '${stepKey}' until the employee has submitted the '${requiredSurveyType}' survey.`
+      );
+      err.status = 400;
+      throw err;
+    }
   }
 
   const checklist = Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : [];
@@ -449,6 +476,52 @@ export function deriveCurrentPhase(checklist) {
   return 'complete';
 }
 
+const attachDueMetaToChecklist = (checklist = [], employee = {}) => {
+  const startDate = resolveEmploymentStartDate(employee);
+  const todayUtc = toUtcDateOnlyTimestamp(new Date());
+
+  return (Array.isArray(checklist) ? checklist : []).map((item) => {
+    const dueInDays = Number.isFinite(item?.dueInDays) ? item.dueInDays : null;
+    let dueDate = toValidDate(item?.dueDate);
+
+    if (!dueDate && startDate && Number.isFinite(dueInDays)) {
+      dueDate = new Date(startDate);
+      dueDate.setDate(dueDate.getDate() + dueInDays);
+    }
+
+    const dueDateTimestamp = dueDate ? toUtcDateOnlyTimestamp(dueDate) : null;
+    const dueInDaysRemaining = dueDateTimestamp !== null && todayUtc !== null
+      ? Math.floor((dueDateTimestamp - todayUtc) / DAY_MS)
+      : null;
+    const tenureGate = getTenureGateStatus(employee, item?.key);
+
+    let dueLabel = item?.dueLabel || null;
+    if (item?.status === 'completed') {
+      dueLabel = 'Completed';
+    } else if (dueInDaysRemaining !== null) {
+      if (dueInDaysRemaining > 0) {
+        dueLabel = `Due in ${dueInDaysRemaining} day(s)`;
+      } else if (dueInDaysRemaining === 0) {
+        dueLabel = 'Due today';
+      } else {
+        dueLabel = `${Math.abs(dueInDaysRemaining)} day(s) overdue`;
+      }
+    } else if (dueInDays !== null) {
+      dueLabel = `Due in ${dueInDays} day(s)`;
+    }
+
+    return {
+      ...item,
+      dueDate: dueDate ? dueDate.toISOString() : item?.dueDate || null,
+      dueInDaysRemaining,
+      dueLabel,
+      tenureRequiredDays: tenureGate.requiredDays,
+      isTenureBlocked: tenureGate.isBlocked,
+      tenureDaysRemaining: tenureGate.daysRemaining,
+    };
+  });
+};
+
 export const getMyOnboarding = async (employeeId) => {
   try {
     const user = await User.findOne({ _id: employeeId, role: 'employee' })
@@ -461,11 +534,12 @@ export const getMyOnboarding = async (employeeId) => {
       throw err;
     }
 
-    const onboardingChecklist = Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : [];
+    const onboardingChecklist = mergeChecklistWithTemplate(Array.isArray(user.onboardingChecklist) ? user.onboardingChecklist : []);
+    const onboardingChecklistWithMeta = attachDueMetaToChecklist(onboardingChecklist, user);
     const onboardingStatus = user.onboardingStatus || getOnboardingStatusFromChecklist(onboardingChecklist);
 
     return {
-      onboardingChecklist,
+      onboardingChecklist: onboardingChecklistWithMeta,
       onboardingStatus,
       onboardingPhase: user.onboardingPhase || deriveCurrentPhase(onboardingChecklist),
       dateOfEmployment: user?.employmentInfo?.hireDate ?? user?.createdAt ?? null,
@@ -528,9 +602,11 @@ export async function updateOnboardingPhase(userId) {
  * @param {String} employeeId
  * @param {String} stepKey - checklist step key
  * @param {String} completedBy - userId who marked complete
+ * @param {Object} options - internal completion options
  * @returns {Object} updated checklist
  */
-export async function markStepComplete(employeeId, stepKey, completedBy) {
+export async function markStepComplete(employeeId, stepKey, completedBy, options = {}) {
+  const { allowSurveyAutoComplete = false } = options;
   try {
     const user = await User.findById(employeeId)
       .select('onboardingChecklist onboardingStatus dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt');
@@ -551,8 +627,8 @@ export async function markStepComplete(employeeId, stepKey, completedBy) {
       step.completedBy = completedBy?.id || null;
       step.completionNote = completionNote;
 
-    const effectiveChecklist = await getEffectiveChecklist({ employeeId, checklist: user.onboardingChecklist });
-    const completedCount = effectiveChecklist.filter((entry) => entry.status === 'completed').length;
+    user.onboardingChecklist = mergeChecklistWithTemplate(user.onboardingChecklist);
+    const completedCount = user.onboardingChecklist.filter((entry) => entry.status === 'completed').length;
     if (completedCount === 0) {
       user.onboardingStatus = 'pending';
     } else if (completedCount === user.onboardingChecklist.length) {
@@ -575,7 +651,18 @@ export async function markStepComplete(employeeId, stepKey, completedBy) {
 
 export async function submitSurvey({ employeeId, surveyType, rating, responses = {} }) {
   try {
-    const survey = await OnboardingSurvey.findOneAndUpdate(
+    // Check if survey submission is allowed (due date must have passed or not set)
+    const survey = await OnboardingSurvey.findOne({ employeeId, surveyType }).lean();
+    if (survey && survey.dueDate && new Date() < survey.dueDate) {
+      const err = new Error(
+        `Survey '${surveyType}' is not yet available. Available on ${survey.dueDate.toLocaleDateString('en-PH')}`
+      );
+      err.status = 400;
+      throw err;
+    }
+
+    
+    const result = await OnboardingSurvey.findOneAndUpdate(
       { employeeId, surveyType },
       {
         $set: {
@@ -591,7 +678,10 @@ export async function submitSurvey({ employeeId, surveyType, rating, responses =
         setDefaultsOnInsert: true,
       }
     );
-    return survey;
+    
+    logger.info(`submitSurvey: After save - result._id=${result._id}, status=${result.status}, submittedAt=${result.submittedAt}`);
+    logger.info(`Survey '${surveyType}' submitted with status='${result.status}' at ${result.submittedAt} for employee ${employeeId}`);
+    return result;
   } catch (error) {
     logger.error(`submitSurvey error: ${error.message}`);
     throw error;
@@ -599,15 +689,53 @@ export async function submitSurvey({ employeeId, surveyType, rating, responses =
 }
 
 export async function submitPreJoiningSurvey({ employeeId, rating, responses = {} }) {
-  const survey = await submitSurvey({ employeeId, surveyType: 'pre-joining', rating, responses });
-  await markStepComplete(employeeId, 'pre-joining-feedback', employeeId);
-  return survey;
+  try {
+    // Submit survey first
+    const survey = await submitSurvey({ employeeId, surveyType: 'pre-joining', rating, responses });
+    
+    logger.info(`Survey 'pre-joining' submitted for employee ${employeeId}`);
+    
+    // Non-blocking: trigger checklist auto-complete without awaiting
+    // This ensures survey is saved before checklist update happens
+    setImmediate(async () => {
+      try {
+        await markStepComplete(employeeId, 'pre-joining-feedback', employeeId, { allowSurveyAutoComplete: true });
+        logger.info(`Onboarding checklist 'pre-joining-feedback' auto-completed for employee ${employeeId}`);
+      } catch (err) {
+        logger.error(`Failed to auto-complete pre-joining-feedback: ${err.message}`);
+      }
+    });
+    
+    return survey;
+  } catch (error) {
+    logger.error(`submitPreJoiningSurvey error: ${error.message}`);
+    throw error;
+  }
 }
 
 export async function submitWeek1Survey({ employeeId, rating, responses = {} }) {
-  const survey = await submitSurvey({ employeeId, surveyType: 'week-1', rating, responses });
-  await markStepComplete(employeeId, 'survey-week-1', employeeId);
-  return survey;
+  try {
+    // Submit survey first
+    const survey = await submitSurvey({ employeeId, surveyType: 'week-1', rating, responses });
+    
+    logger.info(`Survey 'week-1' submitted for employee ${employeeId}`);
+    
+    // Non-blocking: trigger checklist auto-complete without awaiting
+    // This ensures survey is saved before checklist update happens
+    setImmediate(async () => {
+      try {
+        await markStepComplete(employeeId, 'survey-week-1', employeeId, { allowSurveyAutoComplete: true });
+        logger.info(`Onboarding checklist 'survey-week-1' auto-completed for employee ${employeeId}`);
+      } catch (err) {
+        logger.error(`Failed to auto-complete survey-week-1: ${err.message}`);
+      }
+    });
+    
+    return survey;
+  } catch (error) {
+    logger.error(`submitWeek1Survey error: ${error.message}`);
+    throw error;
+  }
 }
 
 export async function recordWeeklyCheckin({ employeeId, week, notes = '', recordedBy }) {
@@ -813,53 +941,10 @@ export const getOnboardingOverview = async (query = {}) => {
     const employees = rows.map((row) => {
       const preEmploymentStatus = row.preEmploymentStatus || 'not-started';
       const preEmploymentApproved = preEmploymentStatus === 'approved';
-      const checklist = Array.isArray(row.onboardingChecklist) ? row.onboardingChecklist : [];
+      const checklist = mergeChecklistWithTemplate(Array.isArray(row.onboardingChecklist) ? row.onboardingChecklist : []);
       const startDate = resolveEmploymentStartDate(row);
       const todayUtcDateOnly = toUtcDateOnlyTimestamp(new Date());
-      const checklistWithDueMeta = checklist.map((item) => {
-        if (item?.status === 'completed') {
-          return {
-            ...item,
-            dueDate: null,
-            dueInDaysRemaining: null,
-            dueLabel: 'Completed',
-            isTenureBlocked: false,
-          };
-        }
-
-        const dueDays = Number.isFinite(item?.dueInDays) ? item.dueInDays : 0;
-        let dueDate = null;
-        let dueInDaysRemaining = null;
-        if (startDate && !Number.isNaN(startDate.getTime())) {
-          dueDate = new Date(startDate.getTime() + (dueDays * DAY_MS));
-          const dueUtcDateOnly = toUtcDateOnlyTimestamp(dueDate);
-          if (dueUtcDateOnly !== null && todayUtcDateOnly !== null) {
-            dueInDaysRemaining = Math.floor((dueUtcDateOnly - todayUtcDateOnly) / DAY_MS);
-          }
-        }
-
-        const dueLabel = item?.status === 'completed'
-          ? 'Completed'
-          : dueInDaysRemaining === null
-            ? `Due in ${dueDays} day(s)`
-            : dueInDaysRemaining > 0
-              ? `Due in ${dueInDaysRemaining} day(s)`
-              : dueInDaysRemaining === 0
-                ? 'Due today'
-                : `${Math.abs(dueInDaysRemaining)} day(s) overdue`;
-
-        const tenureGate = getTenureGateStatus(row, item?.key);
-
-        return {
-          ...item,
-          dueDate,
-          dueInDaysRemaining,
-          dueLabel,
-          tenureRequiredDays: tenureGate.requiredDays,
-          isTenureBlocked: tenureGate.isBlocked,
-          tenureDaysRemaining: tenureGate.daysRemaining,
-        };
-      });
+      const checklistWithDueMeta = attachDueMetaToChecklist(checklist, row);
 
       const currentPhase = deriveCurrentPhase(checklist);
       const totalChecklistItems = row.checklistTotal ?? checklist.length;
@@ -987,10 +1072,11 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
       item.completionNote = '';
     }
 
-    const completedCount = checklist.filter((entry) => entry.status === 'completed').length;
+    const mergedChecklist = mergeChecklistWithTemplate(checklist);
+    const completedCount = mergedChecklist.filter((entry) => entry.status === 'completed').length;
     if (completedCount === 0) {
       employee.onboardingStatus = 'pending';
-    } else if (completedCount === checklist.length) {
+    } else if (completedCount === mergedChecklist.length) {
       employee.onboardingStatus = 'completed';
     } else {
       employee.onboardingStatus = 'in-progress';
@@ -1002,7 +1088,7 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
       { _id: employee._id },
       {
         $set: {
-          onboardingChecklist: checklist,
+          onboardingChecklist: mergedChecklist,
           onboardingStatus: employee.onboardingStatus,
         },
       }
@@ -1011,7 +1097,7 @@ export const updateOnboardingChecklistItem = async ({ employeeId, key, status, a
     return {
       employeeId: employee._id,
       onboardingStatus: employee.onboardingStatus,
-      checklist: employee.onboardingChecklist,
+      checklist: attachDueMetaToChecklist(mergedChecklist, employee),
     };
   } catch (error) {
     logger.error(`updateOnboardingChecklistItem error: ${error.message}`);
@@ -1025,7 +1111,8 @@ const mergeChecklistWithTemplate = (existingChecklist = []) => {
     (Array.isArray(existingChecklist) ? existingChecklist : []).map((item) => [item.key, item])
   );
 
-  return template.map((templateItem) => {
+  // Merge template items, preserving state from existing
+  const merged = template.map((templateItem) => {
     const existing = byKey.get(templateItem.key);
     if (!existing) return templateItem;
 
@@ -1035,10 +1122,22 @@ const mergeChecklistWithTemplate = (existingChecklist = []) => {
       completedAt: existing.completedAt || null,
       completedBy: existing.completedBy || null,
       completionNote: existing.completionNote || '',
-      dueInDays: Number.isFinite(existing.dueInDays) ? existing.dueInDays : templateItem.dueInDays,
+      dueInDays: Number.isFinite(templateItem.dueInDays) ? templateItem.dueInDays : existing.dueInDays,
     };
   });
+
+  // Add any existing items that are not in the template
+  const templateKeys = new Set(template.map((item) => item.key));
+  for (const existing of (Array.isArray(existingChecklist) ? existingChecklist : [])) {
+    if (!templateKeys.has(existing.key)) {
+      merged.push(existing);
+    }
+  }
+
+  return merged;
 };
+
+export { mergeChecklistWithTemplate, attachDueMetaToChecklist };
 
 export const backfillOnboardingChecklistTemplate = async () => {
   try {
@@ -1290,13 +1389,36 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
  */
 export async function submit30DaySurvey(employeeId, { rating, responses = {} } = {}) {
   try {
+    // Check if survey submission is allowed (due date must have passed or not set)
+    const existing = await OnboardingSurvey.findOne({ employeeId, surveyType: '30-day' }).lean();
+    if (existing && existing.dueDate && new Date() < existing.dueDate) {
+      const err = new Error(
+        `30-Day Survey is not yet available. Available on ${existing.dueDate.toLocaleDateString('en-PH')}`
+      );
+      err.status = 400;
+      throw err;
+    }
+
+    // Submit survey first
     const survey = await OnboardingSurvey.findOneAndUpdate(
       { employeeId, surveyType: '30-day' },
       { employeeId, surveyType: '30-day', rating, responses, status: 'submitted', submittedAt: new Date() },
       { upsert: true, new: true }
     );
-    await markStepComplete(employeeId, 'survey-30-day', employeeId);
-    logger.info(`30-day survey submitted for ${employeeId}`);
+    
+    logger.info(`Survey '30-day' submitted for employee ${employeeId}`);
+    
+    // Non-blocking: trigger checklist auto-complete without awaiting
+    // This ensures survey is saved before checklist update happens
+    setImmediate(async () => {
+      try {
+        await markStepComplete(employeeId, 'survey-30-day', employeeId, { allowSurveyAutoComplete: true });
+        logger.info(`Onboarding checklist 'survey-30-day' auto-completed for employee ${employeeId}`);
+      } catch (err) {
+        logger.error(`Failed to auto-complete survey-30-day: ${err.message}`);
+      }
+    });
+    
     return survey;
   } catch (err) {
     logger.error(`submit30DaySurvey error: ${err.message}`);
@@ -1312,13 +1434,36 @@ export async function submit30DaySurvey(employeeId, { rating, responses = {} } =
  */
 export async function submit90DaySurvey(employeeId, { rating, responses = {} } = {}) {
   try {
+    // Check if survey submission is allowed (due date must have passed or not set)
+    const existing = await OnboardingSurvey.findOne({ employeeId, surveyType: '90-day' }).lean();
+    if (existing && existing.dueDate && new Date() < existing.dueDate) {
+      const err = new Error(
+        `90-Day Survey is not yet available. Available on ${existing.dueDate.toLocaleDateString('en-PH')}`
+      );
+      err.status = 400;
+      throw err;
+    }
+
+    // Submit survey first
     const survey = await OnboardingSurvey.findOneAndUpdate(
       { employeeId, surveyType: '90-day' },
       { employeeId, surveyType: '90-day', rating, responses, status: 'submitted', submittedAt: new Date() },
       { upsert: true, new: true }
     );
-    await markStepComplete(employeeId, 'survey-90-day', employeeId);
-    logger.info(`90-day survey submitted for ${employeeId}`);
+    
+    logger.info(`Survey '90-day' submitted for employee ${employeeId}`);
+    
+    // Non-blocking: trigger checklist auto-complete without awaiting
+    // This ensures survey is saved before checklist update happens
+    setImmediate(async () => {
+      try {
+        await markStepComplete(employeeId, 'survey-90-day', employeeId, { allowSurveyAutoComplete: true });
+        logger.info(`Onboarding checklist 'survey-90-day' auto-completed for employee ${employeeId}`);
+      } catch (err) {
+        logger.error(`Failed to auto-complete survey-90-day: ${err.message}`);
+      }
+    });
+    
     return survey;
   } catch (err) {
     logger.error(`submit90DaySurvey error: ${err.message}`);
@@ -1334,13 +1479,36 @@ export async function submit90DaySurvey(employeeId, { rating, responses = {} } =
  */
 export async function submit120DaySurvey(employeeId, { rating, responses = {} } = {}) {
   try {
+    // Check if survey submission is allowed (due date must have passed or not set)
+    const existing = await OnboardingSurvey.findOne({ employeeId, surveyType: '120-day' }).lean();
+    if (existing && existing.dueDate && new Date() < existing.dueDate) {
+      const err = new Error(
+        `120-Day Survey is not yet available. Available on ${existing.dueDate.toLocaleDateString('en-PH')}`
+      );
+      err.status = 400;
+      throw err;
+    }
+
+    // Submit survey first
     const survey = await OnboardingSurvey.findOneAndUpdate(
       { employeeId, surveyType: '120-day' },
       { employeeId, surveyType: '120-day', rating, responses, status: 'submitted', submittedAt: new Date() },
       { upsert: true, new: true }
     );
-    await markStepComplete(employeeId, 'survey-120-day', employeeId);
-    logger.info(`120-day survey submitted for ${employeeId}`);
+    
+    logger.info(`Survey '120-day' submitted for employee ${employeeId}`);
+    
+    // Non-blocking: trigger checklist auto-complete without awaiting
+    // This ensures survey is saved before checklist update happens
+    setImmediate(async () => {
+      try {
+        await markStepComplete(employeeId, 'survey-120-day', employeeId, { allowSurveyAutoComplete: true });
+        logger.info(`Onboarding checklist 'survey-120-day' auto-completed for employee ${employeeId}`);
+      } catch (err) {
+        logger.error(`Failed to auto-complete survey-120-day: ${err.message}`);
+      }
+    });
+    
     return survey;
   } catch (err) {
     logger.error(`submit120DaySurvey error: ${err.message}`);
@@ -1367,3 +1535,4 @@ export async function getActivePIPs() {
     throw err;
   }
 }
+

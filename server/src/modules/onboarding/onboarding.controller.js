@@ -9,6 +9,8 @@ import {
   updateOnboardingChecklistItem,
   backfillOnboardingChecklistTemplate,
   markStepComplete,
+  mergeChecklistWithTemplate,
+  attachDueMetaToChecklist,
   submitPreJoiningSurvey,
   submitWeek1Survey,
   recordWeeklyCheckin,
@@ -52,10 +54,15 @@ export const getEmployeeOnboardingAdmin = async (req, res, next) => {
       return res.status(404).json({ error: 'Employee not found' });
     }
 
+    const onboardingChecklist = attachDueMetaToChecklist(
+      mergeChecklistWithTemplate(Array.isArray(result.onboardingChecklist) ? result.onboardingChecklist : []),
+      result
+    );
+
     return res.status(200).json({
       success: true,
       data: {
-        onboardingChecklist: result.onboardingChecklist,
+        onboardingChecklist,
         onboardingStatus: result.onboardingStatus,
         onboardingPhase: result.onboardingPhase,
         dateOfEmployment: result.dateOfEmployment,

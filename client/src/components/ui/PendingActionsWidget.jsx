@@ -261,7 +261,7 @@ export function PendingActionsCard({ data, isLoading }) {
           <p className="text-[10.5px] font-extrabold uppercase tracking-[0.10em] text-red-600 mb-1.5">
             Needs immediate attention
           </p>
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 overflow-y-auto pr-1" style={{ maxHeight: '11rem' }}>
             {tier1Items.filter((a) => a.count > 0).map((a) => (
               <ActionItemRow key={a.key} item={a} tier={1} />
             ))}
@@ -274,7 +274,7 @@ export function PendingActionsCard({ data, isLoading }) {
           <p className="text-[10.5px] font-extrabold uppercase tracking-[0.10em] text-amber-700 mb-1.5">
             Also needs attention
           </p>
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 overflow-y-auto pr-1" style={{ maxHeight: '11rem' }}>
             {tier2Items.filter((a) => a.count > 0).map((a) => (
               <ActionItemRow key={a.key} item={a} tier={2} />
             ))}
