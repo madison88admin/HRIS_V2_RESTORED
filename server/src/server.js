@@ -46,9 +46,17 @@ const app = express();
 if (process.env.NODE_ENV === 'production') {
   app.set('trust proxy', 1);
 }
+
+const normalizeOrigin = (origin) => String(origin || '').trim().replace(/\/$/, '');
+
 const devOrigins = String(process.env.DEV_ORIGINS ?? '')
   .split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => normalizeOrigin(origin))
+  .filter(Boolean);
+
+const prodOrigins = `${process.env.FRONTEND_URL || ''},${process.env.FRONTEND_URLS || ''}`
+  .split(',')
+  .map((origin) => normalizeOrigin(origin))
   .filter(Boolean);
 
 if (!process.env.BREVO_API_KEY) {
@@ -83,12 +91,17 @@ app.use(helmet());
 
 // CORS configuration - allow multiple localhost ports during development
 const allowedOrigins = process.env.NODE_ENV === 'production'
-  ? [process.env.FRONTEND_URL]
+  ? prodOrigins
   : devOrigins;
+
+if (process.env.NODE_ENV === 'production' && allowedOrigins.length === 0) {
+  logger.warn('No allowed CORS origins configured. Set FRONTEND_URL or FRONTEND_URLS.');
+}
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    const normalizedOrigin = normalizeOrigin(origin);
+    if (!origin || allowedOrigins.includes(normalizedOrigin)) {
       callback(null, true);
     } else {
       callback(new Error('Not allowed by CORS'));
@@ -102,7 +115,11 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(morgan('dev', {
   skip: (req, res) => res.statusCode === 304,
 }));
-app.use(apiLimiter);
+// Apply API rate limiter but skip health checks so synthetic monitoring isn't blocked
+app.use((req, res, next) => {
+  if (req.path === '/health') return next();
+  return apiLimiter(req, res, next);
+});
 
 // Health check
 app.get('/health', (req, res) => {

@@ -442,8 +442,8 @@ export default function Employees() {
               type="text"
               placeholder="Search name, email, department..."
               value={searchInput}
-              onChange={(e) => setSearch(e.target.value)}
-className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+              onChange={handleSearchChange}
+              className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
             />
           </div>
         </div>

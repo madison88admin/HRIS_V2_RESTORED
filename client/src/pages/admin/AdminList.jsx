@@ -59,7 +59,7 @@ export default function AdminList() {
     email: '',
     password: '',
     confirmPassword: '',
-    givenName: '',
+    firstName: '',
     lastName: '',
     role: 'admin',
     department: '',
@@ -82,9 +82,9 @@ export default function AdminList() {
 
   // Helpers
   const getAdminName = (admin) => {
-    const given = admin?.personalInfo?.givenName || '';
+    const first = admin?.personalInfo?.firstName || admin?.personalInfo?.givenName || '';
     const last = admin?.personalInfo?.lastName || '';
-    const full = `${given} ${last}`.trim();
+    const full = `${first} ${last}`.trim();
     return full || admin?.email || 'Unknown';
   };
 
@@ -106,7 +106,7 @@ export default function AdminList() {
       email: '',
       password: '',
       confirmPassword: '',
-      givenName: '',
+      firstName: '',
       lastName: '',
       role: 'admin',
       department: '',
@@ -170,7 +170,7 @@ export default function AdminList() {
     if (
       !createForm.email ||
       !createForm.password ||
-      !createForm.givenName ||
+      !createForm.firstName ||
       !createForm.lastName ||
       !createForm.role
     ) {
@@ -194,7 +194,7 @@ export default function AdminList() {
         department: createForm.department,
         positionTitle: createForm.positionTitle,
         personalInfo: {
-          givenName: createForm.givenName,
+          firstName: createForm.firstName,
           lastName: createForm.lastName,
         },
       });
@@ -458,10 +458,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <input
-              placeholder="Given name *"
-              value={createForm.givenName}
+              placeholder="First name *"
+              value={createForm.firstName}
               onChange={(e) =>
-                setCreateForm({ ...createForm, givenName: e.target.value })
+                setCreateForm({ ...createForm, firstName: e.target.value })
               }
               className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             />

@@ -27,6 +27,7 @@ export const getAdmins = async (filters = {}, pagination = {}) => {
     if (search && search.trim()) {
       query.$or = [
         { email: { $regex: search, $options: 'i' } },
+        { 'personalInfo.firstName': { $regex: search, $options: 'i' } },
         { 'personalInfo.givenName': { $regex: search, $options: 'i' } },
         { 'personalInfo.lastName': { $regex: search, $options: 'i' } },
       ];
@@ -73,9 +74,11 @@ export const getEvaluators = async () => {
  */
 export const createAdmin = async (data = {}) => {
   try {
+    const firstName = data.personalInfo?.firstName || data.personalInfo?.givenName;
+
     // Validate required fields
-    if (!data.email || !data.password || !data.personalInfo?.givenName || !data.personalInfo?.lastName) {
-      throw createError(400, 'Missing required fields: email, password, givenName, lastName');
+    if (!data.email || !data.password || !firstName || !data.personalInfo?.lastName) {
+      throw createError(400, 'Missing required fields: email, password, firstName, lastName');
     }
 
     // Validate role
@@ -98,7 +101,7 @@ export const createAdmin = async (data = {}) => {
       department: data.department || '',
       positionTitle: data.positionTitle || '',
       personalInfo: {
-        givenName: data.personalInfo.givenName || '',
+        firstName: firstName || '',
         lastName: data.personalInfo.lastName || '',
       },
       isActive: true,
