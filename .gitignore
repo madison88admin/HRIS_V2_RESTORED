@@ -30,6 +30,10 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
+# Keep backend logs module source tracked (needed for runtime imports)
+!server/src/modules/logs/
+!server/src/modules/logs/*.js
+
 # Testing
 coverage/
 .nyc_output/
