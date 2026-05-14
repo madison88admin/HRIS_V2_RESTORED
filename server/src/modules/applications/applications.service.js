@@ -75,7 +75,7 @@ const decryptPhoneIfNeeded = (phone) => {
     return phone.includes(':') ? decrypt(phone) : phone;
   } catch (err) {
     logger.error(`Failed to decrypt phone: ${err.message}`);
-    return phone;
+    return '';
   }
 };
 
