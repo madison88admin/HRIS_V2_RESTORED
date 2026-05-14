@@ -80,6 +80,37 @@ const getApplicantDisplayName = (applicant) => {
   return 'Applicant';
 };
 
+const isValidEmail = (value) => typeof value === 'string' && value.includes('@');
+
+const looksEncrypted = (value) => typeof value === 'string' && value.includes(':') && /^[0-9a-f]+:[0-9a-f]+$/i.test(value);
+
+const getApplicantEmail = (applicant) => {
+  if (!applicant) return '—';
+  if (isValidEmail(applicant.email)) return applicant.email;
+  if (isValidEmail(applicant.user?.email)) return applicant.user.email;
+  if (isValidEmail(applicant.contactInfo?.companyEmail)) return applicant.contactInfo.companyEmail;
+  if (isValidEmail(applicant.companyEmail)) return applicant.companyEmail;
+  return '—';
+};
+
+const getApplicantPhone = (applicant) => {
+  if (!applicant) return '—';
+
+  const candidates = [
+    applicant.phone,
+    applicant.contactInfo?.mainContactNo,
+    applicant.contactInfo?.emergencyContactNo,
+    applicant.user?.contactInfo?.mainContactNo,
+    applicant.user?.contactInfo?.emergencyContactNo,
+  ];
+
+  const readable = candidates.find(
+    (value) => typeof value === 'string' && value.trim() && !looksEncrypted(value)
+  );
+
+  return readable || '—';
+};
+
 // Sort helper
 const sortApplicants = (list, sort) => {
   const arr = [...list];
@@ -662,7 +693,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   </div>
                   <div className="flex items-center gap-3 text-brand-primary w-full">
                     <Phone size={16} className="flex-shrink-0" />
-                    <span className="text-xs font-medium">{selectedApplicant.phone || '—'}</span>
+                    <span className="text-xs font-medium">{getApplicantPhone(selectedApplicant)}</span>
                   </div>
                   <div className="flex items-center gap-3 text-brand-primary w-full">
                     <MapPin size={16} className="flex-shrink-0" />

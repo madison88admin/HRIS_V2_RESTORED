@@ -13,6 +13,9 @@ export const sendEmail = async ({ to, subject, html }) => {
       return { messageId: 'mocked-test-email', mocked: true };
     }
 
+    const timestamp = new Date().toISOString();
+    logger.info(`Brevo send start ${timestamp} to ${to}: "${subject}"`);
+
     const response = await fetch(
       'https://api.brevo.com/v3/smtp/email',
       {
@@ -36,16 +39,24 @@ export const sendEmail = async ({ to, subject, html }) => {
 
     if (!response.ok) {
       const errorBody = await response.text();
+      logger.warn(
+        `Brevo send failed ${timestamp} to ${to}: status ${response.status} body ${errorBody}`
+      );
       throw new Error(`Brevo API error ${response.status}: ${errorBody}`);
     }
 
     const result = await response.json();
+    logger.info(
+      `Brevo send complete ${timestamp} to ${to}: status ${response.status} ` +
+      `messageId: ${result.messageId ?? 'unknown'}`
+    );
     logger.info(
       `Email sent to ${to}: "${subject}" ` +
       `(messageId: ${result.messageId ?? 'unknown'})`
     );
     return result;
   } catch (err) {
+    logger.warn(`Brevo send error to ${to}: ${err.message}`);
     logger.error(`sendEmail failed to ${to}: ${err.message}`);
     throw err;
   }
@@ -53,13 +64,18 @@ export const sendEmail = async ({ to, subject, html }) => {
 
 export const sendWelcomeEmail = async (user, companyEmail) => {
   try {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const recipientEmail = emailRegex.test(String(companyEmail ?? '').trim())
+      ? String(companyEmail).trim()
+      : user.email;
+
     const firstName =
       user.personalInfo?.givenName ||
       user.personalInfo?.fullName?.split(' ')[0] ||
       'there';
 
     await sendEmail({
-      to: user.email,
+      to: recipientEmail,
       subject: 'Welcome to Madison 88 — Your account is ready',
       html: `
         <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
@@ -86,7 +102,7 @@ export const sendWelcomeEmail = async (user, companyEmail) => {
       `,
     });
 
-    logger.info(`Welcome email sent to ${user.email}`);
+    logger.info(`Welcome email sent to ${recipientEmail}`);
   } catch (error) {
     logger.error(`sendWelcomeEmail error: ${error.message}`);
     throw error;

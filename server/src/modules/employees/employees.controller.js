@@ -41,15 +41,9 @@ export const getEmployeeByIdController = async (req, res, next) => {
     const employee = await employeeService.getEmployeeById(req.params.id);
     const { id } = req.params;
 
-    // Only decrypt for the employee viewing their own profile
-    // Never decrypt for other users
+    // Never send basicSalary in the profile response.
+    // The service layer already normalizes readable payroll values.
     if (req.user.id === id || req.user.id === employee._id.toString()) {
-      const { decrypt } = await import('../../utils/encrypt.js');
-      if (employee.payrollInfo?.accountNumber) {
-        employee.payrollInfo.accountNumber =
-          decrypt(employee.payrollInfo.accountNumber);
-      }
-      // Never decrypt or send basicSalary
       if (employee.payrollInfo) {
         delete employee.payrollInfo.basicSalary;
       }

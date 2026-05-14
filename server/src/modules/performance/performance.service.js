@@ -226,7 +226,26 @@ const getDiscussionScheduledByName = (discussionScheduledBy, fallbackUser = null
   return getUserDisplayName(discussionScheduledBy, 'HR')
 }
 
+const hasAdminOrHrRole = (user) => {
+  const normalizedRole = String(user?.role ?? '').trim().toLowerCase()
+  const normalizedRoles = Array.isArray(user?.roles)
+    ? user.roles.map((role) => String(role ?? '').trim().toLowerCase())
+    : []
+
+  return ['admin', 'super-admin', 'hr'].includes(normalizedRole) ||
+    normalizedRoles.some((role) => ['admin', 'super-admin', 'hr'].includes(role))
+}
+
 const getUserEmail = (user) => {
+  if (hasAdminOrHrRole(user)) {
+    return (
+      user?.contactInfo?.companyEmail ||
+      user?.email ||
+      user?.contactInfo?.personalEmail ||
+      null
+    )
+  }
+
   return (
     user?.email ||
     user?.contactInfo?.companyEmail ||

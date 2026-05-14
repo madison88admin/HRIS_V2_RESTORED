@@ -69,6 +69,7 @@ if (!['a', 'b'].includes(BUCKET)) {
 const MONGO_URI         = process.env.MONGO_URI || 'mongodb://localhost:27017/madison88';
 const FRONTEND_URL      = process.env.FRONTEND_URL || 'https://app.madison88.com';
 const HR_EMAIL          = process.env.HR_EMAIL || 'hr@madison88.com';
+const EMAIL_REGEX       = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const BATCH_SIZE        = 50;
@@ -463,7 +464,13 @@ async function patchUser(row, existingUserId, log) {
 }
 
 // ─── Send invite email (rate-limited, fire-and-forget) ────────────────────────
-async function sendInviteEmail(name, email, token, log) {
+async function sendInviteEmail(name, email, token, log, rowNumber) {
+  if (!EMAIL_REGEX.test(email)) {
+    log.push({ action: 'INVALID_EMAIL', rowNumber, email });
+    console.warn(`    ⚠ [row ${rowNumber}] Invalid companyEmail "${email}" — skipping invite email`);
+    return false;
+  }
+
   const resetLink = `${FRONTEND_URL}/reset-password?token=${token}`;
   const subject   = 'Welcome to Madison 88 — Set your password';
   const html      = `
@@ -477,7 +484,7 @@ async function sendInviteEmail(name, email, token, log) {
 
   if (DRY_RUN) {
     console.log(`    [DRY-RUN] Would send invite email to: ${email}`);
-    return;
+    return false;
   }
 
   // Fire-and-forget — never block migration on email failure
@@ -493,6 +500,7 @@ async function sendInviteEmail(name, email, token, log) {
 
   // Rate limit: wait before next send
   await sleep(EMAIL_DELAY_MS);
+  return true;
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
@@ -525,13 +533,14 @@ async function run() {
     const batch = rows.slice(i, i + BATCH_SIZE);
     console.log(`\n── Batch ${Math.floor(i / BATCH_SIZE) + 1} (rows ${i + 1}–${Math.min(i + BATCH_SIZE, rows.length)}) ──`);
 
-for (const row of batch) {
+    for (const [rowOffset, row] of batch.entries()) {
+      const rowNumber = i + rowOffset + 1;
       const email = safeTrim(row.companyEmail).toLowerCase();
       console.log(`\n  Processing: ${row.name} <${email}>`);
 
       try {
         if (BUCKET === 'a') {
-          const rowIssues = validateBucketARow(row, i + 1);
+          const rowIssues = validateBucketARow(row, rowNumber);
           if (rowIssues.length > 0) {
             const message = `Validation failed: ${rowIssues.join('; ')}`;
             log.push({ action: 'VALIDATION_ERROR', email, error: message, row });
@@ -550,8 +559,10 @@ for (const row of batch) {
             results.created++;
             // Send invite email for real creates (not dry-run, not already-migrated)
             if (!result.dryRun && result.token) {
-              await sendInviteEmail(row.name, result.email, result.token, log);
-              results.emailsQueued++;
+              const emailQueued = await sendInviteEmail(row.name, result.email, result.token, log, rowNumber);
+              if (emailQueued) {
+                results.emailsQueued++;
+              }
             }
           }
         } else {

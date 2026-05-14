@@ -66,7 +66,12 @@ const AdminBulkImport = () => {
 			setFile(null);
 			return;
 		}
-		setFile(selectedFile);
+		setFile({
+			name: selectedFile.name,
+			type: selectedFile.type,
+			size: selectedFile.size,
+			blob: selectedFile.slice(0, selectedFile.size, selectedFile.type || selectedFile.name),
+		});
 		setError('');
 		setResults(null);
 	};
@@ -106,7 +111,7 @@ const AdminBulkImport = () => {
 
 		try {
 			const formData = new FormData();
-			formData.append('csvFile', file);
+			formData.append('csvFile', file.blob, file.name);
 			formData.append('bucket', bucket);
 
 			const response = await api.post('/admin/bulk-import', formData, {
