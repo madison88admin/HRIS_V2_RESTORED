@@ -2,7 +2,7 @@
 
 Canonical reference for the applicant-to-employee hire flow. All stages, gates, and automation are documented here.
 
-**Last Audited:** April 29, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement + Apr 28-29 privacy/consent review)
+**Last Audited:** May 14, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement + Apr 28-29 privacy/consent review + May 1-14 bulk import and performance evaluation enhancements)
 
 **Note:** Includes April 28-29 review of privacy policy consent enforcement, signup auth persistence, and resources page layout updates.
 **Architecture Note:** Currently in monolith. Target split: Jobs, applications, interviews, pre-employment → P4 (hris-ta); hire saga implemented in P4 during extraction. User activation → P1. (See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
@@ -65,6 +65,7 @@ After hire, onboarding step `document-requirements` is hard-gated by pre-employm
 1. `document-requirements` can only be marked completed if `PreEmployment.overallStatus === 'approved'`
 2. If not approved → HTTP 400 "Pre-employment not yet approved"
 3. Enforced in `onboarding.service.js` → `assertChecklistCompletionAllowed()`
+4. When pre-employment is approved, `preEmployment.service.js` auto-completes `document-requirements` and notifies admin/HR plus the employee; if approval is later revoked, dependent onboarding items are reset to `pending`.
 
 ---
 

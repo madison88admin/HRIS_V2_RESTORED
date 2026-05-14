@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.5.2 (Monolith) | **Last Updated:** April 29, 2026
+**Version:** v3.5.2 (Monolith) | **Last Updated:** May 14, 2026
 **Status:** ✅ 100% Production-Ready (Current) | 📋 Split Architecture Planned (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
@@ -64,7 +64,57 @@ All critical data flow validations implemented and verified:
 
 ## Recent Implementation Updates
 
-### April 27-29, 2026 (Latest)
+### May 1-14, 2026 (Latest)
+
+#### Bulk Import Module (Apr 30 - May 1)
+- **New Admin Page:** `AdminBulkImport.jsx` — XLSX/CSV file upload and employee record import
+- **Backend Endpoints:** `POST /api/bulk-import/upload` (file processing), `POST /api/bulk-import/import` (bulk insert)
+- **Supported Format:** XLSX files converted to CSV on backend for data validation and import
+- **Integration:** Bulk-import module with dedicated controller and routes
+
+#### Performance Evaluation Enhancements (May 8, 13)
+- **CR&R Factor (Conduct & Responsibility):** Now HR-only factor; supervisor score/comment hidden
+- **PE Criteria Updates:**
+  - `kpi2` and `kpi3` marked `futureOnly` (visible but disabled; shown with "Next Evaluation Period" badge)
+  - `quality` factor max set to 30 with `supervisorOnly` flag
+  - Standalone Attendance factor removed (folded into CR&R)
+  - Team KPI renamed to "Teamwork / Team KPI" across all client and server UIs
+- **HR Scoring Logic:** HR Rating and HR Comment fields now display for CR&R factor; client/server validations aligned
+- **Discussion Scheduling:** `scheduleDiscussion()` now requires `adherenceCRR.hr` check before proceeding
+- **Files Changed:** `peCriteria.js`, `AdminPerformance.jsx`, `EmployeePerformance.jsx`, `performance.service.js`, `performanceEvaluation.model.js`
+
+#### Onboarding Survey Gates Enforcement (May 13)
+- **Survey Submission Validation:** Prevents early completion before due date; blocks checklist item completion until corresponding survey submitted
+- **Unified Endpoint:** Survey submission endpoint now supports pre-joining survey in addition to week-1, 30-day, 90-day, 120-day surveys
+- **Checklist UX Improvements:**
+  - Due date and due label metadata added to checklist items in employee onboarding view
+  - Action buttons ("View Survey", "Open Survey", "View Evaluation") displayed on checklist items
+  - Submission button disabled with availability message when survey not yet due
+  - Non-blocking survey auto-complete with `setImmediate()` to prevent race conditions
+- **Template Update:** HMO enrollment due date adjusted from 30 to 180 days
+- **Files Changed:** `EmployeeOnboarding.jsx`, `EmployeeOnboardingSurveys.jsx`, `onboarding.service.js`, `onboarding.controller.js`, `onboardingTemplate.js`, `onboarding.test.js`
+
+#### Admin Page UI Enhancements (May 4-6)
+- **Loading States:** Added loading skeletons to AdminOnboarding, AdminResources for better UX during data fetching
+- **Refresh Functionality:** Added data refresh buttons to admin dashboard pages
+- **Pagination Refactor:** Standardized pagination handling across multiple admin views
+- **Search UI Improvements:** Added search icons to FiltersBar; standardized fixed-width search inputs across admin pages
+- **Employee Layout:** Updated navigation icons in EmployeeLayout; improved EmployeeProfile display and formatting
+- **StatCard Enhancements:** Loading skeleton support for better visual feedback during data loading
+- **Files Changed:** AdminLayout, AdminOnboarding, AdminResources, AdminPIPs, AdminRegularization, EmployeeLayout, EmployeeProfile, AdminDashboard, EmployeeDashboard, FiltersBar
+
+#### Infrastructure & Deployment Improvements (May 13)
+- **MongoDB Resilience:** Implemented exponential backoff retry logic for connection failures (up to 60s max delay); prevents process exit on connection failure
+- **Build Configuration:** Updated build script to only build client workspace; fixed Netlify publish directory path
+- **Proxy Trust:** Configured `app.set('trust proxy', true)` in production for correct X-Forwarded-For header handling
+- **Module Deployment:** Ensured logs module files included in production build
+- **Files Changed:** `server/src/config/db.js`, `server/src/server.js`, `package.json`, `netlify.toml`, `vite.config.js`
+
+#### Documentation Cleanup (May 5)
+- Archived historical issue logs and TODO files; removed resolved items from active tracking
+- Updated performance evaluation logic documentation to reflect May enhancements
+
+### April 27-29, 2026 (Previous)
 
 #### Privacy Policy + Resources + Signup Auth (Apr 28-29)
 - Added admin privacy policy history with restore-as-new-version and applicant/employee consent gate enforcement.
@@ -89,7 +139,7 @@ All critical data flow validations implemented and verified:
   - `EmployeeOnboardingSurveys.jsx` — Employee-facing survey submission page
 - **Integration:** Survey submissions mark related onboarding checklist steps complete (week 1, 30-day, 90-day, 120-day)
 - **Notifications:** Email + in-app assignment and reminder triggers via fire-and-forget pattern
-- **Routes:** `/api/onboarding/surveys` and `/api/admin/onboarding-surveys` for backward compatibility
+- **Routes:** `/api/onboardingSurveys` (admin list/assign/remind) and `/api/onboardingSurveys/submit` (employee submit)
 
 #### Unified Notifications Center (Apr 22)
 - **New Component:** `NotificationsCenter.jsx` — centralized notification UI for both admin and employee

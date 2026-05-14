@@ -111,7 +111,7 @@ User.find({
 
 ### OnboardingSurveys Module
 - **Location:** `server/src/modules/onboardingSurveys/` (backend) | `AdminOnboardingSurveys.jsx` + `EmployeeOnboardingSurveys.jsx` (frontend)
-- **Routes:** `POST /api/onboarding/surveys/submit` (employee submit) | `GET /api/admin/onboarding-surveys` (admin list)
+- **Routes:** `POST /api/onboardingSurveys/submit` (employee submit) | `GET /api/onboardingSurveys/admin` (admin list)
 - **Key behavior:**
   - Admin assigns surveys with `dueDate` to employees
   - Employee submits with `rating`, `responses`, `submittedAt` timestamp

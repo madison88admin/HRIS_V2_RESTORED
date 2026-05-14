@@ -1,6 +1,6 @@
 # Commit Group Review
 
-**Last Updated:** April 29, 2026 (Apr 13-16 Implementations + Auth Fixes + Apr 27-29 Compliance/Privacy/Resources/Auth Updates)
+**Last Updated:** May 14, 2026 (Apr 13-16 Implementations + Auth Fixes + Apr 27-29 Compliance/Privacy/Resources/Auth Updates + May 1-14 Performance/UI/Onboarding Enhancements)
 
 Repo-grounded grouping for UI/system audit follow-up work. Groups commits so they stay scoped, reviewable, and aligned with `MASTER_FLOW_MAP.md`, `ONBOARDING_FLOW.md`, `HIRE_PIPELINE.md`, and `DEVELOPMENT.md`.
 Includes workflow and system-flow updates from April 27-29, 2026 where compliance backend split, privacy consent gating, resources layout, and signup/auth persistence changes affect the end-to-end flow.
@@ -30,6 +30,28 @@ Includes workflow and system-flow updates from April 27-29, 2026 where complianc
 | `09547a6`, `e8839cb` | Privacy policy history, restore, and consent gate | ✅ SHIPPED | Added full admin privacy history UI, restore-as-new action, applicant/employee policy consent flows, and protected-route gating based on accepted privacy policy. |
 | `bf00521` | Reusable `StatCard` UI refactor | ✅ SHIPPED | Standardized KPI summary cards across AdminCompliance, AdminReports, and AdminResources. |
 | `ccc8bb6` | Signup auth persistence and role redirect | ✅ SHIPPED | Persisted signup token/user state and redirected newly registered users based on role. |
+
+## Completed Items (May 1-14, 2026 — Latest)
+
+| Commit | Item | Status | Notes |
+|--------|------|--------|-------|
+| `136f803`, `4a17138` | Bulk import functionality for employee records | ✅ SHIPPED | Added `AdminBulkImport.jsx`, XLSX file upload support, CSV conversion, backend import routes (`POST /api/bulk-import/upload`, `POST /api/bulk-import/import`) |
+| `09547a6` (repeated Apr 29) through `6cf5f1b` | Performance evaluation enhancements (HR-only factors, PE criteria updates) | ✅ SHIPPED | CR&R (Conduct & Responsibility) now HR-only factor; kpi2/kpi3 marked futureOnly; Team KPI renamed to "Teamwork / Team KPI"; quality factor max set to 30, supervisorOnly; validation aligned across client/server |
+| `fe03223`, `6cf5f1b` | PE process enhancements with HR scoring and comments | ✅ SHIPPED | HR Rating + HR Comment UI for CR&R factor; supervisor score/comment hidden for HR-only factors; scheduleDiscussion requires adherenceCRR.hr check |
+| `b1a4d41`, `82354eb` | Performance evaluation criteria and grading system updates | ✅ SHIPPED | Removed standalone Attendance factor (folded into CR&R); refined evaluation criteria and scoring logic |
+| `c170c18` | Refresh functionality for admin pages | ✅ SHIPPED | Added data refresh buttons to admin dashboard pages |
+| `9223545` | Loading states for admin pages and spinner cleanup | ✅ SHIPPED | Added loading skeletons to AdminOnboarding, AdminResources; removed unnecessary loading spinners; StatCard supports loading state |
+| `f7540fd` | StatCard loading state implementation | ✅ SHIPPED | Enhanced StatCard with loading skeletons for better UX during data fetching |
+| `37f9a8c` | Pagination refactor across admin pages | ✅ SHIPPED | Standardized pagination handling across multiple admin views |
+| `e15647d`, `42de8d3` | Search icon and fixed-width input UI improvements | ✅ SHIPPED | Added search icons to FiltersBar, standardized search input widths across admin pages |
+| `2282505` | Employee layout icons and profile display improvements | ✅ SHIPPED | Updated EmployeeLayout navigation icons; improved EmployeeProfile layout and display formatting |
+| `54f054e` | Archived known issues and performance evaluation logic cleanup | ✅ SHIPPED | Removed archived issue logs; updated PE logic and metrics in codebase |
+| `5951f5c` | README.md clarity improvements | ✅ SHIPPED | Updated project documentation for improved clarity and accuracy |
+| `f3d9ed9` | Onboarding survey submission gates and checklist UX | ✅ SHIPPED | Added survey submission validation to prevent early completion before due date; block checklist completion until survey submitted; unified survey endpoint supports pre-joining survey; dueDate metadata added to checklist items; HMO enrollment due date adjusted to 180 days |
+| `115ccdd` | MongoDB connection retry logic and failure handling | ✅ SHIPPED | Implemented exponential backoff retry for MongoDB connection (up to 60s); prevents process exit on connection failure |
+| `378fa18` | Logs module deployment fix | ✅ SHIPPED | Include logs module files in production build |
+| `944ddb1`, `7bca10c`, `624d6ca` | Build and deployment configuration fixes | ✅ SHIPPED | Updated Netlify publish directory, build script, proxy trust configuration for X-Forwarded-For in production |
+| `aab2a12` | Search input handler and admin name field standardization | ✅ SHIPPED | Fixed search handler logic; standardized admin name field styling across pages |
 
 ## Completed Items (from Previous Audit)
 

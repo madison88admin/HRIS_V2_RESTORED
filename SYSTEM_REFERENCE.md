@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS - System Reference
 
-**Last Updated:** April 29, 2026
+**Last Updated:** May 14, 2026
 **Version:** v3.5.2 (Monolith) → v4.0.0 (Split Architecture Target)
 **Status:** Production-ready (current monolith) | Split roadmap in progress
 **Architecture:** Currently one integrated system. Target: P1-P4 microservices split (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
@@ -51,8 +51,14 @@
 - Current test count: `22` test files, `140` tests passing.
 - Run: `cd server && npx vitest run`
 
-### New Implementations (Apr 22-23, 2026 — Latest)
+### New Implementations (Apr 22-23, 2026 — Previously) through May 14, 2026
 
+- **Bulk Import Module (May 1):** New admin page and backend support for XLSX/CSV employee record imports with validation and batch processing.
+- **Performance Evaluation Enhancements (May 8-13):** CR&R (Conduct & Responsibility) factor now HR-only; Team KPI renamed to "Teamwork / Team KPI"; kpi2/kpi3 marked futureOnly; quality factor supervisorOnly; client/server validations aligned; HR scoring UI for CR&R.
+- **Onboarding Survey Gates (May 13):** Survey submission validation prevents early completion; checklist items blocked until corresponding survey submitted; unified endpoint supports all survey types; due date metadata and action buttons in checklist view; HMO enrollment due date extended to 180 days.
+- **Admin UI Enhancements (May 4-6):** Loading skeletons in data-fetching pages; refresh buttons across admin dashboard; standardized pagination; search icon and fixed-width inputs; employee layout icon updates and profile display improvements.
+- **Infrastructure Improvements (May 13):** MongoDB connection retry logic with exponential backoff; production proxy trust configuration; build script and deployment file fixes.
+- **Infrastructure Improvements (May 13):** MongoDB connection retry logic with exponential backoff in `server/src/config/db.js`; production proxy trust configuration; build script and deployment file fixes.
 - **OnboardingSurveys Module:** New dedicated backend module with survey CRUD, assignment, reminders. Frontend: `AdminOnboardingSurveys.jsx` (admin panel), `EmployeeOnboardingSurveys.jsx` (employee page). Survey submissions auto-complete related onboarding checklist items.
 - **Unified Notifications Center:** `NotificationsCenter.jsx` for both admin and employee with centralized UI. NotificationBell integrated into AdminLayout and EmployeeLayout.
 - **Dashboard Enhancements:** \"Needs Scheduling\" interviews, \"New Hires Last 6 Months\" stats cards on AdminDashboard. New report metric: `GET /api/reports/new-hires-6-months`.

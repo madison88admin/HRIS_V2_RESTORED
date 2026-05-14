@@ -1,8 +1,8 @@
 # Madison 88 HRIS/ATS - Validation Status and Gaps Analysis
 
-**Date:** April 29, 2026
+**Date:** May 14, 2026
 **Version:** v3.5.2 (Current Monolith) → v4.0.0 (Split Target)
-**Note:** Updated to reflect Apr 13-16 implementations (PE restructure, applicant enhancements, employment migration) + Apr 17 auth fixes + Apr 22-23 surveys/notifications + Apr 27-29 privacy, resources, auth, and compliance workflow updates.
+**Note:** Updated to reflect Apr 13-16 implementations (PE restructure, applicant enhancements, employment migration) + Apr 17 auth fixes + Apr 22-23 surveys/notifications + Apr 27-29 privacy, resources, auth, and compliance workflow updates + May 1-14 bulk import, performance evaluation enhancements, onboarding survey gates, admin UI improvements, and infrastructure hardening.
 **Architecture:** See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for P1-P4 split readiness gates and module ownership.
 
 ---
@@ -129,7 +129,7 @@ From `HRIS_V2_SECURE_SPLIT_HANDOFF.md`:
 |------|--------|---------|---------|
 | Admin survey assignment | FIXED | Assignment and reminder endpoints working | No |
 | Employee survey submission | FIXED | Survey submission and checklist sync working | No |
-| Module structure consolidation | PENDING | Admin assignment/reminder under `/api/onboardingSurveys`, employee submission under `/api/onboarding/survey/...` (split implementation) | No |
+| Module structure consolidation | ✅ COMPLETED | Dedicated module is mounted under `/api/onboardingSurveys` with `/submit`, `/admin`, `/assign`, and `/:id/remind`; legacy checklist survey routes remain under `/api/onboarding` | No |
 | Expiry calculation | FIXED | Working | No |
 | In-app expiry notifications | FIXED | Admin and employee notifications supported | No |
 | Expiry email | FIXED | Confirmed implemented in `trainingExpiryJob.js` — employee + admin emails at 30/14/7 day intervals | No |
@@ -586,7 +586,7 @@ This section provides an execution-oriented flow per module for operational walk
 3. Submission emits notification to admin and employee (fire-and-forget).
 4. Email reminder notifications at assignment and pre-due intervals.
 5. Sequencing gate: surveys follow tenure-based windows (match onboarding phases).
-6. Routes: `/api/onboarding/surveys` (employee list/submit) and `/api/admin/onboarding-surveys` (admin CRUD).
+6. Routes: `/api/onboardingSurveys` (admin list/assign/remind) and `/api/onboardingSurveys/submit` (employee submit).
 
 ### Performance module
 1. PE creation validates employee status, classification, period, overlap, and annual uniqueness.

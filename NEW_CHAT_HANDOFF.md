@@ -1,7 +1,7 @@
 # New Chat Handoff
 
 **Project:** Madison 88 HRIS/ATS
-**Last Updated:** April 29, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 22-23 Surveys/Notifications + Apr 27-29 Privacy/Resources/Auth/Compliance Updates + Resources Download Endpoint Implementation)
+**Last Updated:** May 14, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 22-23 Surveys/Notifications + Apr 27-29 Privacy/Resources/Auth/Compliance Updates + May 1-14 Bulk Import/Performance/Onboarding Enhancements/UI Improvements)
 **Architecture:** Monolith currently 100% production-ready. Split roadmap active (P1-P4 microservices). See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`.
 
 ---
@@ -45,10 +45,40 @@
 
 ---
 
-## Recent Implementations (April 22-23, 2026 — Latest)
+## Recent Implementations (April 22-23, 2026 — Latest through May 14, 2026)
 
-### Onboarding Surveys Management (Apr 22-23)
-- **New Backend Module:** `onboardingSurveys` with CRUD, assignment, reminder endpoints
+### Bulk Import Module (May 1, 2026)
+- **New Frontend Page:** `AdminBulkImport.jsx` — XLSX/CSV file upload interface
+- **Backend Endpoints:** `POST /api/bulk-import/upload` (process), `POST /api/bulk-import/import` (execute)
+- **Features:** File format conversion, validation, batch employee record import
+- **Route:** `/admin/bulk-import` in AppRouter and AdminLayout sidebar
+
+### Performance Evaluation Enhancements (May 8-13, 2026)
+- **CR&R Factor (Conduct & Responsibility):** Converted to HR-only factor; supervisor score/comment hidden
+- **PE Criteria Updates:** kpi2/kpi3 marked futureOnly; quality max=30 supervisorOnly; Team KPI renamed to "Teamwork / Team KPI"
+- **HR Scoring UI:** HR Rating + HR Comment fields display for CR&R factor
+- **Validation:** scheduleDiscussion now requires adherenceCRR.hr check before proceeding
+
+### Onboarding Survey Gates & Checklist Enhancements (May 13, 2026)
+- **Survey Submission Blocking:** Prevents checklist completion until survey submitted; enforces due date checks
+- **Unified Survey Endpoint:** Supports pre-joining, week-1, 30-day, 90-day, 120-day surveys
+- **Checklist UX:** Added due date metadata, action buttons (View Survey, Open Evaluation), disabled submission until due
+- **Template Update:** HMO enrollment due date → 180 days
+
+### Admin Page UI Enhancements (May 4-6, 2026)
+- **Loading States:** StatCard loading skeletons in AdminOnboarding, AdminResources
+- **Refresh Buttons:** Data refresh functionality across admin pages
+- **Search Improvements:** Fixed-width inputs, search icons in FiltersBar
+- **Pagination Refactor:** Standardized pagination across admin views
+- **Employee Layout:** Icon updates in EmployeeLayout; improved EmployeeProfile display
+
+### Infrastructure Improvements (May 13, 2026)
+- **MongoDB Retry Logic:** Exponential backoff connection retry (up to 60s); no process exit on failure
+- **Production Proxy Trust:** Configured for correct X-Forwarded-For header handling
+- **Build Fixes:** Client-only build, Netlify directory path correction, logs module deployment
+
+### Earlier: Onboarding Surveys Management (Apr 22-23)
+- **New Backend Module:** `onboardingSurveys` mounted at `/api/onboardingSurveys` with `/submit`, `/admin`, `/assign`, and `/:id/remind`
 - **Frontend:** `AdminOnboardingSurveys.jsx` (admin panel) + `EmployeeOnboardingSurveys.jsx` (employee page)
 - **Integration:** Survey submissions mark onboarding checklist items complete
 - **Notifications:** Email + in-app notifications for assignment and reminders
@@ -94,9 +124,12 @@
 - Interceptor now catches 401 AND 403 for proper token expiry handling
 - Added missing state declarations in `EmployeeContactHR.jsx`
 
-## Current Router State (Updated Apr 22-23)
+## Current Router State (Updated May 14, 2026)
 
-### New Routes Added
+### New Routes Added (May 2026)
+- `/admin/bulk-import` → AdminBulkImport.jsx (employee record bulk import)
+
+### New Routes Added (April 22-23, 2026)
 - `/employee/onboarding-surveys` → EmployeeOnboardingSurveys.jsx (survey submission)
 - `/employee/notifications` → NotificationsCenter.jsx (employee notifications)
 - `/admin/notifications` → NotificationsCenter.jsx (admin notifications)
@@ -135,6 +168,8 @@
 - `/employee/performance`
 - `/employee/settings`
 - `/employee/onboarding`
+- `/employee/onboarding-surveys` ✅ (survey submission)
+- `/employee/notifications` ✅ (notifications center)
 
 ### Admin Routes
 - `/admin/dashboard`
@@ -157,6 +192,8 @@
 - `/admin/pre-employment`
 - `/admin/logs`
 - `/admin/onboarding-surveys` ✅ (in sidebar)
+- `/admin/bulk-import` ✅ (in sidebar, May 2026)
+- `/admin/notifications` ✅ (notifications center)
 - `/admin/settings`
 
 ---

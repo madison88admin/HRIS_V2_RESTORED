@@ -2,7 +2,7 @@
 
 Canonical reference for post-hire employee onboarding, performance evaluations, and employment progression.
 
-**Last Audited:** April 29, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure + Apr 28-29 privacy/consent review)
+**Last Audited:** May 14, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure + Apr 28-29 privacy/consent review + May 1-14 bulk import/PE enhancements/onboarding survey gates)
 **Architecture Note:** Currently in monolith. Target split: Onboarding remains in monolith until P1-P4 stable + Gate 7 review (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
@@ -70,8 +70,10 @@ The onboarding flow begins immediately after an applicant is **hired**. The flow
 | 17 | `employee-handbook` | HR | Handbook review and acknowledgement |
 | 18 | `dept-training-tracking` | Admin | Role-specific training tracked and recorded |
 | 19 | `pre-joining-feedback` | Employee | Employee feedback on pre-hire experience |
-| 20 | `survey-week-1` | Employee | First-week onboarding feedback (tenure-gated: Day 7) | ✅ (Apr 22-23: auto-completes on survey submission) |
-| 21 | `monthly-checkin` | HR | 1-on-1 check-in with HR/manager |
+| 20 | `survey-week-1` | Employee | Tenure (Day 7) | First-week onboarding feedback (tenure-gated: Day 7) | ✅ (Apr 22-23: auto-completes on survey submission) | **May 13: Submission validation enforced** |
+| 21 | `monthly-checkin` | HR | — | 1-on-1 check-in with HR/manager |
+
+**Survey Submission Gates (May 13, 2026):** Survey checklist items now block completion until the corresponding survey is submitted. Each survey has a due date gate — submission is disabled until the due date. Non-blocking `setImmediate` auto-complete prevents race conditions after submission for pre-joining, week-1, 30-day, 90-day, and 120-day surveys. Unified endpoint supports all survey types.
 
 **HR Orientation auto-complete:** Once `business-introduction` and `employee-handbook` are both completed, `hr-orientation` auto-completes regardless of sub-item call sequence.
 
@@ -79,17 +81,17 @@ The onboarding flow begins immediately after an applicant is **hired**. The flow
 
 ## Phase 3: Post-Onboarding (Days 30–180+)
 
-| # | Step Key | Owner | Gate | Description |
-|---|----------|-------|------|-------------|
-| 22 | `survey-30-day` | Employee | Tenure (Day 30) | Employee feedback at 30-day mark | ✅ (Apr 22-23: auto-completes on survey submission) |
+| # | Step Key | Owner | Gate | Description | Status |
+|---|----------|-------|------|-------------|--------|
+| 22 | `survey-30-day` | Employee | Tenure (Day 30) | Employee feedback at 30-day mark | ✅ (Apr 22-23: auto-completes on survey submission; May 13: submission gates enforced) |
 | 23 | `pe-1st-month` | HR | Auto-scheduled | 1st-Month PE checklist item |
-| 24 | `survey-90-day` | Employee | Tenure (Day 90) | Employee feedback at 90-day mark | ✅ (Apr 22-23: auto-completes on survey submission) |
+| 24 | `survey-90-day` | Employee | Tenure (Day 90) | Employee feedback at 90-day mark | ✅ (Apr 22-23: auto-completes on survey submission; May 13: submission gates enforced) |
 | 25 | `pe-3rd-month` | HR | Auto-scheduled | 3rd-Month PE checklist item |
-| 26 | `survey-120-day` | Employee | Tenure (Day 120) | Employee feedback at 120-day mark | ✅ (Apr 22-23: auto-completes on survey submission) |
+| 26 | `survey-120-day` | Employee | Tenure (Day 120) | Employee feedback at 120-day mark | ✅ (Apr 22-23: auto-completes on survey submission; May 13: submission gates enforced) |
 | 27 | `pe-5th-month` | HR | Auto-scheduled | 5th-Month PE — **Decisive** |
 | 28 | `pip-flow` | HR | Triggered on PE fail | Performance Improvement Plan (30-day window) |
 | 29 | `regularization-trigger` | HR | Triggered on 5th-PE pass | Convert to regular employment, issue NOPA |
-| 30 | `hmo-enrollment` | HR | — | Health insurance enrollment |
+| 30 | `hmo-enrollment` | HR | — | Health insurance enrollment | May 13: Due date extended to 180 days |
 | 31 | `idp-creation` | HR | — | Individual Development Plan |
 | 32 | `payroll-benefits-update` | HR | — | Regularization benefits enrollment |
 
@@ -107,17 +109,23 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 
 **PE Workflow:**
 1. Created (auto by cron or manually by admin)
-2. Employee submits self-rating (includes KPI factors: `kpi1`, `kpi2`, `teamKpi` — Apr 13 restructure)
+2. Employee submits self-rating (includes KPI factors: `kpi1`, `kpi2`, `teamKpi`)
 3. Supervisor submits rating with required comments (`supervisorFactorComments` field mandatory)
 4. PE enters `under-review` and admin schedules the discussion meeting
 5. Discussion is marked done, HR remarks are saved, and disposition is prepared
 6. Employee acknowledges the evaluation
 7. On acknowledgement: checklist item auto-marked, next PE scheduled or outcome triggered
 
+**PE Enhancements (May 8-13, 2026):**
+- **CR&R Factor (Conduct & Responsibility):** Now HR-only factor; supervisor score/comment hidden for this factor
+- **PE Criteria Updates:** `kpi2` and `kpi3` marked `futureOnly` (visible but disabled); Team KPI renamed to "Teamwork / Team KPI"; `quality` factor max set to 30 with supervisorOnly flag; Attendance factor removed (folded into CR&R)
+- **HR Scoring UI:** HR Rating and HR Comment fields display for CR&R factor only
+- **Discussion Scheduling:** `scheduleDiscussion()` now requires `adherenceCRR.hr` (CR&R HR score) check before proceeding
+
 **PE Gates (all enforced in `performance.service.js`):**
-- Classification evaluated via `employmentStatus` priority (Apr 13 restructure)
+- Classification evaluated via `employmentStatus` priority
 - KPI factors (`kpi1`, `kpi2`, `teamKpi`) rated separately from main score
-- Supervisor comments required for all rating factors
+- Supervisor comments required for non-HR-only factors only (after May 8 alignment)
 - No duplicate active PEs of same type per employee
 - Employee must be active (`isActive: true`)
 - No fiscal year duplicate for annual PEs

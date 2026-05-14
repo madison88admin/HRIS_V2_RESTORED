@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Master Flow Map
 **Date:** April 29, 2026 (Current Monolith) | **Version:** v3.5.2 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
-**Last Audited:** April 29, 2026 against actual source code in client/ and server/
+**Last Audited:** May 14, 2026 against actual source code in client/ and server/
 **Note:** This document describes the current integrated monolith flows. See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for target P1-P4 microservices architecture.
 **Context:** Includes workflow and system-flow updates from April 27-29, 2026: compliance backend split and admin/UI consistency, privacy policy consent gating, admin privacy policy history, resources page unification, and signup/auth persistence changes.
 
@@ -149,7 +149,7 @@ PHASE 2: ONBOARDING (EMPLOYEE BECOMES PRODUCTIVE)
       ├─ Employee actions: Attend sessions, complete callbacks, submit survey
       ├─ Admin actions: Schedule, mark complete, collect feedback
       ├─ Surveys: Triggered at day 7 (tenure-gated)
-      ├─ Surveys Module (Apr 22-23): New dedicated `onboardingSurveys` module split across admin assignment/reminder (`/api/onboardingSurveys`) and employee submission (`/api/onboarding/survey/...`). Admin assigns surveys via `AdminOnboardingSurveys.jsx`. Employee submits via `EmployeeOnboardingSurveys.jsx`. Submissions auto-complete related checklist items. Fire-and-forget notifications on assignment + reminders.
+      ├─ Surveys Module (Apr 22-23): New dedicated `onboardingSurveys` module mounted at `/api/onboardingSurveys` with admin list/assign/remind routes plus unified employee submission at `/submit`. Admin assigns surveys via `AdminOnboardingSurveys.jsx`. Employee submits via `EmployeeOnboardingSurveys.jsx`. Submissions auto-complete related checklist items. Fire-and-forget notifications on assignment + reminders.
       ├─ Notifications: Survey due-soon (T-3 days, cron 7AM daily)
       └─ Status: pending → in-progress → completed
       

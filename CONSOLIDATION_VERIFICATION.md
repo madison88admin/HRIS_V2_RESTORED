@@ -1,6 +1,6 @@
 # Documentation Consolidation Verification Map
 
-**Date:** April 29, 2026 (Updated in Apr 13-16 Implementation + Auth Fix Audit + Apr 27-29 Compliance/Privacy/Resources/Auth Updates)
+**Date:** May 14, 2026 (Updated in Apr 13-16 Implementation + Auth Fix Audit + Apr 27-29 Compliance/Privacy/Resources/Auth Updates + May 1-14 Bulk Import/Performance/Onboarding Enhancements/UI Improvements)
 **Original Consolidation:** March 28, 2026
 **Purpose:** Confirm all deleted files' content has been consolidated and current doc set is accurate
 
@@ -13,14 +13,17 @@ The following files are the canonical documentation for Madison 88 HRIS/ATS:
 | File | Purpose | Status |
 |------|---------|--------|
 | `MASTER_FLOW_MAP.md` | Complete system flows, validation gates, integration points | ✅ Accurate |
-| `HIRE_PIPELINE.md` | Hiring workflow, stage gates, test coverage | ✅ Updated April 2026 |
-| `ONBOARDING_FLOW.md` | Onboarding workflow, PE cycle, PIP/regularization | ✅ Updated April 2026 |
-| `DEVELOPMENT.md` | Tech stack, coding standards, module status, route map | ✅ Updated April 2026 |
+| `HIRE_PIPELINE.md` | Hiring workflow, stage gates, test coverage | ✅ Updated May 2026 |
+| `ONBOARDING_FLOW.md` | Onboarding workflow, PE cycle, PIP/regularization | ✅ Updated May 2026 |
+| `DEVELOPMENT.md` | Tech stack, coding standards, module status, route map | ✅ Updated May 2026 |
 | `GIT_WORKFLOW.md` | Branch strategy, commit standards, test policy | ✅ Updated April 2026 |
 | `KNOWN_ISSUES.md` | Active issues and design notes | ✅ Updated April 2026 |
+| `SYSTEM_REFERENCE.md` | Executive summary of current state | ✅ Updated May 2026 |
+| `VALIDATION_AND_GAPS.md` | Validation status, readiness scoring, remaining backlog | ✅ Updated May 2026 |
+| `HRIS_V2_SECURE_SPLIT_HANDOFF.md` | Split roadmap, ownership matrix, and migration plan | ✅ Current — no May 2026 changes needed |
 | `KNOWN_ISSUES_ARCHIVE_2026-03-27.md` | Pre-resolution issue log (historical) | ✅ Archive — do not modify |
-| `COMMIT_GROUP_REVIEW.md` | Commit grouping strategy for UI/patch work | ✅ Updated April 2026 |
-| `NEW_CHAT_HANDOFF.md` | Session handoff context | ✅ Updated April 2026 |
+| `COMMIT_GROUP_REVIEW.md` | Commit grouping strategy for UI/patch work | ✅ Updated May 2026 |
+| `NEW_CHAT_HANDOFF.md` | Session handoff context | ✅ Updated May 2026 |
 | `README.md` | Project overview | Not audited in this pass |
 
 ---
@@ -104,4 +107,4 @@ The April 2026 audit compared all .md files against actual source code. Key find
 
 ---
 
-*Created: March 28, 2026 | Last Updated: April 2026*
+*Created: March 28, 2026 | Last Updated: May 14, 2026*
