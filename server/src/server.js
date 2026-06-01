@@ -49,6 +49,18 @@ if (process.env.NODE_ENV === 'production') {
 
 const normalizeOrigin = (origin) => String(origin || '').trim().replace(/\/$/, '');
 
+const isAllowedNetlifyOrigin = (origin) => {
+  try {
+    const parsedUrl = new URL(origin);
+    if (parsedUrl.protocol !== 'https:') return false;
+
+    const hostname = parsedUrl.hostname.toLowerCase();
+    return hostname === 'm88hris.netlify.app' || hostname.endsWith('.netlify.app');
+  } catch {
+    return false;
+  }
+};
+
 const devOrigins = String(process.env.DEV_ORIGINS ?? '')
   .split(',')
   .map((origin) => normalizeOrigin(origin))
@@ -101,9 +113,10 @@ if (process.env.NODE_ENV === 'production' && allowedOrigins.length === 0) {
 app.use(cors({
   origin: (origin, callback) => {
     const normalizedOrigin = normalizeOrigin(origin);
-    if (!origin || allowedOrigins.includes(normalizedOrigin)) {
+    if (!origin || allowedOrigins.includes(normalizedOrigin) || isAllowedNetlifyOrigin(normalizedOrigin)) {
       callback(null, true);
     } else {
+      logger.warn(`Blocked CORS origin: ${normalizedOrigin || 'unknown'}`);
       callback(new Error('Not allowed by CORS'));
     }
   },

@@ -415,10 +415,51 @@ export const createPerformanceEvaluation = async (data) => {
       periodFrom, periodTo, adminId,
     } = data
 
-    // Parse YYYY-MM-DD as local date (not UTC)
-    const parseLocalDateString = (dateStr) => {
-      const [year, month, day] = dateStr.split('-').map(Number)
-      return new Date(year, month - 1, day)
+    // Parse date inputs as local dates (not UTC) and accept strings, Date objects, or BSON date wrappers.
+    const parseLocalDateString = (dateInput) => {
+      if (!dateInput) return new Date(NaN)
+
+      const rawValue = dateInput && typeof dateInput === 'object' && dateInput['$date']
+        ? dateInput['$date']
+        : dateInput
+
+      if (rawValue instanceof Date) {
+        return new Date(
+          rawValue.getFullYear(),
+          rawValue.getMonth(),
+          rawValue.getDate()
+        )
+      }
+
+      if (typeof rawValue === 'string') {
+        const trimmedValue = rawValue.trim()
+        const isoDateMatch = trimmedValue.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+
+        if (isoDateMatch) {
+          const [, year, month, day] = isoDateMatch
+          return new Date(Number(year), Number(month) - 1, Number(day))
+        }
+
+        const parsedDate = new Date(trimmedValue)
+        if (!Number.isNaN(parsedDate.getTime())) {
+          return new Date(
+            parsedDate.getFullYear(),
+            parsedDate.getMonth(),
+            parsedDate.getDate()
+          )
+        }
+      }
+
+      const fallbackDate = new Date(rawValue)
+      if (!Number.isNaN(fallbackDate.getTime())) {
+        return new Date(
+          fallbackDate.getFullYear(),
+          fallbackDate.getMonth(),
+          fallbackDate.getDate()
+        )
+      }
+
+      return new Date(NaN)
     }
 
     const normalizedPeriodFrom = parseLocalDateString(periodFrom)
