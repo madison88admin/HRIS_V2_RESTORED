@@ -42,6 +42,7 @@ const ArrowIcon = () => (
 
 export default function Careers() {
   const { user } = useAuthStore();
+  const currentUserId = user?.id || user?._id || null;
   const [jobs, setJobs] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -62,10 +63,10 @@ export default function Careers() {
   }, []);
 
   useEffect(() => {
-    if (user?.role === 'applicant' || user?.role === 'employee') {
+    if (currentUserId && (user?.role === 'applicant' || user?.role === 'employee')) {
       fetchUserJobData();
     }
-  }, [user]);
+  }, [currentUserId, user?.role]);
 
   const fetchUserJobData = async () => {
     try {
@@ -74,8 +75,12 @@ export default function Careers() {
         const applied = appliedRes.data.data || [];
         const ids = applied
           .map((application) => {
-            if (typeof application.jobId === 'object' && application.jobId?._id) return String(application.jobId._id);
-            if (typeof application.jobId === 'string') return String(application.jobId);
+            if (typeof application.jobId === 'object' && application.jobId?._id) {
+              return String(application.jobId._id);
+            }
+            if (typeof application.jobId === 'string') {
+              return String(application.jobId);
+            }
             return null;
           })
           .filter(Boolean);

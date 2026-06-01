@@ -69,13 +69,21 @@ const getApplicantNameParts = (applicantData = {}) => {
 };
 
 // Helper: decrypt phone if it's in encrypted format (contains ':')
-const decryptPhoneIfNeeded = (phone) => {
+const decryptPhoneIfNeeded = (phone, applicantId) => {
   if (!phone || typeof phone !== 'string') return phone;
+  if (!phone.includes(':')) return phone;
+
   try {
-    return phone.includes(':') ? decrypt(phone) : phone;
+    const decryptedPhone = decrypt(phone);
+    if (decryptedPhone === phone) {
+      logger.error(`Failed to decrypt application field: document=${applicantId || 'unknown'}, field=phone`);
+      return null;
+    }
+
+    return decryptedPhone;
   } catch (err) {
-    logger.error(`Failed to decrypt phone: ${err.message}`);
-    return '';
+    logger.error(`Failed to decrypt application field: document=${applicantId || 'unknown'}, field=phone, error=${err.message}`);
+    return null;
   }
 };
 
@@ -323,10 +331,10 @@ export const getApplications = async (filters = {}, pagination = {}) => {
     ]);
 
     // Decrypt phone numbers and normalize fullNames since aggregation bypasses schema hooks
-    data = data.map(applicant => ({
+    data = data.map((applicant) => ({
       ...applicant,
       fullName: normalizeFullName(applicant.fullName, applicant.email),
-      phone: decryptPhoneIfNeeded(applicant.phone),
+      phone: decryptPhoneIfNeeded(applicant.phone, applicant._id),
     }));
 
     return {
@@ -909,7 +917,7 @@ export const getApplicationsByStage = async (jobId = null) => {
       applicants: group.applicants.map(app => ({
         ...app,
         fullName: app.displayName || app.fullName,
-        phone: decryptPhoneIfNeeded(app.phone),
+        phone: decryptPhoneIfNeeded(app.phone, app._id),
       })),
     }));
     
@@ -940,7 +948,7 @@ export const getMyApplications = async (userId) => {
     applications = applications.map(app => ({
       ...app,
       fullName: normalizeFullName(app.fullName, app.email),
-      phone: decryptPhoneIfNeeded(app.phone),
+      phone: decryptPhoneIfNeeded(app.phone, app._id),
     }));
 
     // Filter out applications where the job was deleted (populate sets it to null)

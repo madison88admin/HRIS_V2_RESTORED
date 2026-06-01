@@ -8,6 +8,7 @@ import { ApplyModal, AuthModal, Card } from '../../components/ui';
 export default function JobBoard() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const currentUserId = user?.id || user?._id || null;
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -21,10 +22,10 @@ export default function JobBoard() {
 
   // Fetch user's applied jobs on mount
   useEffect(() => {
-    if (user?.id) {
+    if (currentUserId) {
       fetchUserJobData();
     }
-  }, [user?.id]);
+  }, [currentUserId]);
 
   // Fetch jobs on mount and when filters change
   useEffect(() => {
@@ -37,11 +38,13 @@ export default function JobBoard() {
       if (appliedRes.status === 200) {
         const applied = appliedRes.data.data || [];
         const ids = applied
-          .map(a => {
-            if (typeof a.jobId === 'object' && a.jobId?._id)
-              return String(a.jobId._id);
-            if (typeof a.jobId === 'string')
-              return String(a.jobId);
+          .map((application) => {
+            if (typeof application.jobId === 'object' && application.jobId?._id) {
+              return String(application.jobId._id);
+            }
+            if (typeof application.jobId === 'string') {
+              return String(application.jobId);
+            }
             return null;
           })
           .filter(Boolean);
