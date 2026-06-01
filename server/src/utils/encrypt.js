@@ -58,3 +58,25 @@ export const decrypt = (hash) => {
     return hash;
   }
 };
+
+/**
+ * Decrypt a value stored in "iv:ciphertext" format without logging on failure.
+ */
+export const decryptSilently = (hash) => {
+  if (!hash || !hash.includes(':')) return hash;
+  if (!HAS_VALID_KEY) {
+    return null;
+  }
+
+  try {
+    const [ivHex, encHex] = hash.split(':');
+    const iv = Buffer.from(ivHex, 'hex');
+    const decipher = crypto.createDecipheriv(ALGO, KEY, iv);
+    return Buffer.concat([
+      decipher.update(Buffer.from(encHex, 'hex')),
+      decipher.final(),
+    ]).toString();
+  } catch (error) {
+    return null;
+  }
+};

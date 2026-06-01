@@ -9,7 +9,7 @@ import {
 } from '../onboarding/onboardingTemplate.js';
 import { logger } from '../../utils/logger.js';
 import { sendRejectionEmail, sendWelcomeEmail } from '../../utils/email.js';
-import { decrypt } from '../../utils/encrypt.js';
+import { decryptSilently } from '../../utils/encrypt.js';
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -74,8 +74,8 @@ const decryptPhoneIfNeeded = (phone, applicantId) => {
   if (!phone.includes(':')) return phone;
 
   try {
-    const decryptedPhone = decrypt(phone);
-    if (decryptedPhone === phone) {
+    const decryptedPhone = decryptSilently(phone);
+    if (!decryptedPhone) {
       logger.error(`Failed to decrypt application field: document=${applicantId || 'unknown'}, field=phone`);
       return null;
     }
