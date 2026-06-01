@@ -30,6 +30,8 @@ export function ActionItemRow({ item, tier }) {
     ? { label: 'Overdue', className: 'bg-red-100 text-red-700 border-red-200' }
     : item.urgency === 'due-soon'
       ? { label: 'Due Soon', className: 'bg-amber-100 text-amber-700 border-amber-200' }
+      : item.urgency === 'create'
+        ? { label: 'New', className: 'bg-blue-100 text-blue-700 border-blue-200' }
       : null;
 
   return (
@@ -83,6 +85,7 @@ export function PendingActionsCard({ data, isLoading }) {
     data.trainingDueSoonCount > 0 ||
     data.onboardingChecklistDueSoonCount > 0 ||
     data.pendingPEDueSoonCount > 0 ||
+    data.performanceNeedsCreateCount > 0 ||
     data.surveysDueSoonCount > 0;
 
   const tier3Items = [
@@ -97,6 +100,7 @@ export function PendingActionsCard({ data, isLoading }) {
     data.leaveRequestsCount === 0 &&
     data.draftJobsCount === 0 &&
     data.activePipsCount === 0 &&
+    data.performanceNeedsCreateCount === 0 &&
     data.surveysOverdueCount === 0 &&
     data.surveysDueSoonCount === 0;
 
@@ -207,6 +211,17 @@ export function PendingActionsCard({ data, isLoading }) {
       iconBg: 'bg-blue-50',
       iconStroke: '#185FA5',
       icon: 'preEmployment',
+    },
+    {
+      key: 'performanceEvaluationsCreate',
+      label: 'Need New Performance Evaluation',
+      subtitle: data.subtitles.performanceEvaluationsCreate,
+      count: data.performanceNeedsCreateCount,
+      href: '/admin/performance',
+      iconBg: 'bg-blue-50',
+      iconStroke: '#185FA5',
+      icon: 'performance',
+      urgency: 'create',
     },
     {
       key: 'trainingDueSoon',

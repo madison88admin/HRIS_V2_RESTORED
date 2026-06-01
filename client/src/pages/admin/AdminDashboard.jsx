@@ -125,6 +125,7 @@ export default function AdminDashboard() {
   const [announcementsData, setAnnouncementsData] = useState([]);
   const [offboardingData, setOffboardingData] = useState([]);
   const [surveyAssignmentsData, setSurveyAssignmentsData] = useState([]);
+  const [performanceNeedsCreateData, setPerformanceNeedsCreateData] = useState(null);
   const [performanceGroup, setPerformanceGroup] = useState('all');
   const [atsPeriodMode, setAtsPeriodMode] = useState('monthly');
   const [atsPeriodValue, setAtsPeriodValue] = useState(getMonthKey(new Date()));
@@ -197,12 +198,13 @@ export default function AdminDashboard() {
           setLoadingSecondary(true);
         }
 
-        const [onboardingOverviewRes, employeesRes, trainingRes, perfRes, preEmpRes, requestsRes, interviewsRes, inquiriesRes, announcementsRes, offboardingRes, surveysRes] =
+        const [onboardingOverviewRes, employeesRes, trainingRes, perfRes, performanceNeedsCreateRes, preEmpRes, requestsRes, interviewsRes, inquiriesRes, announcementsRes, offboardingRes, surveysRes] =
           await Promise.allSettled([
             api.get('/onboarding', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/employees', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/training', { params: { limit: 200, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/performance', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/performance/needs-create', { params: refreshToken ? { _t: refreshToken } : undefined }),
             api.get('/pre-employment', { params: refreshToken ? { _t: refreshToken } : undefined }),
             api.get('/requests', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/interviews', { params: refreshToken ? { _t: refreshToken } : undefined }),
@@ -242,6 +244,14 @@ export default function AdminDashboard() {
             perfRes.value?.data ||
             [];
           setPerfData(Array.isArray(raw) ? raw : []);
+        }
+
+        if (performanceNeedsCreateRes.status === 'fulfilled') {
+          setPerformanceNeedsCreateData(
+            performanceNeedsCreateRes.value?.data?.data ||
+            performanceNeedsCreateRes.value?.data ||
+            null,
+          );
         }
 
         if (preEmpRes.status === 'fulfilled') {
@@ -660,6 +670,17 @@ export default function AdminDashboard() {
     return ['initiated', 'in-progress'].includes(status);
   }).length;
 
+  const performanceNeedsCreateSummary = useMemo(() => {
+    const summary = performanceNeedsCreateData?.summary || null;
+    const items = Array.isArray(performanceNeedsCreateData?.items)
+      ? performanceNeedsCreateData.items
+      : [];
+    const count = firstNumeric([summary?.total, items.length]) || 0;
+    const breakdown = summary?.byClassification || {};
+
+    return { count, breakdown };
+  }, [performanceNeedsCreateData]);
+
   const urgentItems = useMemo(() => [
     { singular: 'request approval', plural: 'request approvals', count: requestsPending },
     { singular: 'draft job', plural: 'draft jobs', count: draftJobsCount },
@@ -670,6 +691,7 @@ export default function AdminDashboard() {
     { singular: 'interview needs scheduling', plural: 'interviews need scheduling', count: needsSchedulingInterviewsDerivedCount },
     { singular: 'PE overdue', plural: 'PE overdue', count: pendingPEOverdueCount },
     { singular: 'PE due soon', plural: 'PE due soon', count: pendingPEDueSoonCount },
+    { singular: 'new performance evaluation', plural: 'new performance evaluations', count: performanceNeedsCreateSummary.count },
     { singular: 'PIP due', plural: 'PIP due', count: pipDueCount },
     { singular: 'survey overdue', plural: 'surveys overdue', count: surveyOverdueCount },
     { singular: 'survey due soon', plural: 'surveys due soon', count: surveyDueSoonCount },
@@ -706,6 +728,7 @@ export default function AdminDashboard() {
     needsSchedulingInterviewsDerivedCount,
     pendingPEDueSoonCount,
     pendingPEOverdueCount,
+    performanceNeedsCreateSummary,
     pipDueCount,
     surveyOverdueCount,
     surveyDueSoonCount,
@@ -918,6 +941,12 @@ export default function AdminDashboard() {
       const isActive = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
       return isMonthType && isActive;
     }).length;
+    const needsCreateSummary = performanceNeedsCreateData?.summary || null;
+    const needsCreateItems = Array.isArray(performanceNeedsCreateData?.items)
+      ? performanceNeedsCreateData.items
+      : [];
+    const needsCreateCount = firstNumeric([needsCreateSummary?.total, needsCreateItems.length]) || 0;
+    const needsCreateBreakdown = needsCreateSummary?.byClassification || {};
 
     // --- Tier 3 counts ---
     // TODO: wire statsSafe?.pendingLeaves when API exposes it
@@ -955,6 +984,9 @@ export default function AdminDashboard() {
         : normalPreEmpNotStarted > 0
           ? `${normalPreEmpNotStarted} not started`
           : `${preEmpPending} pending review`;
+    const performanceNeedsCreateSubtitle = needsCreateCount > 0
+      ? `${needsCreateCount} employee${needsCreateCount === 1 ? '' : 's'} need a new Performance Evaluation · Regular: ${needsCreateBreakdown.Regular || 0} · Probationary: ${needsCreateBreakdown.Probationary || 0}`
+      : 'No employees need a new performance evaluation';
 
     return {
       pendingRequestsCount,
@@ -967,6 +999,7 @@ export default function AdminDashboard() {
       pendingPECount,
       pendingPEDueSoonCount,
       pendingPEOverdueCount,
+      performanceNeedsCreateCount: needsCreateCount,
       onboardingChecklistDueSoonCount,
       onboardingChecklistOverdueCount,
       trainingDueSoonCount,
@@ -985,6 +1018,7 @@ export default function AdminDashboard() {
         preEmployment: preEmpSubtitle,
         performanceEvaluationsDueSoon: 'Probationary evaluations due within 3 days',
         performanceEvaluationsOverdue: 'Probationary evaluations past due date',
+        performanceEvaluationsCreate: performanceNeedsCreateSubtitle,
         onboardingChecklistsDueSoon: 'Checklist items due within 3 days',
         onboardingChecklistsOverdue: 'Checklist items past due date',
         trainingDueSoon: 'Certifications expiring within 3 days',
@@ -1000,6 +1034,7 @@ export default function AdminDashboard() {
     missedInterviewsDerivedCount, missedInterviewsRows, needsSchedulingInterviewsDerivedCount,
     needsSchedulingInterviewsRows, normalPerf,
     pendingPEDueSoonCount, pendingPEOverdueCount,
+    performanceNeedsCreateData,
     onboardingChecklistDueSoonCount, onboardingChecklistOverdueCount,
     trainingDueSoonCount,
   ]);
