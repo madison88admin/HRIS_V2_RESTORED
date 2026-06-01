@@ -54,7 +54,7 @@ const devOrigins = String(process.env.DEV_ORIGINS ?? '')
   .map((origin) => normalizeOrigin(origin))
   .filter(Boolean);
 
-const prodOrigins = `${process.env.FRONTEND_URL || ''},${process.env.FRONTEND_URLS || ''}`
+const prodOrigins = `${process.env.FRONTEND_URL || ''},${process.env.FRONTEND_URLS || ''},${process.env.NETLIFY_URL || ''},${process.env.NETLIFY_SITE_URL || ''},https://m88hris.netlify.app`
   .split(',')
   .map((origin) => normalizeOrigin(origin))
   .filter(Boolean);

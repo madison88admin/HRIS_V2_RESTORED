@@ -41,7 +41,8 @@
     "multer": "^2.1.1",
     "node-cron": "^4.2.1",
     "pdfkit": "^0.17.2",
-    "winston": "^3.8.0"
+    "winston": "^3.8.0",
+    "ws": "^8.21.0"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^0.34.0",
