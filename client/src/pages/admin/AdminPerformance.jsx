@@ -154,15 +154,29 @@ const getAttentionMessage = (status, pe = null) => {
 };
 
 const getNeedCreateBadge = (need) => {
+  if (need?.urgency === 'overdue') {
+    return {
+      label: 'Overdue',
+      className: 'bg-red-100 text-red-700 border-red-200',
+    };
+  }
+
+  if (need?.urgency === 'due-soon') {
+    return {
+      label: 'Due Soon',
+      className: 'bg-amber-100 text-amber-800 border-amber-200',
+    };
+  }
+
   const dueBy = need?.dueBy ? new Date(need.dueBy) : null;
   if (!dueBy || Number.isNaN(dueBy.getTime())) {
     return {
-      label: 'Pending',
+      label: 'Upcoming',
       className: 'bg-slate-100 text-slate-700 border-slate-200',
     };
   }
 
-  const diffDays = Math.floor((dueBy.getTime() - new Date().getTime()) / (24 * 60 * 60 * 1000));
+  const diffDays = Math.ceil((dueBy.getTime() - new Date().getTime()) / (24 * 60 * 60 * 1000));
   if (diffDays < 0) {
     return {
       label: 'Overdue',
@@ -170,9 +184,16 @@ const getNeedCreateBadge = (need) => {
     };
   }
 
+  if (diffDays <= 3) {
+    return {
+      label: 'Due Soon',
+      className: 'bg-amber-100 text-amber-800 border-amber-200',
+    };
+  }
+
   return {
-    label: 'Due Soon',
-    className: 'bg-amber-100 text-amber-800 border-amber-200',
+    label: 'Upcoming',
+    className: 'bg-slate-100 text-slate-700 border-slate-200',
   };
 };
 
@@ -1271,9 +1292,21 @@ export default function AdminPerformance() {
     return new Map(entries);
   }, [needsCreateItems]);
 
+  const needsCreateUrgentItems = React.useMemo(() => (
+    needsCreateItems.filter((item) => ['due-soon', 'overdue'].includes(item?.urgency))
+  ), [needsCreateItems]);
+
+  const needsCreateUrgentSummary = React.useMemo(() => ({
+    total: needsCreateSummary?.actionableTotal ?? needsCreateUrgentItems.length,
+    byClassification: needsCreateSummary?.actionableByClassification || needsCreateUrgentItems.reduce((acc, item) => {
+      acc[item.classificationLabel] = (acc[item.classificationLabel] || 0) + 1;
+      return acc;
+    }, {}),
+  }), [needsCreateSummary, needsCreateUrgentItems]);
+
   const needsCreateBreakdown = React.useMemo(() => {
     return Object.entries(
-      needsCreateItems.reduce((acc, item) => {
+      needsCreateUrgentItems.reduce((acc, item) => {
         const label = item.classificationLabel || item.classification || 'Regular';
         acc[label] = (acc[label] || 0) + 1;
         return acc;
@@ -1282,7 +1315,7 @@ export default function AdminPerformance() {
       .filter(([, count]) => count > 0)
       .map(([label, count]) => `${label}: ${count}`)
       .join(' · ');
-  }, [needsCreateItems]);
+  }, [needsCreateUrgentItems]);
 
   const allEmployeesDepartments = Array.from(
     new Set(
@@ -1740,12 +1773,12 @@ export default function AdminPerformance() {
         </div>
       ) : null}
 
-      {false && showPEAttentionBanner && !needsCreateLoading && needsCreateSummary.total > 0 ? (
+      {false && showPEAttentionBanner && !needsCreateLoading && needsCreateUrgentSummary.total > 0 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
               <p className="text-[13px] font-semibold text-amber-900">
-                {needsCreateSummary.total} employee{needsCreateSummary.total === 1 ? '' : 's'} need a new performance evaluation created
+                {needsCreateUrgentSummary.total} employee{needsCreateUrgentSummary.total === 1 ? '' : 's'} need a new performance evaluation created
               </p>
               {needsCreateBreakdown ? (
                 <p className="mt-1 text-[11px] text-amber-800">
@@ -1753,7 +1786,7 @@ export default function AdminPerformance() {
                 </p>
               ) : null}
               <p className="hidden mt-1 text-[11px] text-amber-800">
-                Probationary: {needsCreateSummary.byClassification?.Probationary || 0} · Contractual: {needsCreateSummary.byClassification?.Contractual || 0} · Regular: {needsCreateSummary.byClassification?.Regular || 0}
+                Probationary: {needsCreateUrgentSummary.byClassification?.Probationary || 0} · Contractual: {needsCreateUrgentSummary.byClassification?.Contractual || 0} · Regular: {needsCreateUrgentSummary.byClassification?.Regular || 0}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1795,11 +1828,8 @@ export default function AdminPerformance() {
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
           <div className="flex items-center justify-between gap-4">
             <p className="text-[13px] font-semibold text-amber-900 whitespace-nowrap">
-              {needsCreateItems.length} employee{needsCreateItems.length === 1 ? '' : 's'} need{needsCreateItems.length === 1 ? 's' : ''} a new Performance Evaluation · {Object.entries(
-                needsCreateItems.reduce((acc, item) => {
-                  acc[item.classificationLabel] = (acc[item.classificationLabel] || 0) + 1;
-                  return acc;
-                }, {})
+              {needsCreateUrgentSummary.total} employee{needsCreateUrgentSummary.total === 1 ? '' : 's'} need{needsCreateUrgentSummary.total === 1 ? 's' : ''} a new Performance Evaluation · {Object.entries(
+                needsCreateUrgentSummary.byClassification
               )
                 .filter(([, count]) => count > 0)
                 .map(([label, count], idx, arr) => (

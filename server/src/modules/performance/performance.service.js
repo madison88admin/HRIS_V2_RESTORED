@@ -1848,7 +1848,6 @@ export const peNeedsCreate = async () => {
       for (const evaluationType of flow) {
         const window = getNeededEvaluationWindow(evaluationType, baseDate, now)
         if (!window) break
-        if (now < window.dueAt) break
 
         const existingEvaluation = findEvaluationForWindow(employeeEvaluations, evaluationType, window)
         if (existingEvaluation) continue
@@ -1879,11 +1878,14 @@ export const peNeedsCreate = async () => {
         const dueBy = toValidDate(computeDueBy(evaluationType, baseDate))
         if (!dueBy) break
 
-        const dueSoonFrom = addDays(dueBy, -3)
-        if (now < dueSoonFrom) break
-
-        const daysUntilDue = Math.floor((dueBy.getTime() - now.getTime()) / dayMs)
-        const overdueDays = Math.max(0, Math.abs(daysUntilDue * -1))
+        const diffMs = dueBy.getTime() - now.getTime()
+        const daysUntilDue = Math.ceil(diffMs / dayMs)
+        const overdueDays = daysUntilDue < 0 ? Math.abs(daysUntilDue) : 0
+        const urgency = overdueDays > 0
+          ? 'overdue'
+          : daysUntilDue <= 3
+            ? 'due-soon'
+            : 'upcoming'
 
         items.push({
           employeeId,
@@ -1912,7 +1914,7 @@ export const peNeedsCreate = async () => {
           dueAt: dueBy,
           overdueDays,
           daysUntilDue,
-          urgency: daysUntilDue < 0 ? 'overdue' : 'due-soon',
+          urgency,
         })
         break
       }
@@ -1929,15 +1931,26 @@ export const peNeedsCreate = async () => {
     const summary = items.reduce((acc, item) => {
       acc.byClassification[item.classification] = (acc.byClassification[item.classification] || 0) + 1
       acc.byUrgency[item.urgency] = (acc.byUrgency[item.urgency] || 0) + 1
+      if (item.urgency === 'due-soon' || item.urgency === 'overdue') {
+        acc.actionableTotal += 1
+        acc.actionableByClassification[item.classification] = (acc.actionableByClassification[item.classification] || 0) + 1
+      }
       return acc
     }, {
       total: items.length,
+      actionableTotal: 0,
       byClassification: {
         Probationary: 0,
         Contractual: 0,
         Regular: 0,
       },
+      actionableByClassification: {
+        Probationary: 0,
+        Contractual: 0,
+        Regular: 0,
+      },
       byUrgency: {
+        upcoming: 0,
         'due-soon': 0,
         overdue: 0,
       },

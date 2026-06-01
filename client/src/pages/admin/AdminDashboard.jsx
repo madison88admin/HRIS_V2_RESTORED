@@ -675,10 +675,14 @@ export default function AdminDashboard() {
     const items = Array.isArray(performanceNeedsCreateData?.items)
       ? performanceNeedsCreateData.items
       : [];
-    const count = firstNumeric([summary?.total, items.length]) || 0;
-    const breakdown = summary?.byClassification || {};
     const dueSoonCount = firstNumeric([summary?.byUrgency?.['due-soon']]) || 0;
     const overdueCount = firstNumeric([summary?.byUrgency?.overdue]) || 0;
+    const count = firstNumeric([
+      summary?.actionableTotal,
+      dueSoonCount + overdueCount,
+      items.filter((item) => ['due-soon', 'overdue'].includes(item?.urgency)).length,
+    ]) || 0;
+    const breakdown = summary?.actionableByClassification || summary?.byClassification || {};
 
     return { count, breakdown, dueSoonCount, overdueCount };
   }, [performanceNeedsCreateData]);
