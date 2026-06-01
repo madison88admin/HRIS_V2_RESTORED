@@ -1199,6 +1199,20 @@ export default function AdminPerformance() {
     return 'bg-gray-100 text-gray-700';
   };
 
+  const getEvaluationUrgency = (row) => {
+    if (!row) return null;
+    const status = String(row.status || '').toLowerCase();
+    if (['acknowledged', 'completed', 'regularized'].includes(status)) return null;
+    const dueVal = row.dueDate || row.periodTo || row.periodEnd || (row.period && row.period.to) || null;
+    if (!dueVal) return null;
+    const due = new Date(dueVal);
+    if (Number.isNaN(due.getTime())) return null;
+    const diffDays = Math.ceil((due.getTime() - new Date().getTime()) / (24 * 60 * 60 * 1000));
+    if (diffDays < 0) return 'overdue';
+    if (diffDays <= 3) return 'due-soon';
+    return null;
+  };
+
   const getDispositionBadgeClass = (disposition) => {
     if (disposition === 'pass' || disposition === 'regularize') return 'bg-green-100 text-green-800';
     if (disposition === 'next-pe') return 'bg-blue-100 text-blue-800';
@@ -1402,9 +1416,27 @@ export default function AdminPerformance() {
       key: 'status',
       label: 'Status',
       render: (row) => (
-        <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getStatusBadgeClass(row.status)}`}>
-          {row.status || '—'}
-        </span>
+        <div>
+          <div className="flex items-center gap-2">
+            <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getStatusBadgeClass(row.status)}`}>
+              {row.status || '—'}
+            </span>
+            {(() => {
+              const u = getEvaluationUrgency(row);
+              if (!u) return null;
+              const cls = u === 'overdue' ? 'bg-red-100 text-red-700 border border-red-200' : 'bg-amber-100 text-amber-800 border border-amber-200';
+              return (
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${cls}`}>
+                  {u === 'overdue' ? 'Overdue' : 'Due Soon'}
+                </span>
+              );
+            })()}
+          </div>
+          {(() => {
+            const note = getAttentionMessage ? getAttentionMessage(row.status, row) : '';
+            return note ? <div className="text-[11px] text-gray-500 mt-0.5">{note}</div> : null;
+          })()}
+        </div>
       ),
     },
     {
@@ -1824,7 +1856,7 @@ export default function AdminPerformance() {
         </div>
       ) : null}
 
-      {isHRAdmin && needsCreateItems.length > 0 ? (
+      {isHRAdmin && (needsCreateSummary?.actionableTotal || needsCreateUrgentSummary.total) > 0 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
           <div className="flex items-center justify-between gap-4">
             <p className="text-[13px] font-semibold text-amber-900 whitespace-nowrap">
@@ -2136,7 +2168,25 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     <div key={row._id} className="p-3">
                       <p className="text-[12px] font-medium text-brand-primary">{formatEvaluationTypeLabel(row.evaluationType)}</p>
                       <div className="mt-1 flex items-center gap-2">
-                        <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getStatusBadgeClass(row.status)}`}>{row.status || '—'}</span>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getStatusBadgeClass(row.status)}`}>{row.status || '—'}</span>
+                            {(() => {
+                              const u = getEvaluationUrgency(row);
+                              if (!u) return null;
+                              const cls = u === 'overdue' ? 'bg-red-100 text-red-700 border border-red-200' : 'bg-amber-100 text-amber-800 border border-amber-200';
+                              return (
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${cls}`}>
+                                  {u === 'overdue' ? 'Overdue' : 'Due Soon'}
+                                </span>
+                              );
+                            })()}
+                          </div>
+                          {(() => {
+                            const note = getAttentionMessage ? getAttentionMessage(row.status, row) : '';
+                            return note ? <div className="text-[11px] text-gray-500 mt-0.5">{note}</div> : null;
+                          })()}
+                        </div>
                         {row.disposition ? (
                           <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getDispositionBadgeClass(row.disposition)}`}>{row.disposition}</span>
                         ) : null}

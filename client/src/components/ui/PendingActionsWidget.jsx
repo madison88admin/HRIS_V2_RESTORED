@@ -86,13 +86,12 @@ export function PendingActionsCard({ data, isLoading }) {
     data.performanceNeedsCreateCount > 0 ||
     data.surveysDueSoonCount > 0;
 
-  const performanceCreateBadge = data.performanceNeedsCreateOverdueCount > 0 && data.performanceNeedsCreateDueSoonCount > 0
-    ? null
-    : data.performanceNeedsCreateOverdueCount > 0
-      ? 'overdue'
-      : data.performanceNeedsCreateDueSoonCount > 0
-        ? 'due-soon'
-        : null;
+  // Prefer showing 'overdue' when any overdue items exist; otherwise show 'due-soon'
+  const performanceCreateBadge = data.performanceNeedsCreateOverdueCount > 0
+    ? 'overdue'
+    : data.performanceNeedsCreateDueSoonCount > 0
+      ? 'due-soon'
+      : null;
 
   const tier3Items = [
     { key: 'leaveRequests', label: 'Leave Requests', count: data.leaveRequestsCount },

@@ -509,6 +509,30 @@ export default function AdminDashboard() {
     return d !== null && d < 0;
   }).length;
 
+  const peUrgentEmployeeCount = useMemo(() => {
+    const ids = new Set();
+    const addEmployeeId = (value) => {
+      const employeeId = value?._id || value?.id || value;
+      if (employeeId) ids.add(String(employeeId));
+    };
+
+    normalPerf.forEach((p) => {
+      const isMonthType = ['1st-month', '3rd-month', '5th-month'].includes(p._type);
+      const isActive = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
+      if (!isMonthType || !isActive) return;
+      const d = daysUntil(p._due);
+      if (d === null || d < 0 || d > 3) return;
+      addEmployeeId(p.employeeId?._id || p.employeeId?.id || p.employeeId || p._employeeId);
+    });
+
+    (performanceNeedsCreateData?.items || []).forEach((item) => {
+      if (!['due-soon', 'overdue'].includes(item?.urgency)) return;
+      addEmployeeId(item.employeeId);
+    });
+
+    return ids.size;
+  }, [normalPerf, performanceNeedsCreateData]);
+
   const pipDueCount = activePIPRows.filter((e) => {
     if (!e._pipTriggeredAt) return false;
     const dueDate = new Date(e._pipTriggeredAt);
@@ -746,17 +770,34 @@ export default function AdminDashboard() {
     onboardingChecklistOverdueCount,
   ]);
   const urgentTotal = urgentItems.reduce((sum, item) => sum + item.count, 0);
-  const urgentBreakdownText = useMemo(() => urgentItems
-    .map((item) => {
+  const urgentBreakdownText = useMemo(() => {
+    const parts = [];
+    let peSummaryAdded = false;
+
+    urgentItems.forEach((item) => {
+      const isPeItem = ['PE overdue', 'PE due soon', 'probationary PE pending', 'new performance evaluation'].includes(item.singular);
+      if (peUrgentEmployeeCount === 1 && isPeItem) {
+        if (!peSummaryAdded) {
+          parts.push('1 employee needs PE attention');
+          peSummaryAdded = true;
+        }
+        return;
+      }
+
       if (item.singular === 'survey overdue') {
-        return `${item.count} overdue ${item.count === 1 ? 'survey' : 'surveys'}`;
+        parts.push(`${item.count} overdue ${item.count === 1 ? 'survey' : 'surveys'}`);
+        return;
       }
       if (item.singular === 'survey due soon') {
-        return `${item.count} ${item.count === 1 ? 'survey' : 'surveys'} due soon`;
+        parts.push(`${item.count} ${item.count === 1 ? 'survey' : 'surveys'} due soon`);
+        return;
       }
-      return `${item.count} ${item.count === 1 ? item.singular : item.plural}`;
-    })
-    .join(' · '), [urgentItems]);
+
+      parts.push(`${item.count} ${item.count === 1 ? item.singular : item.plural}`);
+    });
+
+    return parts.join(' · ');
+  }, [urgentItems, peUrgentEmployeeCount]);
 
   const dueStatusSummary = useMemo(() => {
     const overdue = onboardingChecklistOverdueCount + expired + pendingPEOverdueCount;
@@ -951,8 +992,12 @@ export default function AdminDashboard() {
     const needsCreateItems = Array.isArray(performanceNeedsCreateData?.items)
       ? performanceNeedsCreateData.items
       : [];
-    const needsCreateCount = firstNumeric([needsCreateSummary?.total, needsCreateItems.length]) || 0;
-    const needsCreateBreakdown = needsCreateSummary?.byClassification || {};
+    const needsCreateCount = Number(firstNumeric([
+      needsCreateSummary?.actionableTotal,
+      (needsCreateSummary?.byUrgency?.['due-soon'] || 0) + (needsCreateSummary?.byUrgency?.overdue || 0),
+      needsCreateItems.filter((item) => ['due-soon', 'overdue'].includes(item?.urgency)).length,
+    ]) || 0);
+    const needsCreateBreakdown = needsCreateSummary?.actionableByClassification || {};
 
     // --- Tier 3 counts ---
     // TODO: wire statsSafe?.pendingLeaves when API exposes it
@@ -990,9 +1035,9 @@ export default function AdminDashboard() {
         : normalPreEmpNotStarted > 0
           ? `${normalPreEmpNotStarted} not started`
           : `${preEmpPending} pending review`;
-    const performanceNeedsCreateSubtitle = needsCreateCount > 0
-      ? `${needsCreateCount} employee${needsCreateCount === 1 ? '' : 's'} need a new Performance Evaluation · Regular: ${needsCreateBreakdown.Regular || 0} · Probationary: ${needsCreateBreakdown.Probationary || 0} · Overdue: ${performanceNeedsCreateSummary.overdueCount || 0} · Due Soon: ${performanceNeedsCreateSummary.dueSoonCount || 0}`
-      : 'No employees need a new performance evaluation';
+    const performanceNeedsCreateSubtitle = Number.isFinite(needsCreateCount) && needsCreateCount > 0
+      ? `${needsCreateCount} employee${needsCreateCount === 1 ? '' : 's'} need a new Performance Evaluation · Regular: ${needsCreateBreakdown.Regular || 0} · Probationary: ${needsCreateBreakdown.Probationary || 0} · Overdue: ${performanceNeedsCreateSummary?.overdueCount || 0} · Due Soon: ${performanceNeedsCreateSummary?.dueSoonCount || 0}`
+      : ''; // hide subtitle when there are zero actionable items
     const performanceNeedsCreateDueSoonCount = performanceNeedsCreateSummary.dueSoonCount || 0;
     const performanceNeedsCreateOverdueCount = performanceNeedsCreateSummary.overdueCount || 0;
 
