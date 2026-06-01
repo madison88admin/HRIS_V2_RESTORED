@@ -30,8 +30,6 @@ export function ActionItemRow({ item, tier }) {
     ? { label: 'Overdue', className: 'bg-red-100 text-red-700 border-red-200' }
     : item.urgency === 'due-soon'
       ? { label: 'Due Soon', className: 'bg-amber-100 text-amber-700 border-amber-200' }
-      : item.urgency === 'create'
-        ? { label: 'New', className: 'bg-blue-100 text-blue-700 border-blue-200' }
       : null;
 
   return (
@@ -87,6 +85,14 @@ export function PendingActionsCard({ data, isLoading }) {
     data.pendingPEDueSoonCount > 0 ||
     data.performanceNeedsCreateCount > 0 ||
     data.surveysDueSoonCount > 0;
+
+  const performanceCreateBadge = data.performanceNeedsCreateOverdueCount > 0 && data.performanceNeedsCreateDueSoonCount > 0
+    ? null
+    : data.performanceNeedsCreateOverdueCount > 0
+      ? 'overdue'
+      : data.performanceNeedsCreateDueSoonCount > 0
+        ? 'due-soon'
+        : null;
 
   const tier3Items = [
     { key: 'leaveRequests', label: 'Leave Requests', count: data.leaveRequestsCount },
@@ -221,7 +227,7 @@ export function PendingActionsCard({ data, isLoading }) {
       iconBg: 'bg-blue-50',
       iconStroke: '#185FA5',
       icon: 'performance',
-      urgency: 'create',
+      urgency: performanceCreateBadge,
     },
     {
       key: 'trainingDueSoon',

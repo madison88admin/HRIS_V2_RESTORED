@@ -153,6 +153,29 @@ const getAttentionMessage = (status, pe = null) => {
   return '';
 };
 
+const getNeedCreateBadge = (need) => {
+  const dueBy = need?.dueBy ? new Date(need.dueBy) : null;
+  if (!dueBy || Number.isNaN(dueBy.getTime())) {
+    return {
+      label: 'Pending',
+      className: 'bg-slate-100 text-slate-700 border-slate-200',
+    };
+  }
+
+  const diffDays = Math.floor((dueBy.getTime() - new Date().getTime()) / (24 * 60 * 60 * 1000));
+  if (diffDays < 0) {
+    return {
+      label: 'Overdue',
+      className: 'bg-red-100 text-red-700 border-red-200',
+    };
+  }
+
+  return {
+    label: 'Due Soon',
+    className: 'bg-amber-100 text-amber-800 border-amber-200',
+  };
+};
+
 const SECTION_GROUPS = [
   {
     id: 'productivity',
@@ -1649,13 +1672,15 @@ export default function AdminPerformance() {
           return <span className="text-gray-400 text-[12px]">-</span>;
         }
 
+        const badge = getNeedCreateBadge(need);
+
         return (
           <div className="flex flex-col gap-0.5">
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 w-fit">
-              {need.nextEvaluationTypeLabel}
+            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border w-fit ${badge.className}`}>
+              {badge.label}
             </span>
             <span className="text-[11px] text-gray-400">
-              Due by {formatShortDate(need.dueBy)}
+              {need.nextEvaluationTypeLabel} · Due by {formatShortDate(need.dueBy)}
             </span>
           </div>
         );
@@ -2029,9 +2054,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             {(() => {
               const need = needsCreateItems.find((n) => String(n.employeeId) === String(employeeDrawer?._id));
               if (!need) return null;
+              const badge = getNeedCreateBadge(need);
               return (
                 <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
-                  <span className="font-semibold">Next required PE:</span>{' '}
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border w-fit ${badge.className}`}>
+                    {badge.label}
+                  </span>
+                  <span className="ml-2 font-semibold">Next required PE:</span>{' '}
                   {need.nextEvaluationTypeLabel}
                   <span className="ml-1 text-amber-600">({need.classificationLabel})</span>
                   {need.dueBy ? (

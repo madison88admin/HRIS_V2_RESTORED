@@ -677,8 +677,10 @@ export default function AdminDashboard() {
       : [];
     const count = firstNumeric([summary?.total, items.length]) || 0;
     const breakdown = summary?.byClassification || {};
+    const dueSoonCount = firstNumeric([summary?.byUrgency?.['due-soon']]) || 0;
+    const overdueCount = firstNumeric([summary?.byUrgency?.overdue]) || 0;
 
-    return { count, breakdown };
+    return { count, breakdown, dueSoonCount, overdueCount };
   }, [performanceNeedsCreateData]);
 
   const urgentItems = useMemo(() => [
@@ -985,8 +987,10 @@ export default function AdminDashboard() {
           ? `${normalPreEmpNotStarted} not started`
           : `${preEmpPending} pending review`;
     const performanceNeedsCreateSubtitle = needsCreateCount > 0
-      ? `${needsCreateCount} employee${needsCreateCount === 1 ? '' : 's'} need a new Performance Evaluation · Regular: ${needsCreateBreakdown.Regular || 0} · Probationary: ${needsCreateBreakdown.Probationary || 0}`
+      ? `${needsCreateCount} employee${needsCreateCount === 1 ? '' : 's'} need a new Performance Evaluation · Regular: ${needsCreateBreakdown.Regular || 0} · Probationary: ${needsCreateBreakdown.Probationary || 0} · Overdue: ${performanceNeedsCreateSummary.overdueCount || 0} · Due Soon: ${performanceNeedsCreateSummary.dueSoonCount || 0}`
       : 'No employees need a new performance evaluation';
+    const performanceNeedsCreateDueSoonCount = performanceNeedsCreateSummary.dueSoonCount || 0;
+    const performanceNeedsCreateOverdueCount = performanceNeedsCreateSummary.overdueCount || 0;
 
     return {
       pendingRequestsCount,
@@ -1000,6 +1004,8 @@ export default function AdminDashboard() {
       pendingPEDueSoonCount,
       pendingPEOverdueCount,
       performanceNeedsCreateCount: needsCreateCount,
+      performanceNeedsCreateDueSoonCount,
+      performanceNeedsCreateOverdueCount,
       onboardingChecklistDueSoonCount,
       onboardingChecklistOverdueCount,
       trainingDueSoonCount,
@@ -1035,6 +1041,7 @@ export default function AdminDashboard() {
     needsSchedulingInterviewsRows, normalPerf,
     pendingPEDueSoonCount, pendingPEOverdueCount,
     performanceNeedsCreateData,
+    performanceNeedsCreateSummary,
     onboardingChecklistDueSoonCount, onboardingChecklistOverdueCount,
     trainingDueSoonCount,
   ]);

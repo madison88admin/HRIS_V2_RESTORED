@@ -1792,6 +1792,7 @@ export const peNeedsCreate = async () => {
   try {
     const OffboardingModel = (await import('../offboarding/offboarding.model.js')).default
     const now = new Date()
+    const dayMs = 24 * 60 * 60 * 1000
 
     const [employees, evaluations, activeOffboarding] = await Promise.all([
       User.find({
@@ -1875,10 +1876,14 @@ export const peNeedsCreate = async () => {
 
         if (hasBlockingEvaluation) break
 
-        const overdueDays = Math.max(
-          0,
-          Math.floor((now.getTime() - window.dueAt.getTime()) / (24 * 60 * 60 * 1000))
-        )
+        const dueBy = toValidDate(computeDueBy(evaluationType, baseDate))
+        if (!dueBy) break
+
+        const dueSoonFrom = addDays(dueBy, -3)
+        if (now < dueSoonFrom) break
+
+        const daysUntilDue = Math.floor((dueBy.getTime() - now.getTime()) / dayMs)
+        const overdueDays = Math.max(0, Math.abs(daysUntilDue * -1))
 
         items.push({
           employeeId,
@@ -1903,9 +1908,11 @@ export const peNeedsCreate = async () => {
           evaluationTypeLabel: getEvaluationTypeLabel(evaluationType),
           periodFrom: window.periodFrom,
           periodTo: window.periodTo,
-          dueBy: computeDueBy(evaluationType, baseDate),
-          dueAt: window.dueAt,
+          dueBy: dueBy.toISOString(),
+          dueAt: dueBy,
           overdueDays,
+          daysUntilDue,
+          urgency: daysUntilDue < 0 ? 'overdue' : 'due-soon',
         })
         break
       }
@@ -1921,6 +1928,7 @@ export const peNeedsCreate = async () => {
 
     const summary = items.reduce((acc, item) => {
       acc.byClassification[item.classification] = (acc.byClassification[item.classification] || 0) + 1
+      acc.byUrgency[item.urgency] = (acc.byUrgency[item.urgency] || 0) + 1
       return acc
     }, {
       total: items.length,
@@ -1928,6 +1936,10 @@ export const peNeedsCreate = async () => {
         Probationary: 0,
         Contractual: 0,
         Regular: 0,
+      },
+      byUrgency: {
+        'due-soon': 0,
+        overdue: 0,
       },
     })
 
