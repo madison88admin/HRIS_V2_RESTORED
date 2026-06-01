@@ -247,13 +247,16 @@ export default function AdminSettings() {
         </div>
       </div>
 
-      <div className="bg-white rounded-lg border border-gray-200 p-6 mt-6 w-full">
-        <h2 className="text-[14px] font-semibold text-brand-primary mb-4">Change Password</h2>
+      <div className="mt-6 w-full rounded-[28px] border border-white/70 bg-white/95 p-6 shadow-[0_30px_80px_rgba(26,58,92,0.12)] backdrop-blur sm:p-8">
+        <header className="mb-8">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">Change Password</h2>
+          <p className="mt-1 text-sm text-slate-500">Update the password used to access the workspace.</p>
+        </header>
 
-        <div className="space-y-4">
-          <div>
-            <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
-              Current password
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <label className="ml-1 block text-xs font-semibold uppercase tracking-wider text-slate-700">
+              Current Password
             </label>
             <div className="relative">
               <input
@@ -265,22 +268,22 @@ export default function AdminSettings() {
                     currentPassword: e.target.value,
                   }))
                 }
-                className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+                className="block w-full rounded-xl border-0 bg-slate-100 py-3.5 pl-4 pr-12 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm outline-none ring-1 ring-inset ring-slate-200 transition focus:bg-white focus:ring-2 focus:ring-brand-accent"
                 placeholder="Enter current password"
               />
               <button
                 type="button"
                 onClick={() => setShowCurrentPw((prev) => !prev)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                className="absolute inset-y-0 right-0 flex items-center pr-4 text-slate-400 transition hover:text-brand-accent"
               >
                 {showCurrentPw ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </div>
 
-          <div>
-            <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
-              New password
+          <div className="space-y-2">
+            <label className="ml-1 block text-xs font-semibold uppercase tracking-wider text-slate-700">
+              New Password
             </label>
             <div className="relative">
               <input
@@ -292,22 +295,22 @@ export default function AdminSettings() {
                     newPassword: e.target.value,
                   }))
                 }
-                className="w-full h-[36px] px-3 pr-10 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+                className="block w-full rounded-xl border-0 bg-slate-100 py-3.5 pl-4 pr-12 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm outline-none ring-1 ring-inset ring-slate-200 transition focus:bg-white focus:ring-2 focus:ring-brand-accent"
                 placeholder="Min 8 characters"
               />
               <button
                 type="button"
                 onClick={() => setShowNewPw((prev) => !prev)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                className="absolute inset-y-0 right-0 flex items-center pr-4 text-slate-400 transition hover:text-brand-accent"
               >
                 {showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </div>
 
-          <div>
-            <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
-              Confirm new password
+          <div className="space-y-2">
+            <label className="ml-1 block text-xs font-semibold uppercase tracking-wider text-slate-700">
+              Confirm New Password
             </label>
             <input
               type="password"
@@ -318,17 +321,13 @@ export default function AdminSettings() {
                   confirmPassword: e.target.value,
                 }))
               }
-              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+              className="block w-full rounded-xl border-0 bg-slate-100 py-3.5 px-4 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm outline-none ring-1 ring-inset ring-slate-200 transition focus:bg-white focus:ring-2 focus:ring-brand-accent"
               placeholder="Re-enter new password"
             />
           </div>
 
-          <div className="flex justify-end pt-2 border-t border-gray-200">
-            <Button
-              onClick={handleChangePassword}
-              isLoading={isPasswordLoading}
-              isDisabled={isPasswordLoading}
-            >
+          <div className="flex justify-end border-t border-slate-200 pt-4">
+            <Button onClick={handleChangePassword} isLoading={isPasswordLoading} isDisabled={isPasswordLoading}>
               Change Password
             </Button>
           </div>
