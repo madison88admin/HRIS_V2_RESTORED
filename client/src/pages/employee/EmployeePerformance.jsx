@@ -940,10 +940,16 @@ export default function EmployeePerformance() {
                   selectedPE[key] ? (
                     <div key={key}>
                       <p className="text-[13px] font-bold text-brand-primary mb-1.5">{label}</p>
-                      <p className="text-[13px] text-gray-700 whitespace-pre-wrap leading-relaxed">{selectedPE[key]}</p>
+                      <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE[key]}</p>
                     </div>
                   ) : null
                 )}
+                {selectedPE.overallComment ? (
+                  <div>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Section F — Overall Comment</p>
+                      <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.overallComment}</p>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

@@ -46,14 +46,14 @@ router.get('/template', verifyToken, requireRole(['admin', 'super-admin', 'hr'])
         label: 'hireDate',
         required: true,
         example: '2023-06-01',
-        note: 'Controls PE timing.',
+        note: 'Controls PE timing. Use YYYY-MM-DD format.',
       },
       {
         key: 'classification',
         label: 'classification',
         required: true,
         example: 'Regular',
-        note: 'Affects PE access.',
+        note: 'Affects PE access. Valid values: Regular, Probationary, Contractual.',
       },
       {
         key: 'department',
@@ -87,6 +87,8 @@ router.get('/template', verifyToken, requireRole(['admin', 'super-admin', 'hr'])
     });
 
     sheet.columns = columns.map((column) => ({ header: column.label, key: column.label, width: column.label === 'companyEmail' ? 26 : 18 }));
+    sheet.getColumn(4).numFmt = 'yyyy-mm-dd';
+    sheet.getColumn(4).alignment = { horizontal: 'center' };
 
     const titleRow = sheet.insertRow(1, ['Employee Import Template']);
     titleRow.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } };

@@ -236,11 +236,11 @@ const AdminBulkImport = () => {
 						))}
 					</div>
 					<div className="text-xs text-gray-500 mt-3">
-						Highlighted columns are required. <strong>hireDate</strong> accepts: yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy. <strong>classification</strong> must be "Regular" or "Probationary".
-					</div>
-				</Card>
+				Highlighted columns are required. <strong>hireDate</strong> accepts only YYYY-MM-DD. <strong>classification</strong> must be "Regular", "Probationary", or "Contractual".
+				</div>
+			</Card>
 
-					<Card>
+			<Card>
 						<div>
 <label className="block text-sm font-medium text-gray-700 mb-2">Import File</label>
 						<div

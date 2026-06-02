@@ -30,7 +30,7 @@ const shouldEncrypt = (value) => {
 
 // Exported so consumers (e.g. getEmployees filter) stay in sync with the model enum.
 // If a new status is added here, filter guards that import this will automatically pick it up.
-export const EMPLOYMENT_STATUS_VALUES = ['probationary', 'regular', 'terminated', 'fixed-term'];
+export const EMPLOYMENT_STATUS_VALUES = ['probationary', 'regular', 'terminated', 'fixed-term', 'active', 'inactive'];
 
 const userSchema = new mongoose.Schema(
   {

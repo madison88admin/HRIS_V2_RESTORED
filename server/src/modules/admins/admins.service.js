@@ -55,12 +55,25 @@ export const getAdmins = async (filters = {}, pagination = {}) => {
 export const getEvaluators = async () => {
   try {
     return await User.find({
-      role: { $in: ['admin', 'super-admin', 'hr'] },
       isActive: { $ne: false },
+      $or: [
+        { role: { $in: ['admin', 'super-admin', 'hr'] } },
+        {
+          role: 'employee',
+          $or: [
+            { positionTitle: { $regex: 'manager', $options: 'i' } },
+            { positionTitle: { $regex: 'supervisor', $options: 'i' } },
+            { position: { $regex: 'manager', $options: 'i' } },
+            { position: { $regex: 'supervisor', $options: 'i' } },
+            { 'employmentInfo.position': { $regex: 'manager', $options: 'i' } },
+            { 'employmentInfo.position': { $regex: 'supervisor', $options: 'i' } },
+          ],
+        },
+      ],
     })
       .select(
         'personalInfo.fullName personalInfo.firstName ' +
-        'personalInfo.lastName email role'
+        'personalInfo.lastName email role positionTitle employmentInfo.position'
       )
       .lean();
   } catch (error) {

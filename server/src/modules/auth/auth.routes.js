@@ -101,11 +101,17 @@ router.post('/forgot-password', async (req, res, next) => {
     user.resetPasswordExpires = expiry;
     await user.save();
 
-    const resetLink = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${token}`;
+    const deployedFrontendUrl =
+      process.env.FRONTEND_URL ||
+      process.env.NETLIFY_URL ||
+      process.env.NETLIFY_SITE_URL ||
+      'https://m88hris.netlify.app';
+    const frontendUrl = String(deployedFrontendUrl).replace(/\/$/, '') || 'http://localhost:5176';
+    const resetLink = `${frontendUrl}/reset-password?token=${token}`;
     const html = `
       <p>Hi ${user.personalInfo?.firstName || user.name || 'there'},</p>
       <p>You requested a password reset. Click the link below to set a new password:</p>
-      <p><strong><a href="${resetLink}">${resetLink}</a></strong></p>
+      <p><strong><a href="${resetLink}" target="_blank" rel="noopener noreferrer">${resetLink}</a></strong></p>
       <p>This link expires in 24 hours. If you didn't request this, please ignore this email.</p>
       <p>— Madison 88 HR Team</p>
     `;

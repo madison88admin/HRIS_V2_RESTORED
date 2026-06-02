@@ -36,17 +36,45 @@ export const bulkImportController = async (req, res, next) => {
       }
 
       const rows = [];
+      const formatExcelDate = (date) => {
+        if (!(date instanceof Date)) return String(date);
+        const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(date.getUTCDate()).padStart(2, '0');
+        const year = String(date.getUTCFullYear());
+        return `${year}-${month}-${day}`;
+      };
+
+      const formatExcelSerialDate = (serial) => {
+        const epoch = Date.UTC(1899, 11, 31);
+        const msPerDay = 24 * 60 * 60 * 1000;
+        const serialDate = Number(serial);
+        if (!Number.isFinite(serialDate)) return String(serial);
+        const offset = serialDate >= 60 ? serialDate - 1 : serialDate;
+        return formatExcelDate(new Date(epoch + offset * msPerDay));
+      };
+
       sheet.eachRow((row, rowNumber) => {
-        if (rowNumber <= 2) return; // Skip title and subtitle rows
+        if (rowNumber <= 3) return; // Skip title, subtitle, and template header rows
         
         const values = [];
         for (let colNum = 1; colNum <= 8; colNum++) {
           const cell = row.getCell(colNum);
           let value = cell.value;
           
-          // Extract text from cell object if needed
-          if (value && typeof value === 'object' && value.text !== undefined) {
-            value = value.text;
+          if (colNum === 4 && typeof value === 'number') {
+            value = formatExcelSerialDate(value);
+          } else if (value instanceof Date) {
+            value = formatExcelDate(value);
+          } else if (value && typeof value === 'object') {
+            if (value.text !== undefined) {
+              value = value.text;
+            } else if (value.result !== undefined) {
+              value = String(value.result);
+            } else if (Array.isArray(value.richText)) {
+              value = value.richText.map((part) => part.text).join('');
+            } else {
+              value = String(value);
+            }
           } else if (value === null || value === undefined) {
             value = '';
           } else {
@@ -59,11 +87,16 @@ export const bulkImportController = async (req, res, next) => {
           }
           values.push(value);
         }
-        rows.push(values.join(','));
+        const hasValue = values.some((value) => value !== '');
+        if (hasValue) {
+          rows.push(values.join(','));
+        }
       });
 
+      // Prepend a header row so downstream CSV parsers can detect columns reliably.
+      const headers = ['name','companyEmail','personalEmail','hireDate','classification','department','position','activeFlag'];
       inputPath = path.join(path.dirname(csvFile.path), `${path.basename(csvFile.path, ext)}.csv`);
-      fs.writeFileSync(inputPath, rows.join('\n'), 'utf8');
+      fs.writeFileSync(inputPath, [headers.join(',')].concat(rows).join('\n'), 'utf8');
       cleanupPaths.push(inputPath);
     }
 

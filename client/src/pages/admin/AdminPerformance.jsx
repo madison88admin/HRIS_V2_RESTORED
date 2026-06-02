@@ -1306,6 +1306,14 @@ export default function AdminPerformance() {
     return new Map(entries);
   }, [needsCreateItems]);
 
+  const needsCreateUrgentByEmployeeId = React.useMemo(() => {
+    return new Set(
+      needsCreateItems
+        .filter((item) => ['due-soon', 'overdue'].includes(item?.urgency))
+        .map((item) => String(item.employeeId))
+    );
+  }, [needsCreateItems]);
+
   const needsCreateUrgentItems = React.useMemo(() => (
     needsCreateItems.filter((item) => ['due-soon', 'overdue'].includes(item?.urgency))
   ), [needsCreateItems]);
@@ -1351,7 +1359,7 @@ export default function AdminPerformance() {
       const matchesDepartment = !allEmployeesDepartment || department === allEmployeesDepartment;
       const matchesStatus = !allEmployeesStatus || status === allEmployeesStatus;
 
-      const matchesNeedsPE = !filterNeedsPE || needsCreateByEmployeeId.has(String(emp._id));
+      const matchesNeedsPE = !filterNeedsPE || needsCreateUrgentByEmployeeId.has(String(emp._id));
 
       return matchesSearch && matchesDepartment && matchesStatus && matchesNeedsPE;
     })
@@ -2972,7 +2980,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                           <div className="text-[10px] font-semibold uppercase tracking-wider text-purple-700 mb-1">
                                             HR Comment
                                           </div>
-                                          <p className="text-[11px] text-purple-800 italic">
+                                          <p className="text-[11px] text-purple-800 italic break-words">
                                             "{selectedPE.hrFactorComments[key]}"
                                           </p>
                                         </div>
@@ -3016,7 +3024,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                           <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
                                             Supervisor Comment
                                           </div>
-                                          <p className="text-[11px] text-emerald-800 italic">
+                                          <p className="text-[11px] text-emerald-800 italic break-words">
                                             "{selectedPE.supervisorFactorComments[key]}"
                                           </p>
                                         </div>
@@ -3067,31 +3075,31 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     {selectedPE.strengths ? (
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section B — Strengths & Superior Performance</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap">{selectedPE.strengths}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.strengths}</p>
                       </div>
                     ) : null}
                     {selectedPE.progress ? (
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section C — Progress Achieved</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap">{selectedPE.progress}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.progress}</p>
                       </div>
                     ) : null}
                     {selectedPE.mistakes ? (
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section D — Mistakes/Inefficiencies</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap">{selectedPE.mistakes}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.mistakes}</p>
                       </div>
                     ) : null}
                     {selectedPE.corrections ? (
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section E — Corrections/Goals</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap">{selectedPE.corrections}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.corrections}</p>
                       </div>
                     ) : null}
                     {selectedPE.overallComment ? (
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section F — Overall Comment</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap">{selectedPE.overallComment}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.overallComment}</p>
                       </div>
                     ) : null}
                   </div>
@@ -3109,7 +3117,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 ) : selectedPE.discussionScheduledAt ? (
                   <div className="space-y-3 text-[13px] text-gray-700">
                     <p><strong>Discussion scheduled:</strong> {formatDateTime(selectedPE.discussionScheduledAt)} at {selectedPE.discussionLocation || '—'}</p>
-                    {selectedPE.discussionNotes ? <p className="whitespace-pre-wrap">{selectedPE.discussionNotes}</p> : null}
+                    {selectedPE.discussionNotes ? <p className="whitespace-pre-wrap break-words">{selectedPE.discussionNotes}</p> : null}
                     <p><strong>Scheduled by:</strong> {schedulerDisplayName}</p>
                     <p><strong>Attendees:</strong> {getEmployeeDisplayName(selectedPE.employeeId)}, {getEmployeeDisplayName(selectedPE.evaluatorId)}, {schedulerDisplayName}</p>
                     <div className="flex justify-end">
@@ -3177,7 +3185,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   <div className="space-y-3 border-t border-gray-200 pt-4">
                     <h4 className="text-[13px] font-semibold text-brand-primary">HR Remarks History</h4>
                     <div className="rounded-md bg-gray-50 border border-gray-200 px-3 py-2">
-                      <p className="text-[12px] text-gray-700 whitespace-pre-wrap">{selectedPE?.remarks || 'No HR remarks recorded.'}</p>
+                      <p className="text-[12px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE?.remarks || 'No HR remarks recorded.'}</p>
                     </div>
 
                     <h4 className="text-[13px] font-semibold text-brand-primary">HR Remarks</h4>
@@ -3298,7 +3306,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                             <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
                                               {leftCommentLabel}
                                             </div>
-                                            <p className="text-[11px] text-blue-800 italic">
+                                            <p className="text-[11px] text-blue-800 italic break-words">
                                               "{selectedPE.factorComments[key]}"
                                             </p>
                                           </div>
@@ -3342,7 +3350,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                             <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
                                               {rightCommentLabel}
                                             </div>
-                                            <p className="text-[11px] text-emerald-800 italic">
+                                            <p className="text-[11px] text-emerald-800 italic break-words">
                                               "{selectedPE.supervisorFactorComments[key]}"
                                             </p>
                                           </div>
@@ -3392,7 +3400,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     </div>
                   </div>
                   <div className="px-4 py-4 bg-white">
-                      <p className="text-[13px] text-gray-700 leading-relaxed italic whitespace-pre-wrap">
+                      <p className="text-[13px] text-gray-700 leading-relaxed italic whitespace-pre-wrap break-words">
                         {sections.overallComment || selectedPE?.overallComment || '—'}
                       </p>
                     </div>
@@ -3402,7 +3410,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   <div className="space-y-3 border-t border-gray-200 pt-4">
                     <h4 className="text-[13px] font-semibold text-brand-primary">HR Remarks History</h4>
                     <div className="rounded-md bg-gray-50 border border-gray-200 px-3 py-2">
-                      <p className="text-[12px] text-gray-700 whitespace-pre-wrap">{selectedPE?.remarks || 'No HR remarks recorded.'}</p>
+                      <p className="text-[12px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE?.remarks || 'No HR remarks recorded.'}</p>
                     </div>
                   </div>
                 ) : null}

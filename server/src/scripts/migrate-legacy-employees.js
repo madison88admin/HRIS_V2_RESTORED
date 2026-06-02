@@ -39,6 +39,7 @@ import crypto from 'crypto';
 import csv from 'csv-parser';
 import mongoose from 'mongoose';
 import { fileURLToPath } from 'url';
+import { Readable } from 'stream';
 import bcrypt from 'bcryptjs';
 
 // ─── Args ─────────────────────────────────────────────────────────────────────
@@ -124,11 +125,32 @@ const { sendEmail } = await (async () => {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function readCSV(filePath) {
+  const fileContents = fs.readFileSync(filePath, 'utf8');
+  const lines = fileContents.split(/\r?\n/);
+
+  const normalizeHeaderLine = (line) => line
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+
+  const expectedHeaders = new Set(['name', 'companyemail', 'hiredate', 'classification']);
+  const headerLineIndex = lines.findIndex((line) => {
+    const headers = normalizeHeaderLine(line);
+    return expectedHeaders.size > 0 && headers.filter((h) => expectedHeaders.has(h)).length >= 3;
+  });
+
+  const csvText = headerLineIndex >= 0 ? lines.slice(headerLineIndex).join('\n') : fileContents;
+
   return new Promise((resolve, reject) => {
     const rows = [];
-    fs.createReadStream(filePath)
+    const readable = Readable.from([csvText]);
+
+    readable
       .pipe(csv({ mapHeaders: ({ header }) => header.trim() }))
-      .on('data', row => rows.push(row))
+      .on('data', (row) => {
+        const hasValue = Object.values(row).some((value) => String(value ?? '').trim() !== '');
+        if (hasValue) rows.push(row);
+      })
       .on('end', () => resolve(rows))
       .on('error', reject);
   });
@@ -166,35 +188,49 @@ function splitFullName(fullName) {
 function toValidDate(value) {
   const text = safeTrim(value);
   if (!text) return null;
-
-  // Accept ISO first (yyyy-mm-dd)
-  const isoDate = new Date(text);
-  if (!Number.isNaN(isoDate.getTime())) {
-    return isoDate;
+  // ISO format: YYYY-MM-DD
+  const isoMatch = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(text);
+  if (isoMatch) {
+    const [, yearStr, monthStr, dayStr] = isoMatch;
+    return buildDate(yearStr, monthStr, dayStr);
   }
 
-  // Accept dd/mm/yyyy or mm/dd/yyyy fallback
-  const parts = text.split('/').map((p) => p.trim());
-  if (parts.length === 3) {
-    const [a, b, c] = parts;
-    const n1 = Number(a);
-    const n2 = Number(b);
-    const n3 = Number(c);
-
-    if (Number.isInteger(n1) && Number.isInteger(n2) && Number.isInteger(n3) && n3 >= 1900) {
-      // If first token > 12, treat as dd/mm/yyyy
-      if (n1 > 12) {
-        const d = new Date(Date.UTC(n3, n2 - 1, n1));
-        return Number.isNaN(d.getTime()) ? null : d;
-      }
-
-      // Otherwise treat as mm/dd/yyyy
-      const d = new Date(Date.UTC(n3, n1 - 1, n2));
-      return Number.isNaN(d.getTime()) ? null : d;
-    }
+  // Accept common Excel/locale date formats: MM/DD/YYYY or DD/MM/YYYY or separators like '/', '-', '.'
+  const sepMatch = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(text);
+  if (sepMatch) {
+    const [, part1, part2, yearStr] = sepMatch;
+    // Try MM/DD/YYYY first
+    const tryA = buildDate(yearStr, part1, part2);
+    if (tryA) return tryA;
+    // Fallback try DD/MM/YYYY
+    const tryB = buildDate(yearStr, part2, part1);
+    if (tryB) return tryB;
   }
 
   return null;
+}
+
+function buildDate(yearStr, monthStr, dayStr) {
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+
+  if (!Number.isInteger(month) || !Number.isInteger(day) || !Number.isInteger(year)) {
+    return null;
+  }
+
+  if (year < 1900 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(date.getTime())) return null;
+
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) {
+    return null;
+  }
+
+  return date;
 }
 
 function getNestedValue(obj, dotPath) {
@@ -203,8 +239,10 @@ function getNestedValue(obj, dotPath) {
 
 function normalizeClassification(val) {
   const v = String(val || '').trim().toLowerCase();
-  if (v === 'regular')      return 'Regular';
-  if (v === 'probationary') return 'Probationary';
+  if (!v) return null;
+  if (v === 'regular' || v === 'reg') return 'Regular';
+  if (v === 'probationary' || v === 'probation' || v === 'prob') return 'Probationary';
+  if (v === 'contractual' || v === 'contract' || v === 'fixed-term' || v === 'fixed term' || v === 'fixedterm') return 'Contractual';
   return null;
 }
 
@@ -219,19 +257,23 @@ function validateBucketARow(row, rowNumber) {
 
   if (!name) issues.push('name is required');
   if (!email) issues.push('companyEmail is required');
-  if (!hireDate) issues.push('hireDate must be a valid date');
+  if (!hireDate) issues.push('hireDate must be a valid YYYY-MM-DD date');
   if (!department) issues.push('department is required');
   if (!position) issues.push('position is required');
-  if (!classification) issues.push('classification must be Regular or Probationary');
+  if (!classification) issues.push('classification must be Regular, Probationary, or Contractual');
 
   return issues;
 }
 
+function getExistingUserId(row) {
+  return safeTrim(row.existingUserId || row._id || row.id);
+}
+
 function validateBucketBRow(row) {
   const issues = [];
-  const existingUserId = safeTrim(row.existingUserId);
+  const existingUserId = getExistingUserId(row);
 
-  if (!existingUserId) issues.push('existingUserId is required');
+  if (!existingUserId) issues.push('existingUserId or _id is required');
 
   return issues;
 }
@@ -292,24 +334,30 @@ async function createUser(row, log) {
     return { skipped: true, email };
   }
 
+  const activeFlagValue = String(row.activeFlag || '').trim().toLowerCase();
+  const isActiveValue = activeFlagValue === 'yes';
+  const importStatus = isActiveValue ? 'active' : 'inactive';
+
   const userData = {
     name:         safeTrim(row.name),
     email,
     password:     temporaryPassword,
     role:         'employee',
-    isActive:     true,
+    isActive:     isActiveValue,
     isVerified:   true,
     terminatedAt: null,
-    status:       topLevelStatus,
+    status:       importStatus,
     classification,
     personalInfo: {
       firstName,
       lastName,
     },
+    dateOfEmployment: hireDate,
     employmentInfo: {
       status: employmentStatus,
       hireDate,
       classification,
+      position: safeTrim(row.position),
     },
     // onboarding fields depend on classification
     onboardingStatus: classification === 'Regular' ? 'completed' : 'in-progress',
@@ -317,7 +365,8 @@ async function createUser(row, log) {
     onboardingChecklist: onboardingChecklist,
     pip:             { active: false },
     department:  safeTrim(row.department),
-    position:    safeTrim(row.position),
+    // Legacy field kept for compatibility: also store as positionTitle
+    positionTitle: safeTrim(row.position),
     // Invite token (reuses password-reset pattern)
     resetPasswordToken:   token,
     resetPasswordExpires: expiry,
@@ -435,7 +484,10 @@ async function patchUser(row, existingUserId, log) {
   setIfMissing('onboardingPhase',              'complete');
   setIfMissing('pip',                          { active: false });
   setIfMissing('department',                   safeTrim(row.department));
-  setIfMissing('position',                     safeTrim(row.position));
+  // Ensure both canonical and legacy position fields are populated when missing
+  setIfMissing('employmentInfo.position',      safeTrim(row.position));
+  setIfMissing('positionTitle',                 safeTrim(row.position));
+  setIfMissing('dateOfEmployment',              toValidDate(row.hireDate));
   setIfMissing('employmentInfo.hireDate',      toValidDate(row.hireDate));
   setIfMissing('employmentInfo.classification', normalizeClassification(row.classification || row.status));
 
@@ -575,10 +627,10 @@ async function run() {
             continue;
           }
           // ── Bucket B: patch existing User ──
-          const existingUserId = safeTrim(row.existingUserId);
+          const existingUserId = getExistingUserId(row);
           if (!existingUserId) {
             log.push({ action: 'SKIP_NO_ID', email });
-            console.log(`    ✗ No existingUserId in CSV row — skipping`);
+            console.log(`    ✗ No existingUserId or _id in CSV row — skipping`);
             results.skipped++;
             continue;
           }
