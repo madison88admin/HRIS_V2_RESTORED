@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
+import bcryptjs from 'bcryptjs';
 import { signupController, loginController, getProfileController, logoutController, registerApplicantController, saveJobController, unsaveJobController, getSavedJobsController } from './auth.controller.js';
 import { verifyToken } from '../../middleware/auth.js';
 import { loginLimiter } from '../../middleware/rateLimiter.js';
@@ -97,9 +98,15 @@ router.post('/forgot-password', async (req, res, next) => {
     const token = crypto.randomUUID();
     const expiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-    user.resetPasswordToken = token;
-    user.resetPasswordExpires = expiry;
-    await user.save();
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          resetPasswordToken: token,
+          resetPasswordExpires: expiry,
+        },
+      }
+    );
 
     const deployedFrontendUrl =
       process.env.FRONTEND_URL ||
@@ -152,10 +159,19 @@ router.post('/reset-password', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid or expired token' });
     }
 
-    user.password = newPassword; // hashed in pre-save hook
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpires = undefined;
-    await user.save();
+    const hashedPassword = await bcryptjs.hash(newPassword, 10);
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          password: hashedPassword,
+        },
+        $unset: {
+          resetPasswordToken: '',
+          resetPasswordExpires: '',
+        },
+      }
+    );
 
     res.json({
       success: true,

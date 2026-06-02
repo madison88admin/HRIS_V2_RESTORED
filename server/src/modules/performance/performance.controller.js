@@ -9,6 +9,7 @@
   listPerformanceEvaluations,
   getMyPerformanceEvaluations,
   getPerformanceEvaluationById,
+  getAssignedEvaluations,
   sendReminder,
   peNeedsCreate,
 } from './performance.service.js'
@@ -296,6 +297,18 @@ export const getPEController =
       next(error)
     }
   }
+
+export const assignedPEController = async (req, res, next) => {
+  try {
+    const userId = req.user?.id
+    if (!userId) return res.status(200).json({ success: true, data: [] })
+
+    const rows = await getAssignedEvaluations(userId)
+    res.status(200).json({ success: true, data: rows })
+  } catch (error) {
+    next(error)
+  }
+}
 
 export const exportPEPdfController =
   async (req, res, next) => {
@@ -1078,8 +1091,22 @@ export const remindPEController =
       if (!target) {
         return res.status(400).json({ error: 'target is required' })
       }
-
+      // Authorization: allow if requester is admin/hr OR the assigned evaluator for this PE
       try {
+        const pe = await PerformanceEvaluation.findById(id).select('evaluatorId').lean()
+        if (!pe) return res.status(404).json({ error: 'Performance evaluation not found' })
+
+        const requesterId = String(req.user?.id)
+        const evaluatorId = String(pe.evaluatorId?._id ?? pe.evaluatorId ?? '')
+        const requesterRole = String(req.user?.role ?? '')
+
+        const isAdminOrHr = ['admin', 'super-admin', 'hr'].includes(requesterRole)
+        const isAssignedEvaluator = requesterId && evaluatorId && requesterId === evaluatorId
+
+        if (!isAdminOrHr && !isAssignedEvaluator) {
+          return res.status(403).json({ error: 'Not authorized to send reminders for this evaluation' })
+        }
+
         const result = await sendReminder(id, target)
 
         logActivity(

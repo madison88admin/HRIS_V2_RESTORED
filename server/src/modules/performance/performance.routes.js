@@ -15,10 +15,17 @@ import {
   remindPEController,
   updateRemarksController,
   peNeedsCreateController,
+  assignedPEController,
 } from './performance.controller.js'
 
 
 const router = express.Router()
+
+router.get(
+  '/assigned',
+  verifyToken,
+  assignedPEController
+)
 
 router.get(
   '/my',
@@ -74,7 +81,6 @@ router.get(
 router.post(
   '/:id/remind',
   verifyToken,
-  requireRole(['admin', 'super-admin', 'hr']),
   remindPEController
 )
 

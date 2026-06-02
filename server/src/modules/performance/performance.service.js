@@ -1965,3 +1965,25 @@ export const peNeedsCreate = async () => {
     throw error
   }
 }
+
+export const getAssignedEvaluations = async (userId) => {
+  try {
+    if (!userId) return []
+
+    const query = {
+      evaluatorId: userId,
+      status: { $in: ACTIVE_PE_STATUSES },
+    }
+
+    const rows = await PerformanceEvaluation.find(query)
+      .populate('employeeId', 'personalInfo employmentInfo positionTitle email')
+      .populate('evaluatorId', 'personalInfo employmentInfo positionTitle email')
+      .sort({ createdAt: -1 })
+      .lean()
+
+    return rows || []
+  } catch (error) {
+    logger.error(`getAssignedEvaluations error: ${error.message}`)
+    throw error
+  }
+}
