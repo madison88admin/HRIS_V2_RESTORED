@@ -40,6 +40,31 @@ const getEmployeeDisplayName = (employee) => {
   return employee?.name || employee?.email || '—';
 };
 
+const getEmployeeDepartment = (employee) => {
+  return employee?.department || employee?.employmentInfo?.department || '';
+};
+
+const getEmployeePosition = (employee) => {
+  return employee?.positionTitle || employee?.employmentInfo?.position || '';
+};
+
+const isManagerOrSupervisor = (employee) => {
+  const position = String(getEmployeePosition(employee) || '').toLowerCase();
+  return /manager|supervisor/.test(position);
+};
+
+const getEvaluatorRoleLabel = (evaluator) => {
+  if (!evaluator) return '';
+  if (['admin', 'super-admin'].includes(evaluator.role)) return 'Admin';
+  if (evaluator.role === 'hr') return 'HR';
+
+  const position = String(getEmployeePosition(evaluator) || '').toLowerCase();
+  if (position.includes('supervisor')) return 'Supervisor';
+  if (position.includes('manager')) return 'Manager';
+
+  return 'Employee';
+};
+
 const getSchedulerDisplayName = (scheduler, currentUser) => {
   if (!scheduler) {
     return getEmployeeDisplayName(currentUser);
@@ -338,6 +363,8 @@ export default function AdminPerformance() {
     periodFrom: '',
     periodTo: '',
   });
+  const [createDepartment, setCreateDepartment] = useState('');
+  const [createMode, setCreateMode] = useState('all');
 
   const [scoreForm, setScoreForm] = useState({
     kpi1: '',
@@ -1349,6 +1376,102 @@ export default function AdminPerformance() {
     )
   ).sort((a, b) => a.localeCompare(b));
 
+  const createDepartments = Array.from(
+    new Set(
+      employees
+        .map((emp) => getEmployeeDepartment(emp))
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  const filteredCreateEmployees = employees.filter((emp) => {
+    const department = getEmployeeDepartment(emp);
+    if (createDepartment && department !== createDepartment) return false;
+    if (createMode === 'employee') return !isManagerOrSupervisor(emp);
+    if (createMode === 'manager-supervisor') return isManagerOrSupervisor(emp);
+    return true;
+  });
+
+  const filteredCreateEvaluators = (() => {
+    const selectedEmployeeId = String(createForm.employeeId || '');
+    const evaluatorAdmins = evaluators.filter((ev) => ['admin', 'super-admin'].includes(ev.role));
+    const evaluatorsByDepartment = evaluators.filter((ev) => {
+      const department = getEmployeeDepartment(ev);
+      return ev.role !== 'hr' && (!createDepartment || department === createDepartment);
+    });
+
+    if (createMode === 'employee') {
+      return employees.filter((emp) => {
+        const department = getEmployeeDepartment(emp);
+        const id = String(emp._id || emp.id || '');
+        return isManagerOrSupervisor(emp)
+          && (!createDepartment || department === createDepartment)
+          && id !== selectedEmployeeId;
+      });
+    }
+
+    if (createMode === 'manager-supervisor') {
+      const managerEmployees = employees.filter((emp) => {
+        const department = getEmployeeDepartment(emp);
+        const id = String(emp._id || emp.id || '');
+        return isManagerOrSupervisor(emp)
+          && (!createDepartment || department === createDepartment)
+          && id !== selectedEmployeeId;
+      });
+
+      const uniqueEvaluators = [];
+      const seenIds = new Set();
+
+      evaluatorAdmins.forEach((ev) => {
+        const id = String(ev._id || ev.id || '');
+        if (id && !seenIds.has(id) && id !== selectedEmployeeId) {
+          seenIds.add(id);
+          uniqueEvaluators.push(ev);
+        }
+      });
+
+      managerEmployees.forEach((emp) => {
+        const id = String(emp._id || emp.id || '');
+        if (id && !seenIds.has(id)) {
+          seenIds.add(id);
+          uniqueEvaluators.push(emp);
+        }
+      });
+
+      return uniqueEvaluators;
+    }
+
+    // createMode === 'all' — include both admins and department managers/supervisors
+    const managerEmployees = employees.filter((emp) => {
+      const department = getEmployeeDepartment(emp);
+      const id = String(emp._id || emp.id || '');
+      return isManagerOrSupervisor(emp)
+        && (!createDepartment || department === createDepartment)
+        && id !== selectedEmployeeId;
+    });
+
+    const uniqueEvaluators = [];
+    const seenIds = new Set();
+
+    evaluatorAdmins.forEach((ev) => {
+      const id = String(ev._id || ev.id || '');
+      if (id && !seenIds.has(id) && id !== selectedEmployeeId) {
+        seenIds.add(id);
+        uniqueEvaluators.push(ev);
+      }
+    });
+
+    managerEmployees.forEach((emp) => {
+      const id = String(emp._id || emp.id || '');
+      if (id && !seenIds.has(id)) {
+        seenIds.add(id);
+        uniqueEvaluators.push(emp);
+      }
+    });
+
+    return uniqueEvaluators;
+  })();
+
   const filteredAllEmployees = allEmployees
     .filter((emp) => {
       const displayName = String(getEmployeeDisplayName(emp) || '').toLowerCase();
@@ -1628,7 +1751,7 @@ export default function AdminPerformance() {
                 onClick={() => handleDownloadPDF(row._id)}
               >
                 <Download size={12} />
-                Export PDF
+                PDF
               </Button>
             </div>
           );
@@ -2228,10 +2351,71 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       <Modal
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
+        closeOnBackdropClick={false}
         title="Create Performance Evaluation"
         size="lg"
       >
         <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="text-[12px] font-semibold uppercase tracking-wider text-gray-700">
+                Department
+              </label>
+              <select
+                value={createDepartment}
+                onChange={(e) => {
+                  setCreateDepartment(e.target.value);
+                  setCreateForm((prev) => ({
+                    ...prev,
+                    employeeId: '',
+                    evaluatorId: '',
+                  }));
+                }}
+                className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+              >
+                <option value="">All Departments</option>
+                {createDepartments.map((department) => (
+                  <option key={department} value={department}>
+                    {department}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[12px] font-semibold uppercase tracking-wider text-gray-700">
+                Role Mode
+              </label>
+              <div className="mt-2 grid gap-2">
+                {[
+                  { value: 'all', label: 'All' },
+                  { value: 'employee', label: 'Employee' },
+                  { value: 'manager-supervisor', label: 'Manager or Supervisor' },
+                ].map((option) => {
+                  const selected = createMode === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => {
+                        setCreateMode(option.value);
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          employeeId: '',
+                          evaluatorId: '',
+                        }));
+                      }}
+                      className={`w-full rounded-md border px-3 py-3 text-left text-[13px] transition ${selected ? 'border-brand-primary bg-brand-primary/10 text-brand-primary shadow-sm' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50'}`}
+                      aria-pressed={selected}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="text-[12px] font-semibold uppercase tracking-wider text-gray-700">
               Employee
@@ -2247,10 +2431,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 setCreateForm((prev) => ({ ...prev, employeeId, evaluationType: firstType }));
                 if (hireDate) autoSetDates(firstType, hireDate);
               }}
-              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+              className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               <option value="">Select employee</option>
-              {employees.map((emp) => (
+              {filteredCreateEmployees.map((emp) => (
                 <option key={emp._id} value={emp._id}>
                   {emp.personalInfo?.fullName
                     ?? `${emp.personalInfo?.firstName || ''} ${emp.personalInfo?.lastName || ''}`.trim()
@@ -2276,20 +2460,21 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               onChange={e => setCreateForm(f => ({
                 ...f, evaluatorId: e.target.value
               }))}
-              className="w-full h-[36px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+              className="w-full h-[40px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
             >
               <option value="">Select evaluator</option>
-              {evaluators.map(ev => {
+              {filteredCreateEvaluators.map((ev) => {
                 const name =
                   ev.personalInfo?.fullName?.trim() ||
                   `${ev.personalInfo?.firstName ?? ''} ${ev.personalInfo?.lastName ?? ''}`.trim() ||
                   ev.email ||
-                  'Unknown'
+                  'Unknown';
+                const roleLabel = getEvaluatorRoleLabel(ev);
                 return (
-                  <option key={ev._id} value={ev._id}>
-                    {name} ({ev.role})
+                  <option key={ev._id || ev.id} value={ev._id || ev.id}>
+                    {name}{roleLabel ? ` (${roleLabel})` : ''}
                   </option>
-                )
+                );
               })}
             </select>
           </div>
@@ -2310,7 +2495,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 setCreateForm((prev) => ({ ...prev, evaluationType: newType }));
                 if (hireDate) autoSetDates(newType, hireDate);
               }}
-              className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+              className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               {createForm.employeeId ? (() => {
                 const selectedEmp = allEmployees.find((emp) => emp._id === createForm.employeeId)
@@ -2345,7 +2530,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 onChange={(e) =>
                   setCreateForm({ ...createForm, periodFrom: e.target.value })
                 }
-                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+                className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
               />
             </div>
 
@@ -2359,7 +2544,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 onChange={(e) =>
                   setCreateForm({ ...createForm, periodTo: e.target.value })
                 }
-                className="w-full h-[32px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+                className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
               />
             </div>
           </div>
@@ -2367,7 +2552,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           <div className="flex gap-2 justify-end pt-2">
             <button
               onClick={() => setShowCreateModal(false)}
-              className="h-[32px] px-4 border border-gray-200 rounded-md text-[13px] bg-white hover:bg-gray-50"
+              className="h-[40px] px-4 border border-gray-200 rounded-md text-[13px] bg-white hover:bg-gray-50"
             >
               Cancel
             </button>

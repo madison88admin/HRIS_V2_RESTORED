@@ -40,7 +40,6 @@ import csv from 'csv-parser';
 import mongoose from 'mongoose';
 import { fileURLToPath } from 'url';
 import { Readable } from 'stream';
-import bcrypt from 'bcryptjs';
 
 // ─── Args ─────────────────────────────────────────────────────────────────────
 const args     = process.argv.slice(2);
@@ -156,10 +155,6 @@ function readCSV(filePath) {
   });
 }
 
-function ensureDir(dir) {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-}
-
 function sleep(ms) {
   return new Promise(res => setTimeout(res, ms));
 }
@@ -243,7 +238,88 @@ function normalizeClassification(val) {
   if (v === 'regular' || v === 'reg') return 'Regular';
   if (v === 'probationary' || v === 'probation' || v === 'prob') return 'Probationary';
   if (v === 'contractual' || v === 'contract' || v === 'fixed-term' || v === 'fixed term' || v === 'fixedterm') return 'Contractual';
+  if (v === 'intern') return 'Intern';
   return null;
+}
+
+// ─── Visual Debugging Helpers ──────────────────────────────────────────────────
+const COLORS = {
+  RESET:   '\x1b[0m',
+  RED:     '\x1b[31m',
+  GREEN:   '\x1b[32m',
+  YELLOW:  '\x1b[33m',
+  BLUE:    '\x1b[36m',
+  BOLD:    '\x1b[1m',
+  DIM:     '\x1b[2m',
+};
+
+/**
+ * Format a validation error with visual highlighting
+ * Shows: row #, column name, actual value, expected requirement
+ */
+function formatColumnError(column, value, reason) {
+  const displayValue = value ? `"${String(value).slice(0, 30)}"` : '[EMPTY]';
+  return `  ${COLORS.RED}✗${COLORS.RESET} ${COLORS.BOLD}${column}${COLORS.RESET}: ${displayValue} — ${reason}`;
+}
+
+/**
+ * Create a detailed error report for a single row
+ * Shows all failed validations with context
+ */
+function createRowErrorReport(rowNumber, row, issues) {
+  return {
+    rowNumber,
+    rowName: safeTrim(row.name) || '[NO NAME]',
+    rowEmail: safeTrim(row.companyEmail) || '[NO EMAIL]',
+    issues: issues,
+    displayText: `\n    ${COLORS.BOLD}Row #${rowNumber}: ${safeTrim(row.name) || '[NO NAME]'}${COLORS.RESET}\n` +
+                 issues.map(issue => `      ${issue}`).join('\n')
+  };
+}
+
+/**
+ * Display a summary table of all errored rows
+ */
+function displayErrorSummaryTable(errorReports) {
+  if (errorReports.length === 0) return;
+  
+  console.log('\n\n' + COLORS.BOLD + '═══════════════════════════════════════════════════════════════' + COLORS.RESET);
+  console.log(COLORS.BOLD + 'ERROR SUMMARY — ROWS WITH VALIDATION FAILURES' + COLORS.RESET);
+  console.log(COLORS.BOLD + '═══════════════════════════════════════════════════════════════' + COLORS.RESET);
+  
+  // Table header
+  const headerCols = ['Row', 'Name/Email', 'Failed Fields', 'Issue Count'];
+  const colWidths = [6, 35, 30, 12];
+  
+  const headerRow = headerCols.map((col, i) => col.padEnd(colWidths[i])).join('│');
+  console.log(`${COLORS.BLUE}${headerRow}${COLORS.RESET}`);
+  console.log(COLORS.BLUE + '─'.repeat(85) + COLORS.RESET);
+  
+  // Table rows
+  errorReports.forEach(report => {
+    const failedFields = report.issues
+      .map(issue => {
+        // Extract field name from error message
+        const match = issue.match(/✗ \*\*(\w+)\*\*/);
+        return match ? match[1] : 'unknown';
+      })
+      .slice(0, 2) // Show first 2
+      .join(', ');
+    const moreCount = report.issues.length > 2 ? ` (+${report.issues.length - 2})` : '';
+    
+    const displayName = (report.rowName + ' / ' + report.rowEmail).slice(0, 33);
+    const row = [
+      `#${report.rowNumber}`.padEnd(6),
+      displayName.padEnd(35),
+      (failedFields + moreCount).padEnd(30),
+      String(report.issues.length).padEnd(12)
+    ].join('│');
+    
+    console.log(`${COLORS.RED}${row}${COLORS.RESET}`);
+  });
+  
+  console.log(COLORS.BLUE + '─'.repeat(85) + COLORS.RESET);
+  console.log(`${COLORS.BOLD}Total Errors: ${errorReports.length}${COLORS.RESET}\n`);
 }
 
 function validateBucketARow(row, rowNumber) {
@@ -255,12 +331,26 @@ function validateBucketARow(row, rowNumber) {
   const position = safeTrim(row.position);
   const classification = normalizeClassification(row.classification);
 
-  if (!name) issues.push('name is required');
-  if (!email) issues.push('companyEmail is required');
-  if (!hireDate) issues.push('hireDate must be a valid YYYY-MM-DD date');
-  if (!department) issues.push('department is required');
-  if (!position) issues.push('position is required');
-  if (!classification) issues.push('classification must be Regular, Probationary, or Contractual');
+  if (!name) {
+    issues.push(formatColumnError('name', row.name, 'Required — employee full name'));
+  }
+  if (!email) {
+    issues.push(formatColumnError('companyEmail', row.companyEmail, 'Required — must be valid email format'));
+  } else if (!EMAIL_REGEX.test(email)) {
+    issues.push(formatColumnError('companyEmail', email, 'Invalid format — must be valid email (user@domain.com)'));
+  }
+  if (!hireDate) {
+    issues.push(formatColumnError('hireDate', row.hireDate, 'Invalid date — use YYYY-MM-DD or MM/DD/YYYY format'));
+  }
+  if (!department) {
+    issues.push(formatColumnError('department', row.department, 'Required — department name missing'));
+  }
+  if (!position) {
+    issues.push(formatColumnError('position', row.position, 'Required — job position missing'));
+  }
+  if (!classification) {
+    issues.push(formatColumnError('classification', row.classification, 'Invalid — must be Regular, Probationary, Contractual, or Intern'));
+  }
 
   return issues;
 }
@@ -273,7 +363,9 @@ function validateBucketBRow(row) {
   const issues = [];
   const existingUserId = getExistingUserId(row);
 
-  if (!existingUserId) issues.push('existingUserId or _id is required');
+  if (!existingUserId) {
+    issues.push(formatColumnError('existingUserId/_id', row.existingUserId || row._id || row.id, 'Required — must have user ID from existing database'));
+  }
 
   return issues;
 }
@@ -288,14 +380,6 @@ function generateTemporaryPassword() {
 
 function inviteExpiry() {
   return new Date(Date.now() + 72 * 60 * 60 * 1000); // 72 hours
-}
-
-function loadCreatedIds() {
-  return [];
-}
-
-function appendCreatedId(entry) {
-  return entry;
 }
 
 // ─── Core: create a new User (Bucket A) ──────────────────────────────────────
@@ -314,9 +398,8 @@ async function createUser(row, log) {
   const statusMap = {
     Regular: 'regular',
     Probationary: 'probationary',
-    Contractual: 'fixed-term',
-    'Fixed-term': 'fixed-term',
-    'Fixed term': 'fixed-term',
+    Contractual: 'contractual',
+    Intern: 'intern',
   };
   const topLevelStatus = statusMap[classification] || 'probationary';
 
@@ -388,60 +471,20 @@ async function createUser(row, log) {
   if (!DRY_RUN) {
     Promise.resolve()
       .then(async () => {
-        const existingPreEmployment = await PreEmployment.findOne({ userId: user._id }).select('_id').lean();
-
-        const preEmploymentData = {
-          userId: user._id,
-          overallStatus: 'approved',
-        };
-
-        console.log('Creating PreEmployment with status:', preEmploymentData.overallStatus, 'for:', email);
-        console.log('PreEmployment upsert payload:', JSON.stringify({
-          filter: { userId: user._id },
-          update: { $set: { overallStatus: preEmploymentData.overallStatus } },
-          options: { upsert: true, new: true, runValidators: false },
-        }));
-
-        if (existingPreEmployment) {
-          await PreEmployment.findOneAndUpdate(
-            { userId: user._id },
-            { $set: { overallStatus: 'approved' } },
-            { upsert: true, new: true, runValidators: false }
-          );
-        } else {
-          await PreEmployment.findOneAndUpdate(
-            { userId: user._id },
-            { $set: { overallStatus: 'approved' } },
-            { upsert: true, new: true, runValidators: false }
-          );
-        }
-
-        console.log(`    ✓ PreEmployment approved (bypass hook) for: ${email}`);
+        await PreEmployment.findOneAndUpdate(
+          { userId: user._id },
+          { $set: { overallStatus: 'approved' } },
+          { upsert: true, new: true, runValidators: false }
+        );
+        console.log(`    ✓ PreEmployment approved for: ${email}`);
       })
       .catch((error) => {
         console.warn(`    ✗ Pre-employment auto-approval failed for ${email}: ${error.message}`);
       });
   }
 
-  // Record for rollback
-  appendCreatedId({
-    userId:    user._id.toString(),
-    email,
-    name:      row.name,
-    createdAt: new Date().toISOString(),
-    migrationRunId: MIGRATION_RUN_ID,
-  });
-
   log.push({ action: 'CREATED', userId: user._id.toString(), email, classification });
-  if (classification === 'Regular') {
-    console.log(`    ✓ Imported as Regular — onboarding complete: ${email}`);
-  } else if (classification === 'Probationary') {
-    console.log(`    ✓ Imported as Probationary — onboarding phase: ${email}`);
-  } else if (classification === 'Contractual') {
-    console.log(`    ✓ Imported as Contractual — onboarding phase: ${email}`);
-  } else {
-    console.log(`    ✓ Created user: ${email} (${user._id})`);
-  }
+  console.log(`    ✓ Created user: ${email} — Classification: ${classification}`);
 
   return { userId: user._id, email, token };
 }
@@ -579,6 +622,7 @@ async function run() {
 
   const log = [];
   const results = { created: 0, patched: 0, skipped: 0, emailsQueued: 0, errors: 0 };
+  const errorReports = []; // Track all validation errors for summary display
 
   // Process in batches
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
@@ -594,9 +638,10 @@ async function run() {
         if (BUCKET === 'a') {
           const rowIssues = validateBucketARow(row, rowNumber);
           if (rowIssues.length > 0) {
-            const message = `Validation failed: ${rowIssues.join('; ')}`;
-            log.push({ action: 'VALIDATION_ERROR', email, error: message, row });
-            console.log(`    ✗ ${message}`);
+            const errorReport = createRowErrorReport(rowNumber, row, rowIssues);
+            errorReports.push(errorReport);
+            log.push({ action: 'VALIDATION_ERROR', email, error: rowIssues.join('; '), row, rowNumber });
+            console.log(errorReport.displayText);
             results.errors++;
             continue;
           }
@@ -620,9 +665,10 @@ async function run() {
         } else {
           const rowIssues = validateBucketBRow(row);
           if (rowIssues.length > 0) {
-            const message = `Validation failed: ${rowIssues.join('; ')}`;
-            log.push({ action: 'VALIDATION_ERROR', email, error: message, row });
-            console.log(`    ✗ ${message}`);
+            const errorReport = createRowErrorReport(rowNumber, row, rowIssues);
+            errorReports.push(errorReport);
+            log.push({ action: 'VALIDATION_ERROR', email, error: rowIssues.join('; '), row, rowNumber });
+            console.log(errorReport.displayText);
             results.errors++;
             continue;
           }
@@ -652,6 +698,9 @@ async function run() {
     }
   }
 
+  // Display error summary table at the end
+  displayErrorSummaryTable(errorReports);
+
   // ── Summary ──
   console.log('\n╔══════════════════════════════════════════════════════╗');
   console.log('║  MIGRATION SUMMARY                                   ║');
@@ -668,7 +717,7 @@ async function run() {
   console.log(`║  Errors     : ${String(results.errors).padEnd(38)}║`);
   console.log('╠══════════════════════════════════════════════════════╣');
   if (results.errors > 0) {
-  console.log('║  ⚠  Errors occurred — review log before proceeding  ║');
+  console.log('║  ⚠  Errors occurred — review detailed log above      ║');
   } else if (DRY_RUN) {
   console.log('║  Dry-run complete. Re-run with --apply to write.     ║');
   } else {

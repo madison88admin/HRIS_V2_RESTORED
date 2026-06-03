@@ -67,7 +67,7 @@ const userSchema = new mongoose.Schema(
       department: { type: String },
       classification: {
         type: String,
-        enum: ['Regular', 'Probationary', 'Fixed-term', 'Intern'],
+        enum: ['Regular', 'Probationary', 'Contractual', 'Intern'],
       },
       position: { type: String },
     },
