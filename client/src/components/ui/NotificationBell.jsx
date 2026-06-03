@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell } from 'lucide-react';
+import { Bell, Check } from 'lucide-react';
 import api from '../../lib/api';
+import { useAuthStore } from '../../store/authStore';
 
 export default function NotificationBell({ notifications: propNotifications, unreadCount: propUnreadCount, onMarkAllRead }) {
   const [notifications, setNotifications] = useState(propNotifications || []);
@@ -11,6 +12,7 @@ export default function NotificationBell({ notifications: propNotifications, unr
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuthStore();
 
   // Sync props if provided externally
   useEffect(() => {
@@ -79,10 +81,35 @@ export default function NotificationBell({ notifications: propNotifications, unr
         );
       }
       setIsOpen(false);
-      navigate(notification.link);
+      // Resolve admin links for non-admin users to avoid landing on /pending
+      let targetLink = notification.link || '';
+      const isAdminPath = targetLink.startsWith('/admin');
+      const isAdminUser = user && (['admin', 'super-admin', 'hr'].includes(user.role));
+      if (isAdminPath && !isAdminUser) {
+        // Map known admin routes to employee equivalents
+        if (targetLink === '/admin/performance') targetLink = '/employee/performance';
+        if (targetLink === '/admin/notifications') targetLink = '/employee/notifications';
+        // fallback: navigate to employee notifications
+        if (targetLink.startsWith('/admin') && !targetLink.startsWith('/employee')) targetLink = '/employee/notifications';
+      }
+
+      navigate(targetLink);
     } catch {
       setIsOpen(false);
-      navigate(notification.link);
+      // best-effort navigation fallback
+      navigate(notification.link || '/');
+    }
+  };
+
+  const handleMarkReadOne = async (e, notification) => {
+    e.stopPropagation();
+    try {
+      if (notification?.isRead) return;
+      await api.patch(`/notifications/${notification._id}/read`);
+      setUnreadCount((prev) => (prev > 0 ? prev - 1 : 0));
+      setNotifications((prev) => prev.map((n) => (n._id === notification._id ? { ...n, isRead: true } : n)));
+    } catch (err) {
+      // silent fail
     }
   };
 
@@ -211,7 +238,7 @@ export default function NotificationBell({ notifications: propNotifications, unr
 
           {/* Body */}
           <div className="max-h-80 overflow-y-auto">
-            {isLoading ? (
+              {isLoading ? (
               <div className="py-8 text-center text-sm text-gray-400">Loading...</div>
             ) : notifications.length === 0 ? (
               <div className="py-8 text-center">
@@ -243,9 +270,17 @@ export default function NotificationBell({ notifications: propNotifications, unr
                     <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{notification.message}</p>
                     <p className="text-[10px] text-gray-400 mt-1">{timeAgo(notification.createdAt)}</p>
                   </div>
-                  {!notification.isRead && (
-                    <span className="w-2 h-2 bg-brand-accent rounded-full flex-shrink-0 mt-1.5" />
-                  )}
+                  <div className="flex flex-col items-end gap-2">
+                    {!notification.isRead && (
+                      <button
+                        onClick={(e) => handleMarkReadOne(e, notification)}
+                        title="Mark as read"
+                        className="p-1 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </button>
               ))
             )}

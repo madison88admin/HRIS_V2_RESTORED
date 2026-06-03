@@ -842,7 +842,7 @@ export const submitSelfRating = async (
                 <h2 style="color:#1a3a5c">Self-Rating Submitted — Action Required</h2>
                 <p style="color:#4b5563;line-height:1.6">${employeeName} has submitted self-rating for <strong>${getEvaluationTypeLabel(pe.evaluationType)}</strong> evaluation.</p>
                 <p style="color:#4b5563;line-height:1.6">Please log in to complete the supervisor rating.</p>
-                <a href="${process.env.FRONTEND_URL}/admin/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Performance Module</a>
+                <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Performance Module</a>
                 <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
               </div>
             `,
@@ -864,7 +864,7 @@ export const submitSelfRating = async (
         'pe_self_rated',
         'Employee Self-Rating Submitted',
         `Employee has submitted self-rating for ${pe.evaluationType} evaluation. Please complete the supervisor rating.`,
-        '/admin/performance',
+        '/employee/performance',
         buildNotificationEventKey('pe_self_rated', pe._id, `evaluator_${pe.evaluatorId}`)
       ).catch(err =>
         logger.error(`PE self-rated notif error: ${err.message}`)
@@ -1024,7 +1024,7 @@ export const submitSupervisorRating = async (
     await pe.save()
 
     const employee = await User.findById(pe.employeeId)
-      .select('personalInfo email contactInfo')
+      .select('personalInfo email contactInfo role')
       .lean()
 
     const employeeName = getUserDisplayName(employee, 'Employee')
@@ -1056,6 +1056,32 @@ export const submitSupervisorRating = async (
           `PE under-review notification error for ${peId}: ${emailErr.message}`
         )
       })
+      
+      // Notify the employee (in-app + email) that their supervisor has submitted the rating
+      try {
+        // Only notify if the employee account is active (role === 'employee')
+        if (employee && String(employee.role) === 'employee') {
+          notifyUsersWithEmail({
+            users: [employee],
+            notificationType: 'pe_under_review_employee',
+            title: 'Supervisor Completed Rating',
+            message: `Your supervisor has completed the rating for ${evaluationTypeLabel}. A discussion meeting will be scheduled shortly.`,
+            link: `/employee/performance`,
+            eventKeyPrefix: buildNotificationEventKey('pe_under_review_employee', pe._id),
+            emailSubject: 'Your Performance Evaluation is Ready for Discussion',
+            emailHtml: (user) => buildSimpleEmailHtml({
+              title: 'Supervisor Completed Rating',
+              message: `Hi ${getUserDisplayName(user, 'Employee')},<br/><br/>Your supervisor has completed the rating for your ${evaluationTypeLabel} performance evaluation. You will be notified when the discussion meeting is scheduled.`,
+              buttonLabel: 'View Evaluation',
+              buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+            }),
+          }).catch((err) => {
+            logger.error(`PE under-review employee notification error for ${peId}: ${err.message}`)
+          })
+        }
+      } catch (err) {
+        logger.error(`PE under-review employee notify error for ${peId}: ${err.message}`)
+      }
     } catch (emailErr) {
       logger.error(
         `PE under-review recipient lookup error for ${peId}: ${emailErr.message}`
@@ -1390,14 +1416,13 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
       role: { $in: ['admin', 'super-admin', 'hr'] },
     }).select('_id email personalInfo contactInfo').lean()
 
-    const recipients = [pe.employeeId, pe.evaluatorId, ...adminRecipients]
-      .filter(Boolean)
-      .filter((recipient, index, array) => (
-        array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
-      ))
+    // Fetch employee and evaluator user objects for targeted notifications
+    const employeeUser = await User.findById(pe.employeeId).select('_id email personalInfo contactInfo role').lean()
+    const evaluatorUser = await User.findById(pe.evaluatorId).select('_id email personalInfo contactInfo role').lean()
 
+    // Notify admins (admin-facing link)
     notifyUsersWithEmail({
-      users: recipients,
+      users: adminRecipients,
       notificationType: 'pe_discussion_scheduled',
       title: 'Performance Evaluation Discussion Scheduled',
       message: `PE discussion scheduled by ${schedulerName} for ${employeeName} on ${formattedDate} at ${normalizedLocation}`,
@@ -1413,6 +1438,34 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
     }).catch((notifyErr) => {
       logger.error(`PE discussion scheduled notification error for ${peId}: ${notifyErr.message}`)
     })
+
+    // Notify employee and evaluator with employee-facing link
+    try {
+      const personalRecipients = [employeeUser, evaluatorUser].filter(Boolean)
+      // Only include recipients who are active employees or evaluators with roles present
+      const personalRecipientsFiltered = personalRecipients.filter((u) => u && u._id)
+      if (personalRecipientsFiltered.length > 0) {
+        notifyUsersWithEmail({
+          users: personalRecipientsFiltered,
+          notificationType: 'pe_discussion_scheduled',
+          title: 'Performance Evaluation Discussion Scheduled',
+          message: `PE discussion scheduled by ${schedulerName} for ${employeeName} on ${formattedDate} at ${normalizedLocation}`,
+          link: '/employee/performance',
+          eventKeyPrefix: buildNotificationEventKey('pe_discussion_scheduled', pe._id),
+          emailSubject: 'Performance Evaluation Discussion Scheduled',
+          emailHtml: () => buildSimpleEmailHtml({
+            title: 'Performance Evaluation Discussion Scheduled',
+            message: `PE discussion scheduled by <strong>${schedulerName}</strong> for <strong>${employeeName}</strong> on <strong>${formattedDate}</strong> at <strong>${formattedTime}</strong>.<br/><br/><strong>Location:</strong> ${normalizedLocation}<br/><strong>Supervisor:</strong> ${evaluatorName}`,
+            buttonLabel: 'Open My Performance',
+            buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+          }),
+        }).catch((notifyErr) => {
+          logger.error(`PE discussion scheduled personal notification error for ${peId}: ${notifyErr.message}`)
+        })
+      }
+    } catch (err) {
+      logger.error(`PE discussion scheduled personal notify error for ${peId}: ${err.message}`)
+    }
 
     await pe.populate('discussionScheduledBy', 'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role')
     pe.discussionScheduledByName = getDiscussionScheduledByName(pe.discussionScheduledBy, scheduler)
@@ -1589,9 +1642,17 @@ export const sendReminder = async (evaluationId, target) => {
     }
 
     // Stage-aware reminder validation so reminders match the active workflow step.
-    if (normalizedTarget === 'employee' && pe.status !== 'self-rating') {
+    const employeeAckReminderAllowed = pe.status === 'completed' && String(pe.remarks || '').trim()
+    if (normalizedTarget === 'employee' && !['self-rating', 'completed'].includes(pe.status)) {
       throw Object.assign(
-        new Error('Employee reminders are only allowed while PE status is self-rating'),
+        new Error('Employee reminders are only allowed while PE status is self-rating or completed acknowledgement.'),
+        { status: 400 }
+      )
+    }
+
+    if (normalizedTarget === 'employee' && pe.status === 'completed' && !employeeAckReminderAllowed) {
+      throw Object.assign(
+        new Error('Employee acknowledgment reminders require completed discussion remarks.'),
         { status: 400 }
       )
     }
@@ -1612,8 +1673,11 @@ export const sendReminder = async (evaluationId, target) => {
     const lastTargetReminder = pe[targetReminderField]
 
     if (lastTargetReminder && new Date(lastTargetReminder) > twentyFourHoursAgo) {
+      const duplicateMessage = normalizedTarget === 'employee' && pe.status === 'completed'
+        ? 'An employee acknowledgment reminder was already sent today. Please try again tomorrow.'
+        : `A ${normalizedTarget} reminder was already sent today. Please try again tomorrow.`
       throw Object.assign(
-        new Error(`A ${normalizedTarget} reminder was already sent today. Please try again tomorrow.`),
+        new Error(duplicateMessage),
         { status: 429 }
       )
     }
@@ -1670,16 +1734,24 @@ export const sendReminder = async (evaluationId, target) => {
       'Employee'
 
     const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+    const isAcknowledgementReminder = normalizedTarget === 'employee' && pe.status === 'completed'
 
     const emailPayload = normalizedTarget === 'employee'
       ? {
         to: targetEmail,
-        subject: 'Performance Evaluation Reminder — Self Rating Pending',
+        subject: isAcknowledgementReminder
+          ? 'Performance Evaluation Reminder — Acknowledgment Pending'
+          : 'Performance Evaluation Reminder — Self Rating Pending',
         html: `
           <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
             <h2 style="color:#1a3a5c">Performance Evaluation Reminder</h2>
             <p style="color:#4b5563;line-height:1.6">Dear ${targetName},</p>
-            <p style="color:#4b5563;line-height:1.6">Your <strong>${evaluationTypeLabel}</strong> evaluation is waiting for your self-rating submission.</p>
+            <p style="color:#4b5563;line-height:1.6">
+              ${isAcknowledgementReminder
+                ? `Your <strong>${evaluationTypeLabel}</strong> evaluation discussion is complete. Please log in to acknowledge your evaluation.`
+                : `Your <strong>${evaluationTypeLabel}</strong> evaluation is waiting for your self-rating submission.`
+              }
+            </p>
             <a href="${process.env.FRONTEND_URL}/employee/performance" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Open Performance Module</a>
             <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
           </div>
@@ -1703,13 +1775,23 @@ export const sendReminder = async (evaluationId, target) => {
 
     await createNotificationSafe({
       userId: targetUser._id,
-      type: 'pe_due_soon',
-      title: normalizedTarget === 'employee' ? 'Performance Evaluation Reminder' : 'Supervisor Rating Reminder',
+      type: isAcknowledgementReminder ? 'pe_acknowledgement_reminder' : (normalizedTarget === 'employee' ? 'pe_due_soon' : 'supervisor_rating_reminder'),
+      title: normalizedTarget === 'employee'
+        ? isAcknowledgementReminder
+          ? 'Performance Evaluation Acknowledgment Reminder'
+          : 'Performance Evaluation Reminder'
+        : 'Supervisor Rating Reminder',
       message: normalizedTarget === 'employee'
-        ? `Your ${evaluationTypeLabel} self-rating is pending.`
+        ? isAcknowledgementReminder
+          ? `Your ${evaluationTypeLabel} evaluation is ready for acknowledgment.`
+          : `Your ${evaluationTypeLabel} self-rating is pending.`
         : `${evaluationTypeLabel} supervisor rating for ${employeeName} is pending.`,
       link: normalizedTarget === 'employee' ? '/employee/performance' : '/admin/performance',
-      eventKey: buildNotificationEventKey('pe_due_soon', pe._id, `${normalizedTarget}_${String(targetUser._id)}_${pe.status}`),
+      eventKey: buildNotificationEventKey(
+        isAcknowledgementReminder ? 'pe_acknowledgement_reminder' : 'pe_due_soon',
+        pe._id,
+        `${normalizedTarget}_${String(targetUser._id)}_${pe.status}`
+      ),
     })
 
     pe.lastReminderSentAt = now

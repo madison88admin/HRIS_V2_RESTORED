@@ -490,6 +490,7 @@ export const exportPEPdfController =
       const BORDER  = '#c5cdd6'
       const TEXT    = '#1f2937'
       const MUTED   = '#6b7280'
+      const MUTED_LIGHT = '#9ca3af'
       const WHITE   = '#ffffff'
       const GOLD    = '#f5f0e8'
       const GOLD_BD = '#d4c5a0'
@@ -994,7 +995,7 @@ export const exportPEPdfController =
       drawSectionBESection('SECTION D — Mistakes / Inefficiencies', pe?.mistakes || '—')
       drawSectionBESection('SECTION E — Corrections / Goals', pe?.corrections || '—')
 
-      y += 16
+      y += 8
 
       // ── Check for page break before acknowledgement ─────────────
       const acknowledgeHeight = 86 // Acknowledgement box + signatures
@@ -1008,12 +1009,12 @@ export const exportPEPdfController =
       // ── Acknowledgement box ────────────────────────────────────
       const acknowledgementPrefix = 'I hereby certify that this performance evaluation has been discussed with me on '
       const acknowledgementSuffix = '.'
-      doc.rect(MARGIN, y, CONTENT_W, 36).fillAndStroke(GOLD, GOLD_BD)
+      doc.rect(MARGIN, y, CONTENT_W, 36).fillAndStroke('#fffef5', '#eadfbe')
       doc.font('Helvetica-Bold').fontSize(8).fillColor(NAVY)
          .text('ACKNOWLEDGEMENT', MARGIN + 10, y + 7)
-      doc.font('Helvetica').fontSize(8.5).fillColor(TEXT)
+      doc.font('Helvetica').fontSize(8.5).fillColor(MUTED_LIGHT)
          .text(
-          `${acknowledgementPrefix}${acknowledgementSuffix}`,
+          `${acknowledgementPrefix}${acknowledgementDateLabel}${acknowledgementSuffix}`,
            MARGIN + 10, y + 19, { width: CONTENT_W - 20 },
          )
 
@@ -1022,7 +1023,7 @@ export const exportPEPdfController =
       const acknowledgementDateWidth = doc.widthOfString(String(acknowledgementDateLabel || ''))
       const acknowledgementDateUnderlineY = y + 29
       doc.save()
-      doc.strokeColor(TEXT).lineWidth(0.8)
+      doc.strokeColor(MUTED_LIGHT).lineWidth(0.8)
       doc.moveTo(acknowledgementDateStartX, acknowledgementDateUnderlineY)
       doc.lineTo(acknowledgementDateStartX + acknowledgementDateWidth, acknowledgementDateUnderlineY)
       doc.stroke()

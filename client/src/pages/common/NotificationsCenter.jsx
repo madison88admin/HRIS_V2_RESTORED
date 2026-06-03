@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { Button, Card, LoadingSpinner, PageHeader } from '../../components/ui';
+import { useAuthStore } from '../../store/authStore';
 
 const extractErrorMessage = (err, fallback) => {
   const message = err?.response?.data?.error;
@@ -79,6 +80,7 @@ const getTypeIcon = (notification) => {
 
 export default function NotificationsCenter() {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [notifications, setNotifications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
@@ -121,7 +123,7 @@ export default function NotificationsCenter() {
   };
 
   const handleItemClick = async (notification) => {
-    const targetLink = notification?.link || '';
+    let targetLink = notification?.link || '';
 
     try {
       if (notification?.isRead !== true) {
@@ -135,7 +137,26 @@ export default function NotificationsCenter() {
     }
 
     if (targetLink) {
+      // resolve admin links for non-admin users
+      const isAdminPath = targetLink.startsWith('/admin');
+      const isAdminUser = user && (['admin', 'super-admin', 'hr'].includes(user.role));
+      if (isAdminPath && !isAdminUser) {
+        if (targetLink === '/admin/performance') targetLink = '/employee/performance';
+        if (targetLink === '/admin/notifications') targetLink = '/employee/notifications';
+        if (targetLink.startsWith('/admin') && !targetLink.startsWith('/employee')) targetLink = '/employee/notifications';
+      }
       navigate(targetLink);
+    }
+  };
+
+  const handleMarkOneRead = async (e, notification) => {
+    e.stopPropagation();
+    try {
+      if (notification?.isRead) return;
+      await api.patch(`/notifications/${notification._id}/read`);
+      setNotifications((prev) => prev.map((item) => (item._id === notification._id ? { ...item, isRead: true } : item)));
+    } catch {
+      // silent fail
     }
   };
 
@@ -176,14 +197,14 @@ export default function NotificationsCenter() {
         ) : (
           <div className="space-y-2">
             {notifications.map((notification) => (
-              <button
+              <div
                 key={notification._id}
-                onClick={() => handleItemClick(notification)}
                 className={`w-full text-left border rounded-lg px-3 py-2.5 transition-colors ${
-                  notification.isRead
-                    ? 'border-gray-200 bg-gray-50 hover:bg-gray-100'
-                    : 'border-brand-accent/30 bg-white hover:bg-gray-50'
+                  notification.isRead ? 'border-gray-200 bg-gray-50' : 'border-brand-accent/30 bg-white'
                 }`}
+                onClick={() => handleItemClick(notification)}
+                role="button"
+                tabIndex={0}
               >
                 <div className="flex gap-3 items-start">
                   <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 ${getTypeColor(notification)}`}>
@@ -199,8 +220,19 @@ export default function NotificationsCenter() {
                     <p className="text-[12px] text-gray-500 mt-0.5 line-clamp-2">{notification.message || ''}</p>
                     <p className="text-[10px] text-gray-400 mt-1">{timeAgo(notification.createdAt)}</p>
                   </div>
+                  <div className="flex items-start">
+                    {!notification.isRead && (
+                      <button
+                        onClick={(e) => handleMarkOneRead(e, notification)}
+                        className="ml-3 p-1 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+                        title="Mark as read"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </button>
+              </div>
             ))}
           </div>
         )}

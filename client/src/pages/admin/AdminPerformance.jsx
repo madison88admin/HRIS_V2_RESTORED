@@ -1110,6 +1110,8 @@ export default function AdminPerformance() {
     setReminderConfirm({
       evaluationId: row._id,
       target,
+      status: row.status,
+      hasRemarks: Boolean(String(row.remarks ?? '').trim()),
       lastReminderSentAt: row.lastReminderSentAt || null,
     });
   };
@@ -2868,175 +2870,196 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   ) : null}
                 </div>
                 <div className="space-y-3">
-                  {FACTOR_KEYS.map((key) => {
-                    const factor = PE_CRITERIA[key];
-                    if (!factor) return null; // Skip if factor not found
-                    const scores = selectedPE.scores?.[key];
-                    const selfScore = scores?.self;
-                    const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
-                    const hrScore = scores?.hr;
-                    const selfOption = factor.options.find((o) => o.score === selfScore);
-                    const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
-                    const hrOption = factor.options.find((o) => o.score === hrScore);
-                    const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
-                    const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
-                    const hrGradeCfg = hrOption ? (GRADE_COLORS[hrOption.grade] || GRADE_COLORS_8[hrOption.grade]) : null;
-
+                  {SECTION_GROUPS.map((group) => {
+                    const pal = GROUP_PALETTE[group.color];
+                    const Icon = group.icon;
                     return (
-                      <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
-                        <div className="bg-brand-primary px-4 py-2">
-                          <p className="text-[12px] font-semibold text-white">
-                            {factor.label}
-                            {factor.futureOnly ? (
-                              <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-400 text-white">
-                                Future KPI
-                              </span>
-                            ) : factor.hrOnly ? (
-                              <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-400 text-white">
-                                HR-rated
-                              </span>
-                            ) : factor.supervisorOnly ? (
-                              <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-400 text-amber-900">
-                                Supervisor-rated
-                              </span>
-                            ) : null}
-                          </p>
-                          <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 p-3 bg-gray-50">
+                      <div key={group.id} className="rounded-xl border border-gray-200 overflow-hidden">
+                        <div className={`bg-gradient-to-r ${pal.header} px-4 py-2.5 flex items-center gap-3`}>
+                          <Icon size={14} className="text-white/70 flex-shrink-0" />
                           <div>
-                            <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                              Employee Rating
-                            </div>
-                            {selfScore !== null && selfScore !== undefined && selfScore !== '' ? (
-                              <div>
-                                <div className="text-[24px] font-bold text-brand-primary mb-1">
-                                  {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                </div>
-                                {selfOption ? (
-                                  <div>
-                                    <div className="flex items-center gap-1.5 mb-2">
-                                      <span
-                                        className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                        style={{
-                                          background: selfGradeCfg.bg,
-                                          color: selfGradeCfg.text,
-                                          borderColor: selfGradeCfg.border,
-                                        }}
-                                      >
-                                        {selfOption.grade}
-                                      </span>
-                                    </div>
-                                    <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
-                                      {selfOption.text}
-                                    </p>
-                                    {selectedPE?.factorComments?.[key] ? (
-                                      <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
-                                        <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
-                                          Employee Comment
-                                        </div>
-                                        <p className="text-[11px] text-blue-800 italic">
-                                          "{selectedPE.factorComments[key]}"
-                                        </p>
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <p className="text-[12px] text-gray-500">—</p>
-                            )}
+                            <p className="text-[13px] font-bold text-white">{group.label}</p>
+                            <p className="text-[11px] text-white/50">{group.subtitle}</p>
                           </div>
+                        </div>
 
-                          {factor.hrOnly ? (
-                            <div>
-                              <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                HR Rating
-                              </div>
-                              {hrScore !== null && hrScore !== undefined && hrScore !== '' ? (
-                                <div>
-                                  <div className="text-[24px] font-bold text-purple-700 mb-1">
-                                    {hrScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                  </div>
-                                  {hrOption ? (
-                                    <div>
-                                      <div className="flex items-center gap-1.5 mb-2">
-                                        <span
-                                          className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                          style={{
-                                            background: hrGradeCfg.bg,
-                                            color: hrGradeCfg.text,
-                                            borderColor: hrGradeCfg.border,
-                                          }}
-                                        >
-                                          {hrOption.grade}
+                        <div className="divide-y divide-gray-100">
+                          {group.factors.map((key) => {
+                            const factor = PE_CRITERIA[key];
+                            if (!factor) return null; // Skip if factor not found
+                            const scores = selectedPE.scores?.[key];
+                            const selfScore = scores?.self;
+                            const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
+                            const hrScore = scores?.hr;
+                            const selfOption = factor.options.find((o) => o.score === selfScore);
+                            const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
+                            const hrOption = factor.options.find((o) => o.score === hrScore);
+                            const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
+                            const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
+                            const hrGradeCfg = hrOption ? (GRADE_COLORS[hrOption.grade] || GRADE_COLORS_8[hrOption.grade]) : null;
+
+                            return (
+                              <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                                <div className="bg-brand-primary px-4 py-2">
+                                  <div className="flex items-start justify-between gap-3">
+                                    <p className="text-[12px] font-semibold text-white">
+                                      {factor.label}
+                                      {factor.futureOnly ? (
+                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-400 text-white">
+                                          Future KPI
                                         </span>
-                                      </div>
-                                      <p className="text-[11px] text-gray-700 bg-purple-50 border border-purple-200 rounded px-2 py-1.5">
-                                        {hrOption.text}
-                                      </p>
-                                      {selectedPE?.hrFactorComments?.[key] ? (
-                                        <div className="mt-2 rounded-md border border-purple-200 bg-purple-50 px-2 py-1.5">
-                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-purple-700 mb-1">
-                                            HR Comment
-                                          </div>
-                                          <p className="text-[11px] text-purple-800 italic break-words">
-                                            "{selectedPE.hrFactorComments[key]}"
-                                          </p>
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  ) : null}
-                                </div>
-                              ) : (
-                                <p className="text-[12px] text-gray-500">—</p>
-                              )}
-                            </div>
-                          ) : (
-                            <div>
-                              <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                Supervisor Rating
-                              </div>
-                              {supervisorScore !== null && supervisorScore !== undefined && supervisorScore !== '' ? (
-                                <div>
-                                  <div className="text-[24px] font-bold text-green-700 mb-1">
-                                    {supervisorScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                  </div>
-                                  {supervisorOption ? (
-                                    <div>
-                                      <div className="flex items-center gap-1.5 mb-2">
-                                        <span
-                                          className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                          style={{
-                                            background: supGradeCfg.bg,
-                                            color: supGradeCfg.text,
-                                            borderColor: supGradeCfg.border,
-                                          }}
-                                        >
-                                          {supervisorOption.grade}
+                                      ) : factor.hrOnly ? (
+                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-400 text-white">
+                                          HR-rated
                                         </span>
-                                      </div>
-                                      <p className="text-[11px] text-gray-700 bg-green-50 border border-green-200 rounded px-2 py-1.5">
-                                        {supervisorOption.text}
-                                      </p>
-                                      {selectedPE?.supervisorFactorComments?.[key] ? (
-                                        <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
-                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
-                                            Supervisor Comment
-                                          </div>
-                                          <p className="text-[11px] text-emerald-800 italic break-words">
-                                            "{selectedPE.supervisorFactorComments[key]}"
-                                          </p>
-                                        </div>
+                                      ) : factor.supervisorOnly ? (
+                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-400 text-amber-900">
+                                          Supervisor-rated
+                                        </span>
                                       ) : null}
-                                    </div>
-                                  ) : null}
+                                    </p>
+                                    <span className="text-[11px] text-blue-200">Max {factor.max} pts</span>
+                                  </div>
+                                  <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
                                 </div>
-                              ) : (
-                                <p className="text-[12px] text-gray-500">—</p>
-                              )}
-                            </div>
-                          )}
+                                <div className="grid grid-cols-2 gap-2 p-3 bg-gray-50">
+                                  <div>
+                                    <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                      Employee Rating
+                                    </div>
+                                    {selfScore !== null && selfScore !== undefined && selfScore !== '' ? (
+                                      <div>
+                                        <div className="text-[24px] font-bold text-brand-primary mb-1">
+                                          {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                        </div>
+                                        {selfOption ? (
+                                          <div>
+                                            <div className="flex items-center gap-1.5 mb-2">
+                                              <span
+                                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                style={{
+                                                  background: selfGradeCfg.bg,
+                                                  color: selfGradeCfg.text,
+                                                  borderColor: selfGradeCfg.border,
+                                                }}
+                                              >
+                                                {selfOption.grade}
+                                              </span>
+                                            </div>
+                                            <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
+                                              {selfOption.text}
+                                            </p>
+                                            {selectedPE?.factorComments?.[key] ? (
+                                              <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
+                                                <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                                                  Employee Comment
+                                                </div>
+                                                <p className="text-[11px] text-blue-800 italic">
+                                                  "{selectedPE.factorComments[key]}"
+                                                </p>
+                                              </div>
+                                            ) : null}
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    ) : (
+                                      <p className="text-[12px] text-gray-500">—</p>
+                                    )}
+                                  </div>
+
+                                  {factor.hrOnly ? (
+                                    <div>
+                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                        HR Rating
+                                      </div>
+                                      {hrScore !== null && hrScore !== undefined && hrScore !== '' ? (
+                                        <div>
+                                          <div className="text-[24px] font-bold text-purple-700 mb-1">
+                                            {hrScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                          </div>
+                                          {hrOption ? (
+                                            <div>
+                                              <div className="flex items-center gap-1.5 mb-2">
+                                                <span
+                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                  style={{
+                                                    background: hrGradeCfg.bg,
+                                                    color: hrGradeCfg.text,
+                                                    borderColor: hrGradeCfg.border,
+                                                  }}
+                                                >
+                                                  {hrOption.grade}
+                                                </span>
+                                              </div>
+                                              <p className="text-[11px] text-gray-700 bg-purple-50 border border-purple-200 rounded px-2 py-1.5">
+                                                {hrOption.text}
+                                              </p>
+                                              {selectedPE?.hrFactorComments?.[key] ? (
+                                                <div className="mt-2 rounded-md border border-purple-200 bg-purple-50 px-2 py-1.5">
+                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-purple-700 mb-1">
+                                                    HR Comment
+                                                  </div>
+                                                  <p className="text-[11px] text-purple-800 italic break-words">
+                                                    "{selectedPE.hrFactorComments[key]}"
+                                                  </p>
+                                                </div>
+                                              ) : null}
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      ) : (
+                                        <p className="text-[12px] text-gray-500">—</p>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div>
+                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                        Supervisor Rating
+                                      </div>
+                                      {supervisorScore !== null && supervisorScore !== undefined && supervisorScore !== '' ? (
+                                        <div>
+                                          <div className="text-[24px] font-bold text-green-700 mb-1">
+                                            {supervisorScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                          </div>
+                                          {supervisorOption ? (
+                                            <div>
+                                              <div className="flex items-center gap-1.5 mb-2">
+                                                <span
+                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                  style={{
+                                                    background: supGradeCfg.bg,
+                                                    color: supGradeCfg.text,
+                                                    borderColor: supGradeCfg.border,
+                                                  }}
+                                                >
+                                                  {supervisorOption.grade}
+                                                </span>
+                                              </div>
+                                              <p className="text-[11px] text-gray-700 bg-green-50 border border-green-200 rounded px-2 py-1.5">
+                                                {supervisorOption.text}
+                                              </p>
+                                              {selectedPE?.supervisorFactorComments?.[key] ? (
+                                                <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
+                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
+                                                    Supervisor Comment
+                                                  </div>
+                                                  <p className="text-[11px] text-emerald-800 italic break-words">
+                                                    "{selectedPE.supervisorFactorComments[key]}"
+                                                  </p>
+                                                </div>
+                                              ) : null}
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      ) : (
+                                        <p className="text-[12px] text-gray-500">—</p>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     );
@@ -3690,7 +3713,11 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   <div>
                     <p className="text-sm font-semibold text-brand-primary">Send Reminder?</p>
                     <p className="mt-2 text-sm text-gray-700">
-                      This will notify the {targetLabel} that their rating is pending.
+                      {reminderConfirm.target === 'employee' && reminderConfirm.status === 'completed'
+                        ? 'This will notify the employee that acknowledgment is pending.'
+                        : reminderConfirm.target === 'employee'
+                          ? 'This will notify the employee that their rating is pending.'
+                          : 'This will notify the supervisor that their rating is pending.'}
                     </p>
                     <p className="text-sm text-gray-700">Only 1 reminder can be sent per day.</p>
                     <p className={`mt-2 text-xs ${isBlockedToday ? 'text-amber-700' : 'text-gray-500'}`}>
