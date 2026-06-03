@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, Toast } from '../../components/ui';
+import { Card, Toast, PageHeader, PageSkeleton } from '../../components/ui';
 
 const extractErrorMessage = (err, fallback) => {
   const m = err?.response?.data?.error;
@@ -86,12 +86,10 @@ export default function EmployeeSettings() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold text-brand-primary">Settings</h1>
-        <p className="text-[13px] text-gray-500 mt-1">
-          Manage your personal notification preferences.
-        </p>
-      </div>
+      <PageHeader
+        title="Settings"
+        subtitle="Manage your personal notification preferences."
+      />
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-red-700">
@@ -102,9 +100,7 @@ export default function EmployeeSettings() {
       )}
 
       {isLoading ? (
-        <Card className="border border-gray-200">
-          <p className="text-[13px] text-gray-500">Loading your settings...</p>
-        </Card>
+        <PageSkeleton variant="settings" bare />
       ) : (
         <Card className="border border-gray-200">
           <h2 className="text-[16px] font-semibold text-brand-primary mb-4">Notification Preferences</h2>

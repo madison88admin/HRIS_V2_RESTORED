@@ -22,3 +22,7 @@ export { default as FileUpload } from './FileUpload';
 export { default as ScoreInput } from './ScoreInput';
 export { default as ConfirmDialog } from './ConfirmDialog';
 export { default as ActivityFeed } from './ActivityFeed';
+export { default as PageSkeleton } from './PageSkeleton';
+export { AdminKpiCard, AdminKpiCardDark, AdminAtsBars, AdminPendingActions,
+  AdminRecentApps, AdminOnboardingHealth, AdminPerformanceSummary,
+  AdminTrainingList, AdminRegularizationList, AdminWorkforceSnapshot } from './PageSkeleton';

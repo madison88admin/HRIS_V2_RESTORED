@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../../lib/api';
-import { LoadingSpinner, PageHeader } from '../../components/ui';
+import { LoadingSpinner, PageHeader, PageSkeleton } from '../../components/ui';
 import {
   X,
   Calendar,
@@ -189,7 +189,7 @@ export default function Announcements() {
     { key: 'general', label: 'General', count: priorityCounts.general || 0 },
   ].filter((t) => t.key === 'all' || t.key === 'unread' || t.count > 0);
 
-  if (isLoading) return <LoadingSpinner />;
+  if (isLoading) return <PageSkeleton variant="announcements-list" />;
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">

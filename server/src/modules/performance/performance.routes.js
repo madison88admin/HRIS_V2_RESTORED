@@ -33,6 +33,13 @@ router.get(
   myPEController
 )
 
+router.get(
+  '/needs-create',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  peNeedsCreateController
+)
+
 router.patch(
   '/:id/self-rating',
   verifyToken,

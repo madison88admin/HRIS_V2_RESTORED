@@ -5,6 +5,7 @@ import {
   FileUpload,
   LoadingSpinner,
   PageHeader,
+  PageSkeleton,
   StatusBadge,
   Toast,
 } from '../../components/ui';
@@ -86,7 +87,7 @@ export default function EmployeeCompliance() {
     }
   };
 
-  if (isLoading) return <LoadingSpinner />;
+  if (isLoading) return <PageSkeleton variant="compliance" />;
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">

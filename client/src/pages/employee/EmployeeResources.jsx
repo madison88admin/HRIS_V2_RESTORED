@@ -6,6 +6,7 @@ import {
   Input,
   LoadingSpinner,
   PageHeader,
+  PageSkeleton,
   Select,
   FiltersBar,
 } from '../../components/ui';
@@ -137,7 +138,7 @@ export default function EmployeeResources() {
 
       {/* Resources Table */}
       {loading ? (
-        <div className="py-12"><LoadingSpinner /></div>
+        <PageSkeleton variant="generic" count={4} bare />
       ) : resources.length === 0 ? (
         <Card elevation="sm" className="flex flex-col items-center justify-center py-12 px-4 rounded-xl">
           <FileText size={40} className="text-slate-400 mb-3" />

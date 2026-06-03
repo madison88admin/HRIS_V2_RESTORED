@@ -5,6 +5,7 @@ import {
   Card,
   LoadingSpinner,
   PageHeader,
+  PageSkeleton,
   Toast,
 } from '../../components/ui';
 
@@ -131,11 +132,7 @@ export default function EmployeePrivacyPolicy() {
   }, [fetchPolicy, fetchMyConsents]);
 
   if (isLoading) {
-    return (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
-    );
+    return <PageSkeleton variant="privacy" />;
   }
 
   return (
