@@ -11,8 +11,7 @@ import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 const computeEmployeeTotal = (pe) => {
-  const keys = ['kpi1', 'teamKpi', 'quality', 'mvvEmbrace', 'humanRelations', 'adherenceCRR'];
-  return keys.reduce((sum, key) => {
+  return SCORING_FACTOR_KEYS.reduce((sum, key) => {
     const score = pe?.scores?.[key] ?? {};
     const value = Number(score?.hr ?? score?.supervisor ?? 0);
     return sum + (Number.isFinite(value) ? value : 0);
@@ -43,6 +42,8 @@ const formatReminderDateTime = (value) => {
     ' at ' + date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 };
 
+const getRecordId = (value) => String(value?._id ?? value ?? '');
+
 // ─── Section group definitions ───────────────────────────────────────────────
 const SECTION_GROUPS = [
   {
@@ -61,7 +62,7 @@ const SECTION_GROUPS = [
     maxPts: 30,
     icon: Users,
     color: 'emerald',
-    factors: ['quality'],
+    factors: ['qualityOfWork', 'accuracy', 'customerSatisfaction'],
   },
   {
     id: 'values',
@@ -130,6 +131,8 @@ function PtsBadge({ current, max, palette }) {
 
 /** A single factor card inside the self-rating form */
 function FactorCard({ factorKey, factor, selfScore, selfComment, onScoreChange, onCommentChange, palette }) {
+  if (!factor) return null;
+
   const selected = selfScore === '' || selfScore == null ? null : Number(selfScore);
 
   // ── locked states ──
@@ -282,6 +285,8 @@ function FactorCard({ factorKey, factor, selfScore, selfComment, onScoreChange, 
 
 /** A single factor card inside the supervisor-rating form */
 function SupervisorFactorCard({ factorKey, factor, selfScore, score, hrScore, comment, onScoreChange, onCommentChange, editable }) {
+  if (!factor) return null;
+
   const selected = score === '' || score == null ? null : Number(score);
   const selfVal = selfScore === '' || selfScore == null ? null : Number(selfScore);
   const hrVal = hrScore === '' || hrScore == null ? null : Number(hrScore);
@@ -493,6 +498,7 @@ export default function EmployeePerformance() {
   const [activeTab, setActiveTab] = useState('evaluations');
   const [needsCreateData, setNeedsCreateData] = useState(null);
   const [adminMetrics, setAdminMetrics] = useState(null);
+  const [editingSupervisorRating, setEditingSupervisorRating] = useState(false);
   const adminRoles = ['admin','super-admin','hr'];
 
   const [supervisorScores, setSupervisorScores] = useState({});
@@ -514,11 +520,15 @@ export default function EmployeePerformance() {
   const [assignedStatusFilter, setAssignedStatusFilter] = useState('');
   const [assignedTypeFilter, setAssignedTypeFilter] = useState('');
 
-  const selectedIsEvaluator = Boolean(
-    selectedPE && String(selectedPE?.evaluatorId?._id ?? selectedPE?.evaluatorId ?? '') === String(user?.id)
-  );
+  const myUserId = String(user?.id ?? user?._id ?? '');
 
-  const isAssignedEvaluator = selectedIsEvaluator && ['self-rating', 'supervisor-rating', 'under-review', 'completed'].includes(selectedPE?.status);
+  const isOwnEvaluation = (pe) => getRecordId(pe?.employeeId) === myUserId;
+  const isEvaluatorForOtherEmployee = (pe) =>
+    getRecordId(pe?.evaluatorId) === myUserId && !isOwnEvaluation(pe);
+
+  const selectedIsEvaluator = Boolean(selectedPE && isEvaluatorForOtherEmployee(selectedPE));
+
+  const isAssignedEvaluator = selectedIsEvaluator && ['self-rating', 'supervisor-rating', 'under-review', 'completed', 'acknowledged'].includes(selectedPE?.status);
 
   const initSupervisorState = (pe) => {
     const scores = {};
@@ -598,25 +608,27 @@ export default function EmployeePerformance() {
     })();
   }, []);
 
+  const [fetchingDetail, setFetchingDetail] = useState(false);
+
   const handleOpenDetail = async (pe) => {
+    setSelectedPE(null);
+    setFetchingDetail(true);
+    setShowDetailModal(true);
     try {
-      // Fetch full evaluation details to ensure scores (including HR) are populated
       const res = await api.get(`/performance/${pe._id}`);
       const full = res.data?.data ?? res.data ?? pe;
       setSelectedPE(full);
       if (full.status === 'self-rating') {
         initSelfState(full);
       }
-      if (String(full?.evaluatorId?._id ?? full?.evaluatorId ?? '') === String(user?.id)) {
+      if (isEvaluatorForOtherEmployee(full)) {
         initSupervisorState(full);
       }
-      setShowDetailModal(true);
     } catch (err) {
-      // Fallback to using the provided object if fetch fails
-      setSelectedPE(pe);
-      if (pe.status === 'self-rating') initSelfState(pe);
-      if (String(pe?.evaluatorId?._id ?? pe?.evaluatorId ?? '') === String(user?.id)) initSupervisorState(pe);
-      setShowDetailModal(true);
+      setToast({ message: err.response?.data?.error || 'Failed to load evaluation details', type: 'error' });
+      setShowDetailModal(false);
+    } finally {
+      setFetchingDetail(false);
     }
   };
 
@@ -663,7 +675,8 @@ export default function EmployeePerformance() {
   const canEditSupervisorFactor = (key) => {
     const factor = PE_CRITERIA[key];
     if (!selectedIsEvaluator) return false;
-    if (selectedPE?.status !== 'supervisor-rating') return false;
+    if (scoresLocked) return false;
+    if (!['supervisor-rating', 'under-review'].includes(selectedPE?.status)) return false;
     if (factor?.hrOnly || factor?.futureOnly) return false;
     return true;
   };
@@ -696,6 +709,7 @@ export default function EmployeePerformance() {
       });
       setToast({ message: 'Supervisor rating submitted successfully', type: 'success' });
       setShowDetailModal(false);
+      setEditingSupervisorRating(false);
       const res = await api.get('/performance/assigned');
       setAssignedPes(res.data?.data ?? []);
     } catch (err) {
@@ -793,11 +807,21 @@ export default function EmployeePerformance() {
   // ── derived state for modal ──
   const selectedStatus = selectedPE?.status;
   const hasHRRemarks = Boolean(String(selectedPE?.remarks ?? '').trim());
-  const scoresVisible = ['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt);
-  const discussionPendingMessage =
+  const scoresLocked = ['completed', 'acknowledged'].includes(selectedStatus);
+
+  // Evaluator always sees scores once they've submitted (under-review, completed, acknowledged)
+  // Employee sees scores only after discussion is done + HR remarks added
+  const scoresVisible = isAssignedEvaluator
+    ? ['under-review', 'completed', 'acknowledged'].includes(selectedStatus)
+    : ['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt);
+
+  // Evaluator sees a different pending message than the employee
+  const discussionPendingMessage = !isAssignedEvaluator && (
     selectedStatus === 'under-review' ||
     (selectedStatus === 'completed' && !selectedPE?.discussionDoneAt) ||
-    (selectedStatus === 'completed' && selectedPE?.discussionDoneAt && !hasHRRemarks);
+    (selectedStatus === 'completed' && selectedPE?.discussionDoneAt && !hasHRRemarks)
+  );
+
   const canAcknowledge =
     selectedStatus === 'completed' &&
     Boolean(selectedPE?.discussionDoneAt) &&
@@ -809,9 +833,17 @@ export default function EmployeePerformance() {
     ? new Date(selectedPE.acknowledgedAt).toLocaleDateString('en-PH')
     : new Date().toLocaleDateString('en-PH');
 
+  // Evaluator can always view scores they submitted; employee needs discussionDoneAt
   const canViewScore = Boolean(selectedPE)
-    && ['completed', 'acknowledged'].includes(selectedStatus)
-    && Boolean(selectedPE?.discussionDoneAt);
+    && (isAssignedEvaluator
+      ? ['under-review', 'completed', 'acknowledged'].includes(selectedStatus)
+      : ['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt));
+
+  // Supervisor rating editor: shows when supervisor-rating, OR under-review + editing mode (not locked)
+  const showSupervisorEditor = isAssignedEvaluator && (
+    selectedStatus === 'supervisor-rating' ||
+    (selectedStatus === 'under-review' && editingSupervisorRating && !scoresLocked)
+  );
 
   // ── live self-rating grand total ──
   const selfGrandTotal = EMPLOYEE_RATEABLE_KEYS.reduce((s, k) => s + (Number(selfScores[k]) || 0), 0);
@@ -822,8 +854,13 @@ export default function EmployeePerformance() {
   const sectionALabel = selectedIsEvaluator ? 'Section A — Supervisor Rating' : 'Section A — Your Self-Rating';
 
   // Filter assigned PEs based on search, status, and type
+  const assignedEvaluatorPes = React.useMemo(
+    () => assignedPes.filter((pe) => isEvaluatorForOtherEmployee(pe)),
+    [assignedPes, myUserId]
+  );
+
   const filteredAssignedPes = React.useMemo(() => {
-    let filtered = assignedPes;
+    let filtered = assignedEvaluatorPes;
     
     if (assignedSearch) {
       const q = assignedSearch.toLowerCase().trim();
@@ -843,7 +880,7 @@ export default function EmployeePerformance() {
     }
     
     return filtered;
-  }, [assignedPes, assignedSearch, assignedStatusFilter, assignedTypeFilter]);
+  }, [assignedEvaluatorPes, assignedSearch, assignedStatusFilter, assignedTypeFilter]);
 
   if (loading) return <PageSkeleton variant="performance" />;
 
@@ -898,18 +935,18 @@ export default function EmployeePerformance() {
           ) : (
             <>
               {/* Summary metrics */}
-              {assignedPes.length > 0 && (
+              {assignedEvaluatorPes.length > 0 && (
                 <div className="grid grid-cols-5 gap-4 mb-3">
                   <div className="bg-white border border-gray-200 rounded-lg p-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Total</div>
-                    <div className="text-2xl font-bold text-gray-900 mt-2">{assignedPes.length}</div>
+                    <div className="text-2xl font-bold text-gray-900 mt-2">{assignedEvaluatorPes.length}</div>
                     <div className="text-xs text-blue-600 mt-1">All evaluations</div>
                   </div>
                   
                   <div className="bg-white border border-gray-200 rounded-lg p-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Pending</div>
                     <div className="text-2xl font-bold text-gray-900 mt-2">
-                      {assignedPes.filter(p => ['self-rating'].includes(p.status)).length}
+                      {assignedEvaluatorPes.filter(p => ['self-rating'].includes(p.status)).length}
                     </div>
                     <div className="text-xs text-blue-600 mt-1">Awaiting submission</div>
                   </div>
@@ -917,7 +954,7 @@ export default function EmployeePerformance() {
                   <div className="bg-white border border-gray-200 rounded-lg p-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Under Review</div>
                     <div className="text-2xl font-bold text-gray-900 mt-2">
-                      {assignedPes.filter(p => ['supervisor-rating', 'under-review'].includes(p.status)).length}
+                      {assignedEvaluatorPes.filter(p => ['supervisor-rating', 'under-review'].includes(p.status)).length}
                     </div>
                     <div className="text-xs text-blue-600 mt-1">Being evaluated</div>
                   </div>
@@ -925,7 +962,7 @@ export default function EmployeePerformance() {
                   <div className="bg-white border border-gray-200 rounded-lg p-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Completed</div>
                     <div className="text-2xl font-bold text-gray-900 mt-2">
-                      {assignedPes.filter(p => ['completed'].includes(p.status)).length}
+                      {assignedEvaluatorPes.filter(p => ['completed'].includes(p.status)).length}
                     </div>
                     <div className="text-xs text-blue-600 mt-1">Finished</div>
                   </div>
@@ -933,7 +970,7 @@ export default function EmployeePerformance() {
                   <div className="bg-white border border-gray-200 rounded-lg p-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Passed</div>
                     <div className="text-2xl font-bold text-gray-900 mt-2">
-                      {assignedPes.filter(p => ['acknowledged'].includes(p.status)).length}
+                      {assignedEvaluatorPes.filter(p => ['acknowledged'].includes(p.status)).length}
                     </div>
                     <div className="text-xs text-blue-600 mt-1">Approved</div>
                   </div>
@@ -941,7 +978,7 @@ export default function EmployeePerformance() {
               )}
 
               {/* Filters Bar */}
-              {assignedPes.length > 0 && (
+              {assignedEvaluatorPes.length > 0 && (
                 <FiltersBar className='mb-3'
                   onReset={() => {
                     setAssignedSearch('');
@@ -1022,7 +1059,7 @@ export default function EmployeePerformance() {
               )}
 
               {/* Evaluations table */}
-              {assignedPes.length === 0 ? (
+              {assignedEvaluatorPes.length === 0 ? (
                 <div className="bg-white border border-gray-200 rounded-lg p-8 text-center">
                   <p className="text-[13px] text-gray-500">No evaluations currently assigned to you.</p>
                 </div>
@@ -1088,7 +1125,11 @@ export default function EmployeePerformance() {
 
                         {/* Discussion */}
                         <div className="col-span-1">
-                          <span className="text-xs text-gray-600">—</span>
+                          {ape.discussionDoneAt ? (
+                            <span className="text-xs text-gray-600">{new Date(ape.discussionDoneAt).toLocaleDateString('en-PH')}</span>
+                          ) : (
+                            <span className="text-xs text-gray-400">—</span>
+                          )}
                         </div>
 
                         {/* Score */}
@@ -1096,7 +1137,7 @@ export default function EmployeePerformance() {
                           {['completed', 'acknowledged'].includes(status) ? (
                             <div className="flex items-center gap-1">
                               <span className="font-bold text-gray-900">{totalScore}</span>
-                              <span className="text-xs text-gray-500">(E)</span>
+                              <span className="text-xs text-gray-500">({gradeLabel(totalScore)})</span>
                             </div>
                           ) : (
                             <span className="text-gray-500">—</span>
@@ -1105,7 +1146,11 @@ export default function EmployeePerformance() {
 
                         {/* Disposition */}
                         <div className="col-span-1">
-                          <span className="text-gray-500">—</span>
+                          {ape.disposition ? (
+                            <StatusBadge status={ape.disposition} />
+                          ) : (
+                            <span className="text-gray-500">—</span>
+                          )}
                         </div>
 
                         {/* Actions */}
@@ -1229,12 +1274,16 @@ export default function EmployeePerformance() {
       {/* ─── Detail Modal ─────────────────────────────────────────────── */}
       <Modal
         isOpen={showDetailModal}
-        onClose={() => setShowDetailModal(false)}
+        onClose={() => { setShowDetailModal(false); setEditingSupervisorRating(false); }}
         title={`Performance Evaluation — ${selectedPE?.evaluationType?.replace(/-/g, ' ') || ''}`}
         size="2xl"
         closeOnBackdropClick={false}
       >
-        {selectedPE ? (
+        {fetchingDetail ? (
+          <div className="flex items-center justify-center py-16">
+            <LoadingSpinner size="md" />
+          </div>
+        ) : selectedPE ? (
           <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
 
             {/* ── header info ── */}
@@ -1284,7 +1333,27 @@ export default function EmployeePerformance() {
                   This evaluation is in <strong>self-rating</strong> status. Waiting for the employee to submit their self-rating before you can complete your supervisor rating.
                 </p>
               </div>
-            ) : selectedIsEvaluator && selectedPE.status === 'supervisor-rating' ? (
+            ) : selectedIsEvaluator && selectedPE.status === 'under-review' && !editingSupervisorRating ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
+                <p className="text-[13px] text-amber-800">
+                  Supervisor rating submitted. Waiting for HR to rate CR&R and schedule the discussion meeting.
+                </p>
+                <button
+                  onClick={() => { initSupervisorState(selectedPE); setEditingSupervisorRating(true); }}
+                  className="flex-shrink-0 h-[30px] px-3 border border-amber-300 rounded-md text-[12px] font-medium text-amber-800 bg-white hover:bg-amber-50"
+                >
+                  Edit Rating
+                </button>
+              </div>
+            ) : selectedIsEvaluator && ['completed', 'acknowledged'].includes(selectedPE.status) ? (
+              <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3">
+                <p className="text-[13px] text-green-800">
+                  {selectedPE.status === 'acknowledged'
+                    ? '✅ Evaluation acknowledged by employee.'
+                    : '✅ Supervisor rating submitted. Waiting for discussion and employee acknowledgment.'}
+                </p>
+              </div>
+            ) : showSupervisorEditor ? (
               <div className="space-y-4">
                 <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-[13px] text-amber-800">
                   Rate the applicable supervisor factors below and add comments for each selected score.

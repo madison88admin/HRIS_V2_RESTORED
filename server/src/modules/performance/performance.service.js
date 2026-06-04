@@ -67,7 +67,7 @@ const getRequiredPreviousEvaluationType = (evaluationType) => {
   return null
 }
 
-const ACTIVE_PE_STATUSES = ['self-rating', 'supervisor-rating', 'under-review', 'completed']
+const ACTIVE_PE_STATUSES = ['self-rating', 'supervisor-rating', 'under-review', 'completed', 'acknowledged']
 
 const NEXT_PE_FLOW_BY_CLASSIFICATION = {
   Probationary: ['1st-month', '3rd-month', '5th-month'],
