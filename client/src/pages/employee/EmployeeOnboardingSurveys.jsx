@@ -7,6 +7,7 @@ import {
   PageHeader,
   StatusBadge,
   LoadingSpinner,
+  PageSkeleton,
   Toast,
   ScoreInput,
 } from '../../components/ui';
@@ -37,26 +38,6 @@ const getStatus = (dueDateValue, submittedAt) => {
   if (dueDate < now) return 'overdue';
   if (dueDate < soon) return 'due-soon';
   return 'upcoming';
-};
-
-const getSurveyAvailability = (survey) => {
-  const dueDateValue = survey?.dueDate ? new Date(survey.dueDate) : null;
-  if (!dueDateValue || Number.isNaN(dueDateValue.getTime())) {
-    return { available: true, label: 'Submit Survey' };
-  }
-
-  const today = new Date();
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  const surveyDue = new Date(dueDateValue.getFullYear(), dueDateValue.getMonth(), dueDateValue.getDate()).getTime();
-
-  if (surveyDue > startOfToday) {
-    return {
-      available: false,
-      label: `Available on ${dueDateValue.toLocaleDateString('en-PH')}`,
-    };
-  }
-
-  return { available: true, label: 'Submit Survey' };
 };
 
 export default function EmployeeOnboardingSurveys() {
@@ -133,7 +114,7 @@ export default function EmployeeOnboardingSurveys() {
       return leftValue - rightValue;
     });
 
-  if (loading) return <LoadingSpinner />;
+  if (loading) return <PageSkeleton variant="surveys" />;
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
@@ -186,19 +167,15 @@ export default function EmployeeOnboardingSurveys() {
                     <span>{new Date(survey.submittedAt).toLocaleDateString('en-PH')}</span>
                   </div>
                 </div>
-              ) : (() => {
-                const availability = getSurveyAvailability(survey);
-                return (
-                  <Button
-                    variant="primary"
-                    className="w-full"
-                    onClick={() => availability.available && openSubmitModal(survey.surveyType)}
-                    isDisabled={!availability.available}
-                  >
-                    {availability.label}
-                  </Button>
-                );
-              })()}
+              ) : (
+                <Button
+                  variant="primary"
+                  className="w-full"
+                  onClick={() => openSubmitModal(survey.surveyType)}
+                >
+                  Submit Survey
+                </Button>
+              )}
             </div>
           ))}
         </div>

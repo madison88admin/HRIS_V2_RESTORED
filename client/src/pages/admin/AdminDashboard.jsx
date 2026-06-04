@@ -1,7 +1,10 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../lib/api';
-import { LoadingSpinner, StatusBadge, Card, NotificationBell, StatCard } from '../../components/ui';
+import { LoadingSpinner, StatusBadge, Card, NotificationBell, StatCard,
+  AdminKpiCard, AdminKpiCardDark, AdminAtsBars, AdminPendingActions,
+  AdminRecentApps, AdminOnboardingHealth, AdminPerformanceSummary,
+  AdminTrainingList, AdminRegularizationList, AdminWorkforceSnapshot } from '../../components/ui';
 import { useAuthStore } from '../../store/authStore';
 import { ActionItemRow, PendingActionsCard } from '../../components/ui/PendingActionsWidget';
 
@@ -125,7 +128,6 @@ export default function AdminDashboard() {
   const [announcementsData, setAnnouncementsData] = useState([]);
   const [offboardingData, setOffboardingData] = useState([]);
   const [surveyAssignmentsData, setSurveyAssignmentsData] = useState([]);
-  const [performanceNeedsCreateData, setPerformanceNeedsCreateData] = useState(null);
   const [performanceGroup, setPerformanceGroup] = useState('all');
   const [atsPeriodMode, setAtsPeriodMode] = useState('monthly');
   const [atsPeriodValue, setAtsPeriodValue] = useState(getMonthKey(new Date()));
@@ -198,13 +200,12 @@ export default function AdminDashboard() {
           setLoadingSecondary(true);
         }
 
-        const [onboardingOverviewRes, employeesRes, trainingRes, perfRes, performanceNeedsCreateRes, preEmpRes, requestsRes, interviewsRes, inquiriesRes, announcementsRes, offboardingRes, surveysRes] =
+        const [onboardingOverviewRes, employeesRes, trainingRes, perfRes, preEmpRes, requestsRes, interviewsRes, inquiriesRes, announcementsRes, offboardingRes, surveysRes] =
           await Promise.allSettled([
             api.get('/onboarding', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/employees', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/training', { params: { limit: 200, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/performance', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
-            api.get('/performance/needs-create', { params: refreshToken ? { _t: refreshToken } : undefined }),
             api.get('/pre-employment', { params: refreshToken ? { _t: refreshToken } : undefined }),
             api.get('/requests', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/interviews', { params: refreshToken ? { _t: refreshToken } : undefined }),
@@ -244,14 +245,6 @@ export default function AdminDashboard() {
             perfRes.value?.data ||
             [];
           setPerfData(Array.isArray(raw) ? raw : []);
-        }
-
-        if (performanceNeedsCreateRes.status === 'fulfilled') {
-          setPerformanceNeedsCreateData(
-            performanceNeedsCreateRes.value?.data?.data ||
-            performanceNeedsCreateRes.value?.data ||
-            null,
-          );
         }
 
         if (preEmpRes.status === 'fulfilled') {
@@ -509,30 +502,6 @@ export default function AdminDashboard() {
     return d !== null && d < 0;
   }).length;
 
-  const peUrgentEmployeeCount = useMemo(() => {
-    const ids = new Set();
-    const addEmployeeId = (value) => {
-      const employeeId = value?._id || value?.id || value;
-      if (employeeId) ids.add(String(employeeId));
-    };
-
-    normalPerf.forEach((p) => {
-      const isMonthType = ['1st-month', '3rd-month', '5th-month'].includes(p._type);
-      const isActive = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
-      if (!isMonthType || !isActive) return;
-      const d = daysUntil(p._due);
-      if (d === null || d < 0 || d > 3) return;
-      addEmployeeId(p.employeeId?._id || p.employeeId?.id || p.employeeId || p._employeeId);
-    });
-
-    (performanceNeedsCreateData?.items || []).forEach((item) => {
-      if (!['due-soon', 'overdue'].includes(item?.urgency)) return;
-      addEmployeeId(item.employeeId);
-    });
-
-    return ids.size;
-  }, [normalPerf, performanceNeedsCreateData]);
-
   const pipDueCount = activePIPRows.filter((e) => {
     if (!e._pipTriggeredAt) return false;
     const dueDate = new Date(e._pipTriggeredAt);
@@ -694,23 +663,6 @@ export default function AdminDashboard() {
     return ['initiated', 'in-progress'].includes(status);
   }).length;
 
-  const performanceNeedsCreateSummary = useMemo(() => {
-    const summary = performanceNeedsCreateData?.summary || null;
-    const items = Array.isArray(performanceNeedsCreateData?.items)
-      ? performanceNeedsCreateData.items
-      : [];
-    const dueSoonCount = firstNumeric([summary?.byUrgency?.['due-soon']]) || 0;
-    const overdueCount = firstNumeric([summary?.byUrgency?.overdue]) || 0;
-    const count = firstNumeric([
-      summary?.actionableTotal,
-      dueSoonCount + overdueCount,
-      items.filter((item) => ['due-soon', 'overdue'].includes(item?.urgency)).length,
-    ]) || 0;
-    const breakdown = summary?.actionableByClassification || summary?.byClassification || {};
-
-    return { count, breakdown, dueSoonCount, overdueCount };
-  }, [performanceNeedsCreateData]);
-
   const urgentItems = useMemo(() => [
     { singular: 'request approval', plural: 'request approvals', count: requestsPending },
     { singular: 'draft job', plural: 'draft jobs', count: draftJobsCount },
@@ -721,7 +673,6 @@ export default function AdminDashboard() {
     { singular: 'interview needs scheduling', plural: 'interviews need scheduling', count: needsSchedulingInterviewsDerivedCount },
     { singular: 'PE overdue', plural: 'PE overdue', count: pendingPEOverdueCount },
     { singular: 'PE due soon', plural: 'PE due soon', count: pendingPEDueSoonCount },
-    { singular: 'new performance evaluation', plural: 'new performance evaluations', count: performanceNeedsCreateSummary.count },
     { singular: 'PIP due', plural: 'PIP due', count: pipDueCount },
     { singular: 'survey overdue', plural: 'surveys overdue', count: surveyOverdueCount },
     { singular: 'survey due soon', plural: 'surveys due soon', count: surveyDueSoonCount },
@@ -758,7 +709,6 @@ export default function AdminDashboard() {
     needsSchedulingInterviewsDerivedCount,
     pendingPEDueSoonCount,
     pendingPEOverdueCount,
-    performanceNeedsCreateSummary,
     pipDueCount,
     surveyOverdueCount,
     surveyDueSoonCount,
@@ -770,34 +720,17 @@ export default function AdminDashboard() {
     onboardingChecklistOverdueCount,
   ]);
   const urgentTotal = urgentItems.reduce((sum, item) => sum + item.count, 0);
-  const urgentBreakdownText = useMemo(() => {
-    const parts = [];
-    let peSummaryAdded = false;
-
-    urgentItems.forEach((item) => {
-      const isPeItem = ['PE overdue', 'PE due soon', 'probationary PE pending', 'new performance evaluation'].includes(item.singular);
-      if (peUrgentEmployeeCount === 1 && isPeItem) {
-        if (!peSummaryAdded) {
-          parts.push('1 employee needs PE attention');
-          peSummaryAdded = true;
-        }
-        return;
-      }
-
+  const urgentBreakdownText = useMemo(() => urgentItems
+    .map((item) => {
       if (item.singular === 'survey overdue') {
-        parts.push(`${item.count} overdue ${item.count === 1 ? 'survey' : 'surveys'}`);
-        return;
+        return `${item.count} overdue ${item.count === 1 ? 'survey' : 'surveys'}`;
       }
       if (item.singular === 'survey due soon') {
-        parts.push(`${item.count} ${item.count === 1 ? 'survey' : 'surveys'} due soon`);
-        return;
+        return `${item.count} ${item.count === 1 ? 'survey' : 'surveys'} due soon`;
       }
-
-      parts.push(`${item.count} ${item.count === 1 ? item.singular : item.plural}`);
-    });
-
-    return parts.join(' · ');
-  }, [urgentItems, peUrgentEmployeeCount]);
+      return `${item.count} ${item.count === 1 ? item.singular : item.plural}`;
+    })
+    .join(' · '), [urgentItems]);
 
   const dueStatusSummary = useMemo(() => {
     const overdue = onboardingChecklistOverdueCount + expired + pendingPEOverdueCount;
@@ -988,16 +921,6 @@ export default function AdminDashboard() {
       const isActive = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
       return isMonthType && isActive;
     }).length;
-    const needsCreateSummary = performanceNeedsCreateData?.summary || null;
-    const needsCreateItems = Array.isArray(performanceNeedsCreateData?.items)
-      ? performanceNeedsCreateData.items
-      : [];
-    const needsCreateCount = Number(firstNumeric([
-      needsCreateSummary?.actionableTotal,
-      (needsCreateSummary?.byUrgency?.['due-soon'] || 0) + (needsCreateSummary?.byUrgency?.overdue || 0),
-      needsCreateItems.filter((item) => ['due-soon', 'overdue'].includes(item?.urgency)).length,
-    ]) || 0);
-    const needsCreateBreakdown = needsCreateSummary?.actionableByClassification || {};
 
     // --- Tier 3 counts ---
     // TODO: wire statsSafe?.pendingLeaves when API exposes it
@@ -1035,11 +958,6 @@ export default function AdminDashboard() {
         : normalPreEmpNotStarted > 0
           ? `${normalPreEmpNotStarted} not started`
           : `${preEmpPending} pending review`;
-    const performanceNeedsCreateSubtitle = Number.isFinite(needsCreateCount) && needsCreateCount > 0
-      ? `${needsCreateCount} employee${needsCreateCount === 1 ? '' : 's'} need a new Performance Evaluation · Regular: ${needsCreateBreakdown.Regular || 0} · Probationary: ${needsCreateBreakdown.Probationary || 0} · Overdue: ${performanceNeedsCreateSummary?.overdueCount || 0} · Due Soon: ${performanceNeedsCreateSummary?.dueSoonCount || 0}`
-      : ''; // hide subtitle when there are zero actionable items
-    const performanceNeedsCreateDueSoonCount = performanceNeedsCreateSummary.dueSoonCount || 0;
-    const performanceNeedsCreateOverdueCount = performanceNeedsCreateSummary.overdueCount || 0;
 
     return {
       pendingRequestsCount,
@@ -1052,9 +970,6 @@ export default function AdminDashboard() {
       pendingPECount,
       pendingPEDueSoonCount,
       pendingPEOverdueCount,
-      performanceNeedsCreateCount: needsCreateCount,
-      performanceNeedsCreateDueSoonCount,
-      performanceNeedsCreateOverdueCount,
       onboardingChecklistDueSoonCount,
       onboardingChecklistOverdueCount,
       trainingDueSoonCount,
@@ -1073,7 +988,6 @@ export default function AdminDashboard() {
         preEmployment: preEmpSubtitle,
         performanceEvaluationsDueSoon: 'Probationary evaluations due within 3 days',
         performanceEvaluationsOverdue: 'Probationary evaluations past due date',
-        performanceEvaluationsCreate: performanceNeedsCreateSubtitle,
         onboardingChecklistsDueSoon: 'Checklist items due within 3 days',
         onboardingChecklistsOverdue: 'Checklist items past due date',
         trainingDueSoon: 'Certifications expiring within 3 days',
@@ -1089,8 +1003,6 @@ export default function AdminDashboard() {
     missedInterviewsDerivedCount, missedInterviewsRows, needsSchedulingInterviewsDerivedCount,
     needsSchedulingInterviewsRows, normalPerf,
     pendingPEDueSoonCount, pendingPEOverdueCount,
-    performanceNeedsCreateData,
-    performanceNeedsCreateSummary,
     onboardingChecklistDueSoonCount, onboardingChecklistOverdueCount,
     trainingDueSoonCount,
   ]);
@@ -1296,12 +1208,7 @@ export default function AdminDashboard() {
           if (isLoading) {
             return (
               <div key={item.label} className="rounded-xl bg-white/5 p-4">
-                <div className="flex items-start justify-between mb-2">
-                  <div className="h-3 bg-white/20 rounded animate-pulse w-24"></div>
-                  <div className="h-5 bg-white/20 rounded animate-pulse w-12"></div>
-                </div>
-                <div className="h-8 bg-white/20 rounded animate-pulse w-16 mb-2"></div>
-                <div className="h-3 bg-white/20 rounded animate-pulse w-32"></div>
+                <AdminKpiCardDark />
               </div>
             );
           }
@@ -1368,9 +1275,7 @@ export default function AdminDashboard() {
         </div>
 
         {isLoading ? (
-          <div className="h-16 flex items-center justify-center">
-            <LoadingSpinner size="sm" />
-          </div>
+          <AdminAtsBars />
         ) : (
           <div className="flex flex-col md:flex-row gap-2 h-16 items-end ">
             {STAGES.map((stage) => {
@@ -1412,7 +1317,7 @@ export default function AdminDashboard() {
             <p className="text-[11px] font-bold uppercase tracking-wider text-brand-primary">Pending Actions</p>
           </div>
           {isLoading ? (
-            <div className="h-32 flex items-center justify-center"><LoadingSpinner size="sm" /></div>
+            <AdminPendingActions />
           ) : (
             <PendingActionsCard data={pendingActionsData} isLoading={isLoading} />
           )}
@@ -1424,7 +1329,7 @@ export default function AdminDashboard() {
             <Link to="/admin/ats" className="text-[10px] text-brand-accent hover:underline">View ATS Dashboard</Link>
           </div>
           {isLoading ? (
-            <div className="h-32 flex items-center justify-center"><LoadingSpinner size="sm" /></div>
+            <AdminRecentApps />
           ) : recentApps.length === 0 ? (
             <p className="text-xs text-gray-400 py-6 text-center">No recent applications.</p>
           ) : (
@@ -1459,7 +1364,7 @@ export default function AdminDashboard() {
         <div className="rounded-3xl xl:col-span-6 p-8 bg-brand-primary text-white shadow-sm">
           <h3 className="text-lg font-bold text-white tracking-tight mb-4">Onboarding Health</h3>
           {isLoading ? (
-            <div className="h-24 flex items-center justify-center"><LoadingSpinner size="sm" /></div>
+            <AdminOnboardingHealth />
           ) : (
             <div className="space-y-4">
               {onboardingPhaseRows.map((phase) => {
@@ -1511,7 +1416,7 @@ export default function AdminDashboard() {
             <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">{performanceSummaryPeriodLabel}</p>
           </div>
           {isLoading ? (
-            <div className="h-32 flex items-center justify-center"><LoadingSpinner size="sm" /></div>
+            <AdminPerformanceSummary />
           ) : (
             <div className="flex flex-col md:flex-row md:items-center md:justify-around gap-6">
               <div className="relative h-40 w-40 mx-auto md:mx-0">
@@ -1595,7 +1500,7 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <Card elevation="sm" className="rounded-xl xl:col-span-4">
           <p className="text-[11px] font-bold uppercase tracking-wider text-brand-primary mb-1">Training Compliance</p>          {isLoading ? (
-            <div className="h-24 flex items-center justify-center"><LoadingSpinner size="sm" /></div>
+            <AdminTrainingList />
           ) : normalTraining.length === 0 ? (
             <p className="text-xs text-gray-400 py-4">No training records available.</p>
           ) : (
@@ -1631,7 +1536,7 @@ export default function AdminDashboard() {
         <Card elevation="sm" className="rounded-xl xl:col-span-4">
           <p className="text-[11px] font-bold uppercase tracking-wider text-brand-primary mb-1">Regularization count</p>
           {isLoading ? (
-            <div className="h-24 flex items-center justify-center"><LoadingSpinner size="sm" /></div>
+            <AdminRegularizationList />
           ) : regularizationRows.length === 0 ? (
             <p className="text-xs text-gray-400 py-4">No upcoming regularization cases.</p>
           ) : (
@@ -1661,7 +1566,7 @@ export default function AdminDashboard() {
         <Card elevation="sm" className="rounded-3xl xl:col-span-4 bg-gray-50">
           <p className="text-[11px] font-bold uppercase tracking-wider text-brand-primary mb-6">Workforce Snapshot</p>
           {isLoading ? (
-            <div className="h-24 flex items-center justify-center"><LoadingSpinner size="sm" /></div>
+            <AdminWorkforceSnapshot />
           ) : (
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-gray-100 p-5 rounded-2xl">

@@ -1,9 +1,8 @@
 
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, Toast, StepperProgress, Button } from '../../components/ui';
+import { Card, Toast, StepperProgress, PageHeader, PageSkeleton } from '../../components/ui';
 // Inline onboarding template for checklist merge
 const ONBOARDING_WORKFLOW_TEMPLATE = [
   { key: 'document-requirements', title: 'Document Requirements Checklist', ownerRole: 'hr', phase: 'pre-onboarding' },
@@ -54,7 +53,6 @@ const STATUS_LABELS = {
 
 export default function EmployeeOnboarding() {
   const { user } = useAuthStore();
-  const navigate = useNavigate();
   const [status, setStatus] = useState('pending');
   const [phase, setPhase] = useState('pre-onboarding');
   const [checklist, setChecklist] = useState([]);
@@ -186,12 +184,10 @@ export default function EmployeeOnboarding() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold text-brand-primary">Onboarding</h1>
-        <p className="text-[13px] text-gray-500 mt-1">
-          Track your onboarding progress after hire.
-        </p>
-      </div>
+      <PageHeader
+        title="Onboarding"
+        subtitle="Track your onboarding progress after hire."
+      />
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-danger-text">
@@ -202,9 +198,7 @@ export default function EmployeeOnboarding() {
       )}
 
       {isLoading ? (
-        <Card className="border border-gray-200">
-          <p className="text-[13px] text-gray-500">Loading onboarding status...</p>
-        </Card>
+        <PageSkeleton variant="onboarding" bare />
       ) : (
         <Card className="border border-gray-200">
           <div className="flex items-center justify-between">
@@ -244,22 +238,6 @@ export default function EmployeeOnboarding() {
               checklist.map((item, index) => {
                 const isCompleted = item.status === 'completed';
 
-                const actionButton = (() => {
-                  if (item.key?.startsWith('survey-')) {
-                    return {
-                      label: item.status === 'completed' ? 'View Survey' : 'Open Survey',
-                      path: '/employee/onboarding-surveys',
-                    };
-                  }
-                  if (item.key?.startsWith('pe-')) {
-                    return {
-                      label: item.status === 'completed' ? 'View Evaluation' : 'Open Evaluation',
-                      path: '/employee/performance',
-                    };
-                  }
-                  return null;
-                })();
-
                 return (
                   <div
                     key={item.key || index}
@@ -285,17 +263,6 @@ export default function EmployeeOnboarding() {
                         {STATUS_LABELS[item.status] || item.status || 'Pending'}
                       </span>
                     </div>
-                    {actionButton ? (
-                      <div className="mt-4">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => navigate(actionButton.path)}
-                        >
-                          {actionButton.label}
-                        </Button>
-                      </div>
-                    ) : null}
                   </div>
                 );
               })

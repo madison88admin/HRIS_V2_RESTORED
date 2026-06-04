@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   LoadingSpinner,
+  PageSkeleton,
   Toast,
   PageHeader,
 } from '../../components/ui';
@@ -16,6 +17,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  Inbox,
 } from 'lucide-react';
 
 const MEETING_TYPES = [
@@ -433,10 +435,16 @@ export default function ContactHR() {
         <div className="p-6">
           {/* Meeting Request Tab */}
           {activeTab === 'meeting' && (
-            <form onSubmit={handleMeetingSubmit} className="space-y-6 max-w-2xl">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleMeetingSubmit} className="space-y-6 w-full">
+              <div className="grid grid-cols-3 gap-4">
+                <div className="col-span-3">
+                  <p className="text-xs font-medium uppercase tracking-widest text-gray-400 border-b border-gray-100 pb-2 mb-4">
+                    Meeting details
+                  </p>
+                </div>
+
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Meeting Type *
                   </label>
                   <select
@@ -456,7 +464,7 @@ export default function ContactHR() {
 
                 {meetingForm.type === 'other' ? (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                    <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                       Specify Meeting Type *
                     </label>
                     <input
@@ -470,7 +478,7 @@ export default function ContactHR() {
                 ) : null}
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Location *
                   </label>
                   <select
@@ -488,27 +496,28 @@ export default function ContactHR() {
                     <option value="Phone Call">Phone Call</option>
                   </select>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Subject *
-                </label>
-                <input
-                  type="text"
-                  value={meetingForm.subject}
-                  onChange={(e) =>
-                    setMeetingForm({ ...meetingForm, subject: e.target.value })
-                  }
-                  placeholder="What is the meeting about?"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  required
-                />
+                <div className={meetingForm.type === 'other' ? 'col-span-3' : undefined}>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Subject *
+                  </label>
+                  <input
+                    type="text"
+                    value={meetingForm.subject}
+                    onChange={(e) =>
+                      setMeetingForm({ ...meetingForm, subject: e.target.value })
+                    }
+                    placeholder="What is the meeting about?"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    required
+                  />
+                </div>
+
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Preferred Date *
                   </label>
                   <input
@@ -525,7 +534,7 @@ export default function ContactHR() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Preferred Time *
                   </label>
                   <input
@@ -540,39 +549,44 @@ export default function ContactHR() {
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
+
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Agenda *
-                </label>
-                <textarea
-                  value={meetingForm.agenda}
-                  onChange={(e) =>
-                    setMeetingForm({ ...meetingForm, agenda: e.target.value })
-                  }
-                  placeholder="Describe what you want to discuss"
-                  rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                />
-              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Agenda *
+                  </label>
+                  <textarea
+                    value={meetingForm.agenda}
+                    onChange={(e) =>
+                      setMeetingForm({ ...meetingForm, agenda: e.target.value })
+                    }
+                    placeholder="Describe what you want to discuss"
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Preparation (Optional)
-                </label>
-                <textarea
-                  value={meetingForm.preparation}
-                  onChange={(e) =>
-                    setMeetingForm({
-                      ...meetingForm,
-                      preparation: e.target.value,
-                    })
-                  }
-                  placeholder="Any materials or information needed before the meeting?"
-                  rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                />
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Preparation (Optional)
+                  </label>
+                  <textarea
+                    value={meetingForm.preparation}
+                    onChange={(e) =>
+                      setMeetingForm({
+                        ...meetingForm,
+                        preparation: e.target.value,
+                      })
+                    }
+                    placeholder="Any materials or information needed before the meeting?"
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Optional</p>
+                </div>
+
               </div>
 
               <button
@@ -587,10 +601,16 @@ export default function ContactHR() {
 
           {/* TARF Request Tab */}
           {activeTab === 'tarf' && (
-            <form onSubmit={handleTARFSubmit} className="space-y-6 max-w-2xl">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleTARFSubmit} className="space-y-6 w-full">
+              <div className="grid grid-cols-3 gap-4">
+                <div className="col-span-3">
+                  <p className="text-xs font-medium uppercase tracking-widest text-gray-400 border-b border-gray-100 pb-2 mb-4">
+                    TARF request details
+                  </p>
+                </div>
+
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Reporting To *
                   </label>
                   <input
@@ -605,7 +625,7 @@ export default function ContactHR() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Department *
                   </label>
                   <input
@@ -618,26 +638,27 @@ export default function ContactHR() {
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Position Title *
-                </label>
-                <input
-                  type="text"
-                  value={tarfForm.positionTitle}
-                  onChange={(e) =>
-                    setTarfForm({ ...tarfForm, positionTitle: e.target.value })
-                  }
-                  placeholder="Job title"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                />
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Position Title *
+                  </label>
+                  <input
+                    type="text"
+                    value={tarfForm.positionTitle}
+                    onChange={(e) =>
+                      setTarfForm({ ...tarfForm, positionTitle: e.target.value })
+                    }
+                    placeholder="Job title"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                </div>
+
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Headcount Needed *
                   </label>
                   <input
@@ -656,7 +677,7 @@ export default function ContactHR() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Employment Type *
                   </label>
                   <select
@@ -676,42 +697,46 @@ export default function ContactHR() {
                     ))}
                   </select>
                 </div>
+
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Role Description *
-                </label>
-                <textarea
-                  value={tarfForm.roleDescription}
-                  onChange={(e) =>
-                    setTarfForm({
-                      ...tarfForm,
-                      roleDescription: e.target.value,
-                    })
-                  }
-                  placeholder="Describe the role responsibilities and requirements"
-                  rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  required
-                />
-              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Role Description *
+                  </label>
+                  <textarea
+                    value={tarfForm.roleDescription}
+                    onChange={(e) =>
+                      setTarfForm({
+                        ...tarfForm,
+                        roleDescription: e.target.value,
+                      })
+                    }
+                    placeholder="Describe the role responsibilities and requirements"
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    required
+                  />
+                </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Target Start Date *
-                </label>
-                <input
-                  type="date"
-                  value={tarfForm.targetStartDate}
-                  onChange={(e) =>
-                    setTarfForm({
-                      ...tarfForm,
-                      targetStartDate: e.target.value,
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                />
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Target Start Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={tarfForm.targetStartDate}
+                    onChange={(e) =>
+                      setTarfForm({
+                        ...tarfForm,
+                        targetStartDate: e.target.value,
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                </div>
+
               </div>
 
               <button
@@ -726,10 +751,23 @@ export default function ContactHR() {
 
           {/* OSHA Report Tab */}
           {activeTab === 'osha' && (
-            <form onSubmit={handleOshaSubmit} className="space-y-6 max-w-2xl">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleOshaSubmit} className="space-y-6 w-full">
+              <div className="grid grid-cols-3 gap-4">
+                <div className="col-span-3">
+                  <p className="text-xs font-medium uppercase tracking-widest text-gray-400 border-b border-gray-100 pb-2 mb-4">
+                    OSHA report
+                  </p>
+                </div>
+
+                <div className="col-span-3">
+                  <div className="flex gap-3 bg-amber-50 border border-amber-200 rounded-lg p-3 mb-5">
+                    <AlertTriangle size={16} className="text-amber-600 mt-0.5 shrink-0" />
+                    <p className="text-sm text-amber-800">OSHA reports are treated as urgent and reviewed within 24 hours.</p>
+                  </div>
+                </div>
+
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Incident Type *
                   </label>
                   <select
@@ -748,7 +786,7 @@ export default function ContactHR() {
 
                 {oshaForm.incidentType === 'other' ? (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                    <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                       Specify OSHA Incident Type *
                     </label>
                     <input
@@ -761,38 +799,8 @@ export default function ContactHR() {
                   </div>
                 ) : null}
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Incident Date *
-                  </label>
-                  <input
-                    type="date"
-                    value={oshaForm.incidentDate}
-                    onChange={(e) =>
-                      setOshaForm({ ...oshaForm, incidentDate: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Incident Time *
-                  </label>
-                  <input
-                    type="time"
-                    value={oshaForm.incidentTime}
-                    onChange={(e) =>
-                      setOshaForm({ ...oshaForm, incidentTime: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                <div className={oshaForm.incidentType === 'other' ? undefined : 'col-span-2'}>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Location *
                   </label>
                   <input
@@ -808,26 +816,76 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Description of Incident * (min. 50 characters)
-                </label>
-                <textarea
-                  value={oshaForm.description}
-                  onChange={(e) =>
-                    setOshaForm({ ...oshaForm, description: e.target.value })
-                  }
-                  placeholder="Describe what happened in detail..."
-                  rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Incident Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={oshaForm.incidentDate}
+                    onChange={(e) =>
+                      setOshaForm({ ...oshaForm, incidentDate: e.target.value })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Incident Time *
+                  </label>
+                  <input
+                    type="time"
+                    value={oshaForm.incidentTime}
+                    onChange={(e) =>
+                      setOshaForm({ ...oshaForm, incidentTime: e.target.value })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Witnesses/Employees Involved — Optional
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Description of Incident * (min. 50 characters)
+                  </label>
+                  <textarea
+                    value={oshaForm.description}
+                    onChange={(e) =>
+                      setOshaForm({ ...oshaForm, description: e.target.value })
+                    }
+                    placeholder="Describe what happened in detail..."
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Corrective/Immediate Actions Taken *
+                  </label>
+                  <textarea
+                    value={oshaForm.immediateActions}
+                    onChange={(e) =>
+                      setOshaForm({
+                        ...oshaForm,
+                        immediateActions: e.target.value,
+                      })
+                    }
+                    placeholder="What was done to address the incident?"
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Witnesses/Employees Involved - Optional
                   </label>
                   <input
                     type="text"
@@ -841,10 +899,11 @@ export default function ContactHR() {
                     placeholder="Names or employee IDs"
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
                   />
+                  <p className="text-xs text-gray-400 mt-1">Optional</p>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Injuries (if any) *
                   </label>
                   <input
@@ -859,27 +918,9 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Corrective/Immediate Actions Taken *
-                </label>
-                <textarea
-                  value={oshaForm.immediateActions}
-                  onChange={(e) =>
-                    setOshaForm({
-                      ...oshaForm,
-                      immediateActions: e.target.value,
-                    })
-                  }
-                  placeholder="What was done to address the incident?"
-                  rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                />
-              </div>
-
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Reported To (Name) *
                   </label>
                   <input
@@ -894,7 +935,7 @@ export default function ContactHR() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Contact Information *
                   </label>
                   <input
@@ -915,19 +956,24 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-brand-accent text-white px-6 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
+                className="bg-red-700 hover:bg-red-800 text-white px-6 py-2 rounded-md disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit OSHA Report'}
               </button>
             </form>
           )}
-
           {/* Incident Report Tab */}
           {activeTab === 'incident' && (
-            <form onSubmit={handleIncidentSubmit} className="space-y-6 max-w-2xl">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleIncidentSubmit} className="space-y-6 w-full">
+              <div className="grid grid-cols-3 gap-4">
+                <div className="col-span-3">
+                  <p className="text-xs font-medium uppercase tracking-widest text-gray-400 border-b border-gray-100 pb-2 mb-4">
+                    Incident report
+                  </p>
+                </div>
+
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Incident Type *
                   </label>
                   <select
@@ -949,7 +995,7 @@ export default function ContactHR() {
 
                 {incidentForm.incidentType === 'other' ? (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                    <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                       Specify Incident Type *
                     </label>
                     <input
@@ -963,7 +1009,7 @@ export default function ContactHR() {
                 ) : null}
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Severity Level *
                   </label>
                   <select
@@ -982,11 +1028,27 @@ export default function ContactHR() {
                     <option value="critical">Critical</option>
                   </select>
                 </div>
+
+                <div className={incidentForm.incidentType === 'other' ? 'col-span-3' : undefined}>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Location *
+                  </label>
+                  <input
+                    type="text"
+                    value={incidentForm.location}
+                    onChange={(e) =>
+                      setIncidentForm({ ...incidentForm, location: e.target.value })
+                    }
+                    placeholder="Where did the incident occur?"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    required
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Incident Date *
                   </label>
                   <input
@@ -1003,7 +1065,7 @@ export default function ContactHR() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Incident Time *
                   </label>
                   <input
@@ -1020,94 +1082,84 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Location *
-                </label>
-                <input
-                  type="text"
-                  value={incidentForm.location}
-                  onChange={(e) =>
-                    setIncidentForm({ ...incidentForm, location: e.target.value })
-                  }
-                  placeholder="Where did the incident occur?"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Incident Description *
+                  </label>
+                  <textarea
+                    value={incidentForm.description}
+                    onChange={(e) =>
+                      setIncidentForm({
+                        ...incidentForm,
+                        description: e.target.value,
+                      })
+                    }
+                    placeholder="Describe what happened in detail..."
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Witnesses - Optional
+                  </label>
+                  <textarea
+                    value={incidentForm.witnesses}
+                    onChange={(e) =>
+                      setIncidentForm({
+                        ...incidentForm,
+                        witnesses: e.target.value,
+                      })
+                    }
+                    placeholder="Names of witnesses"
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Optional</p>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Incident Description *
-                </label>
-                <textarea
-                  value={incidentForm.description}
-                  onChange={(e) =>
-                    setIncidentForm({
-                      ...incidentForm,
-                      description: e.target.value,
-                    })
-                  }
-                  placeholder="Describe what happened in detail..."
-                  rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  required
-                />
-              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Immediate Actions Taken *
+                  </label>
+                  <textarea
+                    value={incidentForm.immediateActions}
+                    onChange={(e) =>
+                      setIncidentForm({
+                        ...incidentForm,
+                        immediateActions: e.target.value,
+                      })
+                    }
+                    placeholder="What was done immediately?"
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                    required
+                  />
+                </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Witnesses — Optional
-                </label>
-                <textarea
-                  value={incidentForm.witnesses}
-                  onChange={(e) =>
-                    setIncidentForm({
-                      ...incidentForm,
-                      witnesses: e.target.value,
-                    })
-                  }
-                  placeholder="Names of witnesses"
-                  rows={2}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Immediate Actions Taken *
-                </label>
-                <textarea
-                  value={incidentForm.immediateActions}
-                  onChange={(e) =>
-                    setIncidentForm({
-                      ...incidentForm,
-                      immediateActions: e.target.value,
-                    })
-                  }
-                  placeholder="What was done immediately?"
-                  rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Reported To (Name/Title) — Optional
-                </label>
-                <input
-                  type="text"
-                  value={incidentForm.reporterName}
-                  onChange={(e) =>
-                    setIncidentForm({
-                      ...incidentForm,
-                      reporterName: e.target.value,
-                    })
-                  }
-                  placeholder="Manager or HR contact"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                />
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+                    Reported To (Name/Title) - Optional
+                  </label>
+                  <input
+                    type="text"
+                    value={incidentForm.reporterName}
+                    onChange={(e) =>
+                      setIncidentForm({
+                        ...incidentForm,
+                        reporterName: e.target.value,
+                      })
+                    }
+                    placeholder="Manager or HR contact"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Optional</p>
+                </div>
               </div>
 
               <button
@@ -1126,14 +1178,15 @@ export default function ContactHR() {
         <h2 className="text-xl font-bold text-gray-900 mb-4">My Submissions</h2>
 
         {isLoadingReqs ? (
-          <LoadingSpinner />
+          <PageSkeleton variant="submissions" bare />
         ) : reqError ? (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
             {reqError}
           </div>
         ) : myRequests.length === 0 ? (
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-6 text-center text-gray-500 text-sm">
-            No requests submitted yet.
+          <div className="text-center py-8">
+            <Inbox size={28} className="text-gray-300 mx-auto mb-2" />
+            <p className="text-sm text-gray-400">No requests submitted yet</p>
           </div>
         ) : (
           <div className="space-y-3">

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, LoadingSpinner, StatusBadge, Button, StatCard } from '../../components/ui';
+import { Card, LoadingSpinner, StatusBadge, Button, StatCard, PageSkeleton } from '../../components/ui';
 import { Briefcase, Edit, FilePlus, Mail, File, ClipboardList, GraduationCap } from 'lucide-react';
 
 export default function EmployeeDashboard() {
@@ -64,7 +64,7 @@ export default function EmployeeDashboard() {
   }, [user?.id]);
 
   if (isLoading) {
-    return <LoadingSpinner />;
+    return <PageSkeleton variant="dashboard" />;
   }
 
   const profile = employee || {};

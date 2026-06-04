@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
+import { PageHeader, PageSkeleton } from '../../components/ui'
 
 const STATUS_STYLES = {
   completed: 'bg-green-50 text-green-700 border-green-200',
@@ -53,14 +54,10 @@ export default function EmployeeTraining() {
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold text-brand-primary">
-          My Training Records
-        </h1>
-        <p className="text-[13px] text-gray-500 mt-0.5">
-          View your training history and certifications.
-        </p>
-      </div>
+      <PageHeader
+        title="My Training Records"
+        subtitle="View your training history and certifications."
+      />
 
       {/* Expiry alerts */}
       {records.some(r => isExpiringSoon(r.expiresAt)) ? (
@@ -70,9 +67,7 @@ export default function EmployeeTraining() {
       ) : null}
 
       {loading ? (
-        <div className="bg-white border border-gray-200 rounded-lg p-10 text-center text-[13px] text-gray-400">
-          Loading training records...
-        </div>
+        <PageSkeleton variant="training" />
       ) : error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-[13px] text-danger-text">
           {error}

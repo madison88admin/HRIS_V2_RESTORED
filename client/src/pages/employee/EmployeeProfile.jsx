@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, LoadingSpinner, PageHeader } from '../../components/ui';
+import { Card, LoadingSpinner, PageHeader, PageSkeleton } from '../../components/ui';
 import { useToast } from '../../hooks/useToast';
 import {
   Eye,
@@ -342,7 +342,7 @@ export default function EmployeeProfile() {
     }
   };
 
-  if (isLoading) return <LoadingSpinner />;
+  if (isLoading) return <PageSkeleton variant="profile" />;
 
   const isAdmin = user?.role === 'admin' || user?.role === 'super-admin';
 

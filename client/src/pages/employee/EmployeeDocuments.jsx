@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Toast, FileUpload, Card, LoadingSpinner } from '../../components/ui';
+import { Toast, FileUpload, Card, LoadingSpinner, PageHeader, PageSkeleton } from '../../components/ui';
 
 const maskValue = (value) => {
   if (!value) return '—';
@@ -95,14 +95,14 @@ export default function EmployeeDocuments() {
   const getDocForType = (key) =>
     documents.filter(d => d.docType === key).sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt))[0] || null;
 
-  if (loading) return <LoadingSpinner />;
+  if (loading) return <PageSkeleton variant="documents" />;
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold text-brand-primary">My Documents</h1>
-        <p className="text-[13px] text-gray-500 mt-0.5">View and upload your employment documents.</p>
-      </div>
+      <PageHeader
+        title="My Documents"
+        subtitle="View and upload your employment documents."
+      />
 
       {error ? (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-[13px] text-danger-text">{error}</div>

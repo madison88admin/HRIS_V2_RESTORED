@@ -2,16 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress, FiltersBar, Select } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress, FiltersBar, Select, PageHeader, PageSkeleton } from '../../components/ui';
 import { Card } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
-import { Download, Users, Star, Heart, BookOpen, ChevronRight } from 'lucide-react';
+import { Download, Users, Star, Heart, BookOpen, ChevronRight, Bell } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, GRADE_COLORS, GRADE_COLORS_8 } from '../../constants/peCriteria';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 const computeEmployeeTotal = (pe) => {
-  const keys = ['kpi1', 'teamKpi', 'qualityOfWork', 'accuracy', 'customerSatisfaction', 'mvvEmbrace', 'humanRelations', 'adherenceCRR'];
+  const keys = ['kpi1', 'teamKpi', 'quality', 'mvvEmbrace', 'humanRelations', 'adherenceCRR'];
   return keys.reduce((sum, key) => {
     const score = pe?.scores?.[key] ?? {};
     const value = Number(score?.hr ?? score?.supervisor ?? 0);
@@ -29,13 +29,27 @@ const gradeLabel = (t) =>
     : t >= 70 ? 'D'
     : 'E';
 
+const isSameDay = (d1, d2) => {
+  const a = new Date(d1), b = new Date(d2);
+  return a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+};
+
+const formatReminderDateTime = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  return date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) +
+    ' at ' + date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+};
+
 // ─── Section group definitions ───────────────────────────────────────────────
 const SECTION_GROUPS = [
   {
     id: 'productivity',
     label: 'A1 — Productivity',
     subtitle: 'Individual KPIs + Teamwork KPI',
-    maxPts: 40,
+    maxPts: 50,
     icon: Star,
     color: 'blue',
     factors: ['kpi1', 'kpi2', 'kpi3', 'teamKpi'],
@@ -47,7 +61,7 @@ const SECTION_GROUPS = [
     maxPts: 30,
     icon: Users,
     color: 'emerald',
-    factors: ['qualityOfWork', 'accuracy', 'customerSatisfaction'],
+    factors: ['quality'],
   },
   {
     id: 'values',
@@ -470,6 +484,8 @@ export default function EmployeePerformance() {
   const [loading, setLoading] = useState(true);
   const [assignedPes, setAssignedPes] = useState([]);
   const [assignedLoading, setAssignedLoading] = useState(false);
+  const [reminderConfirm, setReminderConfirm] = useState(null);
+  const [sendingReminder, setSendingReminder] = useState(false);
   const [selectedPE, setSelectedPE] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -690,17 +706,34 @@ export default function EmployeePerformance() {
   };
 
   const handleRemindEmployee = async (pe) => {
+    setReminderConfirm({
+      evaluationId: pe._id,
+      target: 'employee',
+      lastReminderSentAt: pe.lastReminderSentAtEmployee || pe.lastReminderSentAt || null,
+    });
+  };
+
+  const handleRemindSupervisor = async (pe) => {
+    setReminderConfirm({
+      evaluationId: pe._id,
+      target: 'supervisor',
+      lastReminderSentAt: pe.lastReminderSentAtSupervisor || null,
+    });
+  };
+
+  const confirmReminderSend = async () => {
+    if (!reminderConfirm) return;
     try {
-      setSubmitting(true);
-      await api.post(`/performance/${pe._id}/remind`, { target: 'employee' });
-      setToast({ message: 'Reminder sent to employee', type: 'success' });
-      // update assigned list metadata (last reminder timestamp)
+      setSendingReminder(true);
+      await api.post(`/performance/${reminderConfirm.evaluationId}/remind`, { target: reminderConfirm.target });
+      setToast({ message: `Reminder sent to ${reminderConfirm.target}`, type: 'success' });
+      setReminderConfirm(null);
       const r = await api.get('/performance/assigned');
       setAssignedPes(r.data?.data ?? []);
     } catch (err) {
       setToast({ message: err.response?.data?.error || 'Failed to send reminder', type: 'error' });
     } finally {
-      setSubmitting(false);
+      setSendingReminder(false);
     }
   };
 
@@ -812,38 +845,36 @@ export default function EmployeePerformance() {
     return filtered;
   }, [assignedPes, assignedSearch, assignedStatusFilter, assignedTypeFilter]);
 
-  if (loading) return <LoadingSpinner />;
+  if (loading) return <PageSkeleton variant="performance" />;
 
   return (
     <div className="w-full px-6 py-5 flex flex-col gap-4">
       {/* Page header */}
       <div>
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-[20px] font-semibold text-brand-primary">My Performance Evaluations</h1>
-            <p className="text-[13px] text-gray-500 mt-0.5">View your evaluation history and submit ratings.</p>
+        <PageHeader
+          title="My Performance Evaluations"
+          subtitle="View your evaluation history and submit ratings."
+        />
+
+        <div className="flex items-center gap-3 mt-2">
+          <div className="flex items-center bg-gray-50 rounded-md shadow-sm p-1">
+            <button
+              className={`px-3 py-2 rounded text-sm ${activeTab === 'evaluations' ? 'bg-white border' : 'text-gray-600'}`}
+              onClick={() => setActiveTab('evaluations')}
+            >
+              Evaluations
+            </button>
+            <button
+              className={`px-3 py-2 rounded text-sm ${activeTab === 'all' ? 'bg-white border' : 'text-gray-600'}`}
+              onClick={() => setActiveTab('all')}
+            >
+              To Evaluate
+            </button>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center bg-gray-50 rounded-md shadow-sm p-1">
-              <button
-                className={`px-3 py-2 rounded text-sm ${activeTab === 'evaluations' ? 'bg-white border' : 'text-gray-600'}`}
-                onClick={() => setActiveTab('evaluations')}
-              >
-                Evaluations
-              </button>
-              <button
-                className={`px-3 py-2 rounded text-sm ${activeTab === 'all' ? 'bg-white border' : 'text-gray-600'}`}
-                onClick={() => setActiveTab('all')}
-              >
-                To Evaluate
-              </button>
-            </div>
-
-            {adminRoles.includes(user?.role) && (
-              <Button onClick={() => navigate('/admin/performance')}>+ New Evaluation</Button>
-            )}
-          </div>
+          {adminRoles.includes(user?.role) && (
+            <Button onClick={() => navigate('/admin/performance')}>+ New Evaluation</Button>
+          )}
         </div>
 
         {/* Admin banners / metrics */}
@@ -868,7 +899,7 @@ export default function EmployeePerformance() {
             <>
               {/* Summary metrics */}
               {assignedPes.length > 0 && (
-                <div className="grid grid-cols-5 gap-4 mb-6">
+                <div className="grid grid-cols-5 gap-4 mb-3">
                   <div className="bg-white border border-gray-200 rounded-lg p-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Total</div>
                     <div className="text-2xl font-bold text-gray-900 mt-2">{assignedPes.length}</div>
@@ -911,7 +942,7 @@ export default function EmployeePerformance() {
 
               {/* Filters Bar */}
               {assignedPes.length > 0 && (
-                <FiltersBar
+                <FiltersBar className='mb-3'
                   onReset={() => {
                     setAssignedSearch('');
                     setAssignedStatusFilter('');
@@ -1085,6 +1116,14 @@ export default function EmployeePerformance() {
                               className="px-3 py-1.5 bg-yellow-50 text-yellow-700 border border-yellow-200 text-xs font-semibold rounded hover:bg-yellow-100 transition"
                             >
                               Remind Employee
+                            </button>
+                          )}
+                          {status === 'supervisor-rating' && (
+                            <button
+                              onClick={() => handleRemindSupervisor(ape)}
+                              className="px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold rounded hover:bg-blue-100 transition"
+                            >
+                              Remind Supervisor
                             </button>
                           )}
                           <button
@@ -1740,6 +1779,61 @@ export default function EmployeePerformance() {
       </Modal>
 
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+      {/* Reminder confirm modal */}
+      {reminderConfirm ? (() => {
+        const isBlockedToday = reminderConfirm.lastReminderSentAt
+          ? isSameDay(reminderConfirm.lastReminderSentAt, new Date())
+          : false;
+        const targetLabel = reminderConfirm.target === 'employee' ? 'employee' : 'supervisor';
+        const messageSecondary = !reminderConfirm.lastReminderSentAt
+          ? 'No reminder has been sent yet.'
+          : isBlockedToday
+            ? `⚠ A reminder was already sent today at ${new Date(reminderConfirm.lastReminderSentAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. You cannot send another until tomorrow.`
+            : `Last reminder sent: ${formatReminderDateTime(reminderConfirm.lastReminderSentAt)}`;
+
+        return (
+          <Modal
+            isOpen
+            onClose={() => setReminderConfirm(null)}
+            title="Send Reminder?"
+            size="sm"
+            footer={
+              <div className="flex gap-2 justify-end">
+                <Button variant="secondary" onClick={() => setReminderConfirm(null)} isDisabled={sendingReminder}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={confirmReminderSend}
+                  isLoading={sendingReminder}
+                  isDisabled={isBlockedToday || sendingReminder}
+                >
+                  Yes, Send Reminder
+                </Button>
+              </div>
+            }
+          >
+            <div className="py-1">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-brand-accent">
+                  <Bell className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-brand-primary">Send Reminder?</p>
+                  <p className="mt-2 text-sm text-gray-700">
+                    This will notify the {targetLabel} that their rating is pending.
+                  </p>
+                  <p className="text-sm text-gray-700">Only 1 reminder can be sent per day.</p>
+                  <p className={`mt-2 text-xs ${isBlockedToday ? 'text-amber-700' : 'text-gray-500'}`}>
+                    {messageSecondary}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        );
+      })() : null}
     </div>
   );
 }
