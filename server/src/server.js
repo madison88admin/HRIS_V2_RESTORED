@@ -115,7 +115,7 @@ if (process.env.NODE_ENV === 'production' && allowedOrigins.length === 0) {
   logger.warn('No allowed CORS origins configured. Set FRONTEND_URL or FRONTEND_URLS.');
 }
 
-app.use(cors({
+const corsOptions = {
   origin: (origin, callback) => {
     const normalizedOrigin = normalizeOrigin(origin);
     if (!origin || allowedOrigins.includes(normalizedOrigin) || isAllowedNetlifyOrigin(normalizedOrigin)) {
@@ -126,7 +126,13 @@ app.use(cors({
     }
   },
   credentials: true,
-}));
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));

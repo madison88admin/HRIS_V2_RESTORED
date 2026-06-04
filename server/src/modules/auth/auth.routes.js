@@ -9,6 +9,8 @@ import { sendEmail } from '../../utils/email.js';
 
 const router = express.Router();
 
+const normalizeEmail = (email) => email?.trim().toLowerCase();
+
 /**
  * Public routes (no JWT required)
  */
