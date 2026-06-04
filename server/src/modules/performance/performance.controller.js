@@ -431,7 +431,7 @@ export const exportPEPdfController =
       const managerTotalComment =
         pe?.managerTotalComment || pe?.supervisorTotalComment || pe?.remarks || '-'
 
-      const acknowledgementDate = pe?.acknowledgedAt || pe?.discussionDoneAt || null
+      const acknowledgementDate = pe?.acknowledgedAt || null
       const acknowledgementDateLabel = acknowledgementDate
         ? fmt(acknowledgementDate)
         : '______________________'
@@ -540,22 +540,20 @@ export const exportPEPdfController =
       }
 
       /** Draw header + content box for Section B–E items (combined) */
-      const drawSectionBESection = (headerText, content) => {
-        // Reserve space only for acknowledgement box + signature rows
+      const drawSectionBESection = (headerText, subtitle, content) => {
         const footerReserve = 120
         const isEmpty = !content || content === '—' || (typeof content === 'string' && content.trim() === '')
 
-        // Measure content height upfront (only when not empty)
         const contentHeight = isEmpty
           ? 0
           : doc.font('Helvetica').fontSize(8.5)
               .heightOfString(content, { width: CONTENT_W - 20 })
 
-        // Compact box for empty sections, full box otherwise
         const boxHeight = isEmpty ? 24 : Math.max(36, contentHeight + 16)
-        const totalNeeded = 22 + boxHeight + 8 // header + box + gap
+        // Header bar is taller when subtitle is present
+        const headerBarH = subtitle ? 34 : 22
+        const totalNeeded = headerBarH + boxHeight + 8
 
-        // Check if the WHOLE section (header + content) fits before drawing either
         if (y + totalNeeded > doc.page.height - MARGIN - footerReserve) {
           doc.addPage()
           y = MARGIN
@@ -563,11 +561,15 @@ export const exportPEPdfController =
           y += 14
         }
 
-        // Draw header
-        doc.rect(MARGIN, y, CONTENT_W, 22).fillAndStroke(NAVY, NAVY)
+        // Draw single navy header bar (title + subtitle inside)
+        doc.rect(MARGIN, y, CONTENT_W, headerBarH).fillAndStroke(NAVY, NAVY)
         doc.font('Helvetica-Bold').fontSize(9.5).fillColor(WHITE)
-           .text(headerText, MARGIN + 8, y + 7)
-        y += 22
+           .text(headerText, MARGIN + 8, y + 6)
+        if (subtitle) {
+          doc.font('Helvetica-Oblique').fontSize(7.5).fillColor('#b0c4de')
+             .text(subtitle, MARGIN + 8, y + 20, { width: CONTENT_W - 16 })
+        }
+        y += headerBarH
 
         // Draw content box
         doc.rect(MARGIN, y, CONTENT_W, boxHeight).fillAndStroke(GRAY, BORDER)
@@ -681,6 +683,22 @@ export const exportPEPdfController =
           doc.rect(x, y, w, TR).fillAndStroke(bg, BORDER))
           doc.font(fn).fontSize(8.5).fillColor(fg)
             .text(label, C1 + (opts.sub ? 20 : 6), y+5, { width: W1-10 })
+
+          // Render colored c/HR badge appended in the label column
+          if (opts.hrBadge) {
+            const labelX = C1 + (opts.sub ? 20 : 6)
+            const labelW = doc.font(fn).fontSize(8.5).widthOfString(label)
+            const badgeX = labelX + labelW + 4
+            const badgeY = y + 4
+            const badgeW = 26
+            const badgeH = 11
+            if (badgeX + badgeW < C1 + W1 - 4) {
+              doc.rect(badgeX, badgeY, badgeW, badgeH).fill('#1a3a5c')
+              doc.font('Helvetica-Bold').fontSize(7).fillColor(WHITE)
+                 .text('c/HR', badgeX, badgeY + 2, { width: badgeW, align: 'center' })
+            }
+          }
+
           doc.font('Helvetica-Bold').fontSize(9)
             .fillColor(opts.dark ? WHITE : NAVY)
             .text(max != null ? String(max) : '', C2+2, y+4, { width: W2-4, align: 'center' })
@@ -690,21 +708,21 @@ export const exportPEPdfController =
         y += TR
       }
 
-      criteriaRow('Productivity', 50, '', '', { group: true, bold: true })
-      criteriaRow('Individual KPI 1 (Job completed as per JD)', 40, scoreSelf('kpi1'), scoreMgr('kpi1'), { sub: true })
-      criteriaRow('Individual KPI 2 (Specify for next evaluation period)', 10, '-', '-', { sub: true, italic: true })
-      criteriaRow('Individual KPI 3 (Specify for next evaluation period)', 10, '-', '-', { sub: true, italic: true })
-      criteriaRow('Teamwork / Team KPI', 10, scoreSelf('teamKpi'), scoreMgr('teamKpi'), { sub: true })
+      criteriaRow('Productivity', 40, '', '', { group: true, bold: true })
+      criteriaRow('Individual KPI 1 (Job completed as per JD)', null, scoreSelf('kpi1'), scoreMgr('kpi1'), { sub: true })
+      criteriaRow('Individual KPI 2 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
+      criteriaRow('Individual KPI 3 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
+      criteriaRow('Teamwork / Team KPI', null, scoreSelf('teamKpi'), scoreMgr('teamKpi'), { sub: true })
 
       criteriaRow('Quality', 30, '', '', { group: true, bold: true })
-      criteriaRow('Quality of Work', 10, scoreSelf('qualityOfWork'), scoreMgr('qualityOfWork'), { sub: true })
-      criteriaRow('Accuracy', 10, scoreSelf('accuracy'), scoreMgr('accuracy'), { sub: true })
-      criteriaRow('Customer Satisfaction', 10, scoreSelf('customerSatisfaction'), scoreMgr('customerSatisfaction'), { sub: true })
+      criteriaRow('Quality of Work', null, scoreSelf('qualityOfWork'), scoreMgr('qualityOfWork'), { sub: true })
+      criteriaRow('Accuracy', null, scoreSelf('accuracy'), scoreMgr('accuracy'), { sub: true })
+      criteriaRow('Customer Satisfaction', null, scoreSelf('customerSatisfaction'), scoreMgr('customerSatisfaction'), { sub: true })
 
       criteriaRow('Professional Behavior', 30, '', '', { group: true, bold: true })
-      criteriaRow('Embrace of MVV (Mission, Vision, Values)', 10, scoreSelf('mvvEmbrace'), scoreMgr('mvvEmbrace'), { sub: true })
-      criteriaRow('Human Relations & General Conduct', 10, scoreSelf('humanRelations'), scoreMgr('humanRelations'), { sub: true })
-      criteriaRow('Adherence to Employee Handbook / CR&R', 10, '-', scoreMgr('adherenceCRR'), { sub: true })
+      criteriaRow('Embrace of MVV (Mission, Vision, Values)', null, scoreSelf('mvvEmbrace'), scoreMgr('mvvEmbrace'), { sub: true })
+      criteriaRow('Human Relations & General Conduct', null, scoreSelf('humanRelations'), scoreMgr('humanRelations'), { sub: true })
+      criteriaRow('Adherence to Employee Handbook / CR&R', null, '-', scoreMgr('adherenceCRR'), { sub: true, hrBadge: true })
       criteriaRow(
         'TOTAL', 100,
         String(selfTotal),
@@ -962,6 +980,22 @@ export const exportPEPdfController =
           doc.rect(x, y, w, rowHeight).fillAndStroke(bg, BORDER))
         doc.font(fn).fontSize(8.5).fillColor(fg)
            .text(label, CA1 + (opts.sub ? 20 : 6), y+5, { width: WA1-10 })
+
+        // c/HR badge in label column
+        if (opts.hrBadge) {
+          const labelX = CA1 + (opts.sub ? 20 : 6)
+          const labelW = doc.font(fn).fontSize(8.5).widthOfString(label)
+          const badgeX = labelX + labelW + 4
+          const badgeY = y + 4
+          const badgeW = 26
+          const badgeH = 11
+          if (badgeX + badgeW < CA1 + WA1 - 4) {
+            doc.rect(badgeX, badgeY, badgeW, badgeH).fill('#1a3a5c')
+            doc.font('Helvetica-Bold').fontSize(7).fillColor(WHITE)
+               .text('c/HR', badgeX, badgeY + 2, { width: badgeW, align: 'center' })
+          }
+        }
+
         doc.font('Helvetica').fontSize(8.5).fillColor(fg)
            .text(teamText, CA2+5, y+5, { width: WA2-10, align: 'justify' })
            .text(managerText, CA3+5, y+5, { width: WA3-10, align: 'justify' })
@@ -970,9 +1004,6 @@ export const exportPEPdfController =
 
       commentRow('Productivity', '', '', { group: true, bold: true })
       commentRow('Individual KPI 1 (Job completed as per JD)', getSelfComment('kpi1'), getManagerComment('kpi1'), { sub: true })
-      commentRow('Individual KPI 2 (Specify for next evaluation period)', '-', '-', { sub: true, italic: true })
-      commentRow('Individual KPI 3 (Specify for next evaluation period)', '-', '-', { sub: true, italic: true })
-      commentRow('Teamwork / Team KPI', getSelfComment('teamKpi'), getManagerComment('teamKpi'), { sub: true })
 
       commentRow('Quality', '', '', { group: true, bold: true })
       commentRow('Quality of Work', getSelfComment('qualityOfWork'), getManagerComment('qualityOfWork'), { sub: true })
@@ -982,7 +1013,7 @@ export const exportPEPdfController =
       commentRow('Professional Behavior', '', '', { group: true, bold: true })
       commentRow('Embrace of MVV (Mission, Vision, Values)', getSelfComment('mvvEmbrace'), getManagerComment('mvvEmbrace'), { sub: true })
       commentRow('Human Relations & General Conduct', getSelfComment('humanRelations'), getManagerComment('humanRelations'), { sub: true })
-      commentRow('Adherence to Employee Handbook / CR&R', '-', getManagerComment('adherenceCRR'), { sub: true })
+      commentRow('Adherence to Employee Handbook / CR&R', '-', getManagerComment('adherenceCRR'), { sub: true, hrBadge: true })
 
       // Add Overall Comment row under Appendix A (Team Member / Manager)
       commentRow('Overall Comment', pe?.employeeComment || '-', pe?.overallComment || '-', { dark: true, bold: true })
@@ -990,10 +1021,10 @@ export const exportPEPdfController =
       y += 16
 
       // ── Sections B–E: Strengths, Progress, Mistakes, Corrections ────────
-      drawSectionBESection('SECTION B — Strengths & Superior Performance', pe?.strengths || '—')
-      drawSectionBESection('SECTION C — Progress Achieved', pe?.progress || '—')
-      drawSectionBESection('SECTION D — Mistakes / Inefficiencies', pe?.mistakes || '—')
-      drawSectionBESection('SECTION E — Corrections / Goals', pe?.corrections || '—')
+      drawSectionBESection('SECTION B — Progress Achieved', 'in attaining goals established during the previous rating period, as applicable', pe?.progress || '—')
+      drawSectionBESection('SECTION C — JOB STRENGTHS and SUPERIOR PERFORMANCE', '(For S and A ratings)', pe?.strengths || '—')
+      drawSectionBESection('SECTION D — Areas for Improvement', 'during the period including the impact of such to his work/Department/Company, (For C to E ratings)', pe?.mistakes || '—')
+      drawSectionBESection('SECTION E — Plan Moving Forward', 'established for the next performance period either in terms of performance and/or behaviour.', pe?.corrections || '—')
 
       y += 8
 
@@ -1058,8 +1089,8 @@ export const exportPEPdfController =
         const footerY = PAGE_H - MARGIN - 20
         doc.moveTo(MARGIN, footerY).lineTo(MARGIN + CONTENT_W, footerY)
           .strokeColor(BORDER).lineWidth(0.5).stroke()
-        // footer text: Madison Performance Evaluation — Classification — Page X of Y
-        const footerText = `Madison Performance Evaluation — ${footerClassification} — Page ${i + 1} of ${pageCount}`
+        // footer text: Madison Performance Evaluation — Employee Name | Classification — Page X of Y
+        const footerText = `Madison Performance Evaluation — ${empName} | ${footerClassification} — Page ${i + 1} of ${pageCount}`
         doc.font('Helvetica').fontSize(8).fillColor(MUTED)
           .text(footerText, MARGIN, footerY + 4, { width: CONTENT_W, align: 'center', lineGap: 0 })
       }

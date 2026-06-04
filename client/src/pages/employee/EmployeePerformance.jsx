@@ -157,21 +157,74 @@ function FactorCard({ factorKey, factor, selfScore, selfComment, onScoreChange, 
     );
   }
   if (factor.supervisorOnly) {
+    // Render as a normal rateable card but with Supervisor-rated badge in header
+    const commentOk = selfComment && selfComment.trim() !== '';
+    const selected = selfScore === '' || selfScore == null ? null : Number(selfScore);
     return (
-      <div className="border border-blue-200 rounded-xl overflow-hidden">
-        <div className="bg-gray-50 px-4 py-3 flex items-center justify-between">
+      <div className="border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+        <div className="bg-[#1a3a5c] px-4 py-2.5 flex items-center justify-between">
           <div>
-            <p className="text-[13px] font-semibold text-gray-700">{factor.label}</p>
-            <p className="text-[11px] text-gray-400 mt-0.5">{factor.description}</p>
+            <p className="text-[14px] font-semibold text-white">{factor.label}</p>
+            <p className="text-[11px] text-blue-300 mt-0.5">{factor.description}</p>
           </div>
-          <span className="text-[11px] text-gray-500 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-full font-medium">
-            Max {factor.max} pts
-          </span>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <span className="text-[11px] text-blue-300">Max {factor.max} pts</span>
+            <span className="text-[11px] font-semibold bg-amber-400 text-amber-900 px-2 py-0.5 rounded-full">Supervisor-rated</span>
+            {selfScore !== '' && selfScore !== null ? (
+              <span className="text-[13px] font-bold text-white bg-white/20 px-2 py-0.5 rounded-md">
+                {selfScore} pts
+              </span>
+            ) : null}
+          </div>
         </div>
-        <div className="px-4 py-3 flex items-center gap-2 bg-amber-50 border-t border-amber-100">
-          <span className="text-[15px]">🔒</span>
-          <span className="text-[13px] text-amber-700 font-semibold">Supervisor-rated only</span>
-          <span className="text-[12px] text-amber-500">— Your supervisor will rate this.</span>
+        <div className="divide-y divide-gray-100">
+          {factor.options.map((opt) => {
+            const isSelected = selected === opt.score;
+            const gc = GRADE_COLORS[opt.grade];
+            return (
+              <label
+                key={opt.score}
+                className={`flex items-start gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
+                  isSelected ? 'bg-blue-50' : 'bg-white hover:bg-gray-50'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name={`self-${factorKey}`}
+                  value={opt.score}
+                  checked={isSelected}
+                  onChange={() => onScoreChange(opt.score)}
+                  className="mt-0.5 flex-shrink-0 accent-brand-accent"
+                />
+                <div className="flex items-start gap-2 flex-1 min-w-0">
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold flex-shrink-0 border"
+                    style={{ background: gc.bg, color: gc.text, borderColor: gc.border }}
+                  >
+                    {opt.grade}
+                  </span>
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold flex-shrink-0 border border-gray-200 bg-gray-50 text-gray-600">
+                    {opt.score} pts
+                  </span>
+                  <span className={`text-[13px] leading-snug ${isSelected ? 'text-brand-accent font-medium' : 'text-gray-700'}`}>
+                    {opt.text}
+                  </span>
+                </div>
+              </label>
+            );
+          })}
+        </div>
+        <div className="border-t border-gray-100 px-4 py-3 bg-gray-50">
+          <label className="block text-[12px] font-semibold text-gray-600 mb-1.5 uppercase tracking-wider">
+            Comment <span className="text-[11px] font-normal text-gray-400">(Optional)</span>
+          </label>
+          <textarea
+            value={selfComment || ''}
+            onChange={(e) => onCommentChange(e.target.value)}
+            placeholder={`Add a comment for ${factor.label}…`}
+            rows={3}
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent transition-colors bg-white"
+          />
         </div>
       </div>
     );
@@ -846,7 +899,14 @@ export default function EmployeePerformance() {
   );
 
   // ── live self-rating grand total ──
-  const selfGrandTotal = EMPLOYEE_RATEABLE_KEYS.reduce((s, k) => s + (Number(selfScores[k]) || 0), 0);
+  const selfGrandTotal = SCORING_FACTOR_KEYS.reduce((s, k) => {
+    const criterion = PE_CRITERIA[k];
+    if (criterion?.hrOnly) {
+      return s + (Number(selectedPE?.scores?.[k]?.hr ?? 0));
+    }
+    // supervisorOnly and normal rateable keys both use selfScores input
+    return s + (Number(selfScores[k]) || 0);
+  }, 0);
   const selfGrade = gradeLabel(selfGrandTotal);
   const selectedComputedTotal = selectedPE ? computeEmployeeTotal(selectedPE) : null;
   const selectedDisplayTotal = selectedComputedTotal ?? selectedPE?.totalScore ?? null;
@@ -1163,7 +1223,7 @@ export default function EmployeePerformance() {
                               Remind Employee
                             </button>
                           )}
-                          {status === 'supervisor-rating' && (
+                          {status === 'supervisor-rating' && !isEvaluatorForOtherEmployee(ape) && (
                             <button
                               onClick={() => handleRemindSupervisor(ape)}
                               className="px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold rounded hover:bg-blue-100 transition"
@@ -1310,7 +1370,7 @@ export default function EmployeePerformance() {
                 <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Status</div>
                   <div className="mt-1"><StatusBadge status={selectedPE.status} /></div>
-                  {selectedPE.status === 'supervisor-rating' && (
+                  {selectedPE.status === 'supervisor-rating' && !selectedIsEvaluator && (
                     <p className="mt-1 text-[12px] text-gray-500">Your supervisor is completing their rating</p>
                   )}
                   {selectedPE.status === 'under-review' && null}
@@ -1336,7 +1396,7 @@ export default function EmployeePerformance() {
             ) : selectedIsEvaluator && selectedPE.status === 'under-review' && !editingSupervisorRating ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
                 <p className="text-[13px] text-amber-800">
-                  Supervisor rating submitted. Waiting for HR to rate CR&R and schedule the discussion meeting.
+                  Your rating has been submitted. You can still adjust your scores if needed before the discussion is scheduled.
                 </p>
                 <button
                   onClick={() => { initSupervisorState(selectedPE); setEditingSupervisorRating(true); }}
@@ -1358,6 +1418,17 @@ export default function EmployeePerformance() {
                 <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-[13px] text-amber-800">
                   Rate the applicable supervisor factors below and add comments for each selected score.
                 </div>
+
+                {selectedPE?.status === 'under-review' && selectedPE?.scores?.adherenceCRR?.hr == null && (
+                  <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex items-start gap-2 text-[13px] text-amber-900">
+                    <span className="mt-0.5">⚠️</span>
+                    <p>
+                      HR has not yet rated the CR&amp;R (Adherence to Employee Handbook) factor.
+                      This must be rated by HR before the discussion meeting can be scheduled.
+                      Your score edits will still be saved.
+                    </p>
+                  </div>
+                )}
 
                 <p className="text-[14px] font-bold text-brand-primary px-1">{sectionALabel}</p>
 
@@ -1520,12 +1591,12 @@ export default function EmployeePerformance() {
                     <p className="text-[12px] text-blue-300 mt-0.5">
                       {(() => {
                         const totalScoring = SCORING_FACTOR_KEYS.length;
-                        const selfCount = EMPLOYEE_RATEABLE_KEYS.length;
+                        const selfCount = SCORING_FACTOR_KEYS.filter((k) => !PE_CRITERIA[k].hrOnly).length;
                         const hrKeys = SCORING_FACTOR_KEYS.filter((k) => PE_CRITERIA[k].hrOnly);
                         const supKeys = SCORING_FACTOR_KEYS.filter((k) => PE_CRITERIA[k].supervisorOnly);
                         const parts = [];
                         if (hrKeys.length) parts.push(`HR: ${hrKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
-                        if (supKeys.length) parts.push(`Supervisor: ${supKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
+                        if (supKeys.length) parts.push(`Your supervisor will review: ${supKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
                         return `Self-rated ${selfCount} of ${totalScoring} factors${parts.length ? ' · ' + parts.join(' · ') : ''}`;
                       })()}
                     </p>
@@ -1533,7 +1604,7 @@ export default function EmployeePerformance() {
                     <div className="mt-2 w-48 h-1.5 bg-white/20 rounded-full overflow-hidden">
                       <div
                         className="h-1.5 bg-white rounded-full transition-all duration-300"
-                        style={{ width: `${Math.min(100, Math.round((selfGrandTotal / 80) * 100))}%` }}
+                        style={{ width: `${Math.min(100, Math.round((selfGrandTotal / 100) * 100))}%` }}
                       />
                     </div>
                   </div>

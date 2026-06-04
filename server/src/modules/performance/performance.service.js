@@ -752,6 +752,48 @@ export const createPerformanceEvaluation = async (data) => {
       )
     )
 
+    // Notify assigned evaluator (if set) — fire-and-forget
+    if (evaluatorId) {
+      User.findById(evaluatorId)
+        .select('personalInfo email contactInfo role')
+        .lean()
+        .then((evaluator) => {
+          if (!evaluator) return
+
+          const evaluatorEmail = getUserEmail(evaluator)
+          const evaluatorName = getUserDisplayName(evaluator, 'Supervisor')
+
+          if (evaluatorEmail) {
+            sendEmail({
+              to: evaluatorEmail,
+              subject: 'Performance Evaluation Assignment — Action Required',
+              html: buildSimpleEmailHtml({
+                title: 'Performance Evaluation Assigned',
+                message: `Hi ${evaluatorName},<br/><br/>You have been assigned as the evaluator for <strong>${empName}</strong>'s <strong>${evaluationTypeLabel}</strong> performance evaluation. Please log in to complete the supervisor rating once the employee has submitted their self-rating.`,
+                buttonLabel: 'Open Performance Module',
+                buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+              }),
+            }).catch((err) =>
+              logger.error(`PE assigned evaluator email error: ${err.message}`)
+            )
+          }
+
+          createNotification(
+            evaluatorId,
+            'pe_assigned',
+            'Performance Evaluation Assigned',
+            `You have been assigned to evaluate ${empName}'s ${evaluationTypeLabel} performance evaluation.`,
+            '/employee/performance',
+            `pe_assigned_${pe._id}_${evaluatorId}`
+          ).catch((err) =>
+            logger.error(`PE assigned evaluator notif error: ${err.message}`)
+          )
+        })
+        .catch((err) =>
+          logger.error(`PE evaluator lookup error: ${err.message}`)
+        )
+    }
+
     logger.info(
       `PE created for employee ${employeeId} by admin ${adminId}`
     )
@@ -1059,8 +1101,8 @@ export const submitSupervisorRating = async (
       
       // Notify the employee (in-app + email) that their supervisor has submitted the rating
       try {
-        // Only notify if the employee account is active (role === 'employee')
-        if (employee && String(employee.role) === 'employee') {
+        // Notify if the employee record exists (role guard removed — pe.employeeId is already validated)
+        if (employee?._id) {
           notifyUsersWithEmail({
             users: [employee],
             notificationType: 'pe_under_review_employee',
@@ -1852,8 +1894,10 @@ export const getPerformanceEvaluationById = async (
       .includes(userRole)
     const isOwner =
       pe.employeeId._id.toString() === userId
+    const isAssignedEvaluator =
+      pe.evaluatorId && pe.evaluatorId._id?.toString() === userId
 
-    if (!isAdmin && !isOwner)
+    if (!isAdmin && !isOwner && !isAssignedEvaluator)
       throw Object.assign(
         new Error('Forbidden'), { status: 403 }
       )

@@ -20,7 +20,8 @@ const notificationSchema = new mongoose.Schema(
         // Performance
         'pe_created', 'pe_submitted', 'pe_rated', 'pe_acknowledged', 'pe_rejected',
         'pe_triggered', 'pe_due_soon', 'pe_self_rated', 'pe_completed', 'pe_failed',
-        'pe_under_review', 'pe_discussion_scheduled', 'pe_discussion_done', 'pe_disposition',
+        'pe_under_review', 'pe_under_review_employee', 'pe_assigned',
+        'pe_discussion_scheduled', 'pe_discussion_done', 'pe_disposition',
         // Onboarding survey reminders
         'survey_due_soon',
         // PIP / regularization
