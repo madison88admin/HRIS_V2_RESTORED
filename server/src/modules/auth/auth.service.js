@@ -31,6 +31,32 @@ const getLoginEmailCandidates = (email) => {
   return [...new Set(candidates)];
 };
 
+const findLoginUserByEmail = async (email) => {
+  const [primaryEmail, ...aliasEmails] = getLoginEmailCandidates(email);
+  if (!primaryEmail) return null;
+
+  const directUser = await User.findOne({ email: primaryEmail });
+  if (directUser) return directUser;
+
+  const contactUser = await User.findOne({
+    $or: [
+      { 'contactInfo.personalEmail': primaryEmail },
+      { 'contactInfo.companyEmail': primaryEmail },
+    ],
+  });
+  if (contactUser) return contactUser;
+
+  if (aliasEmails.length === 0) return null;
+
+  return User.findOne({
+    $or: [
+      { email: { $in: aliasEmails } },
+      { 'contactInfo.companyEmail': { $in: aliasEmails } },
+      { 'contactInfo.personalEmail': { $in: aliasEmails } },
+    ],
+  });
+};
+
 const sanitizeUser = (userDoc) => {
   const user = userDoc.toObject();
 
@@ -155,13 +181,9 @@ export const signup = async ({ email, password, role = 'employee', ...allFormDat
 export const login = async (email, password) => {
   try {
     const normalizedEmail = normalizeEmail(email);
-    const [primaryEmail, ...aliasEmails] = getLoginEmailCandidates(email);
 
     // Find user by email
-    let user = await User.findOne({ email: primaryEmail });
-    if (!user && aliasEmails.length > 0) {
-      user = await User.findOne({ email: { $in: aliasEmails } });
-    }
+    const user = await findLoginUserByEmail(email);
     if (!user) {
       throw createError(401, 'Invalid email or password');
     }

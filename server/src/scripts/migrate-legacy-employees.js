@@ -387,7 +387,9 @@ async function createUser(row, log) {
   const classification = normalizeClassification(row.classification || row.status);
   const employmentStatus = classification ? classification.toLowerCase() : null;
   const email          = safeTrim(row.companyEmail).toLowerCase();
+  const personalEmail  = safeTrim(row.personalEmail).toLowerCase();
   const token          = generateInviteToken();
+  const loginEmail     = email;
   const expiry         = inviteExpiry();
   const hireDate       = toValidDate(row.hireDate);
   const temporaryPassword = generateTemporaryPassword();
@@ -434,6 +436,10 @@ async function createUser(row, log) {
     personalInfo: {
       firstName,
       lastName,
+    },
+    contactInfo: {
+      companyEmail: email,
+      ...(personalEmail ? { personalEmail } : {}),
     },
     dateOfEmployment: hireDate,
     employmentInfo: {
