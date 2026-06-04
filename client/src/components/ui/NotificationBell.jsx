@@ -247,10 +247,13 @@ export default function NotificationBell({ notifications: propNotifications, unr
               </div>
             ) : (
               notifications.map((notification) => (
-                <button
+                <div
                   key={notification._id}
                   onClick={() => handleNotificationClick(notification)}
-                  className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 items-start ${
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === 'Enter' && handleNotificationClick(notification)}
+                  className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 items-start cursor-pointer ${
                     notification.isRead ? 'bg-gray-50' : 'bg-white'
                   }`}
                 >
@@ -281,7 +284,7 @@ export default function NotificationBell({ notifications: propNotifications, unr
                       </button>
                     )}
                   </div>
-                </button>
+                </div>
               ))
             )}
           </div>
