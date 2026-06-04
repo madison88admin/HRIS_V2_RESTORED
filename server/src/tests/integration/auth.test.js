@@ -56,11 +56,11 @@ describe('Auth API (core flows)', () => {
   });
 
   beforeEach(async () => {
-    await User.deleteMany({ email: { $regex: new RegExp(`\\.auth\\.${RUN_ID}@test\\.local$`, 'i') } });
+    await User.deleteMany({ email: { $regex: new RegExp(`\\.auth\\.${RUN_ID}@`, 'i') } });
   });
 
   afterAll(async () => {
-    await User.deleteMany({ email: { $regex: new RegExp(`\\.auth\\.${RUN_ID}@test\\.local$`, 'i') } });
+    await User.deleteMany({ email: { $regex: new RegExp(`\\.auth\\.${RUN_ID}@`, 'i') } });
     await disconnectTestDatabase();
   });
 
@@ -115,6 +115,21 @@ describe('Auth API (core flows)', () => {
     expect(res.body.token).toBeTruthy();
     expect(res.body.user?.email).toBe(email);
     expect(res.body.user?.role).toBe('admin');
+  });
+
+  it('POST /api/auth/login accepts madison88 Outlook alias for company email', async () => {
+    process.env.COMPANY_EMAIL_DOMAIN = 'madison88.com';
+    const companyEmail = `alias.auth.${RUN_ID}@madison88.com`;
+    const outlookAlias = `alias.auth.${RUN_ID}.madison88@outlook.com`;
+    await createUser({ email: companyEmail, isActive: true, isVerified: true, role: 'employee' });
+
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ email: outlookAlias, password: 'Password123!' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeTruthy();
+    expect(res.body.user?.email).toBe(companyEmail);
   });
 
   it('POST /api/auth/login blocks employee when isActive=false', async () => {

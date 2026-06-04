@@ -13,6 +13,24 @@ const createError = (status, message) => {
 
 const normalizeEmail = (email) => email?.trim().toLowerCase();
 
+const getLoginEmailCandidates = (email) => {
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail) return [];
+
+  const candidates = [normalizedEmail];
+  const [localPart, domain] = normalizedEmail.split('@');
+  const companyDomain = String(process.env.COMPANY_EMAIL_DOMAIN || 'madison88.com')
+    .trim()
+    .toLowerCase();
+
+  if (domain === 'outlook.com' && localPart?.endsWith('.madison88')) {
+    candidates.push(`${localPart}@${companyDomain}`);
+    candidates.push(`${localPart.replace(/\.madison88$/, '')}@${companyDomain}`);
+  }
+
+  return [...new Set(candidates)];
+};
+
 const sanitizeUser = (userDoc) => {
   const user = userDoc.toObject();
 
@@ -137,9 +155,13 @@ export const signup = async ({ email, password, role = 'employee', ...allFormDat
 export const login = async (email, password) => {
   try {
     const normalizedEmail = normalizeEmail(email);
+    const [primaryEmail, ...aliasEmails] = getLoginEmailCandidates(email);
 
     // Find user by email
-    const user = await User.findOne({ email: normalizedEmail });
+    let user = await User.findOne({ email: primaryEmail });
+    if (!user && aliasEmails.length > 0) {
+      user = await User.findOne({ email: { $in: aliasEmails } });
+    }
     if (!user) {
       throw createError(401, 'Invalid email or password');
     }
