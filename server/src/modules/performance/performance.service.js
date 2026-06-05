@@ -301,6 +301,29 @@ const notifyUsersWithEmail = async ({
   )
 }
 
+/**
+ * Returns the HR creator of the PE + all super-admins as notification recipients.
+ * Replaces broad User.find({ role: { $in: ['admin','super-admin','hr'] } }) queries
+ * to avoid flooding every admin with emails/notifications.
+ */
+const getAdminRecipients = async (pe) => {
+  const superAdmins = await User.find({ role: 'super-admin' })
+    .select('_id email personalInfo contactInfo role')
+    .lean()
+
+  if (!pe?.createdBy) return superAdmins
+
+  const creator = await User.findById(pe.createdBy)
+    .select('_id email personalInfo contactInfo role')
+    .lean()
+
+  if (!creator) return superAdmins
+
+  const superAdminIds = new Set(superAdmins.map((u) => String(u._id)))
+  if (superAdminIds.has(String(creator._id))) return superAdmins
+  return [creator, ...superAdmins]
+}
+
 const deriveThresholdResult = (
   totalScore,
   classification,
@@ -386,9 +409,7 @@ const sendFailDispositionNotifications = (pe) => {
         eventKey: buildNotificationEventKey('pe_rejected', pe._id, 'employee'),
       })
 
-      const recipients = await User.find({
-        role: { $in: ['admin', 'super-admin', 'hr'] }
-      }).select('_id').lean()
+      const recipients = await getAdminRecipients(pe)
 
       await Promise.allSettled(
         recipients.map((recipient) =>
@@ -706,6 +727,7 @@ export const createPerformanceEvaluation = async (data) => {
       classification: employee.classification ?? employee.employmentInfo?.classification ?? employee.employmentStatus ?? employee.employmentType ?? 'Probationary',
       status: 'self-rating',
       dueDate: calculateDueDate(),
+      createdBy: adminId ?? null,
     })
 
     const empName =
@@ -913,24 +935,19 @@ export const submitSelfRating = async (
       )
     }
 
-    // Also notify all admins and HR
-    const adminFilter = {
-      role: { $in: ['admin', 'super-admin', 'hr'] },
-    }
-    if (pe.evaluatorId) {
-      adminFilter._id = { $ne: pe.evaluatorId }
-    }
-
-    User.find(adminFilter).select('_id').lean()
+    // Notify creator HR + super-admins (in-app only, no email)
+    getAdminRecipients(pe)
       .then(admins =>
         Promise.allSettled(
-          admins.map(a =>
-            createNotification(
-              a._id,
-              'pe_self_rated',
-              'Employee Self-Rating Submitted',
-              `An employee has submitted their self-rating. Please complete the supervisor rating.`,
-              '/admin/performance',
+          admins
+            .filter(a => !pe.evaluatorId || String(a._id) !== String(pe.evaluatorId))
+            .map(a =>
+              createNotification(
+                a._id,
+                'pe_self_rated',
+                'Employee Self-Rating Submitted',
+                `An employee has submitted their self-rating. Please complete the supervisor rating.`,
+                '/admin/performance',
               buildNotificationEventKey('pe_self_rated', pe._id, `admin_${a._id}`)
             )
           )
@@ -1073,11 +1090,7 @@ export const submitSupervisorRating = async (
     const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
 
     try {
-      const admins = await User.find({
-        role: { $in: ['admin', 'super-admin', 'hr'] },
-      })
-        .select('_id email personalInfo contactInfo')
-        .lean()
+      const admins = await getAdminRecipients(pe)
 
       notifyUsersWithEmail({
         users: admins,
@@ -1231,9 +1244,7 @@ export const acknowledgePE = async (peId, userId) => {
 
       const employeeName = getUserDisplayName(employee, 'Employee')
 
-      const adminRecipients = await User.find({
-        role: { $in: ['admin', 'super-admin', 'hr'] }
-      }).select('_id email personalInfo contactInfo').lean()
+      const adminRecipients = await getAdminRecipients(pe)
 
       const recipients = [evaluator, ...adminRecipients]
         .filter(Boolean)
@@ -1454,9 +1465,7 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
       minute: '2-digit',
     })
 
-    const adminRecipients = await User.find({
-      role: { $in: ['admin', 'super-admin', 'hr'] },
-    }).select('_id email personalInfo contactInfo').lean()
+    const adminRecipients = await getAdminRecipients(pe)
 
     // Fetch employee and evaluator user objects for targeted notifications
     const employeeUser = await User.findById(pe.employeeId).select('_id email personalInfo contactInfo role').lean()
