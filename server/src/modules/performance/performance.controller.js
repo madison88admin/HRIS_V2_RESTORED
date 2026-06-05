@@ -14,11 +14,16 @@
   peNeedsCreate,
 } from './performance.service.js'
 
+import path from 'path'
+import { fileURLToPath } from 'url'
 import PerformanceEvaluation from './performanceEvaluation.model.js'
 import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
 import { logActivity } from '../../middleware/activityLogger.js'
 import { getCache, setCache, clearCache } from '../../utils/cache.js'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 
 export const createPEController =
   async (req, res, next) => {
@@ -496,9 +501,15 @@ export const exportPEPdfController =
       const GOLD_BD = '#d4c5a0'
 
       const logoCandidates = [
-        `${process.cwd()}\\client\\public\\darklogo.png`,
-        `${process.cwd()}\\..\\client\\public\\darklogo.png`,
-        `${process.cwd()}\\client\\src\\components\\images\\darklogo.png`,
+        // Bundled with server (always available in deployment)
+        path.resolve(__dirname, '../../assets/darklogo.png'),
+        // Built client dist (available after npm run build)
+        path.resolve(__dirname, '../../../../client/dist/darklogo.png'),
+        path.resolve(__dirname, '../../../client/dist/darklogo.png'),
+        // Local dev: client/public relative to server root
+        path.resolve(__dirname, '../../../../client/public/darklogo.png'),
+        path.resolve(__dirname, '../../../client/public/darklogo.png'),
+        path.resolve(__dirname, '../../client/public/darklogo.png'),
       ]
 
       // ─── reusable drawing functions ─────────────────────────────
