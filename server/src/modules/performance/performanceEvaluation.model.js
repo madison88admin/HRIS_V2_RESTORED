@@ -146,6 +146,11 @@ const performanceEvaluationSchema = new mongoose.Schema({
   lastReminderSentAtEmployee: { type: Date, default: null },
   lastReminderSentAtSupervisor: { type: Date, default: null },
   dueDate: { type: Date, default: null },
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+  },
 }, { timestamps: true })
 
 performanceEvaluationSchema.index({ employeeId: 1 })
