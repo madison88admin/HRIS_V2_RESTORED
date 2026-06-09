@@ -43,7 +43,6 @@ const formatDisplayDate = (value) => {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
 };
 
-// FIX 1: Consistent formatting in getYearsOfService
 const getYearsOfService = (hireDateValue) => {
   if (!hireDateValue) return '—';
   const hireDate = new Date(hireDateValue);
@@ -369,14 +368,23 @@ export default function EmployeeProfile() {
 
   const yearsOfService = getYearsOfService(employee?.employmentInfo?.hireDate || employee?.hireDate);
 
-  // FIX 2: Shared label/value classes used consistently across all sections
   const labelClass = 'text-[11px] font-semibold uppercase tracking-widest text-gray-400 mb-0.5';
   const valueClass = 'text-[13px] text-gray-800 font-medium';
   const sectionHeaderButtonClass =
     'text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-blue-50 transition-colors';
 
   const inputClass =
-    'w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent';
+    'w-full px-3 py-2 text-[13px] border border-gray-200 rounded-md bg-white text-gray-800 outline-none focus:border-brand-accent focus:ring-2 focus:ring-[#185FA5]/10';
+
+  // Reusable drawer field label
+  const drawerLabelClass = 'text-[11px] font-medium text-gray-400 uppercase tracking-wider';
+
+  // Reusable section divider inside drawers
+  const DrawerDivider = ({ label }) => (
+    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider pb-2 border-b border-gray-100">
+      {label}
+    </p>
+  );
 
   const renderDrawerShell = (section, IconComp, title, content) => {
     const closeSection = () => {
@@ -385,16 +393,16 @@ export default function EmployeeProfile() {
     };
     return (
       <>
-        <div className="fixed inset-0 bg-black/30 z-30" onClick={closeSection} />
-        <div className="fixed right-0 top-0 h-full w-[420px] bg-white shadow-2xl z-40 flex flex-col">
+        <div className="fixed inset-0 bg-black/25 z-30" onClick={closeSection} />
+        <div className="fixed right-0 top-0 h-full w-[380px] bg-white z-40 flex flex-col border-l border-gray-100">
           <div className="px-5 py-4 border-b flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <IconComp size={16} className="text-brand-accent flex-shrink-0" />
-              <h2 className="text-[13px] font-semibold text-gray-900 uppercase tracking-wide">{title}</h2>
+              <h2 className="text-[14px] font-medium text-gray-800">{title}</h2>
             </div>
             <button
               onClick={closeSection}
-              className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+              className="w-7 h-7 flex items-center justify-center rounded-md bg-gray-100 text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition-colors"
               aria-label="Close"
             >
               <X size={15} />
@@ -414,7 +422,7 @@ export default function EmployeeProfile() {
         <PageHeader title="My Profile" subtitle="Manage your personal and employment information" />
 
         {/* Hero card */}
-        <Card className="bg-brand-primary text-white border-0 shadow-md sticky top-3 z-20 overflow-hidden">
+        <Card className="bg-brand-primary text-white border-0 shadow-md overflow-hidden">
           <div className="flex items-center justify-between gap-6 p-6 min-h-[140px]">
             <div className="flex items-center gap-6 flex-1">
               <div className="w-16 h-16 rounded-full bg-white/20 border-2 border-white/30 flex items-center justify-center text-2xl font-bold text-white flex-shrink-0">
@@ -483,52 +491,78 @@ export default function EmployeeProfile() {
           </div>
 
           {isEditingPersonal
-            ? renderDrawerShell('personal', User, 'Personal Information', (
-                <div className="space-y-4">
+            ? renderDrawerShell('personal', User, 'Personal information', (
+                <div className="flex flex-col gap-4">
+                  <DrawerDivider label="Name" />
                   <div className="grid grid-cols-2 gap-4">
-                    <input type="text" placeholder="First Name" value={personalForm.firstName}
-                      onChange={(e) => setPersonalForm({ ...personalForm, firstName: e.target.value })}
-                      className={inputClass} />
-                    <input type="text" placeholder="Last Name" value={personalForm.lastName}
-                      onChange={(e) => setPersonalForm({ ...personalForm, lastName: e.target.value })}
-                      className={inputClass} />
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>First name</label>
+                      <input type="text" placeholder="First Name" value={personalForm.firstName}
+                        onChange={(e) => setPersonalForm({ ...personalForm, firstName: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Last name</label>
+                      <input type="text" placeholder="Last Name" value={personalForm.lastName}
+                        onChange={(e) => setPersonalForm({ ...personalForm, lastName: e.target.value })}
+                        className={inputClass} />
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
-                    <input type="text" placeholder="Middle Name" value={personalForm.middleName}
-                      onChange={(e) => setPersonalForm({ ...personalForm, middleName: e.target.value })}
-                      className={inputClass} />
-                    <input type="text" placeholder="Suffix" value={personalForm.suffix}
-                      onChange={(e) => setPersonalForm({ ...personalForm, suffix: e.target.value })}
-                      className={inputClass} />
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Middle name</label>
+                      <input type="text" placeholder="Middle Name" value={personalForm.middleName}
+                        onChange={(e) => setPersonalForm({ ...personalForm, middleName: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Suffix</label>
+                      <input type="text" placeholder="Suffix" value={personalForm.suffix}
+                        onChange={(e) => setPersonalForm({ ...personalForm, suffix: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                  </div>
+                  <DrawerDivider label="Details" />
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Birthdate</label>
+                      <input type="date" value={personalForm.birthdate}
+                        onChange={(e) => setPersonalForm({ ...personalForm, birthdate: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Gender</label>
+                      <select value={personalForm.gender}
+                        onChange={(e) => setPersonalForm({ ...personalForm, gender: e.target.value })}
+                        className={inputClass}>
+                        <option value="">Select Gender</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
-                    <input type="date" value={personalForm.birthdate}
-                      onChange={(e) => setPersonalForm({ ...personalForm, birthdate: e.target.value })}
-                      className={inputClass} />
-                    <select value={personalForm.gender}
-                      onChange={(e) => setPersonalForm({ ...personalForm, gender: e.target.value })}
-                      className={inputClass}>
-                      <option value="">Select Gender</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Civil status</label>
+                      <select value={personalForm.civilStatus}
+                        onChange={(e) => setPersonalForm({ ...personalForm, civilStatus: e.target.value })}
+                        className={inputClass}>
+                        <option value="">Select Civil Status</option>
+                        <option value="Single">Single</option>
+                        <option value="Married">Married</option>
+                        <option value="Widowed">Widowed</option>
+                        <option value="Separated">Separated</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Religion</label>
+                      <input type="text" placeholder="Religion" value={personalForm.religion}
+                        onChange={(e) => setPersonalForm({ ...personalForm, religion: e.target.value })}
+                        className={inputClass} />
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <select value={personalForm.civilStatus}
-                      onChange={(e) => setPersonalForm({ ...personalForm, civilStatus: e.target.value })}
-                      className={inputClass}>
-                      <option value="">Select Civil Status</option>
-                      <option value="Single">Single</option>
-                      <option value="Married">Married</option>
-                      <option value="Widowed">Widowed</option>
-                      <option value="Separated">Separated</option>
-                    </select>
-                    <input type="text" placeholder="Religion" value={personalForm.religion}
-                      onChange={(e) => setPersonalForm({ ...personalForm, religion: e.target.value })}
-                      className={inputClass} />
-                  </div>
-                  <div className="flex gap-2 pt-4">
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button
                       onClick={() =>
                         saveSection('personal', {
@@ -545,12 +579,12 @@ export default function EmployeeProfile() {
                         })
                       }
                       disabled={isSavingSection === 'personal'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50"
                     >
                       {isSavingSection === 'personal' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('personal')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
@@ -579,7 +613,6 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Section 2: Contact ── */}
-        {/* FIX 3: Contact edit now uses renderDrawerShell (consistent with all other sections) */}
         <Card className="border border-gray-200">
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
@@ -594,39 +627,66 @@ export default function EmployeeProfile() {
           </div>
 
           {isEditingContact
-            ? renderDrawerShell('contact', Phone, 'Contact Information', (
-                <div className="space-y-4">
-                  <input type="email" placeholder="Personal Email" value={contactForm.personalEmail}
-                    onChange={(e) => setContactForm({ ...contactForm, personalEmail: e.target.value })}
-                    className={inputClass} />
-                  <div className="grid grid-cols-2 gap-4">
-                    <input type="tel" placeholder="Main Phone" value={contactForm.mainPhone}
-                      onChange={(e) => setContactForm({ ...contactForm, mainPhone: e.target.value })}
-                      className={inputClass} />
-                    <input type="tel" placeholder="Alt Phone" value={contactForm.altPhone}
-                      onChange={(e) => setContactForm({ ...contactForm, altPhone: e.target.value })}
+            ? renderDrawerShell('contact', Phone, 'Contact information', (
+                <div className="flex flex-col gap-4">
+                  <DrawerDivider label="Email" />
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Personal email</label>
+                    <input type="email" placeholder="Personal Email" value={contactForm.personalEmail}
+                      onChange={(e) => setContactForm({ ...contactForm, personalEmail: e.target.value })}
                       className={inputClass} />
                   </div>
-                  <textarea placeholder="Address" value={contactForm.addressLine} rows={3}
-                    onChange={(e) => setContactForm({ ...contactForm, addressLine: e.target.value })}
-                    className={inputClass} />
+                  <DrawerDivider label="Phone" />
                   <div className="grid grid-cols-2 gap-4">
-                    <input type="text" placeholder="City" value={contactForm.city}
-                      onChange={(e) => setContactForm({ ...contactForm, city: e.target.value })}
-                      className={inputClass} />
-                    <input type="text" placeholder="Province" value={contactForm.province}
-                      onChange={(e) => setContactForm({ ...contactForm, province: e.target.value })}
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Main phone</label>
+                      <input type="tel" placeholder="Main Phone" value={contactForm.mainPhone}
+                        onChange={(e) => setContactForm({ ...contactForm, mainPhone: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Alt phone</label>
+                      <input type="tel" placeholder="Alt Phone" value={contactForm.altPhone}
+                        onChange={(e) => setContactForm({ ...contactForm, altPhone: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                  </div>
+                  <DrawerDivider label="Address" />
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Street address</label>
+                    <textarea placeholder="Address" value={contactForm.addressLine} rows={3}
+                      onChange={(e) => setContactForm({ ...contactForm, addressLine: e.target.value })}
                       className={inputClass} />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
-                    <input type="text" placeholder="ZIP Code" value={contactForm.zipCode}
-                      onChange={(e) => setContactForm({ ...contactForm, zipCode: e.target.value })}
-                      className={inputClass} />
-                    <input type="text" placeholder="Country" value={contactForm.country}
-                      onChange={(e) => setContactForm({ ...contactForm, country: e.target.value })}
-                      className={inputClass} />
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>City</label>
+                      <input type="text" placeholder="City" value={contactForm.city}
+                        onChange={(e) => setContactForm({ ...contactForm, city: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Province</label>
+                      <input type="text" placeholder="Province" value={contactForm.province}
+                        onChange={(e) => setContactForm({ ...contactForm, province: e.target.value })}
+                        className={inputClass} />
+                    </div>
                   </div>
-                  <div className="flex gap-2 pt-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>ZIP code</label>
+                      <input type="text" placeholder="ZIP Code" value={contactForm.zipCode}
+                        onChange={(e) => setContactForm({ ...contactForm, zipCode: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Country</label>
+                      <input type="text" placeholder="Country" value={contactForm.country}
+                        onChange={(e) => setContactForm({ ...contactForm, country: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                  </div>
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button
                       onClick={() =>
                         saveSection('contact', {
@@ -646,19 +706,18 @@ export default function EmployeeProfile() {
                         })
                       }
                       disabled={isSavingSection === 'contact'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50"
                     >
                       {isSavingSection === 'contact' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('contact')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
                 </div>
               ))
             : (
-              // FIX 4: Added missing px-5 py-4 wrapper on read view
               <div className="px-5 py-4 space-y-4">
                 <div>
                   <p className={labelClass}>Personal Email</p>
@@ -702,33 +761,48 @@ export default function EmployeeProfile() {
 
           {isEditingEducation
             ? renderDrawerShell('education', GraduationCap, 'Education', (
-                <div className="space-y-4">
-                  <select value={educationForm.attainment}
-                    onChange={(e) => setEducationForm({ ...educationForm, attainment: e.target.value })}
-                    className={inputClass}>
-                    <option value="">Select Attainment</option>
-                    <option value="High School">High School</option>
-                    <option value="Vocational">Vocational</option>
-                    <option value="Associate">Associate</option>
-                    <option value="Bachelor's">Bachelor's</option>
-                    <option value="Master's">Master's</option>
-                    <option value="Doctoral">Doctoral</option>
-                  </select>
-                  <input type="text" placeholder="School/University" value={educationForm.school}
-                    onChange={(e) => setEducationForm({ ...educationForm, school: e.target.value })}
-                    className={inputClass} />
-                  <input type="text" placeholder="Degree" value={educationForm.degree}
-                    onChange={(e) => setEducationForm({ ...educationForm, degree: e.target.value })}
-                    className={inputClass} />
-                  <div className="grid grid-cols-2 gap-4">
-                    <input type="number" placeholder="Year Started" value={educationForm.yearStarted}
-                      onChange={(e) => setEducationForm({ ...educationForm, yearStarted: e.target.value })}
-                      className={inputClass} />
-                    <input type="number" placeholder="Year Ended" value={educationForm.yearEnded}
-                      onChange={(e) => setEducationForm({ ...educationForm, yearEnded: e.target.value })}
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Attainment</label>
+                    <select value={educationForm.attainment}
+                      onChange={(e) => setEducationForm({ ...educationForm, attainment: e.target.value })}
+                      className={inputClass}>
+                      <option value="">Select Attainment</option>
+                      <option value="High School">High School</option>
+                      <option value="Vocational">Vocational</option>
+                      <option value="Associate">Associate</option>
+                      <option value="Bachelor's">Bachelor's</option>
+                      <option value="Master's">Master's</option>
+                      <option value="Doctoral">Doctoral</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>School / University</label>
+                    <input type="text" placeholder="School/University" value={educationForm.school}
+                      onChange={(e) => setEducationForm({ ...educationForm, school: e.target.value })}
                       className={inputClass} />
                   </div>
-                  <div className="flex gap-2 pt-4">
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Degree</label>
+                    <input type="text" placeholder="Degree" value={educationForm.degree}
+                      onChange={(e) => setEducationForm({ ...educationForm, degree: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Year started</label>
+                      <input type="number" placeholder="Year Started" value={educationForm.yearStarted}
+                        onChange={(e) => setEducationForm({ ...educationForm, yearStarted: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>Year ended</label>
+                      <input type="number" placeholder="Year Ended" value={educationForm.yearEnded}
+                        onChange={(e) => setEducationForm({ ...educationForm, yearEnded: e.target.value })}
+                        className={inputClass} />
+                    </div>
+                  </div>
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button
                       onClick={() => {
                         if (!educationForm.attainment || !educationForm.school || !educationForm.degree) {
@@ -749,12 +823,12 @@ export default function EmployeeProfile() {
                         });
                       }}
                       disabled={isSavingSection === 'education'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50"
                     >
                       {isSavingSection === 'education' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('education')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
@@ -792,26 +866,32 @@ export default function EmployeeProfile() {
           </div>
 
           {isEditingLicense
-            ? renderDrawerShell('license', FileText, 'License / Certifications', (
-                <div className="space-y-4">
+            ? renderDrawerShell('license', FileText, 'Licenses', (
+                <div className="flex flex-col gap-4">
                   {licenseForm.map((lic, idx) => (
                     <div key={idx} className="flex gap-2 items-end">
-                      <input type="text" placeholder="License Name" value={lic.name}
-                        onChange={(e) => {
-                          const next = [...licenseForm];
-                          next[idx].name = e.target.value;
-                          setLicenseForm(next);
-                        }}
-                        className={inputClass} />
-                      <input type="date" value={lic.dateObtained}
-                        onChange={(e) => {
-                          const next = [...licenseForm];
-                          next[idx].dateObtained = e.target.value;
-                          setLicenseForm(next);
-                        }}
-                        className={inputClass} />
+                      <div className="flex flex-col gap-1 flex-1">
+                        <label className={drawerLabelClass}>License name</label>
+                        <input type="text" placeholder="License Name" value={lic.name}
+                          onChange={(e) => {
+                            const next = [...licenseForm];
+                            next[idx].name = e.target.value;
+                            setLicenseForm(next);
+                          }}
+                          className={inputClass} />
+                      </div>
+                      <div className="flex flex-col gap-1 flex-1">
+                        <label className={drawerLabelClass}>Date obtained</label>
+                        <input type="date" value={lic.dateObtained}
+                          onChange={(e) => {
+                            const next = [...licenseForm];
+                            next[idx].dateObtained = e.target.value;
+                            setLicenseForm(next);
+                          }}
+                          className={inputClass} />
+                      </div>
                       <button onClick={() => setLicenseForm(licenseForm.filter((_, i) => i !== idx))}
-                        className="p-2 bg-red-50 text-red-600 rounded hover:bg-red-100">
+                        className="p-2 bg-red-50 text-red-600 rounded hover:bg-red-100 mb-0.5">
                         <Trash2 size={18} />
                       </button>
                     </div>
@@ -822,14 +902,14 @@ export default function EmployeeProfile() {
                   >
                     <Plus size={18} /> Add License
                   </button>
-                  <div className="flex gap-2 pt-4">
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button onClick={() => saveSection('license', { licenses: licenseForm })}
                       disabled={isSavingSection === 'license'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50">
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50">
                       {isSavingSection === 'license' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('license')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
@@ -868,23 +948,26 @@ export default function EmployeeProfile() {
           </div>
 
           {isEditingBloodType
-            ? renderDrawerShell('bloodType', Droplets, 'Blood Type', (
-                <div className="space-y-4">
-                  <select value={bloodTypeForm.bloodType}
-                    onChange={(e) => setBloodTypeForm({ ...bloodTypeForm, bloodType: e.target.value })}
-                    className={inputClass}>
-                    <option value="">Select Blood Type</option>
-                    {['A+','A-','B+','B-','O+','O-','AB+','AB-'].map((bt) => (
-                      <option key={bt} value={bt}>{bt}</option>
-                    ))}
-                  </select>
+            ? renderDrawerShell('bloodType', Droplets, 'Blood type', (
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Blood type</label>
+                    <select value={bloodTypeForm.bloodType}
+                      onChange={(e) => setBloodTypeForm({ ...bloodTypeForm, bloodType: e.target.value })}
+                      className={inputClass}>
+                      <option value="">Select Blood Type</option>
+                      {['A+','A-','B+','B-','O+','O-','AB+','AB-'].map((bt) => (
+                        <option key={bt} value={bt}>{bt}</option>
+                      ))}
+                    </select>
+                  </div>
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={bloodTypeForm.bloodDonorConsent || false}
                       onChange={(e) => setBloodTypeForm({ ...bloodTypeForm, bloodDonorConsent: e.target.checked })}
                       className="w-4 h-4 border border-gray-300 rounded focus:ring-2 focus:ring-brand-accent" />
                     <span className="text-gray-700">Blood Donor Consent</span>
                   </label>
-                  <div className="flex gap-2 pt-4">
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button
                       onClick={() =>
                         saveSection('bloodType', {
@@ -895,12 +978,12 @@ export default function EmployeeProfile() {
                         })
                       }
                       disabled={isSavingSection === 'bloodType'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50"
                     >
                       {isSavingSection === 'bloodType' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('bloodType')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
@@ -935,21 +1018,33 @@ export default function EmployeeProfile() {
           </div>
 
           {isEditingEmergency
-            ? renderDrawerShell('emergency', PhoneCall, 'Emergency Contact', (
-                <div className="space-y-4">
-                  <input type="text" placeholder="Full Name" value={emergencyForm.emergencyContactName}
-                    onChange={(e) => setEmergencyForm({ ...emergencyForm, emergencyContactName: e.target.value })}
-                    className={inputClass} />
-                  <input type="text" placeholder="Relationship" value={emergencyForm.emergencyContactRelationship}
-                    onChange={(e) => setEmergencyForm({ ...emergencyForm, emergencyContactRelationship: e.target.value })}
-                    className={inputClass} />
-                  <input type="tel" placeholder="Phone" value={emergencyForm.emergencyContactPhone}
-                    onChange={(e) => setEmergencyForm({ ...emergencyForm, emergencyContactPhone: e.target.value })}
-                    className={inputClass} />
-                  <textarea placeholder="Address" value={emergencyForm.emergencyContactAddress} rows={3}
-                    onChange={(e) => setEmergencyForm({ ...emergencyForm, emergencyContactAddress: e.target.value })}
-                    className={inputClass} />
-                  <div className="flex gap-2 pt-4">
+            ? renderDrawerShell('emergency', PhoneCall, 'Emergency contact', (
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Full name</label>
+                    <input type="text" placeholder="Full Name" value={emergencyForm.emergencyContactName}
+                      onChange={(e) => setEmergencyForm({ ...emergencyForm, emergencyContactName: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Relationship</label>
+                    <input type="text" placeholder="Relationship" value={emergencyForm.emergencyContactRelationship}
+                      onChange={(e) => setEmergencyForm({ ...emergencyForm, emergencyContactRelationship: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Phone</label>
+                    <input type="tel" placeholder="Phone" value={emergencyForm.emergencyContactPhone}
+                      onChange={(e) => setEmergencyForm({ ...emergencyForm, emergencyContactPhone: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Address</label>
+                    <textarea placeholder="Address" value={emergencyForm.emergencyContactAddress} rows={3}
+                      onChange={(e) => setEmergencyForm({ ...emergencyForm, emergencyContactAddress: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button
                       onClick={() =>
                         saveSection('emergency', {
@@ -962,12 +1057,12 @@ export default function EmployeeProfile() {
                         })
                       }
                       disabled={isSavingSection === 'emergency'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50"
                     >
                       {isSavingSection === 'emergency' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('emergency')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
@@ -991,7 +1086,6 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Section 7: HMO ── */}
-        {/* FIX 5: Corrected renderDrawerShell call — was missing closing ) causing a JSX parse error */}
         <Card className="border border-gray-200">
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
@@ -1007,31 +1101,44 @@ export default function EmployeeProfile() {
 
           {isEditingHMO
             ? renderDrawerShell('hmo', HeartPulse, 'HMO / Medical', (
-                <div className="space-y-4">
-                  <input type="text" placeholder="Provider" value={hmoForm.hmoProvider}
-                    onChange={(e) => setHmoForm({ ...hmoForm, hmoProvider: e.target.value })}
-                    className={inputClass} />
-                  <input type="text" placeholder="Card Number" value={hmoForm.hmoCardNumber}
-                    onChange={(e) => setHmoForm({ ...hmoForm, hmoCardNumber: e.target.value })}
-                    className={inputClass} />
+                <div className="flex flex-col gap-4">
+                  <DrawerDivider label="Coverage" />
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Provider</label>
+                    <input type="text" placeholder="Provider" value={hmoForm.hmoProvider}
+                      onChange={(e) => setHmoForm({ ...hmoForm, hmoProvider: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Card number</label>
+                    <input type="text" placeholder="Card Number" value={hmoForm.hmoCardNumber}
+                      onChange={(e) => setHmoForm({ ...hmoForm, hmoCardNumber: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <DrawerDivider label="Dependents" />
                   <div>
-                    <h3 className="font-semibold text-gray-900 mb-2">Dependents</h3>
                     {hmoForm.hmoDependents?.map((dep, idx) => (
                       <div key={idx} className="flex gap-2 items-end mb-2">
-                        <input type="text" placeholder="Dependent Name" value={dep.name}
-                          onChange={(e) => {
-                            const next = [...(hmoForm.hmoDependents || [])];
-                            next[idx].name = e.target.value;
-                            setHmoForm({ ...hmoForm, hmoDependents: next });
-                          }}
-                          className={inputClass} />
-                        <input type="text" placeholder="Relationship" value={dep.relationship}
-                          onChange={(e) => {
-                            const next = [...(hmoForm.hmoDependents || [])];
-                            next[idx].relationship = e.target.value;
-                            setHmoForm({ ...hmoForm, hmoDependents: next });
-                          }}
-                          className={inputClass} />
+                        <div className="flex flex-col gap-1 flex-1">
+                          <label className={drawerLabelClass}>Dependent name</label>
+                          <input type="text" placeholder="Dependent Name" value={dep.name}
+                            onChange={(e) => {
+                              const next = [...(hmoForm.hmoDependents || [])];
+                              next[idx].name = e.target.value;
+                              setHmoForm({ ...hmoForm, hmoDependents: next });
+                            }}
+                            className={inputClass} />
+                        </div>
+                        <div className="flex flex-col gap-1 flex-1">
+                          <label className={drawerLabelClass}>Relationship</label>
+                          <input type="text" placeholder="Relationship" value={dep.relationship}
+                            onChange={(e) => {
+                              const next = [...(hmoForm.hmoDependents || [])];
+                              next[idx].relationship = e.target.value;
+                              setHmoForm({ ...hmoForm, hmoDependents: next });
+                            }}
+                            className={inputClass} />
+                        </div>
                         <button
                           onClick={() =>
                             setHmoForm({
@@ -1039,7 +1146,7 @@ export default function EmployeeProfile() {
                               hmoDependents: hmoForm.hmoDependents.filter((_, i) => i !== idx),
                             })
                           }
-                          className="p-2 bg-red-50 text-red-600 rounded hover:bg-red-100"
+                          className="p-2 bg-red-50 text-red-600 rounded hover:bg-red-100 mb-0.5"
                         >
                           <Trash2 size={18} />
                         </button>
@@ -1057,7 +1164,7 @@ export default function EmployeeProfile() {
                       <Plus size={18} /> Add Dependent
                     </button>
                   </div>
-                  <div className="flex gap-2 pt-4">
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button
                       onClick={() =>
                         saveSection('hmo', {
@@ -1069,12 +1176,12 @@ export default function EmployeeProfile() {
                         })
                       }
                       disabled={isSavingSection === 'hmo'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50"
                     >
                       {isSavingSection === 'hmo' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('hmo')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
@@ -1122,19 +1229,22 @@ export default function EmployeeProfile() {
 
           {isEditingGovIDs
             ? renderDrawerShell('govIDs', Landmark, 'Government IDs', (
-                <div className="space-y-4">
+                <div className="flex flex-col gap-4">
                   {[
-                    { key: 'ssn',       placeholder: 'SSN' },
-                    { key: 'tin',       placeholder: 'TIN' },
-                    { key: 'philHealth',placeholder: 'PhilHealth' },
-                    { key: 'sss',       placeholder: 'SSS' },
-                    { key: 'hdmf',      placeholder: 'HDMF / PAG-IBIG' },
-                  ].map(({ key, placeholder }) => (
-                    <input key={key} type="text" placeholder={placeholder} value={govIDsForm[key]}
-                      onChange={(e) => setGovIDsForm({ ...govIDsForm, [key]: e.target.value })}
-                      className={inputClass} />
+                    { key: 'ssn',        placeholder: 'SSN',           label: 'SSN' },
+                    { key: 'tin',        placeholder: 'TIN',           label: 'TIN' },
+                    { key: 'philHealth', placeholder: 'PhilHealth',    label: 'PhilHealth' },
+                    { key: 'sss',        placeholder: 'SSS',           label: 'SSS' },
+                    { key: 'hdmf',       placeholder: 'HDMF / PAG-IBIG', label: 'HDMF / PAG-IBIG' },
+                  ].map(({ key, placeholder, label }) => (
+                    <div key={key} className="flex flex-col gap-1">
+                      <label className={drawerLabelClass}>{label}</label>
+                      <input type="text" placeholder={placeholder} value={govIDsForm[key]}
+                        onChange={(e) => setGovIDsForm({ ...govIDsForm, [key]: e.target.value })}
+                        className={inputClass} />
+                    </div>
                   ))}
-                  <div className="flex gap-2 pt-4">
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button
                       onClick={() =>
                         saveSection('govIDs', {
@@ -1148,12 +1258,12 @@ export default function EmployeeProfile() {
                         })
                       }
                       disabled={isSavingSection === 'govIDs'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50"
                     >
                       {isSavingSection === 'govIDs' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('govIDs')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
@@ -1177,7 +1287,6 @@ export default function EmployeeProfile() {
                           : maskValue(employee?.governmentIds?.[field.key])}
                       </p>
                     </div>
-                    {/* FIX 6: Corrected Eye/EyeOff — EyeOff when hidden, Eye when revealed */}
                     {!isAdmin && (
                       <button
                         onClick={() =>
@@ -1298,7 +1407,6 @@ export default function EmployeeProfile() {
                             View
                           </a>
                         )}
-                        {/* FIX 7: Allow any user to delete their own documents, not just admins */}
                         <button onClick={() => deleteDocument(docUrl || doc)}
                           className="p-1 text-red-500 hover:bg-red-50 rounded">
                           <Trash2 size={15} />
@@ -1326,28 +1434,43 @@ export default function EmployeeProfile() {
           </div>
 
           {isEditingBankDetails
-            ? renderDrawerShell('bankDetails', Landmark, 'Bank Details', (
-                <div className="space-y-4">
-                  <input type="text" placeholder="Bank Name" value={bankDetailsForm.bankName}
-                    onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, bankName: e.target.value })}
-                    className={inputClass} />
-                  <input type="text" placeholder="Account Number" value={bankDetailsForm.accountNumber}
-                    onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, accountNumber: e.target.value })}
-                    className={inputClass} />
-                  <input type="text" placeholder="Account Name" value={bankDetailsForm.accountName}
-                    onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, accountName: e.target.value })}
-                    className={inputClass} />
-                  <select value={bankDetailsForm.accountType}
-                    onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, accountType: e.target.value })}
-                    className={inputClass}>
-                    <option value="">Select Account Type</option>
-                    <option value="Savings">Savings</option>
-                    <option value="Checking">Checking</option>
-                  </select>
-                  <input type="text" placeholder="Bank Branch" value={bankDetailsForm.bankBranch}
-                    onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, bankBranch: e.target.value })}
-                    className={inputClass} />
-                  <div className="flex gap-2 pt-4">
+            ? renderDrawerShell('bankDetails', Landmark, 'Bank details', (
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Bank name</label>
+                    <input type="text" placeholder="Bank Name" value={bankDetailsForm.bankName}
+                      onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, bankName: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Account number</label>
+                    <input type="text" placeholder="Account Number" value={bankDetailsForm.accountNumber}
+                      onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, accountNumber: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Account name</label>
+                    <input type="text" placeholder="Account Name" value={bankDetailsForm.accountName}
+                      onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, accountName: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Account type</label>
+                    <select value={bankDetailsForm.accountType}
+                      onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, accountType: e.target.value })}
+                      className={inputClass}>
+                      <option value="">Select Account Type</option>
+                      <option value="Savings">Savings</option>
+                      <option value="Checking">Checking</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={drawerLabelClass}>Bank branch</label>
+                    <input type="text" placeholder="Bank Branch" value={bankDetailsForm.bankBranch}
+                      onChange={(e) => setBankDetailsForm({ ...bankDetailsForm, bankBranch: e.target.value })}
+                      className={inputClass} />
+                  </div>
+                  <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
                     <button
                       onClick={() =>
                         saveSection('bankDetails', {
@@ -1361,12 +1484,12 @@ export default function EmployeeProfile() {
                         })
                       }
                       disabled={isSavingSection === 'bankDetails'}
-                      className="px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary disabled:opacity-50"
+                      className="flex-1 h-[34px] text-[13px] font-medium bg-brand-accent text-white rounded-md hover:bg-brand-primary disabled:opacity-50"
                     >
                       {isSavingSection === 'bankDetails' ? 'Saving...' : 'Save'}
                     </button>
                     <button onClick={() => cancelEdit('bankDetails')}
-                      className="px-4 py-2 bg-gray-200 text-gray-900 rounded hover:bg-gray-300">
+                      className="h-[34px] px-4 text-[13px] text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50">
                       Cancel
                     </button>
                   </div>
@@ -1393,7 +1516,6 @@ export default function EmployeeProfile() {
                         <p className={labelClass}>{field.label}</p>
                         <p className={valueClass}>{displayValue}</p>
                       </div>
-                      {/* FIX 6 (bank): Same Eye/EyeOff correction */}
                       {!isAdmin && field.masked && hasValue && (
                         <button
                           onClick={() =>
@@ -1425,10 +1547,10 @@ export default function EmployeeProfile() {
           </div>
 
           {showPasswordSection &&
-            renderDrawerShell('password', ShieldCheck, 'Change Password', (
+            renderDrawerShell('password', ShieldCheck, 'Change password', (
               <div className="flex flex-col gap-3">
                 <div>
-                  <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
+                  <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-1 block">
                     Current password
                   </label>
                   <div className="relative">
@@ -1446,7 +1568,7 @@ export default function EmployeeProfile() {
                   </div>
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
+                  <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-1 block">
                     New password
                   </label>
                   <div className="relative">
@@ -1464,7 +1586,7 @@ export default function EmployeeProfile() {
                   </div>
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-1 block">
+                  <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-1 block">
                     Confirm new password
                   </label>
                   <input
@@ -1475,13 +1597,15 @@ export default function EmployeeProfile() {
                     placeholder="Re-enter new password"
                   />
                 </div>
-                <button
-                  onClick={handleChangePassword}
-                  disabled={passwordLoading}
-                  className="h-[36px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed self-start"
-                >
-                  {passwordLoading ? 'Changing...' : 'Change password'}
-                </button>
+                <div className="sticky bottom-0 bg-white border-t border-gray-100 pt-3 mt-1 flex gap-2">
+                  <button
+                    onClick={handleChangePassword}
+                    disabled={passwordLoading}
+                    className="h-[36px] px-4 bg-brand-accent text-white rounded-md text-[13px] font-medium hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed flex-1"
+                  >
+                    {passwordLoading ? 'Changing...' : 'Change password'}
+                  </button>
+                </div>
               </div>
             ))}
         </div>

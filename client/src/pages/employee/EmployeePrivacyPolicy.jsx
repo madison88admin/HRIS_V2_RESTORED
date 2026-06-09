@@ -43,7 +43,7 @@ const renderPolicyContent = (content) => {
   const flushParagraph = (key) => {
     if (paragraph.length > 0) {
       elements.push(
-        <p key={`p-${key}`} className="mb-4 leading-relaxed text-gray-700">
+        <p key={`p-${key}`} className="mb-3 leading-relaxed text-gray-500 text-[13px]">
           {paragraph.join(' ')}
         </p>
       );
@@ -61,7 +61,7 @@ const renderPolicyContent = (content) => {
     if (trimmed === trimmed.toUpperCase() && trimmed.length > 3 && !trimmed.includes(' ')) {
       flushParagraph(index);
       elements.push(
-        <h3 key={`h-${index}`} className="text-lg font-semibold text-gray-900 mt-6 mb-3 uppercase">
+        <h3 key={`h-${index}`} className="text-[11px] font-medium text-gray-400 mt-5 mb-1.5 uppercase tracking-wider">
           {trimmed}
         </h3>
       );
@@ -71,7 +71,7 @@ const renderPolicyContent = (content) => {
     if (trimmed.endsWith(':') && trimmed.length < 50) {
       flushParagraph(index);
       elements.push(
-        <h4 key={`h4-${index}`} className="text-base font-semibold text-gray-900 mt-4 mb-2">
+        <h4 key={`h4-${index}`} className="text-[13px] font-medium text-gray-700 mt-3 mb-1">
           {trimmed}
         </h4>
       );
@@ -137,7 +137,7 @@ export default function EmployeePrivacyPolicy() {
 
   return (
     <div className="space-y-6 p-6">
-      <PageHeader title="Privacy Policy" />
+      <PageHeader title="Privacy Policy" subtitle="Review the active policy and your consent history." />
 
       {toastMessage && (
         <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage('')} />
@@ -145,33 +145,27 @@ export default function EmployeePrivacyPolicy() {
 
       {/* Current Policy Section */}
       <Card>
-        <div className="p-6 border-b border-gray-200">
-          <div className="space-y-3">
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900">Current Policy</h3>
-              <p className="text-sm text-gray-600 mt-1">
-                Review the active privacy policy and your consent status.
-              </p>
+        <div className="px-5 py-3.5 border-b border-gray-100">
+          <h2 className="text-[15px] font-semibold text-brand-primary">Current policy</h2>
+          <p className="text-[12px] text-gray-400 mt-0.5">
+            Active privacy policy you have consented to.
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-2 px-5 py-3 border-b border-gray-100">
+          {[
+            { label: 'Version', value: currentPolicy?.version || '—' },
+            { label: 'Effective date', value: formatDate(currentPolicy?.effectiveDate) },
+            { label: 'Last updated', value: formatDateTime(currentPolicy?.updatedAt) },
+          ].map(({ label, value }) => (
+            <div key={label} className="bg-gray-50 rounded-lg px-3 py-2.5">
+              <p className="text-[11px] text-gray-400">{label}</p>
+              <p className="text-[13px] font-medium text-gray-800 mt-0.5">{value}</p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <p className="text-xs uppercase tracking-wider text-gray-500">Version</p>
-                <p className="text-sm font-medium text-gray-900">{currentPolicy?.version || '—'}</p>
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-wider text-gray-500">Effective Date</p>
-                <p className="text-sm font-medium text-gray-900">{formatDate(currentPolicy?.effectiveDate)}</p>
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-wider text-gray-500">Last updated</p>
-                <p className="text-sm font-medium text-gray-900">{formatDateTime(currentPolicy?.updatedAt)}</p>
-              </div>
-            </div>
-          </div>
+          ))}
         </div>
 
-        <div className="p-6 bg-gray-50">
-          <div className="prose prose-gray max-w-none">
+        <div className="px-5 py-4 max-h-[450px] overflow-y-auto">
+          <div className="space-y-1 text-[13px]">
             {renderPolicyContent(currentPolicy?.content)}
           </div>
         </div>
@@ -179,41 +173,37 @@ export default function EmployeePrivacyPolicy() {
 
       {/* Consent History Section */}
       <Card>
-        <div className="p-6 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900">Your Consent History</h3>
+        <div className="px-5 py-3.5 border-b border-gray-100">
+          <h2 className="text-[15px] font-semibold text-brand-primary">Consent history</h2>
+          <p className="text-[12px] text-gray-400 mt-0.5">
+            A record of each time you agreed to a policy version.
+          </p>
         </div>
 
-        <div className="p-6">
+        <div className="px-5 divide-y divide-gray-100">
           {myConsents.length === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-gray-500">No consent recorded yet.</p>
+            <div className="py-10 text-center text-[13px] text-gray-400">
+              No consent recorded yet.
             </div>
           ) : (
-            <div className="space-y-3">
-              {myConsents.map((consent, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 border border-gray-200 rounded-md bg-white hover:bg-gray-50"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-gray-900">
-                        Policy Version {consent.policyVersion}
-                      </p>
-                      <p className="text-xs text-gray-600 mt-1">
-                        Agreed: {formatDateTime(consent.agreedAt)}
-                      </p>
-                      <p className="text-xs text-gray-600">
-                        Type:{' '}
-                        <span className="inline-block px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-xs font-medium ml-1">
-                          {consent.consentType}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
+            myConsents.map((consent, idx) => (
+              <div key={idx} className="flex items-center gap-3 py-3">
+                <div className="w-8 h-8 rounded-full bg-green-50 flex items-center justify-center flex-shrink-0">
+                  <span className="text-green-600 text-[12px]">✓</span>
                 </div>
-              ))}
-            </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] font-medium text-gray-800">
+                    Policy version {consent.policyVersion}
+                  </p>
+                  <p className="text-[12px] text-gray-400 mt-0.5">
+                    Agreed {formatDateTime(consent.agreedAt)}
+                  </p>
+                </div>
+                <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#E6F1FB] text-[#0C447C] whitespace-nowrap flex-shrink-0">
+                  {consent.consentType}
+                </span>
+              </div>
+            ))
           )}
         </div>
       </Card>

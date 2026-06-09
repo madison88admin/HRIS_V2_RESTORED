@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
-import { Card, Toast, StepperProgress, PageHeader, PageSkeleton } from '../../components/ui';
+import { Card, Toast, PageHeader, PageSkeleton } from '../../components/ui';
 // Inline onboarding template for checklist merge
 const ONBOARDING_WORKFLOW_TEMPLATE = [
   { key: 'document-requirements', title: 'Document Requirements Checklist', ownerRole: 'hr', phase: 'pre-onboarding' },
@@ -61,6 +61,11 @@ export default function EmployeeOnboarding() {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState({ message: '', type: 'success' });
+  const [expandedPhases, setExpandedPhases] = useState(['onboarding']);
+
+  const togglePhaseExpand = (p) => setExpandedPhases(prev => prev.includes(p) ? prev.filter(x => x !== p) : [...prev, p]);
+  const phases = ['pre-onboarding', 'onboarding', 'post-onboarding'];
+  const phaseLabels = { 'pre-onboarding': 'Pre-onboarding', 'onboarding': 'Onboarding', 'post-onboarding': 'Post-onboarding' };
 
   useEffect(() => {
     const loadOnboarding = async () => {
@@ -135,9 +140,9 @@ export default function EmployeeOnboarding() {
   };
 
   const formatDate = (value) => {
-    if (!value) return 'Not available';
+    if (!value) return 'Not yet issued';
     const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? 'Not available' : parsed.toLocaleDateString();
+    return Number.isNaN(parsed.getTime()) ? 'Not yet issued' : parsed.toLocaleDateString();
   };
 
   const handleDownloadNopa = () => {
@@ -203,17 +208,36 @@ export default function EmployeeOnboarding() {
         <Card className="border border-gray-200">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-[16px] font-semibold text-brand-primary">Current Status</h2>
-              <p className="text-[13px] text-gray-500 mt-1">{STATUS_LABELS[status] || 'Pending'}</p>
+              <h2 className="text-[15px] font-semibold text-brand-primary">Current status</h2>
               <p className="text-[12px] text-gray-400 mt-1">Phase: {phase}</p>
             </div>
             <span className="text-[12px] font-medium px-3 py-1 rounded-full bg-[#e8f1fb] text-brand-accent">
               {STATUS_LABELS[status] || 'Pending'}
             </span>
           </div>
+          <div className="mt-4">
+            {(() => {
+              const completedCount = checklist.filter(i => i.status === 'completed').length;
+              const totalCount = checklist.length;
+              const percentage = Math.round((completedCount / totalCount || 0) * 100);
+              return (
+                <>
+                  <div className="flex items-center justify-between">
+                    <p className="text-[12px] text-gray-400">{completedCount} of {totalCount} steps complete</p>
+                    <p className="text-[12px] text-gray-400">{percentage}%</p>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-gray-100 mt-2">
+                    <div
+                      className="h-1.5 rounded-full bg-blue-500"
+                      style={{ width: `${percentage}%` }}
+                    />
+                  </div>
+                </>
+              );
+            })()}
+          </div>
 
-          <div className="mt-6 space-y-3">
-            {/* Onboarding Phase Stepper */}
+          <div className="mt-4">
             {(() => {
               const getPhaseStatus = (phaseKey, cl, currentPhase) => {
                 const items = cl.filter(i => i.phase === phaseKey);
@@ -227,49 +251,101 @@ export default function EmployeeOnboarding() {
                 { key: 'onboarding', label: 'Onboarding', status: getPhaseStatus('onboarding', checklist, phase) },
                 { key: 'post-onboarding', label: 'Post-Onboarding', status: getPhaseStatus('post-onboarding', checklist, phase) },
               ];
-              return <StepperProgress steps={phaseSteps} orientation="horizontal" />;
+              return (
+                <div className="grid grid-cols-3 border border-gray-200 rounded-lg overflow-hidden">
+                  {phaseSteps.map((step, i) => {
+                    const isDone = step.status === 'completed';
+                    const isActive = step.status === 'current';
+                    const phaseItems = checklist.filter(ci => ci.phase === step.key);
+                    const phaseDone = phaseItems.filter(ci => ci.status === 'completed').length;
+                    return (
+                      <div key={step.key} className={`flex items-center gap-2 px-3 py-2.5 text-[12px] ${i > 0 ? 'border-l border-gray-200' : ''} ${isDone ? 'bg-green-50' : isActive ? 'bg-[#e8f1fb]' : 'bg-white'}`}>
+                        <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-medium flex-shrink-0 ${isDone ? 'bg-green-600 text-white' : isActive ? 'bg-[#185FA5] text-white' : 'bg-gray-100 text-gray-400 border border-gray-200'}`}>
+                          {isDone ? '✓' : i + 1}
+                        </div>
+                        <div>
+                          <p className="font-medium leading-tight">{step.label}</p>
+                          <p className="text-gray-400 mt-0.5">{phaseDone}/{phaseItems.length} done</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
             })()}
+          </div>
 
+          <div className="mt-4 space-y-0">
             {checklist.length === 0 ? (
               <div className="border border-dashed border-gray-200 rounded-lg p-4 text-[13px] text-gray-500">
                 No onboarding checklist items found.
               </div>
             ) : (
-              checklist.map((item, index) => {
-                const isCompleted = item.status === 'completed';
-
+              phases.map(ph => {
+                const items = checklist.filter(i => i.phase === ph);
+                const done = items.filter(i => i.status === 'completed').length;
+                const allDone = done === items.length && items.length > 0;
+                const isOpen = expandedPhases.includes(ph);
                 return (
-                  <div
-                    key={item.key || index}
-                    className={`border rounded-lg p-3 ${isCompleted ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-white'}`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-[12px] text-gray-500">Step {index + 1}</p>
-                        <p className="text-[14px] font-medium text-gray-900 mt-1">
-                          {item.title || item.key || 'Untitled step'}
-                        </p>
-                        <p className="text-[12px] mt-2 text-gray-500">
-                          Owner: {item.ownerRole || 'n/a'} | Phase: {item.phase || 'n/a'}
-                        </p>
+                  <div key={ph} className="border-t border-gray-100 first:border-t-0">
+                    <button onClick={() => togglePhaseExpand(ph)} className="w-full flex items-center justify-between py-2.5 text-left">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${allDone ? 'bg-green-100 text-green-700' : ph === phase ? 'bg-[#e8f1fb] text-[#185FA5]' : 'bg-gray-100 text-gray-500'}`}>
+                          {allDone ? '✓ Complete' : ph === phase ? 'In progress' : 'Not started'}
+                        </span>
+                        <span className="text-[13px] font-medium text-gray-700">{phaseLabels[ph]}</span>
+                        <span className="text-[12px] text-gray-400">{done} of {items.length}</span>
                       </div>
-                      <span
-                        className={`text-[12px] font-medium px-3 py-1 rounded-full ${
-                          isCompleted
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-[#e8f1fb] text-brand-accent'
-                        }`}
-                      >
-                        {STATUS_LABELS[item.status] || item.status || 'Pending'}
-                      </span>
-                    </div>
+                      <span className="text-gray-400 text-[12px]">{isOpen ? '▲' : '▼'}</span>
+                    </button>
+                    {isOpen && (
+                      <div className="pb-2 space-y-0">
+                        {items.map((item, index) => {
+                          const isCompleted = item.status === 'completed';
+                          const ownerColors = { hr: 'bg-[#EEEDFE] text-[#3C3489]', it: 'bg-[#E1F5EE] text-[#085041]', admin: 'bg-[#FAEEDA] text-[#633806]', employee: 'bg-[#FBEAF0] text-[#72243E]' };
+                          return (
+                            <div
+                              key={item.key || index}
+                              className={`flex items-center gap-3 py-2.5 border-t border-gray-100 pl-3 ${
+                                isCompleted
+                                  ? 'border-l-[3px] border-l-green-500'
+                                  : 'border-l-[3px] border-l-gray-200'
+                              }`}
+                            >
+                              <div className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 ${
+                                isCompleted ? 'bg-green-100' : 'bg-gray-100 border border-gray-200'
+                              }`}>
+                                {isCompleted && <span className="text-green-600 text-[10px]">✓</span>}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-[13px] text-gray-800">{item.title || item.key}</p>
+                                <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full mt-1 inline-block ${
+                                  ownerColors[item.ownerRole] || 'bg-gray-100 text-gray-500'
+                                }`}>
+                                  {item.ownerRole || 'n/a'}
+                                </span>
+                              </div>
+                              {isCompleted ? (
+                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-green-100 text-green-700 whitespace-nowrap flex-shrink-0">
+                                  Done
+                                </span>
+                              ) : (
+                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-400 whitespace-nowrap flex-shrink-0">
+                                  {STATUS_LABELS[item.status] || 'Pending'}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })
             )}
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-2">
+          <div className="border-t border-gray-100 pt-4 mt-4 flex flex-wrap gap-2">
             <button
               onClick={() => updateStatus('pending')}
               disabled={isSaving || status === 'pending'}
@@ -286,7 +362,7 @@ export default function EmployeeOnboarding() {
             </button>
             <button
               onClick={() => updateStatus('completed')}
-              disabled={isSaving || status === 'completed'}
+              disabled={isSaving || status === 'completed' || checklist.some(item => item.status !== 'completed')}
               className="bg-brand-accent text-white text-[13px] px-3 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70"
             >
               Mark Completed
@@ -296,16 +372,13 @@ export default function EmployeeOnboarding() {
       )}
 
       <Card className="border border-gray-200">
-        <h3 className="text-[15px] font-semibold text-brand-primary">Need Help?</h3>
-        <p className="text-[13px] text-gray-600 mt-2">
-          If you are blocked on any onboarding requirement, contact HR so they can assist your next steps.
-        </p>
-        <a
-          href="/employee/contact-hr"
-          className="inline-block mt-3 text-[13px] text-brand-accent hover:underline"
-        >
-          Contact HR
-        </a>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-[14px] font-semibold text-brand-primary">Need help?</h3>
+            <p className="text-[12px] text-gray-500 mt-1">Blocked on a requirement? Contact HR for next steps.</p>
+          </div>
+          <a href="/employee/contact-hr" className="text-[12px] text-brand-accent hover:underline whitespace-nowrap">Contact HR →</a>
+        </div>
       </Card>
 
       <Card className="border border-gray-200">
@@ -325,17 +398,17 @@ export default function EmployeeOnboarding() {
           </button>
         </div>
         <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="border border-gray-200 rounded-lg p-3">
-            <p className="text-[12px] text-gray-500">Employment Status</p>
-            <p className="text-[14px] font-medium text-gray-900 mt-1">{nopa?.employmentStatus || 'probationary'}</p>
+          <div className="bg-gray-50 rounded-lg p-3">
+            <p className="text-[11px] text-gray-500">Employment Status</p>
+            <p className="text-[13px] font-medium text-gray-900 mt-1">{nopa?.employmentStatus || 'Not yet issued'}</p>
           </div>
-          <div className="border border-gray-200 rounded-lg p-3">
-            <p className="text-[12px] text-gray-500">NOPA Issued Date</p>
-            <p className="text-[14px] font-medium text-gray-900 mt-1">{formatDate(nopa?.issuedAt)}</p>
+          <div className="bg-gray-50 rounded-lg p-3">
+            <p className="text-[11px] text-gray-500">NOPA Issued Date</p>
+            <p className="text-[13px] font-medium text-gray-900 mt-1">{formatDate(nopa?.issuedAt)}</p>
           </div>
-          <div className="border border-gray-200 rounded-lg p-3">
-            <p className="text-[12px] text-gray-500">Regularization Date</p>
-            <p className="text-[14px] font-medium text-gray-900 mt-1">{formatDate(nopa?.regularizationDate)}</p>
+          <div className="bg-gray-50 rounded-lg p-3">
+            <p className="text-[11px] text-gray-500">Regularization Date</p>
+            <p className="text-[13px] font-medium text-gray-900 mt-1">{formatDate(nopa?.regularizationDate)}</p>
           </div>
         </div>
       </Card>

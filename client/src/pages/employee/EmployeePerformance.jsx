@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import { useUiStore } from '../../store/uiStore';
+import { useBeforeUnload } from '../../hooks/useBeforeUnload';
 import api from '../../lib/api';
 import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress, FiltersBar, Select, PageHeader, PageSkeleton } from '../../components/ui';
 import { Card } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Download, Users, Star, Heart, BookOpen, ChevronRight, Bell } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, GRADE_COLORS, GRADE_COLORS_8 } from '../../constants/peCriteria';
 
@@ -538,6 +541,7 @@ function SectionGroup({ group, children, subtotalCurrent, subtotalMax }) {
 export default function EmployeePerformance() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const { setFormDirty } = useUiStore();
   const [pes, setPes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [assignedPes, setAssignedPes] = useState([]);
@@ -662,6 +666,38 @@ export default function EmployeePerformance() {
   }, []);
 
   const [fetchingDetail, setFetchingDetail] = useState(false);
+  const [confirmCloseDetail, setConfirmCloseDetail] = useState(false);
+
+  // Pause inactivity timer and warn on refresh when eval modal is open
+  useEffect(() => {
+    setFormDirty(showDetailModal);
+    return () => setFormDirty(false);
+  }, [showDetailModal, setFormDirty]);
+
+  useBeforeUnload(showDetailModal);
+
+  // Intercept detail modal close — confirm if user has unsaved input
+  const handleDetailCloseRequest = () => {
+    const activeStatuses = ['self-rating', 'supervisor-rating', 'under-review'];
+    if (!activeStatuses.includes(selectedPE?.status)) {
+      setShowDetailModal(false);
+      setEditingSupervisorRating(false);
+      return;
+    }
+
+    const hasSelfInput = Object.values(selfScores).some((v) => v !== '' && v != null)
+      || Object.values(selfComments).some((v) => String(v || '').trim() !== '');
+    const hasSupervisorInput = Object.values(supervisorScores).some((v) => v !== '' && v != null)
+      || Object.values(supervisorComments).some((v) => String(v || '').trim() !== '')
+      || Object.values(supervisorSections).some((v) => String(v || '').trim() !== '');
+
+    if (hasSelfInput || hasSupervisorInput) {
+      setConfirmCloseDetail(true);
+    } else {
+      setShowDetailModal(false);
+      setEditingSupervisorRating(false);
+    }
+  };
 
   const handleOpenDetail = async (pe) => {
     setSelectedPE(null);
@@ -1335,6 +1371,7 @@ export default function EmployeePerformance() {
       <Modal
         isOpen={showDetailModal}
         onClose={() => { setShowDetailModal(false); setEditingSupervisorRating(false); }}
+        onCloseRequest={handleDetailCloseRequest}
         title={`Performance Evaluation — ${selectedPE?.evaluationType?.replace(/-/g, ' ') || ''}`}
         size="2xl"
         closeOnBackdropClick={false}
@@ -1919,6 +1956,23 @@ export default function EmployeePerformance() {
       </Modal>
 
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+      {/* Confirm close detail modal when unsaved input exists */}
+      <ConfirmDialog
+        isOpen={confirmCloseDetail}
+        onClose={() => setConfirmCloseDetail(false)}
+        onConfirm={() => {
+          setConfirmCloseDetail(false);
+          setShowDetailModal(false);
+          setEditingSupervisorRating(false);
+        }}
+        title="Discard unsaved changes?"
+        message="You have unsaved scores or comments. Closing now will lose all your input."
+        confirmLabel="Discard & close"
+        cancelLabel="Keep editing"
+        variant="danger"
+        tone="warning"
+      />
 
       {/* Reminder confirm modal */}
       {reminderConfirm ? (() => {

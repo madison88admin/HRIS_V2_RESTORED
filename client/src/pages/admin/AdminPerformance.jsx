@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import { useUiStore } from '../../store/uiStore';
+import { useBeforeUnload } from '../../hooks/useBeforeUnload';
 import api from '../../lib/api';
 import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import StatCard from '../../components/ui/StatCard';
 import { Download, Bell, Star, Users, Heart } from 'lucide-react';
 
@@ -325,6 +328,7 @@ export default function AdminPerformance() {
   const isHRAdmin = ['super-admin', 'admin', 'hr'].includes(user?.role);
   const currentUserId = String(user?.id ?? user?._id ?? '');
   const canManageDiscussion = isHRAdmin;
+  const { setFormDirty } = useUiStore();
   const location = useLocation();
   const [pes, setPes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -394,6 +398,7 @@ export default function AdminPerformance() {
   });
 
   const [developmentNotesDraft, setDevelopmentNotesDraft] = useState('');
+  const [confirmCloseDetail, setConfirmCloseDetail] = useState(false);
 
   const [updatingDisposition, setUpdatingDisposition] = useState(false);
   const [activeTab, setActiveTab] = useState('evaluations');
@@ -537,6 +542,36 @@ export default function AdminPerformance() {
       periodFrom: range[0],
       periodTo: range[1],
     }));
+  };
+
+  // Mark form dirty when an eval editing modal is open; clear on close
+  const isEvalModalOpen = showDetailModal || showSelfRatingModal;
+  useEffect(() => {
+    setFormDirty(isEvalModalOpen);
+    return () => setFormDirty(false); // always clear on unmount
+  }, [isEvalModalOpen, setFormDirty]);
+
+  // Warn browser on refresh/tab-close when editing
+  useBeforeUnload(isEvalModalOpen);
+
+  // Intercept detail modal close — show confirm if user has entered scores/comments
+  const handleDetailCloseRequest = () => {
+    const activeStatuses = ['self-rating', 'supervisor-rating', 'under-review'];
+    const isActivelyEditing = activeStatuses.includes(selectedPEStatus);
+
+    if (isActivelyEditing) {
+      const hasScores = Object.values(scoreForm).some((v) => v !== '' && v != null);
+      const hasSections = Object.values(sections).some((v) => String(v || '').trim() !== '');
+      const hasComments = Object.values(supervisorComments).some((v) => String(v || '').trim() !== '');
+      const hasRemarks = String(remarksDraft || '').trim() !== '';
+
+      if (hasScores || hasSections || hasComments || hasRemarks) {
+        setConfirmCloseDetail(true);
+        return;
+      }
+    }
+
+    setShowDetailModal(false);
   };
 
   const fetchAllEmployees = async () => {
@@ -2571,6 +2606,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       <Modal
         isOpen={showDetailModal}
         onClose={() => setShowDetailModal(false)}
+        onCloseRequest={handleDetailCloseRequest}
         title={`Performance Evaluation — ${
           getEmployeeDisplayName(selectedPE?.employeeId) ??
           selectedPE?.employeeId?.email ??
@@ -3679,6 +3715,19 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           </div>
         ) : null}
       </Modal>
+
+      {/* Confirm close detail modal when unsaved input exists */}
+      <ConfirmDialog
+        isOpen={confirmCloseDetail}
+        onClose={() => setConfirmCloseDetail(false)}
+        onConfirm={() => { setConfirmCloseDetail(false); setShowDetailModal(false); }}
+        title="Discard unsaved changes?"
+        message="You have unsaved scores or comments. Closing now will lose all your input."
+        confirmLabel="Discard & close"
+        cancelLabel="Keep editing"
+        variant="danger"
+        tone="warning"
+      />
 
       {/* Self-Rating Modal */}
       {showSelfRatingModal && selectedPE ? (

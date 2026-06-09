@@ -14,6 +14,7 @@ const sizes = {
 export default function Modal({
   isOpen,
   onClose,
+  onCloseRequest = null, // if provided, intercepts X + Escape instead of onClose directly
   title,
   children,
   footer = null,
@@ -21,6 +22,8 @@ export default function Modal({
   zIndexClass = 'z-[60]',
   closeOnBackdropClick = true,
 }) {
+  // resolves which handler to call when user attempts to close
+  const handleCloseRequest = onCloseRequest ?? onClose;
   const dialogRef = useRef(null);
   const triggerRef = useRef(null);
 
@@ -35,11 +38,11 @@ export default function Modal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') handleCloseRequest();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleCloseRequest]);
 
   // Body scroll lock
   useEffect(() => {
@@ -106,7 +109,7 @@ export default function Modal({
             {title}
           </h2>
           <button
-            onClick={onClose}
+            onClick={handleCloseRequest}
             className="text-gray-400 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent rounded"
             aria-label="Close"
           >
