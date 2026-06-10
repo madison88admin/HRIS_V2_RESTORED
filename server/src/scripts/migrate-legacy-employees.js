@@ -40,6 +40,7 @@ import csv from 'csv-parser';
 import mongoose from 'mongoose';
 import { fileURLToPath } from 'url';
 import { Readable } from 'stream';
+import { isDuplicateKeyError } from '../utils/db.js';
 
 // ─── Args ─────────────────────────────────────────────────────────────────────
 const args     = process.argv.slice(2);
@@ -470,30 +471,36 @@ async function createUser(row, log) {
     return { dryRun: true, email };
   }
 
-  // Write User
-  const user = await User.create(userData);
+  // Write User — token generation and email send are inside this try-success path.
+  let user;
+  try {
+    user = await User.create(userData);
 
-  // Legacy import shortcut: auto-approve pre-employment so the employee can enter PE flow
-  if (!DRY_RUN) {
-    Promise.resolve()
-      .then(async () => {
-        await PreEmployment.findOneAndUpdate(
-          { userId: user._id },
-          { $set: { overallStatus: 'approved' } },
-          { upsert: true, new: true, runValidators: false }
-        );
-        console.log(`    ✓ PreEmployment approved for: ${email}`);
-      })
-      .catch((error) => {
-        console.warn(`    ✗ Pre-employment auto-approval failed for ${email}: ${error.message}`);
-      });
+    // Legacy import shortcut: auto-approve pre-employment so the employee can enter PE flow
+    await Promise.resolve().then(async () => {
+      await PreEmployment.findOneAndUpdate(
+        { userId: user._id },
+        { $set: { overallStatus: 'approved' } },
+        { upsert: true, new: true, runValidators: false }
+      );
+      console.log(`    ✓ PreEmployment approved for: ${email}`);
+    });
+
+    log.push({ action: 'CREATED', userId: user._id.toString(), email, classification });
+    console.log(`    ✓ Created user: ${email} — Classification: ${classification}`);
+
+    // Send invite email — only reachable when User.create succeeded above
+    const emailQueued = await sendInviteEmail(row.name, email, token, log, null);
+
+    return { userId: user._id, email, emailQueued };
+  } catch (err) {
+    // Important: this function MUST never call sendInviteEmail on failure.
+    // Re-throw so the outer per-row catch can classify (duplicates/errors).
+    throw err;
   }
 
-  log.push({ action: 'CREATED', userId: user._id.toString(), email, classification });
-  console.log(`    ✓ Created user: ${email} — Classification: ${classification}`);
-
-  return { userId: user._id, email, token };
 }
+
 
 // ─── Core: patch existing User (Bucket B) ────────────────────────────────────
 async function patchUser(row, existingUserId, log) {
@@ -588,20 +595,19 @@ async function sendInviteEmail(name, email, token, log, rowNumber) {
     return false;
   }
 
-  // Fire-and-forget — never block migration on email failure
-  sendEmail({ to: email, subject, html })
-    .then(() => {
-      log.push({ action: 'EMAIL_SENT', email });
-      console.log(`    ✉  Invite sent: ${email}`);
-    })
-    .catch(err => {
-      log.push({ action: 'EMAIL_FAILED', email, error: err.message });
-      console.warn(`    ✗ Email failed (${email}): ${err.message} — will need manual resend`);
-    });
+  try {
+    await sendEmail({ to: email, subject, html });
+    log.push({ action: 'EMAIL_SENT', email });
+    console.log(`    ?  Invite sent: ${email}`);
 
-  // Rate limit: wait before next send
-  await sleep(EMAIL_DELAY_MS);
-  return true;
+    // Rate limit: wait before next send
+    await sleep(EMAIL_DELAY_MS);
+    return true;
+  } catch (err) {
+    log.push({ action: 'EMAIL_FAILED', email, error: err.message });
+    console.warn(`    ? Email failed (${email}): ${err.message} � will need manual resend`);
+    return false;
+  }
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
@@ -627,7 +633,7 @@ async function run() {
   console.log(`✓ Read ${rows.length} rows from: ${INPUT}\n`);
 
   const log = [];
-  const results = { created: 0, patched: 0, skipped: 0, emailsQueued: 0, errors: 0 };
+  const results = { created: 0, patched: 0, skipped: 0, emailsQueued: 0, errors: 0, duplicates: 0 };
   const errorReports = []; // Track all validation errors for summary display
 
   // Process in batches
@@ -660,12 +666,8 @@ async function run() {
             }
 
             results.created++;
-            // Send invite email for real creates (not dry-run, not already-migrated)
-            if (!result.dryRun && result.token) {
-              const emailQueued = await sendInviteEmail(row.name, result.email, result.token, log, rowNumber);
-              if (emailQueued) {
-                results.emailsQueued++;
-              }
+            if (!result.dryRun && result.emailQueued) {
+              results.emailsQueued++;
             }
           }
         } else {
@@ -691,9 +693,15 @@ async function run() {
           else results.skipped++;
         }
       } catch (err) {
-        console.error(`    ✗ Error processing ${email}: ${err.message}`);
-        log.push({ action: 'ERROR', email, error: err.message, stack: err.stack });
-        results.errors++;
+        if (isDuplicateKeyError(err)) {
+          log.push({ action: 'DUPLICATE', email, error: err.message });
+          console.log(`    → Duplicate email skipped: ${email}`);
+          results.duplicates++;
+        } else {
+          console.error(`    ✗ Error processing ${email}: ${err.message}`);
+          log.push({ action: 'ERROR', email, error: err.message, stack: err.stack });
+          results.errors++;
+        }
       }
     }
 
@@ -715,6 +723,7 @@ async function run() {
   console.log(`║  Run ID     : ${MIGRATION_RUN_ID.slice(0, 38)}`.padEnd(54) + '║');
   if (BUCKET === 'a') {
   console.log(`║  Created    : ${String(results.created).padEnd(38)}║`);
+  console.log(`║  Duplicates : ${String(results.duplicates).padEnd(38)}║`);
   console.log(`║  Emails     : ${String(results.emailsQueued).padEnd(38)}║`);
   } else {
   console.log(`║  Patched    : ${String(results.patched).padEnd(38)}║`);

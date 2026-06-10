@@ -158,6 +158,11 @@ performanceEvaluationSchema.index({ evaluatorId: 1 })
 performanceEvaluationSchema.index({ status: 1 })
 performanceEvaluationSchema.index({ createdAt: -1 })
 
+// Optimistic concurrency: versionKey (__v) is used to detect
+// concurrent modifications. findByIdAndUpdate callers must pass
+// the current __v value and check for VersionError (code 409).
+performanceEvaluationSchema.set('optimisticConcurrency', true);
+
 export default mongoose.model(
   'PerformanceEvaluation',
   performanceEvaluationSchema

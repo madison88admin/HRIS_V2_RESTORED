@@ -25,3 +25,12 @@ export const formLimiter = rateLimit({
   max: 10, // 10 submissions per hour
   message: 'Too many submissions, please try again later',
 });
+
+// Dedicated limiter for bulk import — spawns child processes so must be tightly capped
+export const bulkImportLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many import requests. Please wait before trying again.' },
+});

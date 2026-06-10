@@ -1,5 +1,6 @@
 import express from 'express';
 import { verifyToken, requireRole } from '../../middleware/auth.js';
+import { bulkImportLimiter } from '../../middleware/rateLimiter.js';
 import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
@@ -157,7 +158,7 @@ router.use(verifyToken);
 router.use(requireRole(['admin', 'super-admin']));
 
 // Bulk import endpoint with explicit multer error handling
-router.post('/', (req, res, next) => {
+router.post('/', bulkImportLimiter, (req, res, next) => {
   upload.single('csvFile')(req, res, (err) => {
     if (err) {
       // Multer file size/type errors are handled here

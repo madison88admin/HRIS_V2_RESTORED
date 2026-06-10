@@ -5,6 +5,7 @@ import { paginate } from '../../utils/paginate.js'
 import { sendEmail } from '../../utils/email.js'
 import { createNotification, createNotificationSafe } from '../notifications/notification.service.js'
 import { triggerPIP, triggerRegularization } from '../onboarding/onboarding.service.js'
+import { withOptimisticRetry } from '../../utils/db.js'
 import mongoose from 'mongoose'
 
 const buildNotificationEventKey = (type, recordId, suffix = '') => {
@@ -830,20 +831,15 @@ export const createPerformanceEvaluation = async (data) => {
 export const submitSelfRating = async (
   peId, selfScores, employeeComment, factorComments, userId
 ) => {
-  try {
+  return withOptimisticRetry(async () => {
     const pe = await PerformanceEvaluation.findById(peId)
     if (!pe)
-      throw Object.assign(
-        new Error('PE not found'), { status: 404 }
-      )
+      throw Object.assign(new Error('PE not found'), { status: 404 })
     if (pe.employeeId.toString() !== userId)
-      throw Object.assign(
-        new Error('Forbidden'), { status: 403 }
-      )
+      throw Object.assign(new Error('Forbidden'), { status: 403 })
     if (pe.status !== 'self-rating')
       throw Object.assign(
-        new Error('Self-rating is not open for this PE'),
-        { status: 400 }
+        new Error('Self-rating is not open for this PE'), { status: 400 }
       )
 
     const requiredCommentFactors = [
@@ -959,10 +955,7 @@ export const submitSelfRating = async (
 
     logger.info(`Self-rating submitted for PE ${peId}`)
     return pe
-  } catch (error) {
-    logger.error(`submitSelfRating error: ${error.message}`)
-    throw error
-  }
+  })
 }
 
 // HR-only factors that can only be rated by HR/super-admin (not by supervisor/evaluator)
@@ -971,7 +964,7 @@ const HR_ONLY_FACTORS = ['adherenceCRR']
 export const submitSupervisorRating = async (
   peId, supervisorScores, sections, supervisorFactorComments, userId, userRole
 ) => {
-  try {
+  return withOptimisticRetry(async () => {
     const pe = await PerformanceEvaluation.findById(peId)
     if (!pe)
       throw Object.assign(
@@ -1147,12 +1140,7 @@ export const submitSupervisorRating = async (
       `Supervisor rating submitted for PE ${peId}. Score: ${total} Rating: ${pe.overallRating} -> under-review`
     )
     return pe
-  } catch (error) {
-    logger.error(
-      `submitSupervisorRating error: ${error.message}`
-    )
-    throw error
-  }
+  })
 }
 
 export const acknowledgePE = async (peId, userId) => {

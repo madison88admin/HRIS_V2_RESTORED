@@ -3,12 +3,10 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import ExcelJS from 'exceljs';
+import ImportJob from './importJob.model.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-// In-memory job tracking (in production, use Redis or database)
-const activeJobs = new Map();
 
 export const bulkImportController = async (req, res, next) => {
   try {
@@ -102,17 +100,16 @@ export const bulkImportController = async (req, res, next) => {
 
     const jobId = `bulk-import-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
-    activeJobs.set(jobId, {
+    await ImportJob.create({
+      jobId,
       status: 'starting',
       progress: 0,
       message: 'Initializing import...',
       startTime: new Date(),
       bucket,
-      csvPath: inputPath,
-      cleanupPaths,
     });
 
-    processBulkImport(jobId, bucket, inputPath, req.body.dryRun === 'true');
+    processBulkImport(jobId, bucket, inputPath, req.body.dryRun === 'true', cleanupPaths);
 
     res.json({
       success: true,
@@ -129,7 +126,7 @@ export const bulkImportProgressController = async (req, res, next) => {
   try {
     const { jobId } = req.params;
 
-    const job = activeJobs.get(jobId);
+    const job = await ImportJob.findOne({ jobId }).lean();
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
@@ -149,13 +146,12 @@ export const bulkImportProgressController = async (req, res, next) => {
   }
 };
 
-async function processBulkImport(jobId, bucket, csvPath, isDryRun) {
-  const job = activeJobs.get(jobId);
-  if (!job) return;
-
+async function processBulkImport(jobId, bucket, csvPath, isDryRun, cleanupPaths = [csvPath]) {
   try {
-    job.status = 'running';
-    job.message = 'Starting migration script...';
+    await updateImportJob(jobId, {
+      status: 'running',
+      message: 'Starting migration script...',
+    });
 
     // Path to migration script
     const scriptPath = path.resolve(__dirname, '../../scripts/migrate-legacy-employees.js');
@@ -183,10 +179,12 @@ async function processBulkImport(jobId, bucket, csvPath, isDryRun) {
     let stdout = '';
     let stderr = '';
 
-    child.stdout.on('data', (data) => {
+    child.stdout.on('data', async (data) => {
       stdout += data.toString();
-      // Update progress based on output
-      updateProgressFromOutput(job, stdout);
+      const progressPatch = getProgressPatchFromOutput(stdout);
+      if (progressPatch) {
+        await updateImportJob(jobId, progressPatch);
+      }
     });
 
     child.stderr.on('data', (data) => {
@@ -194,48 +192,55 @@ async function processBulkImport(jobId, bucket, csvPath, isDryRun) {
       console.error(`Migration stderr: ${data}`);
     });
 
-    child.on('close', (code) => {
+    child.on('close', async (code) => {
       if (code === 0) {
-        job.status = 'completed';
-        job.progress = 100;
-        job.message = 'Migration completed successfully';
-        job.results = parseMigrationSummary(stdout);
+        await updateImportJob(jobId, {
+          status: 'completed',
+          progress: 100,
+          message: 'Migration completed successfully',
+          results: parseMigrationSummary(stdout),
+          error: null,
+        });
       } else {
-        job.status = 'failed';
-        job.error = `Migration failed with exit code ${code}. Stderr: ${stderr}`;
+        await updateImportJob(jobId, {
+          status: 'failed',
+          error: `Migration failed with exit code ${code}. Stderr: ${stderr}`,
+        });
         console.error(`Migration failed: ${stderr}`);
       }
 
       // Clean up uploaded file(s)
       try {
-        const cleanupPaths = job.cleanupPaths || [csvPath];
         cleanupPaths.forEach((filePath) => {
           if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
         });
       } catch (err) {
         console.warn('Failed to clean up uploaded file:', err);
       }
-
-      // Clean up job after some time
-      setTimeout(() => {
-        activeJobs.delete(jobId);
-      }, 3600000); // Keep for 1 hour
     });
 
-    child.on('error', (error) => {
-      job.status = 'failed';
-      job.error = `Failed to start migration: ${error.message}`;
+    child.on('error', async (error) => {
+      await updateImportJob(jobId, {
+        status: 'failed',
+        error: `Failed to start migration: ${error.message}`,
+      });
       console.error('Child process error:', error);
     });
 
   } catch (error) {
-    job.status = 'failed';
-    job.error = `Processing error: ${error.message}`;
+    await updateImportJob(jobId, {
+      status: 'failed',
+      error: `Processing error: ${error.message}`,
+    });
     console.error('Process bulk import error:', error);
   }
 }
 
-function updateProgressFromOutput(job, stdout) {
+async function updateImportJob(jobId, patch) {
+  return ImportJob.findOneAndUpdate({ jobId }, { $set: patch }, { new: true });
+}
+
+function getProgressPatchFromOutput(stdout) {
   // Parse progress from script output
   const lines = stdout.split('\n');
   const lastLine = lines[lines.length - 1];
@@ -244,17 +249,23 @@ function updateProgressFromOutput(job, stdout) {
     const match = lastLine.match(/Batch (\d+) .*rows (\d+)–(\d+)/);
     if (match) {
       const batchNum = parseInt(match[1]);
-      job.progress = Math.min(20 + (batchNum * 5), 90); // Rough progress estimate
-      job.message = `Processing batch ${batchNum}...`;
+      return {
+        progress: Math.min(20 + (batchNum * 5), 90),
+        message: `Processing batch ${batchNum}...`,
+      };
     }
   } else if (lastLine.includes('✓ Created user') || lastLine.includes('✓ Patched user')) {
-    job.message = 'Creating/updating user accounts...';
+    return { message: 'Creating/updating user accounts...' };
   } else if (lastLine.includes('✉  Invite sent')) {
-    job.message = 'Sending invite emails...';
+    return { message: 'Sending invite emails...' };
   } else if (lastLine.includes('Migration complete')) {
-    job.progress = 95;
-    job.message = 'Finalizing...';
+    return {
+      progress: 95,
+      message: 'Finalizing...',
+    };
   }
+
+  return null;
 }
 
 function parseMigrationSummary(stdout) {
@@ -263,6 +274,7 @@ function parseMigrationSummary(stdout) {
     patched: 0,
     skipped: 0,
     emailsQueued: 0,
+    duplicates: 0,
     errors: 0,
     errorItems: [],
   };
@@ -271,12 +283,14 @@ function parseMigrationSummary(stdout) {
   const patchedMatch = stdout.match(/Patched\s+:\s+(\d+)/);
   const skippedMatch = stdout.match(/Skipped\s+:\s+(\d+)/);
   const emailsMatch = stdout.match(/Emails\s+:\s+(\d+)/);
+  const duplicatesMatch = stdout.match(/Duplicates\s+:\s+(\d+)/);
   const errorsMatch = stdout.match(/Errors\s+:\s+(\d+)/);
 
   if (createdMatch) summary.created = parseInt(createdMatch[1], 10) || 0;
   if (patchedMatch) summary.patched = parseInt(patchedMatch[1], 10) || 0;
   if (skippedMatch) summary.skipped = parseInt(skippedMatch[1], 10) || 0;
   if (emailsMatch) summary.emailsQueued = parseInt(emailsMatch[1], 10) || 0;
+  if (duplicatesMatch) summary.duplicates = parseInt(duplicatesMatch[1], 10) || 0;
   if (errorsMatch) summary.errors = parseInt(errorsMatch[1], 10) || 0;
 
   // Extract error details from output

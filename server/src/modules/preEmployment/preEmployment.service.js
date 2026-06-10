@@ -4,6 +4,7 @@ import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { clearCache } from '../../utils/cache.js';
+import { isDuplicateKeyError } from '../../utils/db.js';
 
 const DEFAULT_ITEMS = [
   { key: 'id-picture', label: 'ID Picture', required: true },
@@ -194,6 +195,17 @@ export const ensureChecklist = async (userId) => {
 
     return record;
   } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      // Concurrent request already created the record — fetch and return it
+      const existing = await PreEmployment.findOne({ userId });
+      if (existing) {
+        await syncChecklistToCurrentTemplate(existing);
+        return existing;
+      }
+      const e = new Error('A pre-employment record for this user already exists.');
+      e.status = 409;
+      throw e;
+    }
     logger.error(`Ensure pre-employment checklist error: ${error.message}`);
     throw error;
   }

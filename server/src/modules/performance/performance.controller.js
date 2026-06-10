@@ -83,6 +83,9 @@ export const selfRatingController =
 
       res.status(200).json({ success: true, data: pe })
     } catch (error) {
+      if (error.name === 'VersionError') {
+        return res.status(409).json({ message: 'Rating was updated by another request. Please refresh and try again.' })
+      }
       next(error)
     }
   }
@@ -111,6 +114,9 @@ export const supervisorRatingController =
 
       res.status(200).json({ success: true, data: pe })
     } catch (error) {
+      if (error.name === 'VersionError') {
+        return res.status(409).json({ message: 'Rating was updated by another request. Please refresh and try again.' })
+      }
       next(error)
     }
   }
