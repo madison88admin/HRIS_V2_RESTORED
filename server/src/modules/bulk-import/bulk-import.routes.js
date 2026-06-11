@@ -153,9 +153,11 @@ const upload = multer({
   }
 });
 
-// All routes require admin/super-admin role
+// All routes require at least admin/super-admin/HR
+// HR is allowed to run bulk import, but still blocked from other admin-only actions.
 router.use(verifyToken);
-router.use(requireRole(['admin', 'super-admin']));
+router.use(requireRole(['admin', 'super-admin', 'hr']));
+
 
 // Bulk import endpoint with explicit multer error handling
 router.post('/', bulkImportLimiter, (req, res, next) => {
