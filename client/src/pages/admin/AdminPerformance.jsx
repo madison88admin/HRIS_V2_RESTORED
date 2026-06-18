@@ -4,9 +4,10 @@ import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
 import { useBeforeUnload } from '../../hooks/useBeforeUnload';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import { buildPESteps } from '../../utils/buildPESteps';
 import StatCard from '../../components/ui/StatCard';
 import { Download, Bell, Star, Users, Heart } from 'lucide-react';
 
@@ -66,6 +67,19 @@ const getEvaluatorRoleLabel = (evaluator) => {
   if (position.includes('manager')) return 'Manager';
 
   return 'Employee';
+};
+
+const getEvaluatorTierLabel = (tier) => {
+  if (tier === 'evaluator1') return 'Evaluator 1';
+  if (tier === 'evaluator2') return 'Evaluator 2';
+  if (tier === 'evaluator3') return 'Evaluator 3';
+  return 'Evaluator';
+};
+
+const formatEvaluatorDisplay = (evaluator) => {
+  if (!evaluator) return 'Not assigned';
+  const name = getEmployeeDisplayName(evaluator);
+  return name || 'Not assigned';
 };
 
 const getSchedulerDisplayName = (scheduler, currentUser) => {
@@ -141,7 +155,15 @@ const formatDiscussionDate = (value) => {
 const computeManagerTotal = (row) => {
   try {
     const keys = SCORING_FACTOR_KEYS
-    return keys.reduce((s,k) => s + (Number(row?.scores?.[k]?.hr ?? row?.scores?.[k]?.supervisor ?? 0) || 0), 0)
+    const evaluatorCount = Math.min(3, Math.max(1, Number(row?.evaluatorCount) || 1))
+    return keys.reduce((s,k) => {
+      const value = evaluatorCount >= 3
+        ? (row?.evaluator3Scores?.[k] ?? row?.evaluator2Scores?.[k] ?? row?.scores?.[k]?.hr ?? row?.scores?.[k]?.supervisor ?? 0)
+        : evaluatorCount >= 2
+          ? (row?.evaluator2Scores?.[k] ?? row?.scores?.[k]?.hr ?? row?.scores?.[k]?.supervisor ?? 0)
+          : (row?.scores?.[k]?.hr ?? row?.scores?.[k]?.supervisor ?? 0)
+      return s + (Number(value) || 0)
+    }, 0)
   } catch (e) {
     return row?.totalScore ?? null
   }
@@ -343,6 +365,7 @@ export default function AdminPerformance() {
   const [editingSupervisorRating, setEditingSupervisorRating] = useState(false);
   const [employees, setEmployees] = useState([]);
   const [evaluators, setEvaluators] = useState([]);
+  const [evaluators2And3, setEvaluators2And3] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
   const [reminderConfirm, setReminderConfirm] = useState(null);
@@ -354,6 +377,9 @@ export default function AdminPerformance() {
   const [timelineDates, setTimelineDates] = useState({});
   const [schedulingDiscussion, setSchedulingDiscussion] = useState(false);
   const [markingDone, setMarkingDone] = useState(false);
+  const [editingEvaluator2, setEditingEvaluator2] = useState(false);
+  const [evaluator2Draft, setEvaluator2Draft] = useState('');
+  const [savingEvaluator2, setSavingEvaluator2] = useState(false);
   const [discussionForm, setDiscussionForm] = useState({
     scheduledAt: '',
     location: '',
@@ -362,7 +388,10 @@ export default function AdminPerformance() {
 
   const [createForm, setCreateForm] = useState({
     employeeId: '',
-    evaluatorId: '',
+    evaluator1Id: '',
+    evaluator2Id: '',
+    evaluator3Id: '',
+    evaluatorCount: 1,
     evaluationType: '1st-month',
     periodFrom: '',
     periodTo: '',
@@ -493,6 +522,13 @@ export default function AdminPerformance() {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+  };
+
+  const formatDateForUSDisplay = (value) => {
+    if (!value) return 'mm/dd/yyyy';
+    const [year, month, day] = String(value).split('-');
+    if (!year || !month || !day) return 'mm/dd/yyyy';
+    return `${month}/${day}/${year}`;
   };
 
   const formatShortDate = (value) => {
@@ -647,7 +683,10 @@ export default function AdminPerformance() {
     setCreateForm((prev) => ({
       ...prev,
       employeeId,
-      evaluatorId: '',
+      evaluator1Id: '',
+      evaluator2Id: '',
+      evaluator3Id: '',
+      evaluatorCount: 1,
       evaluationType: nextType || prev.evaluationType,
       periodFrom: need?.periodFrom ? formatDateForInput(new Date(need.periodFrom)) : prev.periodFrom,
       periodTo: need?.periodTo ? formatDateForInput(new Date(need.periodTo)) : prev.periodTo,
@@ -723,9 +762,16 @@ export default function AdminPerformance() {
   const fetchEvaluators = async () => {
     try {
       const res = await api.get('/admins/evaluators')
-      setEvaluators(res.data?.data ?? [])
+      setEvaluators(res.data ?? [])
     } catch {
       setEvaluators([])
+    }
+
+    try {
+      const res = await api.get('/admins/evaluators?role=evaluator2')
+      setEvaluators2And3(res.data ?? [])
+    } catch {
+      setEvaluators2And3([])
     }
   };
 
@@ -749,6 +795,7 @@ export default function AdminPerformance() {
   useEffect(() => {
     if (!showCreateModal) return;
     fetchEmployees();
+    fetchEvaluators();
   }, [showCreateModal]);
 
   useEffect(() => {
@@ -810,7 +857,7 @@ export default function AdminPerformance() {
     try {
       if (
         !createForm.employeeId ||
-        !createForm.evaluatorId ||
+        !createForm.evaluator1Id ||
         !createForm.evaluationType ||
         !createForm.periodFrom ||
         !createForm.periodTo
@@ -822,8 +869,39 @@ export default function AdminPerformance() {
         return;
       }
 
+      // Validate distinct evaluator IDs
+      const evaluatorIds = [
+        createForm.evaluator1Id,
+        createForm.evaluator2Id,
+        createForm.evaluator3Id,
+      ].filter(Boolean);
+      const uniqueIds = new Set(evaluatorIds);
+      if (uniqueIds.size !== evaluatorIds.length) {
+        setToast({
+          message: 'Each evaluator must be different',
+          type: 'error',
+        });
+        return;
+      }
+
+      // Validate evaluatorCount matches non-null evaluator IDs
+      const nonNullEvaluatorCount = evaluatorIds.length;
+      if (nonNullEvaluatorCount !== createForm.evaluatorCount) {
+        setToast({
+          message: 'Please assign all selected evaluator slots',
+          type: 'error',
+        });
+        return;
+      }
+
+      // Build submission payload
+      const submitPayload = {
+        ...createForm,
+        evaluatorCount: createForm.evaluatorCount,
+      };
+
       setSubmitting(true);
-      await api.post('/performance', createForm);
+      await api.post('/performance', submitPayload);
       setToast({
         message: 'Performance evaluation created successfully',
         type: 'success',
@@ -831,7 +909,10 @@ export default function AdminPerformance() {
       setShowCreateModal(false);
       setCreateForm({
         employeeId: '',
-        evaluatorId: '',
+        evaluator1Id: '',
+        evaluator2Id: '',
+        evaluator3Id: '',
+        evaluatorCount: 1,
         evaluationType: '1st-month',
         periodFrom: '',
         periodTo: '',
@@ -1209,8 +1290,19 @@ export default function AdminPerformance() {
   };
 
   const selectedPEStatus = selectedPE?.status;
-  const selectedIsEvaluator = String(selectedPE?.evaluatorId?._id ?? selectedPE?.evaluatorId ?? '') === currentUserId;
-  const canRateHrOnly = !selectedIsEvaluator && isHRAdmin;
+  const selectedIsEvaluator = String(selectedPE?.evaluator1Id?._id ?? selectedPE?.evaluator1Id ?? '') === currentUserId;
+  const selectedIsEvaluator2 = String(selectedPE?.evaluator2Id?._id ?? selectedPE?.evaluator2Id ?? '') === currentUserId;
+  const selectedIsEvaluator3 = String(selectedPE?.evaluator3Id?._id ?? selectedPE?.evaluator3Id ?? '') === currentUserId;
+  const showEvaluator2Panel = selectedPEStatus === 'evaluator2-review' && selectedIsEvaluator2;
+  const showEvaluator3Panel = selectedPEStatus === 'evaluator3-review' && selectedIsEvaluator3;
+  const selectedIsSecondaryEvaluator = selectedIsEvaluator2 || selectedIsEvaluator3;
+  const selectedEvaluatorCount = Math.min(
+    3,
+    Math.max(1, Number(selectedPE?.evaluatorCount) || 1)
+  );
+  const selectedHasEvaluator2 = selectedEvaluatorCount >= 2;
+  const selectedHasEvaluator3 = selectedEvaluatorCount >= 3;
+  const canRateHrOnly = !selectedIsEvaluator && !selectedIsSecondaryEvaluator && isHRAdmin;
   const hrCrrPending = selectedPE?.scores?.adherenceCRR?.hr == null;
   const crrPending = canRateHrOnly
     ? hrCrrPending
@@ -1218,7 +1310,7 @@ export default function AdminPerformance() {
   const isEmployee = user?.role === 'employee';
   const canViewScores = isHRAdmin || selectedIsEvaluator || (isEmployee && ['completed', 'acknowledged'].includes(selectedPEStatus));
   const scoresLocked = Boolean(selectedPE?.scoresLockedAt) || selectedPEStatus === 'completed' || selectedPEStatus === 'acknowledged';
-  const crrEditOnly = selectedPEStatus === 'under-review' && crrPending && isHRAdmin && !selectedIsEvaluator;
+  const crrEditOnly = selectedPEStatus === 'under-review' && crrPending && canRateHrOnly;
   // Consolidated visibility and edit rules:
   // - Assigned evaluator: sees all NON-HR factors (editable)
   // - HR/admin (not evaluator): sees ALL factors; HR-only factors are editable, non-HR factors are read-only
@@ -1230,7 +1322,7 @@ export default function AdminPerformance() {
     if (factor.futureOnly) return false; // futureOnly factors are always disabled
     if (crrEditOnly) return key === 'adherenceCRR';
     if (selectedIsEvaluator) return !factor.hrOnly;
-    if (isHRAdmin && !selectedIsEvaluator) return Boolean(factor.hrOnly);
+    if (canRateHrOnly) return Boolean(factor.hrOnly);
     return false;
   };
 
@@ -1239,12 +1331,12 @@ export default function AdminPerformance() {
     visibleSupervisorFactors = ['adherenceCRR'];
   } else if (selectedIsEvaluator) {
     visibleSupervisorFactors = FACTOR_KEYS.slice();
-  } else if (isHRAdmin && !selectedIsEvaluator) {
+  } else if (canRateHrOnly) {
     visibleSupervisorFactors = FACTOR_KEYS.slice();
   } else {
     visibleSupervisorFactors = FACTOR_KEYS.slice();
   }
-  const showSupervisorEditor = (selectedIsEvaluator || isHRAdmin) && (
+  const showSupervisorEditor = (selectedIsEvaluator || canRateHrOnly) && (
     selectedPEStatus === 'supervisor-rating'
     || (selectedPEStatus === 'under-review' && (editingSupervisorRating || crrEditOnly) && !scoresLocked)
   );
@@ -1252,7 +1344,7 @@ export default function AdminPerformance() {
   const showLockedScores = ['completed', 'under-review'].includes(selectedPEStatus);
   const canToggleSupervisorEdit = selectedPEStatus === 'under-review' && !scoresLocked && (
     selectedIsEvaluator
-    || (isHRAdmin && !selectedIsEvaluator && hrCrrPending)
+    || (canRateHrOnly && hrCrrPending)
   );
   const schedulerDisplayName = getSchedulerDisplayName(selectedPE?.discussionScheduledBy, user);
 
@@ -1363,7 +1455,7 @@ export default function AdminPerformance() {
   const sectionALabel = selectedIsEvaluator
     ? 'Section A — Supervisor Rating'
     : 'Section A — HR Review';
-  const isHRSummaryView = isHRAdmin && !selectedIsEvaluator;
+  const isHRSummaryView = canRateHrOnly;
 
   const needsCreateByEmployeeId = React.useMemo(() => {
     const entries = needsCreateItems.map((item) => [String(item.employeeId), item]);
@@ -1572,6 +1664,27 @@ export default function AdminPerformance() {
           <div className="text-[11px] text-gray-400">
             {row.employeeId?.email ?? '—'}
           </div>
+        </div>
+      ),
+    },
+    {
+      key: 'evaluators',
+      label: 'Evaluators',
+      render: (row) => (
+        <div className="space-y-1">
+          <div className="text-[12px] text-gray-700">
+            <span className="font-semibold">E1:</span> {formatEvaluatorDisplay(row.evaluator1Id) || '—'}
+          </div>
+          {row.evaluatorCount >= 2 ? (
+            <div className="text-[12px] text-gray-700">
+              <span className="font-semibold">E2:</span> {formatEvaluatorDisplay(row.evaluator2Id) || 'Not assigned'}
+            </div>
+          ) : null}
+          {row.evaluatorCount >= 3 ? (
+            <div className="text-[12px] text-gray-700">
+              <span className="font-semibold">E3:</span> {formatEvaluatorDisplay(row.evaluator3Id) || 'Not assigned'}
+            </div>
+          ) : null}
         </div>
       ),
     },
@@ -2488,31 +2601,122 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
           <div>
             <label className="text-[12px] font-semibold uppercase tracking-wider text-gray-700">
-              Evaluator
+              Evaluator Count
             </label>
-            <select
-              value={createForm.evaluatorId}
-              onChange={e => setCreateForm(f => ({
-                ...f, evaluatorId: e.target.value
-              }))}
-              className="w-full h-[40px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
-            >
-              <option value="">Select evaluator</option>
-              {filteredCreateEvaluators.map((ev) => {
-                const name =
-                  ev.personalInfo?.fullName?.trim() ||
-                  `${ev.personalInfo?.firstName ?? ''} ${ev.personalInfo?.lastName ?? ''}`.trim() ||
-                  ev.email ||
-                  'Unknown';
-                const roleLabel = getEvaluatorRoleLabel(ev);
+            <div className="mt-2 grid gap-2">
+              {[1, 2, 3].map((count) => {
+                const selected = createForm.evaluatorCount === count;
                 return (
-                  <option key={ev._id || ev.id} value={ev._id || ev.id}>
-                    {name}{roleLabel ? ` (${roleLabel})` : ''}
-                  </option>
+                  <button
+                    key={count}
+                    type="button"
+                    onClick={() => {
+                      setCreateForm((prev) => ({
+                        ...prev,
+                        evaluatorCount: count,
+                        evaluator2Id: count >= 2 ? prev.evaluator2Id : '',
+                        evaluator3Id: count >= 3 ? prev.evaluator3Id : '',
+                      }));
+                    }}
+                    className={`w-full rounded-md border px-3 py-3 text-left text-[13px] transition ${selected ? 'border-brand-primary bg-brand-primary/10 text-brand-primary shadow-sm' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50'}`}
+                    aria-pressed={selected}
+                  >
+                    {count} Evaluator{count > 1 ? 's' : ''}
+                  </button>
                 );
               })}
-            </select>
+            </div>
           </div>
+
+          {/* Evaluator validation error */}
+          {(() => {
+            const evaluatorIds = [
+              createForm.evaluator1Id,
+              createForm.evaluator2Id,
+              createForm.evaluator3Id,
+            ].filter(Boolean);
+            const uniqueIds = new Set(evaluatorIds);
+            const hasDuplicate = uniqueIds.size !== evaluatorIds.length;
+            return hasDuplicate ? (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
+                Each evaluator must be different
+              </div>
+            ) : null;
+          })()}
+
+          {/* Evaluator 1 - always visible */}
+          <EvaluatorDropdown
+            value={createForm.evaluator1Id}
+            onChange={(id) => setCreateForm((prev) => ({ ...prev, evaluator1Id: id }))}
+            evaluators={evaluators.filter((ev) => {
+              // Only show users with manager or supervisor in their position title
+              const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
+              const isMgrSup = /manager|supervisor/.test(position);
+              if (!isMgrSup) return false;
+              // Respect department filter when set
+              const dept = ev.department || ev.employmentInfo?.department || ev.personalInfo?.department || '';
+              if (createDepartment && String(dept) !== String(createDepartment)) return false;
+              return true;
+            })}
+            disabledIds={[createForm.evaluator2Id, createForm.evaluator3Id].filter(Boolean)}
+            placeholder="Select Evaluator 1"
+            label="Evaluator 1"
+            isLoading={false}
+            error={null}
+          />
+
+          {/* Evaluator 2 (Manager) - visible when count >= 2 */}
+            {createForm.evaluatorCount >= 2 && (
+            <EvaluatorDropdown
+              value={createForm.evaluator2Id}
+              onChange={(id) => setCreateForm((prev) => ({ ...prev, evaluator2Id: id }))}
+                evaluators={evaluators2And3.filter((ev) => {
+                  // For evaluator 2/3: only include users who are managers or admins (explicitly exclude supervisors)
+                  const role = (String(ev.role || '')).toLowerCase();
+                  const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
+                  // Exclude supervisors explicitly
+                  if (/supervisor/.test(position)) return false;
+                  const isManager = /manager/.test(position) || ['admin', 'super-admin'].includes(role);
+                  if (!isManager) return false;
+                  if (createMode === 'employee' && isManager) return false;
+                  if (createMode === 'manager-supervisor' && !isManager) return false;
+                  // Department match when set
+                  const dept = ev.department || ev.employmentInfo?.department || ev.personalInfo?.department || '';
+                  if (createDepartment && String(dept) !== String(createDepartment)) return false;
+                  return true;
+                })}
+              disabledIds={[createForm.evaluator1Id, createForm.evaluator3Id].filter(Boolean)}
+              placeholder="Select Evaluator 2"
+                label="Evaluator 2"
+              isLoading={false}
+              error={null}
+            />
+          )}
+
+          {/* Evaluator 3 - visible when count === 3 */}
+          {createForm.evaluatorCount === 3 && (
+            <EvaluatorDropdown
+              value={createForm.evaluator3Id}
+              onChange={(id) => setCreateForm((prev) => ({ ...prev, evaluator3Id: id }))}
+              evaluators={evaluators2And3.filter((ev) => {
+                const role = (String(ev.role || '')).toLowerCase();
+                const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
+                if (/supervisor/.test(position)) return false;
+                const isManager = /manager/.test(position) || ['admin', 'super-admin'].includes(role);
+                if (!isManager) return false;
+                if (createMode === 'employee' && isManager) return false;
+                if (createMode === 'manager-supervisor' && !isManager) return false;
+                const dept = ev.department || ev.employmentInfo?.department || ev.personalInfo?.department || '';
+                if (createDepartment && String(dept) !== String(createDepartment)) return false;
+                return true;
+              })}
+              disabledIds={[createForm.evaluator1Id, createForm.evaluator2Id].filter(Boolean)}
+              placeholder="Select Evaluator 3"
+              label="Evaluator 3"
+              isLoading={false}
+              error={null}
+            />
+          )}
 
           <div>
             <label className="text-[12px] font-semibold uppercase tracking-wider text-gray-700">
@@ -2557,30 +2761,42 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-[12px] font-semibold uppercase tracking-wider text-gray-700">
-                Period From <span className="text-gray-500 font-normal text-[11px]">(DD/MM/YYYY)</span>
+                Period From <span className="text-gray-500 font-normal text-[11px]">(MM/DD/YYYY)</span>
               </label>
-              <input
-                type="date"
-                value={createForm.periodFrom}
-                onChange={(e) =>
-                  setCreateForm({ ...createForm, periodFrom: e.target.value })
-                }
-                className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
-              />
+              <div className="relative mt-1">
+                <input
+                  type="date"
+                  value={createForm.periodFrom}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, periodFrom: e.target.value })
+                  }
+                  className="w-full h-[40px] px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+                  style={{ color: 'transparent', caretColor: 'transparent' }}
+                />
+                <span className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] ${createForm.periodFrom ? 'text-gray-900' : 'text-gray-400'}`}>
+                  {formatDateForUSDisplay(createForm.periodFrom)}
+                </span>
+              </div>
             </div>
 
             <div>
               <label className="text-[12px] font-semibold uppercase tracking-wider text-gray-700">
-                Period To <span className="text-gray-500 font-normal text-[11px]">(DD/MM/YYYY)</span>
+                Period To <span className="text-gray-500 font-normal text-[11px]">(MM/DD/YYYY)</span>
               </label>
-              <input
-                type="date"
-                value={createForm.periodTo}
-                onChange={(e) =>
-                  setCreateForm({ ...createForm, periodTo: e.target.value })
-                }
-                className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
-              />
+              <div className="relative mt-1">
+                <input
+                  type="date"
+                  value={createForm.periodTo}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, periodTo: e.target.value })
+                  }
+                  className="w-full h-[40px] px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+                  style={{ color: 'transparent', caretColor: 'transparent' }}
+                />
+                <span className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] ${createForm.periodTo ? 'text-gray-900' : 'text-gray-400'}`}>
+                  {formatDateForUSDisplay(createForm.periodTo)}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -2594,7 +2810,20 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             <Button
               onClick={handleCreatePE}
               isLoading={submitting}
-              isDisabled={submitting || onboardingGate.loading || !onboardingGate.allowed}
+              isDisabled={
+                submitting || 
+                onboardingGate.loading || 
+                !onboardingGate.allowed ||
+                (() => {
+                  const evaluatorIds = [
+                    createForm.evaluator1Id,
+                    createForm.evaluator2Id,
+                    createForm.evaluator3Id,
+                  ].filter(Boolean);
+                  const uniqueIds = new Set(evaluatorIds);
+                  return uniqueIds.size !== evaluatorIds.length;
+                })()
+              }
             >
               Create Evaluation
             </Button>
@@ -2617,6 +2846,114 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       >
         {selectedPE ? (
           <div className="space-y-6 max-h-[78vh] overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
+            {/* Evaluators Section */}
+            <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+              <h4 className="text-[14px] font-semibold text-brand-primary mb-3">Assigned Evaluators</h4>
+              <div className="space-y-2">
+                {/* Evaluator 1 */}
+                <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                      Evaluator 1
+                    </p>
+                    <p className="text-[13px] font-medium text-gray-800 mt-0.5">
+                      {formatEvaluatorDisplay(selectedPE.evaluator1Id)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Evaluator 2 (Manager) */}
+                <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
+                  <div className="flex-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                      Evaluator 2
+                    </p>
+                    {!editingEvaluator2 ? (
+                      <p className="text-[13px] font-medium text-gray-800 mt-0.5">
+                        {formatEvaluatorDisplay(selectedPE.evaluator2Id)}
+                      </p>
+                    ) : (
+                      <div className="mt-2 flex items-center gap-2">
+                        <EvaluatorDropdown
+                          value={evaluator2Draft}
+                          onChange={(id) => setEvaluator2Draft(id)}
+                          evaluators={evaluators2And3}
+                          disabledIds={[selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id, selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id].filter(Boolean)}
+                          placeholder="Select Evaluator 2"
+                          isLoading={false}
+                          error={null}
+                        />
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={async () => {
+                            try {
+                              setSavingEvaluator2(true);
+                              await api.patch(`/performance/${selectedPE._id}/evaluator2`, {
+                                evaluator2Id: evaluator2Draft,
+                              });
+                              const updated = await api.get(`/performance/${selectedPE._id}`);
+                              syncPerformanceEvaluation(updated.data?.data || {});
+                              setEditingEvaluator2(false);
+                              setToast({
+                                message: 'Evaluator 2 assigned successfully',
+                                type: 'success',
+                              });
+                            } catch (err) {
+                              setToast({
+                                message: err.response?.data?.error || 'Failed to assign Evaluator 2',
+                                type: 'error',
+                              });
+                            } finally {
+                              setSavingEvaluator2(false);
+                            }
+                          }}
+                          isLoading={savingEvaluator2}
+                          isDisabled={savingEvaluator2 || !evaluator2Draft}
+                        >
+                          Save
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setEditingEvaluator2(false)}
+                          isDisabled={savingEvaluator2}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  {/* Show edit button only if Evaluator 2 not assigned and PE in early status */}
+                  {canManageDiscussion && !selectedPE.evaluator2Id && ['draft', 'self-rating'].includes(selectedPEStatus) && !editingEvaluator2 ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setEvaluator2Draft('');
+                        setEditingEvaluator2(true);
+                      }}
+                      className="ml-2"
+                    >
+                      Assign
+                    </Button>
+                  ) : null}
+                </div>
+
+                {/* Evaluator 3 */}
+                <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                      Evaluator 3
+                    </p>
+                    <p className="text-[13px] font-medium text-gray-800 mt-0.5">
+                      {formatEvaluatorDisplay(selectedPE.evaluator3Id)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {canManageDiscussion && !selectedIsEvaluator && ['under-review', 'completed'].includes(selectedPEStatus) ? (
               <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -2669,12 +3006,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
             <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-4 shadow-sm">
               <StepperProgress
-                steps={[
-                  { key: 'self-rating', label: 'Self Rating', status: getStepStatus(selectedPEStatus, 'self-rating') },
-                  { key: 'supervisor-rating', label: 'Supervisor Rating', status: getStepStatus(selectedPEStatus, 'supervisor-rating') },
-                  { key: 'under-review', label: 'Under Review', status: getStepStatus(selectedPEStatus, 'under-review') },
-                  { key: 'acknowledged', label: 'Acknowledged', status: getStepStatus(selectedPEStatus, 'acknowledged') },
-                ]}
+                steps={buildPESteps(selectedPE)}
                 orientation="horizontal"
               />
 
@@ -2691,7 +3023,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Period</div>
                 <div className="text-[14px] text-gray-700 mt-1">
                   {selectedPE.periodFrom && selectedPE.periodTo
-                    ? `${new Date(selectedPE.periodFrom).toLocaleDateString('en-PH')} - ${new Date(selectedPE.periodTo).toLocaleDateString('en-PH')}`
+                    ? `${new Date(selectedPE.periodFrom).toLocaleDateString('en-US')} - ${new Date(selectedPE.periodTo).toLocaleDateString('en-US')}`
                     : '—'}
                 </div>
                 </div>
@@ -2935,6 +3267,17 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           (sum, k) => sum + (Number(selectedPE?.scores?.[k]?.supervisor) || 0),
                           0
                         );
+                        const evaluator2Total = comparisonKeys.reduce((sum, k) => {
+                          const evaluator2Score = selectedPE?.evaluator2Scores?.[k];
+                          const fallbackScore = selectedPE?.scores?.[k]?.supervisor;
+                          return sum + (Number(evaluator2Score ?? fallbackScore) || 0);
+                        }, 0);
+                        const evaluator3Total = comparisonKeys.reduce((sum, k) => {
+                          const evaluator3Score = selectedPE?.evaluator3Scores?.[k];
+                          const evaluator2Score = selectedPE?.evaluator2Scores?.[k];
+                          const fallbackScore = selectedPE?.scores?.[k]?.supervisor;
+                          return sum + (Number(evaluator3Score ?? evaluator2Score ?? fallbackScore) || 0);
+                        }, 0);
                         const maxScore = comparisonKeys.reduce(
                           (sum, k) => sum + (PE_CRITERIA[k]?.max || 0),
                           0
@@ -2950,6 +3293,12 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             <div className="flex flex-wrap gap-2">
                               <span className="text-[12px] font-semibold text-blue-800 bg-blue-100 px-2 py-1 rounded">Employee Total: {employeeTotal}</span>
                               <span className="text-[12px] font-semibold text-emerald-800 bg-emerald-100 px-2 py-1 rounded">Supervisor Total: {supervisorTotal}</span>
+                              {selectedHasEvaluator2 ? (
+                                <span className="text-[12px] font-semibold text-teal-800 bg-teal-100 px-2 py-1 rounded">Evaluator 2 Total: {evaluator2Total}</span>
+                              ) : null}
+                              {selectedHasEvaluator3 ? (
+                                <span className="text-[12px] font-semibold text-orange-800 bg-orange-100 px-2 py-1 rounded">Evaluator 3 Total: {evaluator3Total}</span>
+                              ) : null}
                               <span className="text-[12px] font-semibold text-purple-800 bg-purple-100 px-2 py-1 rounded">HR CR&R: {hrCrr ?? '—'}</span>
                             </div>
                           </div>
@@ -3112,12 +3461,19 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             const selfScore = scores?.self;
                             const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
                             const hrScore = scores?.hr;
+                            const evaluator2Score = selectedPE?.evaluator2Scores?.[key];
+                            const evaluator3Score = selectedPE?.evaluator3Scores?.[key];
                             const selfOption = factor.options.find((o) => o.score === selfScore);
                             const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
                             const hrOption = factor.options.find((o) => o.score === hrScore);
+                            const evaluator2Option = factor.options.find((o) => o.score === evaluator2Score);
+                            const evaluator3Option = factor.options.find((o) => o.score === evaluator3Score);
                             const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
                             const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
                             const hrGradeCfg = hrOption ? (GRADE_COLORS[hrOption.grade] || GRADE_COLORS_8[hrOption.grade]) : null;
+                            const evaluator2GradeCfg = evaluator2Option ? (GRADE_COLORS[evaluator2Option.grade] || GRADE_COLORS_8[evaluator2Option.grade]) : null;
+                            const evaluator3GradeCfg = evaluator3Option ? (GRADE_COLORS[evaluator3Option.grade] || GRADE_COLORS_8[evaluator3Option.grade]) : null;
+                            const scoreColumnCount = 2 + (selectedHasEvaluator2 ? 1 : 0) + (selectedHasEvaluator3 ? 1 : 0);
 
                             return (
                               <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -3143,7 +3499,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                   </div>
                                   <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2 p-3 bg-gray-50">
+                                <div
+                                  className="grid gap-2 p-3 bg-gray-50"
+                                  style={{ gridTemplateColumns: `repeat(${scoreColumnCount}, minmax(0, 1fr))` }}
+                                >
                                   <div>
                                     <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                       Employee Rating
@@ -3277,6 +3636,97 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                       )}
                                     </div>
                                   )}
+                                  {selectedHasEvaluator2 ? (
+                                    <div>
+                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                        Evaluator 2
+                                      </div>
+                                      {evaluator2Score !== null && evaluator2Score !== undefined && evaluator2Score !== '' ? (
+                                        <div>
+                                          <div className="text-[24px] font-bold text-teal-700 mb-1">
+                                            {evaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                          </div>
+                                          {evaluator2Option ? (
+                                            <div>
+                                              <div className="flex items-center gap-1.5 mb-2">
+                                                <span
+                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                  style={{
+                                                    background: evaluator2GradeCfg.bg,
+                                                    color: evaluator2GradeCfg.text,
+                                                    borderColor: evaluator2GradeCfg.border,
+                                                  }}
+                                                >
+                                                  {evaluator2Option.grade}
+                                                </span>
+                                              </div>
+                                              <p className="text-[11px] text-gray-700 bg-teal-50 border border-teal-200 rounded px-2 py-1.5">
+                                                {evaluator2Option.text}
+                                              </p>
+                                              {selectedPE?.evaluator2FactorComments?.[key] ? (
+                                                <div className="mt-2 rounded-md border border-teal-200 bg-teal-50 px-2 py-1.5">
+                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-700 mb-1">
+                                                    Evaluator 2 Comment
+                                                  </div>
+                                                  <p className="text-[11px] text-teal-800 italic break-words">
+                                                    "{selectedPE.evaluator2FactorComments[key]}"
+                                                  </p>
+                                                </div>
+                                              ) : null}
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      ) : (
+                                        <p className="text-[12px] text-gray-500">—</p>
+                                      )}
+                                    </div>
+                                  ) : null}
+
+                                  {selectedHasEvaluator3 ? (
+                                    <div>
+                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                        Evaluator 3
+                                      </div>
+                                      {evaluator3Score !== null && evaluator3Score !== undefined && evaluator3Score !== '' ? (
+                                        <div>
+                                          <div className="text-[24px] font-bold text-orange-700 mb-1">
+                                            {evaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                          </div>
+                                          {evaluator3Option ? (
+                                            <div>
+                                              <div className="flex items-center gap-1.5 mb-2">
+                                                <span
+                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                  style={{
+                                                    background: evaluator3GradeCfg.bg,
+                                                    color: evaluator3GradeCfg.text,
+                                                    borderColor: evaluator3GradeCfg.border,
+                                                  }}
+                                                >
+                                                  {evaluator3Option.grade}
+                                                </span>
+                                              </div>
+                                              <p className="text-[11px] text-gray-700 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
+                                                {evaluator3Option.text}
+                                              </p>
+                                              {selectedPE?.evaluator3FactorComments?.[key] ? (
+                                                <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5">
+                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
+                                                    Evaluator 3 Comment
+                                                  </div>
+                                                  <p className="text-[11px] text-orange-800 italic break-words">
+                                                    "{selectedPE.evaluator3FactorComments[key]}"
+                                                  </p>
+                                                </div>
+                                              ) : null}
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      ) : (
+                                        <p className="text-[12px] text-gray-500">—</p>
+                                      )}
+                                    </div>
+                                  ) : null}
                                 </div>
                               </div>
                             );
@@ -3289,16 +3739,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
                 {(() => {
                   if (!selectedPE) return null;
-                      const computedTotal = FACTOR_KEYS.reduce((sum, k) => {
-                        const factor = PE_CRITERIA[k] || {};
-                        // HR-only factors must use HR score.
-                        // Non-HR factors must use supervisor score.
-                        // This keeps Total Score and Overall Grade consistent for the selected view.
-                        const reviewerVal = factor.hrOnly
-                          ? (Number(selectedPE?.scores?.[k]?.hr) || 0)
-                          : (Number(selectedPE?.scores?.[k]?.supervisor) || 0);
-                        return sum + reviewerVal;
-                      }, 0);
+                      const computedTotal = computeManagerTotal(selectedPE);
                       const computedGrade = computeGrade(computedTotal);
 
 
@@ -3351,7 +3792,59 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               </div>
             ) : null}
 
-            {selectedPEStatus === 'under-review' && canManageDiscussion && !selectedIsEvaluator ? (
+            {/* Evaluator 2 Rating Panel */}
+            {selectedPEStatus === 'evaluator2-review' && (String(selectedPE.evaluator2Id?._id ?? selectedPE.evaluator2Id ?? '') === currentUserId) ? (
+              <Evaluator2RatingPanel
+                pe={selectedPE}
+                onUpdate={(updated) => {
+                  setSelectedPE(updated);
+                  setPes((prev) => prev.map((row) => (
+                    row._id === updated._id ? updated : row
+                  )));
+                }}
+                onError={(message) => {
+                  setToast({
+                    message,
+                    type: 'error',
+                  });
+                }}
+                onSuccess={(message) => {
+                  setToast({
+                    message,
+                    type: 'success',
+                  });
+                  // Re-fetch to ensure UI updates and renders Task 13.5 comparison section if user navigates
+                  fetchPEs();
+                }}
+              />
+            ) : null}
+
+            {showEvaluator3Panel ? (
+              <Evaluator3RatingPanel
+                pe={selectedPE}
+                onUpdate={(updated) => {
+                  setSelectedPE(updated);
+                  setPes((prev) => prev.map((row) => (
+                    row._id === updated._id ? updated : row
+                  )));
+                }}
+                onError={(message) => {
+                  setToast({
+                    message,
+                    type: 'error',
+                  });
+                }}
+                onSuccess={(message) => {
+                  setToast({
+                    message,
+                    type: 'success',
+                  });
+                  fetchPEs();
+                }}
+              />
+            ) : null}
+
+            {false && selectedPEStatus === 'under-review' && canManageDiscussion && !selectedIsEvaluator ? (
                   <div className="space-y-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
                 <h4 className="text-[13px] font-semibold text-brand-primary">Schedule Discussion Meeting</h4>
                 {selectedPE.discussionDoneAt ? (
@@ -3488,14 +3981,21 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         const scores = selectedPE.scores?.[key];
                         const selfScore = scores?.self;
                         const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
+                        const evaluator2Score = selectedPE?.evaluator2Scores?.[key];
+                        const evaluator3Score = selectedPE?.evaluator3Scores?.[key];
                         const leftLabel = 'Employee Rating';
                         const rightLabel = 'Supervisor Rating';
                         const leftCommentLabel = 'Employee Comment';
                         const rightCommentLabel = 'Supervisor Comment';
                         const selfOption = factor.options.find((o) => o.score === selfScore);
                         const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
+                        const evaluator2Option = factor.options.find((o) => o.score === evaluator2Score);
+                        const evaluator3Option = factor.options.find((o) => o.score === evaluator3Score);
                         const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
                         const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
+                        const evaluator2GradeCfg = evaluator2Option ? (GRADE_COLORS[evaluator2Option.grade] || GRADE_COLORS_8[evaluator2Option.grade]) : null;
+                        const evaluator3GradeCfg = evaluator3Option ? (GRADE_COLORS[evaluator3Option.grade] || GRADE_COLORS_8[evaluator3Option.grade]) : null;
+                        const scoreColumnCount = 2 + (selectedHasEvaluator2 ? 1 : 0) + (selectedHasEvaluator3 ? 1 : 0);
 
                         return (
                           <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -3518,7 +4018,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                               </p>
                               <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
                             </div>
-                            <div className="grid grid-cols-2 gap-2 p-3 bg-gray-50">
+                            <div
+                              className="grid gap-2 p-3 bg-gray-50"
+                              style={{ gridTemplateColumns: `repeat(${scoreColumnCount}, minmax(0, 1fr))` }}
+                            >
                               <div>
                                 <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                   {leftLabel}
@@ -3606,6 +4109,98 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                   <p className="text-[12px] text-gray-500">—</p>
                                 )}
                               </div>
+
+                              {selectedHasEvaluator2 ? (
+                                <div>
+                                  <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    Evaluator 2
+                                  </div>
+                                  {evaluator2Score !== null && evaluator2Score !== undefined && evaluator2Score !== '' ? (
+                                    <div>
+                                      <div className="text-[24px] font-bold text-teal-700 mb-1">
+                                        {evaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                      </div>
+                                      {evaluator2Option ? (
+                                        <div>
+                                          <div className="flex items-center gap-1.5 mb-2">
+                                            <span
+                                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                              style={{
+                                                background: evaluator2GradeCfg.bg,
+                                                color: evaluator2GradeCfg.text,
+                                                borderColor: evaluator2GradeCfg.border,
+                                              }}
+                                            >
+                                              {evaluator2Option.grade}
+                                            </span>
+                                          </div>
+                                          <p className="text-[11px] text-gray-700 bg-teal-50 border border-teal-200 rounded px-2 py-1.5">
+                                            {evaluator2Option.text}
+                                          </p>
+                                          {selectedPE?.evaluator2FactorComments?.[key] ? (
+                                            <div className="mt-2 rounded-md border border-teal-200 bg-teal-50 px-2 py-1.5">
+                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-700 mb-1">
+                                                Evaluator 2 Comment
+                                              </div>
+                                              <p className="text-[11px] text-teal-800 italic break-words">
+                                                "{selectedPE.evaluator2FactorComments[key]}"
+                                              </p>
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  ) : (
+                                    <p className="text-[12px] text-gray-500">—</p>
+                                  )}
+                                </div>
+                              ) : null}
+
+                              {selectedHasEvaluator3 ? (
+                                <div>
+                                  <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    Evaluator 3
+                                  </div>
+                                  {evaluator3Score !== null && evaluator3Score !== undefined && evaluator3Score !== '' ? (
+                                    <div>
+                                      <div className="text-[24px] font-bold text-orange-700 mb-1">
+                                        {evaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                      </div>
+                                      {evaluator3Option ? (
+                                        <div>
+                                          <div className="flex items-center gap-1.5 mb-2">
+                                            <span
+                                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                              style={{
+                                                background: evaluator3GradeCfg.bg,
+                                                color: evaluator3GradeCfg.text,
+                                                borderColor: evaluator3GradeCfg.border,
+                                              }}
+                                            >
+                                              {evaluator3Option.grade}
+                                            </span>
+                                          </div>
+                                          <p className="text-[11px] text-gray-700 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
+                                            {evaluator3Option.text}
+                                          </p>
+                                          {selectedPE?.evaluator3FactorComments?.[key] ? (
+                                            <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5">
+                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
+                                                Evaluator 3 Comment
+                                              </div>
+                                              <p className="text-[11px] text-orange-800 italic break-words">
+                                                "{selectedPE.evaluator3FactorComments[key]}"
+                                              </p>
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  ) : (
+                                    <p className="text-[12px] text-gray-500">—</p>
+                                  )}
+                                </div>
+                              ) : null}
                             </div>
                           </div>
                         );
@@ -3613,21 +4208,104 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     </div>
 
                     {(() => {
-                      const computedTotal = FACTOR_KEYS.reduce((sum, k) => {
-                        const factor = PE_CRITERIA[k] || {};
-                        const reviewerVal = factor.hrOnly
-                          ? (Number(selectedPE?.scores?.[k]?.hr) || 0)
-                          : (Number(selectedPE?.scores?.[k]?.supervisor) || 0);
-                        return sum + reviewerVal;
-                      }, 0);
+                      const computedTotal = computeManagerTotal(selectedPE);
                       const computedGrade = computeGrade(computedTotal);
 
-                      const standard = getStandardLabel(computedGrade, selectedPE?.disposition);
-                      return renderScoreSummaryCards({
-                        totalScore: computedTotal,
-                        overallGrade: computedGrade,
-                        standard,
-                      });
+                      // Task 13.7: Handle deliberation score display logic
+                      const isCompleted = selectedPEStatus === 'completed';
+                      const deliberationScore = selectedPE?.deliberationScore;
+                      const hasDeliberation = isCompleted && deliberationScore != null && deliberationScore !== computedTotal;
+
+                      // When status is NOT 'completed': Show only totalScore
+                      // When status IS 'completed' AND deliberationScore === totalScore: Show only totalScore
+                      // When status IS 'completed' AND deliberationScore !== totalScore: Show both scores
+                      if (!isCompleted) {
+                        // Non-completed: simple display
+                        const standard = getStandardLabel(computedGrade, selectedPE?.disposition);
+                        return renderScoreSummaryCards({
+                          totalScore: computedTotal,
+                          equivalentRank: computedGrade,
+                          standard,
+                        });
+                      }
+
+                      if (!hasDeliberation) {
+                        // Completed but no deliberation change: simple display
+                        const standard = getStandardLabel(computedGrade, selectedPE?.disposition);
+                        return renderScoreSummaryCards({
+                          totalScore: computedTotal,
+                          equivalentRank: computedGrade,
+                          standard,
+                        });
+                      }
+
+                      // Completed AND deliberationScore differs: show both side-by-side
+                      const evaluatedGrade = computeGrade(computedTotal);
+                      const finalGrade = computeGrade(deliberationScore);
+                      const evaluatedStandard = getStandardLabel(evaluatedGrade, 'pass'); // Treated as evaluated
+                      const finalStandard = getStandardLabel(finalGrade, selectedPE?.disposition); // Final uses actual disposition
+
+                      return (
+                        <div className="mt-4 space-y-3">
+                          {/* Score Changed Message */}
+                          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
+                            <p className="text-[13px] text-amber-800">
+                              ✓ Your final score was updated after management review.
+                            </p>
+                          </div>
+
+                          {/* Side-by-side score display */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {/* Left: Evaluated Total Score */}
+                            <div className="p-3 bg-info-bg border border-blue-200 rounded-lg">
+                              <div className="text-[11px] font-semibold uppercase text-blue-700 mb-2">
+                                Evaluated Total Score
+                              </div>
+                              <div className="text-[24px] font-bold text-blue-900 mb-2">
+                                {computedTotal}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold"
+                                  style={{
+                                    background: GRADE_COLORS[evaluatedGrade]?.bg || GRADE_COLORS_8[evaluatedGrade]?.bg,
+                                    color: GRADE_COLORS[evaluatedGrade]?.text || GRADE_COLORS_8[evaluatedGrade]?.text,
+                                  }}
+                                >
+                                  {evaluatedGrade}
+                                </span>
+                                <span className="text-[11px] text-gray-600">
+                                  {evaluatedStandard}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Right: Final Deliberation Score (Bold) */}
+                            <div className="p-3 bg-green-50 border border-green-300 rounded-lg shadow-sm">
+                              <div className="text-[11px] font-semibold uppercase text-green-700 mb-2">
+                                Final Score
+                              </div>
+                              <div className="text-[24px] font-bold text-green-900 mb-2">
+                                {deliberationScore}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold"
+                                  style={{
+                                    background: GRADE_COLORS[finalGrade]?.bg || GRADE_COLORS_8[finalGrade]?.bg,
+                                    color: GRADE_COLORS[finalGrade]?.text || GRADE_COLORS_8[finalGrade]?.text,
+                                  }}
+                                >
+                                  {finalGrade}
+                                </span>
+                                <span className="text-[11px] text-gray-600">
+                                  {finalStandard}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
                     })()}
                   </div>
                 ) : null}

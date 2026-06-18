@@ -2,6 +2,7 @@ import React from 'react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import ForgotPassword from './ForgotPassword';
 
 const Icon = ({ children, className = 'h-4 w-4' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -51,6 +52,7 @@ export default function Login() {
   const [warning, setWarning] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -99,6 +101,15 @@ export default function Login() {
 
   return (
     <div className="font-sans min-h-screen bg-[radial-gradient(circle_at_top_right,_#d2e4ff_0%,_#faf9fc_45%,_#eeedf1_100%)] px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+      {/* Forgot Password Modal */}
+      {showForgotPassword && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
+          <div className="w-full max-w-[32rem] rounded-[28px] border border-white/70 bg-white/95 p-6 shadow-[0_30px_80px_rgba(26,58,92,0.12)] backdrop-blur sm:p-8">
+            <ForgotPassword onBack={() => setShowForgotPassword(false)} />
+          </div>
+        </div>
+      )}
+
       <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[32rem] flex-col items-center justify-center">
         <header className="mb-10 flex flex-col items-center text-center">
           <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/70 p-2 shadow-[0_12px_30px_rgba(26,58,92,0.10)] backdrop-blur">
@@ -156,8 +167,7 @@ export default function Login() {
                 </label>
                 <button
                   type="button"
-                  onClick={(event) => event.preventDefault()}
-                  aria-label="Forgot password information is not configured yet"
+                  onClick={() => setShowForgotPassword(true)}
                   className="text-xs font-medium text-brand-accent transition hover:text-brand-primary"
                 >
                   Forgot?

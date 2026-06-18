@@ -4,19 +4,26 @@ import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
 import { useBeforeUnload } from '../../hooks/useBeforeUnload';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress, FiltersBar, Select, PageHeader, PageSkeleton } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress, FiltersBar, Select, PageHeader, PageSkeleton, Evaluator2RatingPanel, Evaluator3RatingPanel } from '../../components/ui';
 import { Card } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import { buildPESteps } from '../../utils/buildPESteps';
+import { formatDateTime } from '../../utils/formatDate';
 import { Download, Users, Star, Heart, BookOpen, ChevronRight, Bell } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, GRADE_COLORS, GRADE_COLORS_8 } from '../../constants/peCriteria';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 const computeEmployeeTotal = (pe) => {
+  const evaluatorCount = Math.min(3, Math.max(1, Number(pe?.evaluatorCount) || 1));
   return SCORING_FACTOR_KEYS.reduce((sum, key) => {
     const score = pe?.scores?.[key] ?? {};
-    const value = Number(score?.hr ?? score?.supervisor ?? 0);
+    const value = evaluatorCount >= 3
+      ? Number(pe?.evaluator3Scores?.[key] ?? pe?.evaluator2Scores?.[key] ?? score?.hr ?? score?.supervisor ?? 0)
+      : evaluatorCount >= 2
+        ? Number(pe?.evaluator2Scores?.[key] ?? score?.hr ?? score?.supervisor ?? 0)
+        : Number(score?.hr ?? score?.supervisor ?? 0);
     return sum + (Number.isFinite(value) ? value : 0);
   }, 0);
 };
@@ -219,15 +226,24 @@ function FactorCard({ factorKey, factor, selfScore, selfComment, onScoreChange, 
         </div>
         <div className="border-t border-gray-100 px-4 py-3 bg-gray-50">
           <label className="block text-[12px] font-semibold text-gray-600 mb-1.5 uppercase tracking-wider">
-            Comment <span className="text-[11px] font-normal text-gray-400">(Optional)</span>
+            Comment <span className="text-red-500">*</span>
           </label>
           <textarea
             value={selfComment || ''}
             onChange={(e) => onCommentChange(e.target.value)}
             placeholder={`Add a comment for ${factor.label}…`}
             rows={3}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent transition-colors bg-white"
+            className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${
+              commentOk
+                ? 'border-gray-200 bg-white'
+                : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'
+            }`}
           />
+          {!commentOk ? (
+            <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+              <span>⚠</span> Comment is required
+            </p>
+          ) : null}
         </div>
       </div>
     );
@@ -340,11 +356,14 @@ function FactorCard({ factorKey, factor, selfScore, selfComment, onScoreChange, 
 }
 
 /** A single factor card inside the supervisor-rating form */
-function SupervisorFactorCard({ factorKey, factor, selfScore, score, hrScore, comment, onScoreChange, onCommentChange, editable }) {
+function SupervisorFactorCard({ factorKey, factor, selfScore, score, evaluator1Score, evaluator2Score, evaluator3Score, hrScore, comment, onScoreChange, onCommentChange, editable }) {
   if (!factor) return null;
 
   const selected = score === '' || score == null ? null : Number(score);
   const selfVal = selfScore === '' || selfScore == null ? null : Number(selfScore);
+  const eval1Val = evaluator1Score === '' || evaluator1Score == null ? null : Number(evaluator1Score);
+  const eval2Val = evaluator2Score === '' || evaluator2Score == null ? null : Number(evaluator2Score);
+  const eval3Val = evaluator3Score === '' || evaluator3Score == null ? null : Number(evaluator3Score);
   const hrVal = hrScore === '' || hrScore == null ? null : Number(hrScore);
   const effectiveEditable = Boolean(editable) && hrVal == null;
   const displaySelected = selected != null ? selected : hrVal;
@@ -407,10 +426,19 @@ function SupervisorFactorCard({ factorKey, factor, selfScore, score, hrScore, co
           <p className="text-[12px] text-blue-100 mt-0.5">{factor.description}</p>
         </div>
         <div className="flex flex-col items-end">
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex items-center justify-end gap-3 flex-wrap">
             <span className="text-[12px] font-semibold text-white bg-white/20 px-3 py-1 rounded">Max {factor.max} pts</span>
             {selfVal != null ? (
               <span className="text-[12px] font-semibold text-blue-100 bg-blue-600 px-3 py-1 rounded">Employee: {selfVal} pts</span>
+            ) : null}
+            {eval1Val != null ? (
+              <span className="text-[12px] font-semibold text-green-100 bg-green-600 px-3 py-1 rounded">Evaluator 1: {eval1Val} pts</span>
+            ) : null}
+            {eval2Val != null ? (
+              <span className="text-[12px] font-semibold text-orange-100 bg-orange-600 px-3 py-1 rounded">Evaluator 2: {eval2Val} pts</span>
+            ) : null}
+            {eval3Val != null ? (
+              <span className="text-[12px] font-semibold text-pink-100 bg-pink-600 px-3 py-1 rounded">Evaluator 3: {eval3Val} pts</span>
             ) : null}
             {hrVal != null ? (
               <span className="text-[12px] font-semibold text-white bg-purple-600 px-3 py-1 rounded">HR: {hrVal} pts</span>
@@ -419,6 +447,12 @@ function SupervisorFactorCard({ factorKey, factor, selfScore, score, hrScore, co
           <div className="text-[11px] text-gray-200 mt-2">
             {hrVal != null
               ? 'HR rating submitted'
+              : eval3Val != null
+              ? 'Evaluator 3 rating submitted'
+              : eval2Val != null
+              ? 'Evaluator 2 rating submitted'
+              : eval1Val != null
+              ? 'Evaluator 1 rating submitted'
               : selfVal != null
               ? 'Employee self-rating submitted'
               : 'Not yet submitted'}
@@ -556,6 +590,9 @@ export default function EmployeePerformance() {
   const [needsCreateData, setNeedsCreateData] = useState(null);
   const [adminMetrics, setAdminMetrics] = useState(null);
   const [editingSupervisorRating, setEditingSupervisorRating] = useState(false);
+  const [requestingDiscussion, setRequestingDiscussion] = useState(false);
+  const [discussionConfirm, setDiscussionConfirm] = useState(null);
+  const [acknowledgmentConfirm, setAcknowledgmentConfirm] = useState(null);
   const adminRoles = ['admin','super-admin','hr'];
 
   const [supervisorScores, setSupervisorScores] = useState({});
@@ -581,11 +618,34 @@ export default function EmployeePerformance() {
 
   const isOwnEvaluation = (pe) => getRecordId(pe?.employeeId) === myUserId;
   const isEvaluatorForOtherEmployee = (pe) =>
-    getRecordId(pe?.evaluatorId) === myUserId && !isOwnEvaluation(pe);
+    [
+      pe?.evaluatorId,
+      pe?.evaluator1Id,
+      pe?.evaluator2Id,
+      pe?.evaluator3Id,
+    ].some((evaluatorId) => getRecordId(evaluatorId) === myUserId) && !isOwnEvaluation(pe);
+
+  const isEvaluator1ForOtherEmployee = (pe) =>
+    [pe?.evaluatorId, pe?.evaluator1Id].some((evaluatorId) => getRecordId(evaluatorId) === myUserId) && !isOwnEvaluation(pe);
+  const isEvaluator2ForOtherEmployee = (pe) =>
+    getRecordId(pe?.evaluator2Id) === myUserId && !isOwnEvaluation(pe);
+  const isEvaluator3ForOtherEmployee = (pe) =>
+    getRecordId(pe?.evaluator3Id) === myUserId && !isOwnEvaluation(pe);
 
   const selectedIsEvaluator = Boolean(selectedPE && isEvaluatorForOtherEmployee(selectedPE));
+  const selectedIsEvaluator1 = Boolean(selectedPE && isEvaluator1ForOtherEmployee(selectedPE));
+  const selectedIsEvaluator2 = Boolean(selectedPE && isEvaluator2ForOtherEmployee(selectedPE));
+  const selectedIsEvaluator3 = Boolean(selectedPE && isEvaluator3ForOtherEmployee(selectedPE));
 
-  const isAssignedEvaluator = selectedIsEvaluator && ['self-rating', 'supervisor-rating', 'under-review', 'completed', 'acknowledged'].includes(selectedPE?.status);
+  const isAssignedEvaluator = selectedIsEvaluator && [
+    'self-rating',
+    'supervisor-rating',
+    'evaluator2-review',
+    'evaluator3-review',
+    'under-review',
+    'completed',
+    'acknowledged',
+  ].includes(selectedPE?.status);
 
   const initSupervisorState = (pe) => {
     const scores = {};
@@ -763,7 +823,7 @@ export default function EmployeePerformance() {
 
   const canEditSupervisorFactor = (key) => {
     const factor = PE_CRITERIA[key];
-    if (!selectedIsEvaluator) return false;
+    if (!selectedIsEvaluator1) return false;
     if (scoresLocked) return false;
     if (!['supervisor-rating', 'under-review'].includes(selectedPE?.status)) return false;
     if (factor?.hrOnly || factor?.futureOnly) return false;
@@ -855,6 +915,60 @@ export default function EmployeePerformance() {
     }
   };
 
+  const handleRequestDiscussion = async () => {
+    try {
+      setRequestingDiscussion(true);
+      await api.patch(`/performance/${selectedPE._id}/request-discussion`);
+      setToast({ message: 'Discussion request sent successfully', type: 'success' });
+      setDiscussionConfirm(null);
+      // Refresh the selected PE to update discussionRequestedAt
+      const res = await api.get(`/performance/${selectedPE._id}`);
+      setSelectedPE(res.data?.data ?? res.data ?? selectedPE);
+      // Also refresh my evaluations list
+      const listRes = await api.get('/performance/my');
+      setPes(listRes.data.data ?? []);
+    } catch (err) {
+      setToast({ message: err.response?.data?.error || 'Failed to request discussion', type: 'error' });
+    } finally {
+      setRequestingDiscussion(false);
+    }
+  };
+
+  const handleMarkDiscussionDone = async () => {
+    try {
+      setSubmitting(true);
+      await api.patch(`/performance/${selectedPE._id}/discussion-done`);
+      setToast({ message: 'Discussion marked as completed', type: 'success' });
+      const res = await api.get(`/performance/${selectedPE._id}`);
+      setSelectedPE(res.data?.data ?? res.data ?? selectedPE);
+      const assignedRes = await api.get('/performance/assigned');
+      setAssignedPes(assignedRes.data?.data ?? []);
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.message || err.response?.data?.error || 'Failed to mark discussion done',
+        type: 'error'
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmAcknowledgment = async () => {
+    try {
+      setSubmitting(true);
+      await api.patch(`/performance/${selectedPE._id}/acknowledge`);
+      setToast({ message: 'Performance evaluation acknowledged', type: 'success' });
+      setAcknowledgmentConfirm(null);
+      setShowDetailModal(false);
+      const res = await api.get('/performance/my');
+      setPes(res.data.data ?? []);
+    } catch (err) {
+      setToast({ message: err.response?.data?.error || 'Failed to acknowledge', type: 'error' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleDownloadPDF = async (peId) => {
     try {
       const res = await api.get(`/performance/${peId}/export`, { responseType: 'blob' });
@@ -912,9 +1026,8 @@ export default function EmployeePerformance() {
   );
 
   const canAcknowledge =
-    selectedStatus === 'completed' &&
+    selectedStatus === 'under-review' &&
     Boolean(selectedPE?.discussionDoneAt) &&
-    hasHRRemarks &&
     !selectedPE?.acknowledgedAt &&
     !selectedIsEvaluator;
 
@@ -929,7 +1042,7 @@ export default function EmployeePerformance() {
       : ['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt));
 
   // Supervisor rating editor: shows when supervisor-rating, OR under-review + editing mode (not locked)
-  const showSupervisorEditor = isAssignedEvaluator && (
+  const showSupervisorEditor = selectedIsEvaluator1 && (
     selectedStatus === 'supervisor-rating' ||
     (selectedStatus === 'under-review' && editingSupervisorRating && !scoresLocked)
   );
@@ -947,7 +1060,13 @@ export default function EmployeePerformance() {
   const selectedComputedTotal = selectedPE ? computeEmployeeTotal(selectedPE) : null;
   const selectedDisplayTotal = selectedComputedTotal ?? selectedPE?.totalScore ?? null;
   const selectedEquivalentRank = selectedDisplayTotal != null ? gradeLabel(selectedDisplayTotal) : '—';
-  const sectionALabel = selectedIsEvaluator ? 'Section A — Supervisor Rating' : 'Section A — Your Self-Rating';
+  const sectionALabel = selectedIsEvaluator1 ? 'Section A — Supervisor Rating' : 'Section A — Your Self-Rating';
+  const selectedEvaluatorCount = Math.min(
+    3,
+    Math.max(1, Number(selectedPE?.evaluatorCount) || 1)
+  );
+  const selectedHasEvaluator2 = selectedEvaluatorCount >= 2;
+  const selectedHasEvaluator3 = selectedEvaluatorCount >= 3;
 
   // Filter assigned PEs based on search, status, and type
   const assignedEvaluatorPes = React.useMemo(
@@ -1385,15 +1504,7 @@ export default function EmployeePerformance() {
 
             {/* ── header info ── */}
             <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-4 shadow-sm">
-              {(() => {
-                const peSteps = [
-                  { key: 'self-rating',      label: 'Self Rating',      status: getStepStatus(selectedPE?.status, 'self-rating') },
-                  { key: 'supervisor-rating', label: 'Supervisor Rating', status: getStepStatus(selectedPE?.status, 'supervisor-rating') },
-                  { key: 'under-review',     label: 'Under Review',     status: getStepStatus(selectedPE?.status, 'under-review') },
-                  { key: 'acknowledged',     label: 'Acknowledged',     status: getStepStatus(selectedPE?.status, 'acknowledged') },
-                ];
-                return <StepperProgress steps={peSteps} orientation="horizontal" />;
-              })()}
+              <StepperProgress steps={buildPESteps(selectedPE)} orientation="horizontal" />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-gray-50 rounded-lg border border-gray-100">
                 <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
@@ -1430,7 +1541,49 @@ export default function EmployeePerformance() {
                   This evaluation is in <strong>self-rating</strong> status. Waiting for the employee to submit their self-rating before you can complete your supervisor rating.
                 </p>
               </div>
-            ) : selectedIsEvaluator && selectedPE.status === 'under-review' && !editingSupervisorRating ? (
+            ) : selectedIsEvaluator2 && selectedPE.status === 'supervisor-rating' ? (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                <p className="text-[13px] text-blue-800">
+                  Evaluator 2 review is not open yet. Waiting for Evaluator 1 to complete Supervisor Rating.
+                </p>
+              </div>
+            ) : selectedIsEvaluator3 && ['supervisor-rating', 'evaluator2-review'].includes(selectedPE.status) ? (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                <p className="text-[13px] text-blue-800">
+                  Evaluator 3 review is not open yet. Waiting for the earlier evaluator step to be completed.
+                </p>
+              </div>
+            ) : selectedIsEvaluator2 && selectedPE.status === 'evaluator2-review' ? (
+              <Evaluator2RatingPanel
+                pe={selectedPE}
+                onUpdate={(updated) => {
+                  setSelectedPE(updated);
+                  setAssignedPes((prev) => prev.map((row) => (row._id === updated._id ? updated : row)));
+                }}
+                onError={(message) => setToast({ message, type: 'error' })}
+                onSuccess={(message) => {
+                  setToast({ message, type: 'success' });
+                  api.get('/performance/assigned')
+                    .then((r) => setAssignedPes(r.data?.data ?? []))
+                    .catch(() => {});
+                }}
+              />
+            ) : selectedIsEvaluator3 && selectedPE.status === 'evaluator3-review' ? (
+              <Evaluator3RatingPanel
+                pe={selectedPE}
+                onUpdate={(updated) => {
+                  setSelectedPE(updated);
+                  setAssignedPes((prev) => prev.map((row) => (row._id === updated._id ? updated : row)));
+                }}
+                onError={(message) => setToast({ message, type: 'error' })}
+                onSuccess={(message) => {
+                  setToast({ message, type: 'success' });
+                  api.get('/performance/assigned')
+                    .then((r) => setAssignedPes(r.data?.data ?? []))
+                    .catch(() => {});
+                }}
+              />
+            ) : selectedIsEvaluator1 && selectedPE.status === 'under-review' && !editingSupervisorRating ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
                 <p className="text-[13px] text-amber-800">
                   Your rating has been submitted. You can still adjust your scores if needed before the discussion is scheduled.
@@ -1442,7 +1595,7 @@ export default function EmployeePerformance() {
                   Edit Rating
                 </button>
               </div>
-            ) : selectedIsEvaluator && ['completed', 'acknowledged'].includes(selectedPE.status) ? (
+            ) : selectedIsEvaluator && ['under-review', 'completed', 'acknowledged'].includes(selectedPE.status) ? (
               <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3">
                 <p className="text-[13px] text-green-800">
                   {selectedPE.status === 'acknowledged'
@@ -1494,6 +1647,9 @@ export default function EmployeePerformance() {
                           factor={PE_CRITERIA[fk]}
                           selfScore={selectedPE?.scores?.[fk]?.self ?? selectedPE?.scores?.[fk]?.self}
                           score={supervisorScores[fk]}
+                          evaluator1Score={selectedPE?.scores?.[fk]?.supervisor}
+                          evaluator2Score={selectedPE?.scores?.[fk]?.evaluator2}
+                          evaluator3Score={selectedPE?.scores?.[fk]?.evaluator3}
                           hrScore={selectedPE?.scores?.[fk]?.hr ?? selectedPE?.scores?.[fk]?.hr}
                           comment={supervisorComments[fk]}
                           onScoreChange={(val) => setSupervisorScores((s) => ({ ...s, [fk]: val }))}
@@ -1701,6 +1857,192 @@ export default function EmployeePerformance() {
               </div>
             ) : null}
 
+            {/* ── Discussion Request & Acknowledgment Controls (under-review status) ── */}
+            {selectedStatus === 'under-review' && !selectedIsEvaluator ? (
+              <div className="space-y-4">
+                {/* Discussion Requested Status & Button */}
+                <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
+                  <div className="space-y-3">
+                    {/* Discussion request indicator */}
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1">
+                        <p className="text-[13px] font-bold text-brand-primary mb-1">Discussion Request</p>
+                        <p className="text-[12px] text-gray-600 leading-relaxed">
+                          {selectedPE?.discussionRequestedAt
+                            ? `Discussion request sent on ${formatDateTime(selectedPE.discussionRequestedAt)}`
+                            : 'Request a discussion meeting to review your evaluation results'}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setDiscussionConfirm({ peId: selectedPE._id })}
+                        disabled={Boolean(selectedPE?.discussionRequestedAt) || requestingDiscussion}
+                        title={selectedPE?.discussionRequestedAt ? 'Discussion request already sent' : 'Request a discussion meeting'}
+                        className={`flex-shrink-0 h-[32px] px-4 border rounded-md text-[12px] font-semibold transition ${
+                          selectedPE?.discussionRequestedAt || requestingDiscussion
+                            ? 'bg-gray-100 text-gray-400 border-gray-300 cursor-not-allowed'
+                            : 'bg-white text-blue-600 border-blue-300 hover:bg-blue-50'
+                        }`}
+                      >
+                        {requestingDiscussion ? 'Sending...' : 'Request Discussion'}
+                      </button>
+                    </div>
+
+                    {/* Discussion Scheduled Date */}
+                    <div className="border-t border-blue-100 pt-3">
+                      <p className="text-[13px] font-bold text-brand-primary mb-1">Discussion Scheduled</p>
+                      <div className="text-[13px] text-gray-700 bg-white rounded px-3 py-2 border border-blue-100">
+                        {selectedPE?.discussionScheduledAt
+                          ? formatDateTime(selectedPE.discussionScheduledAt)
+                          : 'Not yet scheduled'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Acknowledgment Button (requires completed discussion) */}
+                <div className="rounded-xl border border-green-200 bg-green-50 p-5 shadow-sm">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1">
+                      <p className="text-[13px] font-bold text-brand-primary mb-1">Acknowledge Evaluation</p>
+                      <p className="text-[12px] text-gray-600 leading-relaxed">
+                        You can acknowledge your evaluation after the discussion meeting is marked completed by your evaluator.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setAcknowledgmentConfirm({ peId: selectedPE._id })}
+                      disabled={submitting || !selectedPE?.discussionDoneAt}
+                      title={!selectedPE?.discussionDoneAt ? 'Discussion must be completed first' : 'Acknowledge evaluation'}
+                      className="flex-shrink-0 h-[32px] px-4 border border-green-300 rounded-md text-[12px] font-semibold bg-white text-green-600 hover:bg-green-50 transition disabled:bg-gray-100 disabled:text-gray-400 disabled:border-gray-300 disabled:cursor-not-allowed"
+                    >
+                      {submitting ? 'Processing...' : 'Acknowledge'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {selectedStatus === 'under-review' && selectedIsEvaluator1 && selectedPE?.discussionRequestedAt && !selectedPE?.discussionDoneAt ? (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <p className="text-[13px] font-bold text-brand-primary mb-1">Discussion Requested</p>
+                    <p className="text-[12px] text-gray-600 leading-relaxed">
+                      The employee requested a discussion on {formatDateTime(selectedPE.discussionRequestedAt)}. Mark it completed after the discussion has taken place.
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleMarkDiscussionDone}
+                    disabled={submitting}
+                    className="flex-shrink-0 h-[32px] px-4 border border-blue-300 rounded-md text-[12px] font-semibold bg-white text-blue-600 hover:bg-blue-50 transition disabled:bg-gray-100 disabled:text-gray-400 disabled:border-gray-300 disabled:cursor-not-allowed"
+                  >
+                    {submitting ? 'Saving...' : 'Mark Discussion Done'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {/* ── Score Display for under-review status ── */}
+            {selectedStatus === 'under-review' && !selectedIsEvaluator && !selectedIsEvaluator && canViewScore ? (
+              <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <p className="text-[13px] font-bold text-brand-primary mb-3">Your Current Score</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
+                    <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Total Score</p>
+                    <p className="text-[24px] font-bold text-blue-900">{computeEmployeeTotal(selectedPE) || selectedPE.totalScore || '—'}</p>
+                  </div>
+                  <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
+                    <p className="text-[10px] font-semibold uppercase text-purple-600 mb-1">Grade</p>
+                    <p className="text-[24px] font-bold text-purple-900">{gradeLabel(computeEmployeeTotal(selectedPE) || selectedPE.totalScore || 0)}</p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* ── Score Display for completed status ── */}
+            {selectedStatus === 'completed' && !selectedIsEvaluator ? (() => {
+              const computedTotal = computeEmployeeTotal(selectedPE) || selectedPE.totalScore || 0;
+              const evaluatedGrade = gradeLabel(computedTotal);
+              const deliberationScore = selectedPE?.deliberationScore;
+              const hasDeliberationChange = deliberationScore != null && deliberationScore !== computedTotal;
+
+              if (!hasDeliberationChange) {
+                // No deliberation change: show only totalScore
+                return (
+                  <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                    <p className="text-[13px] font-bold text-brand-primary mb-3">Your Final Score</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
+                        <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Total Score</p>
+                        <p className="text-[24px] font-bold text-blue-900">{computedTotal}</p>
+                      </div>
+                      <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
+                        <p className="text-[10px] font-semibold uppercase text-purple-600 mb-1">Grade</p>
+                        <p className="text-[24px] font-bold text-purple-900">{evaluatedGrade}</p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              // Deliberation change: show both scores side-by-side
+              const finalGrade = gradeLabel(deliberationScore);
+              return (
+                <div className="mt-4 space-y-3">
+                  {/* Score Changed Message */}
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
+                    <p className="text-[13px] text-amber-800">
+                      ✓ Your final score was updated after management review.
+                    </p>
+                  </div>
+
+                  {/* Side-by-side score display */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Left: Evaluated Total Score */}
+                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <div className="text-[11px] font-semibold uppercase text-blue-700 mb-2">
+                        Evaluated Total Score
+                      </div>
+                      <div className="text-[24px] font-bold text-blue-900 mb-2">
+                        {computedTotal}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold"
+                          style={{
+                            background: GRADE_COLORS[evaluatedGrade]?.bg,
+                            color: GRADE_COLORS[evaluatedGrade]?.text,
+                          }}
+                        >
+                          {evaluatedGrade}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Right: Final Deliberation Score (Bold) */}
+                    <div className="p-3 bg-green-50 border border-green-300 rounded-lg shadow-sm">
+                      <div className="text-[11px] font-semibold uppercase text-green-700 mb-2">
+                        Final Score
+                      </div>
+                      <div className="text-[24px] font-bold text-green-900 mb-2">
+                        {deliberationScore}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold"
+                          style={{
+                            background: GRADE_COLORS[finalGrade]?.bg,
+                            color: GRADE_COLORS[finalGrade]?.text,
+                          }}
+                        >
+                          {finalGrade}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })() : null}
+
             {/* ── Acknowledge panel ── */}
             {canAcknowledge ? (
               <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -1717,7 +2059,7 @@ export default function EmployeePerformance() {
                   >
                     Cancel
                   </button>
-                  <Button onClick={handleAcknowledge} isLoading={submitting} isDisabled={submitting}>
+                  <Button onClick={() => setAcknowledgmentConfirm({ peId: selectedPE._id })} isLoading={submitting} isDisabled={submitting}>
                     Acknowledge
                   </Button>
                 </div>
@@ -1765,10 +2107,17 @@ export default function EmployeePerformance() {
                           const supervisorScore = factor.hrOnly
                             ? (scores?.hr ?? scores?.supervisor)
                             : scores?.supervisor;
+                          const evaluator2Score = selectedPE?.evaluator2Scores?.[key];
+                          const evaluator3Score = selectedPE?.evaluator3Scores?.[key];
                           const selfOption = factor.options?.find((o) => o.score === selfScore);
                           const supOption = factor.options?.find((o) => o.score === supervisorScore);
-                          const selfGc = selfOption ? GRADE_COLORS[selfOption.grade] : null;
-                          const supGc = supOption ? GRADE_COLORS[supOption.grade] : null;
+                          const evaluator2Option = factor.options?.find((o) => o.score === evaluator2Score);
+                          const evaluator3Option = factor.options?.find((o) => o.score === evaluator3Score);
+                          const selfGc = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
+                          const supGc = supOption ? (GRADE_COLORS[supOption.grade] || GRADE_COLORS_8[supOption.grade]) : null;
+                          const evaluator2Gc = evaluator2Option ? (GRADE_COLORS[evaluator2Option.grade] || GRADE_COLORS_8[evaluator2Option.grade]) : null;
+                          const evaluator3Gc = evaluator3Option ? (GRADE_COLORS[evaluator3Option.grade] || GRADE_COLORS_8[evaluator3Option.grade]) : null;
+                          const scoreColumnCount = 2 + (selectedHasEvaluator2 ? 1 : 0) + (selectedHasEvaluator3 ? 1 : 0);
 
                           return (
                             <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -1793,8 +2142,11 @@ export default function EmployeePerformance() {
                                 <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
                               </div>
 
-                              {/* self vs supervisor columns */}
-                              <div className="grid grid-cols-2 gap-2 p-3 bg-gray-50">
+                              {/* score columns */}
+                              <div
+                                className="grid gap-2 p-3 bg-gray-50"
+                                style={{ gridTemplateColumns: `repeat(${scoreColumnCount}, minmax(0, 1fr))` }}
+                              >
                                 {/* self */}
                                 <div>
                                   <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
@@ -1872,6 +2224,86 @@ export default function EmployeePerformance() {
                                     <p className="text-[12px] text-gray-500">—</p>
                                   )}
                                 </div>
+
+                                {selectedHasEvaluator2 ? (
+                                  <div>
+                                    <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                      Evaluator 2
+                                    </div>
+                                    {evaluator2Score !== null && evaluator2Score !== undefined && evaluator2Score !== '' ? (
+                                      <>
+                                        <div className="text-[24px] font-bold text-teal-700 mb-1">
+                                          {evaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                        </div>
+                                        {evaluator2Option && (
+                                          <>
+                                            <div className="flex items-center gap-1.5 mb-2">
+                                              <span
+                                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                style={{ background: evaluator2Gc.bg, color: evaluator2Gc.text, borderColor: evaluator2Gc.border }}
+                                              >
+                                                {evaluator2Option.grade}
+                                              </span>
+                                            </div>
+                                            <p className="text-[11px] text-gray-700 bg-teal-50 border border-teal-200 rounded px-2 py-1.5">
+                                              {evaluator2Option.text}
+                                            </p>
+                                            {selectedPE?.evaluator2FactorComments?.[key] && (
+                                              <div className="mt-2 rounded-md border border-teal-200 bg-teal-50 px-2 py-1.5">
+                                                <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-700 mb-1">
+                                                  Evaluator 2 Comment
+                                                </div>
+                                                <p className="text-[11px] text-teal-800 italic">"{selectedPE.evaluator2FactorComments[key]}"</p>
+                                              </div>
+                                            )}
+                                          </>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <p className="text-[12px] text-gray-500">—</p>
+                                    )}
+                                  </div>
+                                ) : null}
+
+                                {selectedHasEvaluator3 ? (
+                                  <div>
+                                    <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                      Evaluator 3
+                                    </div>
+                                    {evaluator3Score !== null && evaluator3Score !== undefined && evaluator3Score !== '' ? (
+                                      <>
+                                        <div className="text-[24px] font-bold text-orange-700 mb-1">
+                                          {evaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                        </div>
+                                        {evaluator3Option && (
+                                          <>
+                                            <div className="flex items-center gap-1.5 mb-2">
+                                              <span
+                                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                style={{ background: evaluator3Gc.bg, color: evaluator3Gc.text, borderColor: evaluator3Gc.border }}
+                                              >
+                                                {evaluator3Option.grade}
+                                              </span>
+                                            </div>
+                                            <p className="text-[11px] text-gray-700 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
+                                              {evaluator3Option.text}
+                                            </p>
+                                            {selectedPE?.evaluator3FactorComments?.[key] && (
+                                              <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5">
+                                                <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
+                                                  Evaluator 3 Comment
+                                                </div>
+                                                <p className="text-[11px] text-orange-800 italic">"{selectedPE.evaluator3FactorComments[key]}"</p>
+                                              </div>
+                                            )}
+                                          </>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <p className="text-[12px] text-gray-500">—</p>
+                                    )}
+                                  </div>
+                                ) : null}
                               </div>
                             </div>
                           );
@@ -2021,6 +2453,96 @@ export default function EmployeePerformance() {
                   <p className="text-sm text-gray-700">Only 1 reminder can be sent per day.</p>
                   <p className={`mt-2 text-xs ${isBlockedToday ? 'text-amber-700' : 'text-gray-500'}`}>
                     {messageSecondary}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        );
+      })() : null}
+
+      {/* ── Discussion Request Confirmation Dialog ── */}
+      {discussionConfirm ? (() => {
+        return (
+          <Modal
+            isOpen
+            onClose={() => setDiscussionConfirm(null)}
+            title="Request Discussion?"
+            size="sm"
+            footer={
+              <div className="flex gap-2 justify-end">
+                <Button variant="secondary" onClick={() => setDiscussionConfirm(null)} isDisabled={requestingDiscussion}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={handleRequestDiscussion}
+                  isLoading={requestingDiscussion}
+                  isDisabled={requestingDiscussion}
+                >
+                  Yes, Request Discussion
+                </Button>
+              </div>
+            }
+          >
+            <div className="py-1">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-brand-accent">
+                  <Bell className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-brand-primary">Request a Discussion Meeting?</p>
+                  <p className="mt-2 text-sm text-gray-700">
+                    This will notify your evaluator to complete the discussion meeting.
+                  </p>
+                  <p className="mt-2 text-sm text-gray-600 italic">
+                    You can acknowledge your evaluation only after the discussion is marked completed.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        );
+      })() : null}
+
+      {/* ── Acknowledgment Confirmation Dialog ── */}
+      {acknowledgmentConfirm ? (() => {
+        return (
+          <Modal
+            isOpen
+            onClose={() => setAcknowledgmentConfirm(null)}
+            title="Acknowledge Evaluation?"
+            size="sm"
+            footer={
+              <div className="flex gap-2 justify-end">
+                <Button variant="secondary" onClick={() => setAcknowledgmentConfirm(null)} isDisabled={submitting}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={handleConfirmAcknowledgment}
+                  isLoading={submitting}
+                  isDisabled={submitting}
+                >
+                  Yes, Acknowledge
+                </Button>
+              </div>
+            }
+          >
+            <div className="py-1">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-green-50 text-green-600">
+                  <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                  </svg>
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-brand-primary">Acknowledge Your Evaluation?</p>
+                  <p className="mt-2 text-sm text-gray-700">
+                    By acknowledging, you confirm that you have reviewed your performance evaluation results.
+                  </p>
+                  <p className="mt-2 text-sm text-gray-600 italic">
+                    This is available only after your discussion meeting has been completed.
                   </p>
                 </div>
               </div>

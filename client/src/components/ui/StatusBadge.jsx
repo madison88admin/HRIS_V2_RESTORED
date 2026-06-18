@@ -24,8 +24,11 @@ const styles = {
   // PE statuses
   'self-rating':        'bg-warning-bg text-warning-text border-warning-border',
   'supervisor-rating':  'bg-info-bg text-info-text border-info-border',
+  'evaluator2-review':  'bg-teal-50 text-teal-700 border-teal-200',
+  'evaluator3-review':  'bg-orange-50 text-orange-700 border-orange-200',
   'under-review':       'bg-amber-50 text-amber-700 border-amber-200',
   acknowledged:         'bg-purple-50 text-purple-700 border-purple-200',
+  deliberation:         'bg-amber-100 text-amber-700 border-amber-300',
   // PE dispositions
   fail:             'bg-danger-bg text-danger-text border-danger-border',
   'next-pe':        'bg-warning-bg text-warning-text border-warning-border',
@@ -85,8 +88,11 @@ const labels = {
   'in-progress':    'In Progress',
   'self-rating':    'Self Rating',
   'supervisor-rating': 'Supervisor Rating',
+  'evaluator2-review': 'Evaluator 2 Review',
+  'evaluator3-review': 'Evaluator 3 Review',
   'under-review':   'Under Review',
   acknowledged:     'Acknowledged',
+  deliberation:     'Deliberation',
   fail:             'Fail',
   'next-pe':        'Proceed to Next PE',
   regularize:       'For Regularization',
