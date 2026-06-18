@@ -2,6 +2,12 @@
   createPerformanceEvaluation,
   submitSelfRating,
   submitSupervisorRating,
+  submitEvaluator2Rating,
+  submitEvaluator3Rating,
+  requestDiscussion,
+  confirmDeliberation,
+  getDeliberationList,
+  getDeliberationEvaluations,
   acknowledgePE,
   updateDisposition,
   scheduleDiscussion,
@@ -10,6 +16,7 @@
   getMyPerformanceEvaluations,
   getPerformanceEvaluationById,
   getAssignedEvaluations,
+  filterPEForEmployee,
   sendReminder,
   peNeedsCreate,
 } from './performance.service.js'
@@ -21,6 +28,7 @@ import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
 import { logActivity } from '../../middleware/activityLogger.js'
 import { getCache, setCache, clearCache } from '../../utils/cache.js'
+import { formatDate, formatDateTime } from '../../utils/formatDate.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -29,21 +37,35 @@ export const createPEController =
   async (req, res, next) => {
     try {
       const {
-        employeeId, evaluatorId, evaluationType,
-        periodFrom, periodTo,
+        employeeId,
+        evaluatorId,
+        evaluator1Id,
+        evaluator2Id,
+        evaluator3Id,
+        evaluatorCount,
+        evaluationType,
+        periodFrom,
+        periodTo,
       } = req.body
       const adminId = req.user.id
 
-      if (!employeeId || !evaluatorId ||
+      if (!employeeId || (!evaluatorId && !evaluator1Id) ||
           !evaluationType || !periodFrom || !periodTo)
         return res.status(400).json({
-          error: 'employeeId, evaluatorId, evaluationType, ' +
-                 'periodFrom, periodTo are all required'
+          message: 'employeeId, evaluator1Id/evaluatorId, evaluationType, periodFrom, periodTo are all required'
         })
 
       const pe = await createPerformanceEvaluation({
-        employeeId, evaluatorId, evaluationType,
-        periodFrom, periodTo, adminId,
+        employeeId,
+        evaluatorId,
+        evaluator1Id,
+        evaluator2Id,
+        evaluator3Id,
+        evaluatorCount,
+        evaluationType,
+        periodFrom,
+        periodTo,
+        adminId,
       })
 
       logActivity(
@@ -121,6 +143,126 @@ export const supervisorRatingController =
     }
   }
 
+export const evaluator2RatingController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { scores, comments } = req.body
+      const userId = req.user.id
+
+      const pe = await submitEvaluator2Rating(
+        id, scores, comments, userId
+      )
+
+      logActivity(
+        req,
+        `Evaluator 2 rating submitted for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      if (error.name === 'VersionError') {
+        return res.status(409).json({ message: 'Rating was updated by another request. Please refresh and try again.' })
+      }
+      next(error)
+    }
+  }
+
+export const evaluator3RatingController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { scores, comments } = req.body
+      const userId = req.user.id
+
+      const pe = await submitEvaluator3Rating(
+        id, scores, comments, userId
+      )
+
+      logActivity(
+        req,
+        `Evaluator 3 rating submitted for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      if (error.name === 'VersionError') {
+        return res.status(409).json({ message: 'Rating was updated by another request. Please refresh and try again.' })
+      }
+      next(error)
+    }
+  }
+
+export const requestDiscussionController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { reason } = req.body
+      const userId = req.user.id
+
+      const pe = await requestDiscussion(id, userId, reason)
+
+      logActivity(
+        req,
+        `Discussion requested for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: { discussionRequestedAt: pe.discussionRequestedAt } })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const confirmDeliberationController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { deliberationScore } = req.body
+      const userId = req.user.id
+
+      const pe = await confirmDeliberation(id, userId, deliberationScore)
+
+      logActivity(
+        req,
+        `Deliberation confirmed for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const deliberationListController =
+  async (req, res, next) => {
+    try {
+      const userId = req.user.id
+      const isHrAdmin = ['admin', 'super-admin', 'hr'].includes(String(req.user?.role ?? '').toLowerCase())
+      const filters = req.query
+      const result = await getDeliberationList(userId, isHrAdmin, filters)
+
+      res.status(200).json({ success: true, ...result })
+    } catch (error) {
+      next(error)
+    }
+  }
+
 export const acknowledgePEController =
   async (req, res, next) => {
     try {
@@ -152,7 +294,7 @@ export const updateDispositionController =
 
       if (!disposition)
         return res.status(400).json({
-          error: 'disposition is required'
+          message: 'disposition is required'
         })
 
       const pe = await updateDisposition(
@@ -178,12 +320,13 @@ export const scheduleDiscussionController =
   async (req, res, next) => {
     try {
       const { id } = req.params
-      const { scheduledAt, location, notes } = req.body
+      const { scheduledAt, notes } = req.body
+      const location = req.body.location ?? req.body.discussionLocation
       const adminId = req.user.id
 
       if (!scheduledAt || !location) {
         return res.status(400).json({
-          error: 'scheduledAt and location are required',
+          message: 'scheduledAt and discussionLocation are required',
         })
       }
 
@@ -221,6 +364,58 @@ export const discussionDoneController =
       logActivity(
         req,
         `PE discussion marked done for evaluation: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const updateEvaluator2Controller =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { evaluator2Id } = req.body
+
+      if (!evaluator2Id) {
+        return res.status(400).json({ error: 'evaluator2Id is required' })
+      }
+
+      const pe = await PerformanceEvaluation.findById(id)
+      if (!pe) {
+        return res.status(404).json({ error: 'Performance evaluation not found' })
+      }
+
+      // Check if PE is in a status that allows Evaluator 2 assignment
+      const allowedStatuses = ['draft', 'self-rating']
+      if (!allowedStatuses.includes(pe.status)) {
+        return res.status(409).json({ 
+          error: `Cannot assign Evaluator 2 when PE is in ${pe.status} status` 
+        })
+      }
+
+      // Verify evaluator2Id is different from existing evaluators
+      const e1Id = String(pe.evaluator1Id || '')
+      const e2Id = String(pe.evaluator2Id || '')
+      const e3Id = String(pe.evaluator3Id || '')
+      const newId = String(evaluator2Id)
+
+      if (newId === e1Id || newId === e3Id) {
+        return res.status(400).json({ error: 'Evaluator 2 must be different from other assigned evaluators' })
+      }
+
+      // Update Evaluator 2
+      pe.evaluator2Id = evaluator2Id
+      await pe.save()
+
+      logActivity(
+        req,
+        `Evaluator 2 assigned to PE: ${id}`,
         'performance',
         id
       )
@@ -303,7 +498,11 @@ export const getPEController =
       const pe = await getPerformanceEvaluationById(
         id, req.user.id, req.user.role
       )
-      res.status(200).json({ success: true, data: pe })
+      
+      // Apply employee-role filtering for deliberation phase
+      const filteredPe = filterPEForEmployee(pe, req.user.role)
+      
+      res.status(200).json({ success: true, data: filteredPe })
     } catch (error) {
       next(error)
     }
@@ -350,6 +549,24 @@ export const exportPEPdfController =
           ?? emp?.personalInfo?.firstName
           ?? 'N/A'
 
+      const getPersonName = (person, fallback = '—') => {
+        const pi = person?.personalInfo || {}
+        if (pi.fullName && typeof pi.fullName === 'string' && pi.fullName.trim()) return pi.fullName.trim()
+        if (pi.givenName && pi.lastName) return `${pi.givenName} ${pi.lastName}`
+        if (pi.firstName && pi.lastName) return `${pi.firstName} ${pi.lastName}`
+        return pi.givenName || pi.firstName || fallback
+      }
+
+      const getPersonPosition = (person) =>
+        person?.positionTitle
+        || person?.employmentInfo?.positionTitle
+        || person?.employmentInfo?.position
+        || person?.employmentInfo?.jobTitle
+        || '—'
+
+      const getPersonNameAndPosition = (person, fallbackName = '—') =>
+        `${getPersonName(person, fallbackName)} — ${getPersonPosition(person)}`
+
       // Prefer givenName + lastName, otherwise use given/first name only for evaluator label
       let evaluatorName = null
       // prefer fullName, or firstName + lastName, otherwise use firstName only
@@ -395,12 +612,28 @@ export const exportPEPdfController =
 
       evaluatorName = evaluatorName || '—'
 
-      const fmt = d =>
-        d
-          ? new Date(d).toLocaleDateString('en-PH', {
-              year: 'numeric', month: 'long', day: 'numeric',
-            })
-          : '—'
+      const formatPdfDate = (date) => {
+        if (date == null) return ''
+        let value = date
+        if (value && typeof value === 'object' && !(value instanceof Date)) {
+          value = value.$date ?? value.$numberLong ?? value
+          if (value && typeof value === 'object') value = value.$numberLong ?? null
+        }
+        const d = value instanceof Date ? value : new Date(value)
+        if (Number.isNaN(d.getTime())) return ''
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: process.env.TZ || 'Asia/Manila',
+          day: '2-digit',
+          month: 'short',
+          year: '2-digit',
+        }).formatToParts(d).reduce((acc, part) => {
+          if (part.type !== 'literal') acc[part.type] = part.value
+          return acc
+        }, {})
+        return `${parts.day}-${parts.month}-${parts.year}`
+      }
+
+      const fmt = d => formatPdfDate(d) || '—'
 
       const typeLabel =
         pe.evaluationType === '1st-month' ? '1st Month' :
@@ -424,6 +657,91 @@ export const exportPEPdfController =
         return '-'
       }
 
+      /**
+       * getPDFFactorScore: Returns the factor score using the multi-evaluator fallback chain.
+       * Fallback priority: evaluator3 → evaluator2 → evaluator1 supervisor
+       * @param {Object} pe - The performance evaluation object
+       * @param {string} factorKey - The factor key (e.g., 'kpi1', 'qualityOfWork')
+       * @returns {string} - The score as a string, or '-' if no value found
+       */
+      const getPDFFactorScore = (pe, factorKey) => {
+        // Check evaluator3 first (highest priority)
+        if (pe?.evaluator3Scores && pe.evaluator3Scores[factorKey] != null) {
+          return String(pe.evaluator3Scores[factorKey])
+        }
+        // Fall back to evaluator2
+        if (pe?.evaluator2Scores && pe.evaluator2Scores[factorKey] != null) {
+          return String(pe.evaluator2Scores[factorKey])
+        }
+        // Fall back to evaluator1 supervisor or HR
+        const s = pe?.scores?.[factorKey] ?? {}
+        if (s?.hr != null) return String(s.hr)
+        if (s?.supervisor != null) return String(s.supervisor)
+        // Return '-' if no value found
+        return '-'
+      }
+
+      /**
+       * getPDFScoreDisplay: Determines what scores to display in the PDF based on PE status and deliberation.
+       * Returns object with displayScore, grade, evaluatedScore, deliberationScore, showBoth.
+       * 
+       * Case 1 (not completed): show totalScore only
+       * Case 2 (completed, scores equal): show totalScore only
+       * Case 3 (completed, scores differ): show both evaluated and deliberation scores
+       * 
+       * Grade label always derives from deliberationScore if set, else totalScore.
+       * 
+       * @param {Object} pe - The performance evaluation object
+       * @returns {Object} - { displayScore, grade, evaluatedScore, deliberationScore, showBoth, remarks }
+       */
+      const getPDFScoreDisplay = (pe) => {
+        const getGradeFromScore = (score) => {
+          if (score == null) return 'E'
+          if (score >= 98) return 'S'
+          if (score >= 95) return 'A+'
+          if (score >= 90) return 'A-'
+          if (score >= 85) return 'B+'
+          if (score >= 80) return 'B-'
+          if (score >= 75) return 'C'
+          if (score >= 70) return 'D'
+          return 'E'
+        }
+
+        // Case 1: Not completed
+        if (pe.status !== 'completed') {
+          return {
+            displayScore: pe.totalScore ?? '—',
+            grade: getGradeFromScore(pe.totalScore),
+            evaluatedScore: null,
+            deliberationScore: null,
+            showBoth: false,
+            remarks: null,
+          }
+        }
+
+        // Case 2: Completed, scores equal (or no deliberationScore set)
+        if (pe.deliberationScore == null || pe.deliberationScore === pe.totalScore) {
+          return {
+            displayScore: pe.totalScore ?? '—',
+            grade: getGradeFromScore(pe.totalScore),
+            evaluatedScore: null,
+            deliberationScore: null,
+            showBoth: false,
+            remarks: null,
+          }
+        }
+
+        // Case 3: Completed, scores differ
+        return {
+          displayScore: pe.deliberationScore,
+          grade: getGradeFromScore(pe.deliberationScore),
+          evaluatedScore: pe.totalScore,
+          deliberationScore: pe.deliberationScore,
+          showBoth: true,
+          remarks: pe.deliberationRemarks || null,
+        }
+      }
+
       const getSelfComment = key =>
         pe?.factorComments?.[key]
         || pe?.selfFactorComments?.[key]
@@ -444,7 +762,7 @@ export const exportPEPdfController =
 
       const acknowledgementDate = pe?.acknowledgedAt || null
       const acknowledgementDateLabel = acknowledgementDate
-        ? fmt(acknowledgementDate)
+        ? formatPdfDate(acknowledgementDate)
         : '______________________'
 
       const selfTotal = pe.totalSelfScore != null
@@ -461,7 +779,7 @@ export const exportPEPdfController =
             return t || '-'
           })()
 
-      const footerDate = new Date().toLocaleDateString('en-PH')
+      const footerDate = formatPdfDate(new Date())
 
       // Compute manager total using HR scores where applicable
       const managerTotalComputed = (() => {
@@ -476,16 +794,10 @@ export const exportPEPdfController =
         }, 0)
       })()
 
-      // Total maximum score across relevant factors (matches client-side PE_CRITERIA sum)
-      const managerMax = 100
-      const managerGrade = managerTotalComputed >= 98 ? 'S'
-        : managerTotalComputed >= 95 ? 'A+'
-        : managerTotalComputed >= 90 ? 'A-'
-        : managerTotalComputed >= 85 ? 'B+'
-        : managerTotalComputed >= 80 ? 'B-'
-        : managerTotalComputed >= 75 ? 'C'
-        : managerTotalComputed >= 70 ? 'D'
-        : 'E'
+      // Use the getPDFScoreDisplay helper to determine what to display
+      const scoreDisplay = getPDFScoreDisplay(pe)
+      const finalDisplayScore = scoreDisplay.displayScore
+      const finalGrade = scoreDisplay.grade
 
       // ─── layout constants ───────────────────────────────────────
       const MARGIN    = 45
@@ -646,7 +958,7 @@ export const exportPEPdfController =
         const d = new Date(v)
         return Number.isNaN(d.getTime())
           ? '—'
-          : d.toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })
+          : formatPdfDate(d) || '—'
       };
 
       // --- Classification: pulled directly from employee.classification, same as Employee Records page ---
@@ -654,6 +966,9 @@ export const exportPEPdfController =
         // Match Employee Records page logic: display classification directly
         return empObj?.classification || '—'
       };
+
+      const getDiscussionCompletedLabel = (date) =>
+        date ? formatPdfDate(date) : 'Not yet completed'
 
       drawInfoRow(
         'Name',           empName,
@@ -726,20 +1041,20 @@ export const exportPEPdfController =
       }
 
       criteriaRow('Productivity', 40, '', '', { group: true, bold: true })
-      criteriaRow('Individual KPI 1 (Job completed as per JD)', null, scoreSelf('kpi1'), scoreMgr('kpi1'), { sub: true })
+      criteriaRow('Individual KPI 1 (Job completed as per JD)', null, scoreSelf('kpi1'), getPDFFactorScore(pe, 'kpi1'), { sub: true })
       criteriaRow('Individual KPI 2 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
       criteriaRow('Individual KPI 3 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
-      criteriaRow('Teamwork / Team KPI', null, scoreSelf('teamKpi'), scoreMgr('teamKpi'), { sub: true })
+      criteriaRow('Teamwork / Team KPI', null, scoreSelf('teamKpi'), getPDFFactorScore(pe, 'teamKpi'), { sub: true })
 
       criteriaRow('Quality', 30, '', '', { group: true, bold: true })
-      criteriaRow('Quality of Work', null, scoreSelf('qualityOfWork'), scoreMgr('qualityOfWork'), { sub: true })
-      criteriaRow('Accuracy', null, scoreSelf('accuracy'), scoreMgr('accuracy'), { sub: true })
-      criteriaRow('Customer Satisfaction', null, scoreSelf('customerSatisfaction'), scoreMgr('customerSatisfaction'), { sub: true })
+      criteriaRow('Quality of Work', null, scoreSelf('qualityOfWork'), getPDFFactorScore(pe, 'qualityOfWork'), { sub: true })
+      criteriaRow('Accuracy', null, scoreSelf('accuracy'), getPDFFactorScore(pe, 'accuracy'), { sub: true })
+      criteriaRow('Customer Satisfaction', null, scoreSelf('customerSatisfaction'), getPDFFactorScore(pe, 'customerSatisfaction'), { sub: true })
 
       criteriaRow('Professional Behavior', 30, '', '', { group: true, bold: true })
-      criteriaRow('Embrace of MVV (Mission, Vision, Values)', null, scoreSelf('mvvEmbrace'), scoreMgr('mvvEmbrace'), { sub: true })
-      criteriaRow('Human Relations & General Conduct', null, scoreSelf('humanRelations'), scoreMgr('humanRelations'), { sub: true })
-      criteriaRow('Adherence to Employee Handbook / CR&R', null, '-', scoreMgr('adherenceCRR'), { sub: true, hrBadge: true })
+      criteriaRow('Embrace of MVV (Mission, Vision, Values)', null, scoreSelf('mvvEmbrace'), getPDFFactorScore(pe, 'mvvEmbrace'), { sub: true })
+      criteriaRow('Human Relations & General Conduct', null, scoreSelf('humanRelations'), getPDFFactorScore(pe, 'humanRelations'), { sub: true })
+      criteriaRow('Adherence to Employee Handbook / CR&R', null, '-', getPDFFactorScore(pe, 'adherenceCRR'), { sub: true, hrBadge: true })
       criteriaRow(
         'TOTAL', 100,
         String(selfTotal),
@@ -847,8 +1162,8 @@ export const exportPEPdfController =
       }
 
       const resultBoxes = [
-        { label: 'FINAL SCORE',     value: String(managerTotalComputed ?? '___'), big: true  },
-        { label: 'EQUIVALENT RANK', value: managerGrade || '___',                 big: true  },
+        { label: 'FINAL SCORE',     value: String(finalDisplayScore ?? '___'), big: true  },
+        { label: 'EQUIVALENT RANK', value: finalGrade || '___',                big: true  },
         { label: 'DISPOSITION',     value: isDispositionEligible ? dispositionLabel : 'N/A', big: false },
       ]
 
@@ -878,6 +1193,35 @@ export const exportPEPdfController =
 
       // advance y past outer card
       y += outerInnerHeight
+
+      // ══ DELIBERATION SECTION (if scores differ) ════════════════
+      if (scoreDisplay.showBoth) {
+        y += 14  // gap before deliberation section
+
+        // Deliberation info box with both scores
+        const deliberationBoxHeight = 80
+        doc.rect(MARGIN, y, CONTENT_W, deliberationBoxHeight).fillAndStroke(GOLD, GOLD_BD)
+
+        doc.font('Helvetica-Bold').fontSize(9).fillColor(NAVY)
+          .text('Evaluated Total Score', MARGIN + 10, y + 8)
+        doc.font('Helvetica').fontSize(11).fillColor(TEXT)
+          .text(String(scoreDisplay.evaluatedScore ?? '—'), MARGIN + 10, y + 20)
+
+        doc.font('Helvetica-Bold').fontSize(9).fillColor(NAVY)
+          .text('Deliberation Final Score', MARGIN + 10, y + 38)
+        doc.font('Helvetica-Bold').fontSize(11).fillColor(TEXT)
+          .text(String(scoreDisplay.deliberationScore ?? '—'), MARGIN + 10, y + 50)
+
+        // Deliberation remarks if available
+        if (scoreDisplay.remarks) {
+          doc.font('Helvetica-Bold').fontSize(8).fillColor(NAVY)
+            .text('Deliberation Remarks', MARGIN + 10, y + 64)
+          doc.font('Helvetica').fontSize(7.5).fillColor(TEXT)
+            .text(scoreDisplay.remarks, MARGIN + 10, y + 72, { width: CONTENT_W - 20 })
+        }
+
+        y += deliberationBoxHeight
+      }
 
       // ══ SIGNATURES CARD (separate, with gap) ═════════════════
       const cardGap = 14   // gap between the two cards
@@ -1046,7 +1390,7 @@ export const exportPEPdfController =
       y += 8
 
       // ── Check for page break before acknowledgement ─────────────
-      const acknowledgeHeight = 86 // Acknowledgement box + signatures
+      const acknowledgeHeight = 112 // Acknowledgement box + discussion attendees + signatures
       if (y + acknowledgeHeight > doc.page.height - MARGIN - 40) {
         doc.addPage()
         y = MARGIN
@@ -1057,7 +1401,7 @@ export const exportPEPdfController =
       // ── Acknowledgement box ────────────────────────────────────
       const acknowledgementPrefix = 'I hereby certify that this performance evaluation has been discussed with me on '
       const acknowledgementSuffix = '.'
-      doc.rect(MARGIN, y, CONTENT_W, 36).fillAndStroke('#fffef5', '#eadfbe')
+      doc.rect(MARGIN, y, CONTENT_W, 62).fillAndStroke('#fffef5', '#eadfbe')
       doc.font('Helvetica-Bold').fontSize(8).fillColor(NAVY)
          .text('ACKNOWLEDGEMENT', MARGIN + 10, y + 7)
       doc.font('Helvetica').fontSize(8.5).fillColor(MUTED_LIGHT)
@@ -1076,7 +1420,21 @@ export const exportPEPdfController =
       doc.lineTo(acknowledgementDateStartX + acknowledgementDateWidth, acknowledgementDateUnderlineY)
       doc.stroke()
       doc.restore()
-      y += 50
+      if (pe?.discussionDoneAt) {
+        const discussionEvaluator = pe?.discussionDoneBy || pe?.evaluator1Id
+        doc.font('Helvetica').fontSize(8).fillColor(MUTED_LIGHT)
+          .text(
+            `The discussion was completed on ${getDiscussionCompletedLabel(pe?.discussionDoneAt)} and was attended by ${getPersonNameAndPosition(pe?.employeeId, empName)} as the employee and ${getPersonNameAndPosition(discussionEvaluator, evaluatorName)} as Evaluator 1.`,
+            MARGIN + 10,
+            y + 38,
+            { width: CONTENT_W - 20 }
+          )
+      } else {
+        doc.font('Helvetica').fontSize(8).fillColor(MUTED_LIGHT)
+          .text('The discussion has not yet been completed.', MARGIN + 10, y + 38, { width: CONTENT_W - 20 })
+      }
+
+      y += 76
 
       // ── Signatures page 2 ──────────────────────────────────────
       ;["Employee's Name & Signature + Date",

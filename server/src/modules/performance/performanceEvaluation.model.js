@@ -1,22 +1,58 @@
 import mongoose from 'mongoose'
 
+const ObjectId = mongoose.Schema.Types.ObjectId
+
 const scoreSchema = new mongoose.Schema({
   self:       { type: Number, default: null },
   supervisor: { type: Number, default: null },
   hr:         { type: Number, default: null },
 }, { _id: false })
 
+// Flat score sub-document used by Evaluator 2 and Evaluator 3
+const evaluatorScoreSchema = new mongoose.Schema({
+  kpi1:                 { type: Number, default: null },
+  kpi2:                 { type: Number, default: null },
+  kpi3:                 { type: Number, default: null },
+  teamKpi:              { type: Number, default: null },
+  qualityOfWork:        { type: Number, default: null },
+  accuracy:             { type: Number, default: null },
+  customerSatisfaction: { type: Number, default: null },
+  mvvEmbrace:           { type: Number, default: null },
+  humanRelations:       { type: Number, default: null },
+  attendance:           { type: Number, default: null },
+  adherenceCRR:         { type: Number, default: null },
+}, { _id: false })
+
 const performanceEvaluationSchema = new mongoose.Schema({
   employeeId: {
-    type: mongoose.Schema.Types.ObjectId,
+    type: ObjectId,
     ref: 'User',
     required: true,
   },
-  evaluatorId: {
-    type: mongoose.Schema.Types.ObjectId,
+
+  // --- Multi-evaluator fields (replaces single evaluatorId) ---
+  evaluator1Id: {
+    type: ObjectId,
     ref: 'User',
     required: true,
   },
+  evaluator2Id: {
+    type: ObjectId,
+    ref: 'User',
+    default: null,
+  },
+  evaluator3Id: {
+    type: ObjectId,
+    ref: 'User',
+    default: null,
+  },
+  evaluatorCount: {
+    type: Number,
+    min: 1,
+    max: 3,
+    required: true,
+  },
+
   evaluationType: {
     type: String,
     enum: ['1st-month', '2nd-month', '3rd-month', '4th-month', '5th-month', 'annual', '1st-half', '2nd-half'],
@@ -30,9 +66,12 @@ const performanceEvaluationSchema = new mongoose.Schema({
       'draft',
       'self-rating',
       'supervisor-rating',
+      'evaluator2-review',
+      'evaluator3-review',
       'under-review',
-      'completed',
       'acknowledged',
+      'deliberation',
+      'completed',
     ],
     default: 'draft',
   },
@@ -96,8 +135,40 @@ const performanceEvaluationSchema = new mongoose.Schema({
     attendance:            { type: String, default: '' },
     humanRelations:        { type: String, default: '' },
     adherenceCRR:          { type: String, default: '' },
-
   },
+
+  // --- Evaluator 2 scores & comments ---
+  evaluator2Scores: { ...evaluatorScoreSchema.obj },
+  evaluator2FactorComments: {
+    kpi1:                  { type: String, default: '' },
+    kpi2:                  { type: String, default: '' },
+    kpi3:                  { type: String, default: '' },
+    teamKpi:               { type: String, default: '' },
+    qualityOfWork:         { type: String, default: '' },
+    accuracy:              { type: String, default: '' },
+    customerSatisfaction:  { type: String, default: '' },
+    mvvEmbrace:            { type: String, default: '' },
+    attendance:            { type: String, default: '' },
+    humanRelations:        { type: String, default: '' },
+    adherenceCRR:          { type: String, default: '' },
+  },
+
+  // --- Evaluator 3 scores & comments ---
+  evaluator3Scores: { ...evaluatorScoreSchema.obj },
+  evaluator3FactorComments: {
+    kpi1:                  { type: String, default: '' },
+    kpi2:                  { type: String, default: '' },
+    kpi3:                  { type: String, default: '' },
+    teamKpi:               { type: String, default: '' },
+    qualityOfWork:         { type: String, default: '' },
+    accuracy:              { type: String, default: '' },
+    customerSatisfaction:  { type: String, default: '' },
+    mvvEmbrace:            { type: String, default: '' },
+    attendance:            { type: String, default: '' },
+    humanRelations:        { type: String, default: '' },
+    adherenceCRR:          { type: String, default: '' },
+  },
+
   hrFactorComments: {
     kpi1:                  { type: String, default: '' },
     kpi2:                  { type: String, default: '' },
@@ -114,14 +185,13 @@ const performanceEvaluationSchema = new mongoose.Schema({
   developmentNotes: { type: String, default: '' },
   hrReviewedAt: { type: Date, default: null },
   hrReviewedBy: {
-    type: mongoose.Schema.Types.ObjectId,
+    type: ObjectId,
     ref: 'User',
     default: null,
   },
-  underReviewAt: { type: Date, default: null },
   discussionScheduledAt: { type: Date, default: null },
   discussionScheduledBy: {
-    type: mongoose.Schema.Types.ObjectId,
+    type: ObjectId,
     ref: 'User',
     default: null,
   },
@@ -129,7 +199,7 @@ const performanceEvaluationSchema = new mongoose.Schema({
   discussionNotes: { type: String, default: '' },
   discussionDoneAt: { type: Date, default: null },
   discussionDoneBy: {
-    type: mongoose.Schema.Types.ObjectId,
+    type: ObjectId,
     ref: 'User',
     default: null,
   },
@@ -138,23 +208,49 @@ const performanceEvaluationSchema = new mongoose.Schema({
   supervisorRatedAt: { type: Date, default: null },
   acknowledgedAt: { type: Date, default: null },
   acknowledgedBy: {
-    type: mongoose.Schema.Types.ObjectId,
+    type: ObjectId,
     ref: 'User',
     default: null,
   },
   lastReminderSentAt: { type: Date, default: null },
   lastReminderSentAtEmployee: { type: Date, default: null },
   lastReminderSentAtSupervisor: { type: Date, default: null },
+
+  // --- Evaluator 2 & 3 reminder timestamps ---
+  lastReminderSentAtEvaluator2: { type: Date, default: null },
+  lastReminderSentAtEvaluator3: { type: Date, default: null },
+
   dueDate: { type: Date, default: null },
   createdBy: {
-    type: mongoose.Schema.Types.ObjectId,
+    type: ObjectId,
     ref: 'User',
     default: null,
   },
+
+  // --- Evaluator audit timestamps ---
+  evaluator2RatedAt:  { type: Date,     default: null },
+  evaluator2RatedBy:  { type: ObjectId, ref: 'User', default: null },
+  evaluator3RatedAt:  { type: Date,     default: null },
+  evaluator3RatedBy:  { type: ObjectId, ref: 'User', default: null },
+  underReviewAt:      { type: Date,     default: null },
+  completedAt:        { type: Date,     default: null },
+
+  // --- Deliberation fields ---
+  deliberationScore:       { type: Number,   default: null },
+  deliberationConfirmedAt: { type: Date,     default: null },
+  deliberationConfirmedBy: { type: ObjectId, ref: 'User', default: null },
+  deliberationStartedAt:   { type: Date,     default: null },
+  deliberationRemarks:     { type: String,   default: '' },
+
+  // --- Discussion request ---
+  discussionRequestedAt: { type: Date, default: null },
+
 }, { timestamps: true })
 
 performanceEvaluationSchema.index({ employeeId: 1 })
-performanceEvaluationSchema.index({ evaluatorId: 1 })
+performanceEvaluationSchema.index({ evaluator1Id: 1 })
+performanceEvaluationSchema.index({ evaluator2Id: 1 })
+performanceEvaluationSchema.index({ evaluator3Id: 1 })
 performanceEvaluationSchema.index({ status: 1 })
 performanceEvaluationSchema.index({ createdAt: -1 })
 

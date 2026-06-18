@@ -7,11 +7,9 @@ import { logger } from '../../utils/logger.js';
 
 export const getEvaluatorsController = async (req, res, next) => {
   try {
-    const evaluators = await getEvaluators();
-    res.status(200).json({
-      success: true,
-      data: evaluators,
-    });
+    const { role } = req.query;
+    const evaluators = await getEvaluators(role);
+    res.status(200).json(evaluators);
   } catch (error) {
     next(error);
   }

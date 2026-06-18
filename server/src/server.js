@@ -37,6 +37,7 @@ import privacyRoutes from './modules/privacy/privacy.routes.js';
 import bulkImportRoutes from './modules/bulk-import/bulk-import.routes.js';
 
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
+import { startPerformanceReminderJob } from './jobs/performanceReminderJob.js';
 import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPEScheduler.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -89,6 +90,7 @@ connectDB()
   .then(async () => {
     logger.info('MongoDB connected successfully');
     startTrainingExpiryJob();
+    startPerformanceReminderJob();
     startOnboardingPEScheduler();
     // Initialize default privacy policy if none exists
     try {

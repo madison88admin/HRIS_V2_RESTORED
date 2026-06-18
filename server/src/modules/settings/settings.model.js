@@ -72,6 +72,16 @@ const settingsSchema = new mongoose.Schema(
     },
 
     /**
+     * Performance reminder interval in hours for evaluator review phases.
+     */
+    performanceReminderIntervalHours: {
+      type: Number,
+      min: 1,
+      max: 168,
+      default: 48,
+    },
+
+    /**
      * Notification channel preferences.
      */
     notificationPreferences: {

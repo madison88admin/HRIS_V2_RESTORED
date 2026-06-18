@@ -268,6 +268,30 @@ export const TYPE_LABEL_MAP = {
   'annual':    'Annual',
 }
 
+export const SECTION_GROUPS = [
+  {
+    id: 'productivity',
+    label: 'Productivity',
+    factors: ['kpi1', 'kpi2', 'kpi3', 'teamKpi'],
+  },
+  {
+    id: 'quality',
+    label: 'Quality',
+    factors: ['qualityOfWork', 'accuracy', 'customerSatisfaction'],
+  },
+  {
+    id: 'professional',
+    label: 'Professional Behavior',
+    factors: ['mvvEmbrace', 'humanRelations', 'adherenceCRR'],
+  },
+]
+
+export const GROUP_PALETTE = {
+  productivity: { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', header: 'bg-blue-100' },
+  quality: { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', header: 'bg-green-100' },
+  professional: { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700', header: 'bg-purple-100' },
+}
+
 export const getAllowedEvaluationTypes = (employee) => {
   const classification =
     employee?.classification ??

@@ -47,10 +47,12 @@
   "devDependencies": {
     "@vitest/coverage-v8": "^0.34.0",
     "eslint": "^8.45.0",
+    "fast-check": "^3.23.2",
     "mongodb-memory-server": "^11.0.1",
     "nodemon": "^3.0.0",
     "supertest": "^6.3.3",
-    "vitest": "^0.34.0"
+    "vitest": "^0.34.0",
+    "pdf-parse": "^1.1.1"
   },
   "engines": {
     "node": "20.x"

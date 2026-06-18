@@ -1341,7 +1341,7 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
     };
 
     // Update employment status
-    user.status = 'regular';
+    user.employmentStatus = 'regular';
     user.employmentInfo.classification = 'Regular';
     user.onboardingPhase = 'complete';
 

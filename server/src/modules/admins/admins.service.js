@@ -52,28 +52,29 @@ export const getAdmins = async (filters = {}, pagination = {}) => {
   }
 };
 
-export const getEvaluators = async () => {
+export const getEvaluators = async (roleFilter = null) => {
   try {
+    // If role=evaluator2, return only users with supervisor/manager/admin in positionTitle
+    if (roleFilter === 'evaluator2') {
+      return await User.find({
+        isActive: { $ne: false },
+        positionTitle: {
+          $regex: 'supervisor|manager|admin',
+          $options: 'i',
+        },
+      })
+        .select(
+          '_id personalInfo department role positionTitle'
+        )
+        .lean();
+    }
+
+    // Default: return all active users
     return await User.find({
       isActive: { $ne: false },
-      $or: [
-        { role: { $in: ['admin', 'super-admin', 'hr'] } },
-        {
-          role: 'employee',
-          $or: [
-            { positionTitle: { $regex: 'manager', $options: 'i' } },
-            { positionTitle: { $regex: 'supervisor', $options: 'i' } },
-            { position: { $regex: 'manager', $options: 'i' } },
-            { position: { $regex: 'supervisor', $options: 'i' } },
-            { 'employmentInfo.position': { $regex: 'manager', $options: 'i' } },
-            { 'employmentInfo.position': { $regex: 'supervisor', $options: 'i' } },
-          ],
-        },
-      ],
     })
       .select(
-        'personalInfo.fullName personalInfo.firstName ' +
-        'personalInfo.lastName email role positionTitle employmentInfo.position'
+        '_id personalInfo department role positionTitle'
       )
       .lean();
   } catch (error) {

@@ -54,5 +54,5 @@ export const globalErrorHandler = (err, req, res, next) => {
   }
 
   // Send safe response to client (never expose stack, field names, or internal details)
-  res.status(status).json({ error: clientMessage });
+  res.status(status).json({ message: clientMessage });
 };
