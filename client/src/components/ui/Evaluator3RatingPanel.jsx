@@ -159,6 +159,21 @@ export default function Evaluator3RatingPanel({
     setIsEditMode(false);
   };
 
+  const handleAgree = async () => {
+    try {
+      setSubmitting(true);
+      const response = await api.patch(`/performance/${pe._id}/evaluator3-rating/agree`);
+      const updated = response.data?.data || {};
+      onUpdate?.(updated);
+      onSuccess?.('Agreed with previous evaluator scores. Status transitioned.');
+    } catch (err) {
+      const message = err.response?.data?.error || err.response?.data?.message || 'Failed to agree with scores';
+      onError?.(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const renderGroup = (group) => {
     const groupFactors = group.factors.filter((key) => SCORING_FACTOR_KEYS.includes(key));
     if (!groupFactors.length) return null;
@@ -387,6 +402,15 @@ export default function Evaluator3RatingPanel({
     );
   };
 
+  // Hide panel entirely if Evaluator 3 has already acted (submitted or agreed)
+  // Check if evaluator3Scores has any non-null values, not just if the object exists
+  const hasSubmittedScores = pe?.evaluator3Scores && Object.values(pe?.evaluator3Scores).some(val => val !== null && val !== undefined);
+  const hasActed = hasSubmittedScores || pe?.evaluator3AgreedWithEvaluator2;
+
+  if (hasActed) {
+    return null;
+  }
+
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-4">
       <div className="flex items-center justify-between gap-3">
@@ -399,9 +423,14 @@ export default function Evaluator3RatingPanel({
           </p>
         </div>
         {!isEditMode ? (
-          <Button size="sm" variant="primary" onClick={() => setIsEditMode(true)}>
-            Override Scores
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={handleAgree} isLoading={submitting}>
+              Agree with Scores
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => setIsEditMode(true)}>
+              Override Scores
+            </Button>
+          </div>
         ) : null}
       </div>
 

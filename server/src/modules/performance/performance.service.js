@@ -590,6 +590,26 @@ const notifyEvaluatorOverride = async (pe, submittingUserId, newScores, previous
       </div>
     `
 
+    // Send in-app notifications to all recipients
+    await Promise.allSettled(
+      recipients.map(async (recipient) => {
+        try {
+          await createNotificationSafe({
+            userId: recipient._id,
+            type: 'pe_evaluator_override',
+            title: 'Performance Evaluation Score Override',
+            message: `${submitterName} has overridden evaluation scores for ${employeeName}'s ${evaluationType} evaluation.`,
+            link: '/admin/performance',
+            eventKey: `${buildNotificationEventKey('pe_evaluator_override', pe._id)}_${recipient._id}`,
+          })
+        } catch (notifErr) {
+          logger.error(
+            `PE evaluator override notification failed for PE ${pe._id}, recipient ${recipient._id} — ${notifErr.message}`
+          )
+        }
+      })
+    )
+
     // Send emails to all recipients with await for 5-minute SLA
     for (const recipient of recipients) {
       const email = getUserEmail(recipient)
@@ -1459,8 +1479,20 @@ export const submitSupervisorRating = async (
       pe.hrReviewedAt = new Date()
       pe.hrReviewedBy = userId
 
+      // If PE was blocked waiting for HR (supervisor-rating, evaluator2-review, or evaluator3-review),
+      // transition to under-review now that HR has rated adherenceCRR
+      if (['supervisor-rating', 'evaluator2-review', 'evaluator3-review'].includes(pe.status)) {
+        pe.status = 'under-review'
+        pe.underReviewAt = new Date()
+      }
+
       await pe.save()
       logger.info(`HR-only review saved for PE ${peId} by ${userId}`)
+
+      // Notify employee that evaluation is ready for acknowledgment (if transitioning to under-review)
+      if (pe.status === 'under-review') {
+        await notifyUnderReview(pe)
+      }
 
       return pe
     }
@@ -1502,8 +1534,14 @@ export const submitSupervisorRating = async (
 
     const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
     if (evaluatorCount === 1) {
-      pe.status = 'under-review'
-      pe[STATUS_AUDIT_FIELD['under-review']] = new Date()
+      // Block transition to under-review until HR has rated adherenceCRR
+      if (!pe.scores?.adherenceCRR?.hr) {
+        pe.status = 'supervisor-rating'
+        pe[STATUS_AUDIT_FIELD['supervisor-rating']] = new Date()
+      } else {
+        pe.status = 'under-review'
+        pe[STATUS_AUDIT_FIELD['under-review']] = new Date()
+      }
     } else {
       pe.status = 'evaluator2-review'
     }
@@ -1520,26 +1558,20 @@ export const submitSupervisorRating = async (
     try {
       const admins = await getAdminRecipients(pe)
 
-      notifyUsersWithEmail({
-        users: admins,
-        notificationType: 'pe_under_review',
-        title: 'Supervisor Rating Submitted',
-        message: `Supervisor rating submitted for ${employeeName} — ready for review`,
-        link: '/admin/performance',
-        eventKeyPrefix: buildNotificationEventKey('pe_under_review', pe._id),
-        emailSubject: 'Performance Evaluation Ready for Review',
-        emailHtml: () => buildSimpleEmailHtml({
-          title: 'Supervisor Rating Submitted',
-          message: `${employeeName}'s ${evaluationTypeLabel} performance evaluation is ready for review.`,
-          buttonLabel: 'Open Performance Module',
-          buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
-        }),
-      }).catch((emailErr) => {
-        logger.error(
-          `PE under-review notification error for ${peId}: ${emailErr.message}`
+      // Send in-app notification only (no email at this stage)
+      await Promise.allSettled(
+        admins.map(admin =>
+          createNotificationSafe({
+            userId: admin._id,
+            type: 'pe_under_review',
+            title: 'Supervisor Rating Submitted',
+            message: `Supervisor rating submitted for ${employeeName} — ready for review`,
+            link: '/admin/performance',
+            eventKey: buildNotificationEventKey('pe_under_review', pe._id, `admin_${admin._id}`),
+          }).catch(err => logger.error(`PE under-review notification error for ${peId}, admin ${admin._id}: ${err.message}`))
         )
-      })
-      
+      )
+
       // Notify the employee (in-app + email) that their supervisor has submitted the rating
       try {
         // Notify if the employee record exists (role guard removed — pe.employeeId is already validated)
@@ -1575,7 +1607,7 @@ export const submitSupervisorRating = async (
         if (evaluator2?.email) {
           const evaluator2Name = getUserDisplayName(evaluator2, 'Evaluator')
           const evaluationPeriodLabel = `${formatDate(pe.periodFrom, 'MMM d, yyyy')} — ${formatDate(pe.periodTo, 'MMM d, yyyy')}`
-          
+
           notifyUsersWithEmail({
             users: [evaluator2],
             notificationType: 'pe_evaluator2_assigned',
@@ -1592,6 +1624,36 @@ export const submitSupervisorRating = async (
             }),
           }).catch((err) => {
             logger.error(`PE evaluator2 assignment notification error for ${peId}: ${err.message}`)
+          })
+        }
+      }
+
+      // Notify Evaluator 3 when evaluator3Id is assigned (evaluatorCount > 2)
+      if (evaluatorCount > 2 && pe.evaluator3Id) {
+        const evaluator3 = await User.findById(pe.evaluator3Id)
+          .select('personalInfo email contactInfo role')
+          .lean()
+
+        if (evaluator3?.email) {
+          const evaluator3Name = getUserDisplayName(evaluator3, 'Evaluator')
+          const evaluationPeriodLabel = `${formatDate(pe.periodFrom, 'MMM d, yyyy')} — ${formatDate(pe.periodTo, 'MMM d, yyyy')}`
+
+          notifyUsersWithEmail({
+            users: [evaluator3],
+            notificationType: 'pe_evaluator3_assigned',
+            title: 'Performance Evaluation Review Required',
+            message: `You are assigned as Evaluator 3 for ${employeeName}'s ${evaluationTypeLabel}`,
+            link: '/admin/performance',
+            eventKeyPrefix: buildNotificationEventKey('pe_evaluator3_assigned', pe._id),
+            emailSubject: '[PE] Evaluator 1 rating complete — Your review required',
+            emailHtml: () => buildSimpleEmailHtml({
+              title: 'Performance Evaluation Review Required',
+              message: `Hi ${evaluator3Name},<br/><br/>Evaluator 1 has completed the rating for ${employeeName}'s ${evaluationTypeLabel} performance evaluation (${evaluationPeriodLabel}). Your review will be required after Evaluator 2 completes their review.<br/><br/>Please log in to the platform to complete your evaluation.`,
+              buttonLabel: 'Open Performance Module',
+              buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+            }),
+          }).catch((err) => {
+            logger.error(`PE evaluator3 assignment notification error for ${peId}: ${err.message}`)
           })
         }
       }
@@ -1685,13 +1747,18 @@ export const submitEvaluator2Rating = async (
     // Status transition using resolveNextStatus
     // =========================================================================
     const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 2
-    
+
     // Transition from evaluator2-review to either evaluator3-review or under-review
     if (evaluatorCount === 3) {
       pe.status = 'evaluator3-review'
     } else {
       // evaluatorCount === 2
-      pe.status = 'under-review'
+      // Block transition to under-review until HR has rated adherenceCRR
+      if (!pe.scores?.adherenceCRR?.hr) {
+        pe.status = 'evaluator2-review'
+      } else {
+        pe.status = 'under-review'
+      }
     }
 
     // Write audit timestamp for the new status
@@ -1741,6 +1808,25 @@ export const submitEvaluator2Rating = async (
             buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
           }),
         }).catch(err => logger.error(`PE evaluator3 review notif error: ${err.message}`))
+      }
+
+      // Also notify employee that Evaluator 2 has completed
+      if (employee) {
+        notifyUsersWithEmail({
+          users: [employee],
+          notificationType: 'pe_evaluator2_completed',
+          title: 'Evaluator 2 Review Complete',
+          message: `Evaluator 2 has completed the review for your ${evaluationTypeLabel} evaluation. The evaluation is now with Evaluator 3.`,
+          link: '/employee/performance',
+          eventKeyPrefix: buildNotificationEventKey('pe_evaluator2_completed', pe._id, `employee_${pe.employeeId}`),
+          emailSubject: '[PE] Evaluator 2 Review Complete',
+          emailHtml: () => buildSimpleEmailHtml({
+            title: 'Evaluator 2 Review Complete',
+            message: `Hi ${employeeName},<br/><br/>Evaluator 2 has completed the review for your ${evaluationTypeLabel} performance evaluation. The evaluation is now with Evaluator 3 for final review.`,
+            buttonLabel: 'View Evaluation',
+            buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+          }),
+        }).catch(err => logger.error(`PE evaluator2 completed employee notif error: ${err.message}`))
       }
     } else if (pe.status === 'under-review') {
       await notifyUnderReview(pe)
@@ -1836,10 +1922,14 @@ export const submitEvaluator3Rating = async (
     pe.overallRating = computeGrade(total)
     pe.meetsStandard = meetsStandardPass(pe.overallRating, pe.classification)
     pe.disposition = suggestDisposition(pe.overallRating, pe.evaluationType)
-    
-    // Transition to under-review
-    pe.status = 'under-review'
-    pe.underReviewAt = new Date()
+
+    // Transition to under-review (block until HR has rated adherenceCRR)
+    if (!pe.scores?.adherenceCRR?.hr) {
+      pe.status = 'evaluator3-review'
+    } else {
+      pe.status = 'under-review'
+      pe.underReviewAt = new Date()
+    }
 
     await pe.save()
 
@@ -1848,8 +1938,175 @@ export const submitEvaluator3Rating = async (
     // =========================================================================
     await notifyEvaluatorOverride(pe, userId, evaluator3Scores, previousScores)
 
-    // Notify employee that evaluation is ready for acknowledgment
-    await notifyUnderReview(pe)
+    // Notify employee that evaluation is ready for acknowledgment (only if actually under-review)
+    if (pe.status === 'under-review') {
+      await notifyUnderReview(pe)
+    }
+
+    return pe
+  })
+}
+
+export const agreeEvaluator2Rating = async (peId, userId) => {
+  return withOptimisticRetry(async () => {
+    const pe = await PerformanceEvaluation.findById(peId)
+    if (!pe)
+      throw Object.assign(new Error('PE not found'), { status: 404 })
+    if (!pe.evaluator2Id || String(pe.evaluator2Id) !== String(userId))
+      throw Object.assign(new Error('Forbidden'), { status: 403 })
+    if (pe.status !== 'evaluator2-review')
+      throw Object.assign(
+        new Error('Evaluator 2 rating is not open for this PE'),
+        { status: 409 }
+      )
+
+    // =========================================================================
+    // Copy Evaluator 1's scores to Evaluator 2 scores
+    // =========================================================================
+    const e1Scores = pe.scores
+    pe.evaluator2Scores = {}
+    for (const key of EVALUATOR_SCORING_KEYS) {
+      pe.evaluator2Scores[key] = e1Scores?.[key]?.supervisor ?? e1Scores?.[key]?.hr ?? 0
+    }
+
+    // =========================================================================
+    // Set agreement flags
+    // =========================================================================
+    pe.evaluator2AgreedWithEvaluator1 = true
+    pe.evaluator2AgreedAt = new Date()
+    pe.evaluator2RatedAt = new Date()
+    pe.evaluator2RatedBy = userId
+
+    // =========================================================================
+    // Status transition using resolveNextStatus
+    // =========================================================================
+    const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 2
+
+    if (evaluatorCount === 3) {
+      pe.status = 'evaluator3-review'
+    } else {
+      // Block transition to under-review until HR has rated adherenceCRR
+      if (!pe.scores?.adherenceCRR?.hr) {
+        pe.status = 'evaluator2-review'
+      } else {
+        pe.status = 'under-review'
+      }
+    }
+
+    pe[STATUS_AUDIT_FIELD[pe.status]] = new Date()
+
+    // =========================================================================
+    // Recalculate scores using multi-evaluator hierarchy
+    // =========================================================================
+    recalculatePEScores(pe)
+
+    await pe.save()
+
+    // =========================================================================
+    // Notify next evaluator or trigger under-review notifications
+    // =========================================================================
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+    const employee = await User.findById(pe.employeeId)
+      .select('personalInfo email contactInfo role')
+      .lean()
+    const employeeName = getUserDisplayName(employee, 'Employee')
+
+    if (pe.status === 'evaluator3-review' && pe.evaluator3Id) {
+      const evaluator3 = await User.findById(pe.evaluator3Id)
+        .select('personalInfo email contactInfo role')
+        .lean()
+
+      if (evaluator3) {
+        notifyUsersWithEmail({
+          users: [evaluator3],
+          notificationType: 'pe_evaluator3_review',
+          title: 'Performance Evaluation Ready for Your Review',
+          message: `Evaluator 2 has agreed with the supervisor rating for ${employeeName}'s ${evaluationTypeLabel} evaluation. Please complete your review.`,
+          link: '/employee/performance',
+          eventKeyPrefix: buildNotificationEventKey('pe_evaluator3_review', pe._id, `evaluator3_${pe.evaluator3Id}`),
+          emailSubject: '[PE] Evaluator 2 review complete — Your review required',
+          emailHtml: () => buildSimpleEmailHtml({
+            title: 'Evaluator 2 Review Complete',
+            content: `Evaluator 2 has agreed with the supervisor rating for ${employeeName}'s ${evaluationTypeLabel} evaluation. Please complete your review.`,
+          }),
+        })
+      }
+    } else if (pe.status === 'under-review') {
+      await notifyUnderReview(pe)
+    }
+
+    return pe
+  })
+}
+
+export const agreeEvaluator3Rating = async (peId, userId) => {
+  return withOptimisticRetry(async () => {
+    const pe = await PerformanceEvaluation.findById(peId)
+    if (!pe)
+      throw Object.assign(new Error('PE not found'), { status: 404 })
+    if (!pe.evaluator3Id || String(pe.evaluator3Id) !== String(userId))
+      throw Object.assign(new Error('Forbidden'), { status: 403 })
+    if (pe.status !== 'evaluator3-review')
+      throw Object.assign(
+        new Error('Evaluator 3 rating is not open for this PE'),
+        { status: 400 }
+      )
+    if (pe.scoresLockedAt) {
+      throw Object.assign(
+        new Error('Scores are locked for this evaluation'),
+        { status: 400 }
+      )
+    }
+
+    // =========================================================================
+    // Copy Evaluator 2's scores to Evaluator 3 scores (with fallback to Evaluator 1)
+    // =========================================================================
+    const e2Scores = pe.evaluator2Scores
+    const e1Scores = pe.scores
+    pe.evaluator3Scores = {}
+    for (const key of EVALUATOR_SCORING_KEYS) {
+      pe.evaluator3Scores[key] = e2Scores?.[key] ?? e1Scores?.[key]?.supervisor ?? e1Scores?.[key]?.hr ?? 0
+    }
+
+    // =========================================================================
+    // Set agreement flags
+    // =========================================================================
+    pe.evaluator3AgreedWithEvaluator2 = true
+    pe.evaluator3AgreedAt = new Date()
+    pe.evaluator3RatedAt = new Date()
+    pe.evaluator3RatedBy = userId
+
+    // =========================================================================
+    // Recalculate scores and transition to under-review
+    // =========================================================================
+    const total = computeScoreWithFallback(pe.evaluator3Scores, pe.scores, pe.evaluator2Scores)
+
+    if (total < 0 || total > 110) {
+      throw Object.assign(
+        new Error(`Total score must be between 0 and 110, got ${total}`),
+        { status: 400 }
+      )
+    }
+
+    pe.totalScore = total
+    pe.overallRating = computeGrade(total)
+    pe.meetsStandard = meetsStandardPass(pe.overallRating, pe.classification)
+    pe.disposition = suggestDisposition(pe.overallRating, pe.evaluationType)
+
+    // Transition to under-review (block until HR has rated adherenceCRR)
+    if (!pe.scores?.adherenceCRR?.hr) {
+      pe.status = 'evaluator3-review'
+    } else {
+      pe.status = 'under-review'
+      pe.underReviewAt = new Date()
+    }
+
+    await pe.save()
+
+    // Notify employee that evaluation is ready for acknowledgment (only if actually under-review)
+    if (pe.status === 'under-review') {
+      await notifyUnderReview(pe)
+    }
 
     return pe
   })
@@ -2198,6 +2455,13 @@ export const acknowledgePE = async (peId, userId) => {
         new Error('Discussion must be completed before acknowledging this evaluation'),
         { status: 409 }
       )
+    }
+
+    // If discussion was never requested (skipped), auto-set discussionDoneAt
+    // so downstream logic (PDF, frontend messages) treats it as completed
+    if (!pe.discussionRequestedAt && !pe.discussionDoneAt) {
+      pe.discussionDoneAt = new Date()
+      pe.discussionDoneBy = userId
     }
 
     // Set acknowledgedAt, acknowledgedBy

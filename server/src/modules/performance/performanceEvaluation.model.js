@@ -152,6 +152,8 @@ const performanceEvaluationSchema = new mongoose.Schema({
     humanRelations:        { type: String, default: '' },
     adherenceCRR:          { type: String, default: '' },
   },
+  evaluator2AgreedWithEvaluator1: { type: Boolean, default: false },
+  evaluator2AgreedAt: { type: Date, default: null },
 
   // --- Evaluator 3 scores & comments ---
   evaluator3Scores: { ...evaluatorScoreSchema.obj },
@@ -168,6 +170,8 @@ const performanceEvaluationSchema = new mongoose.Schema({
     humanRelations:        { type: String, default: '' },
     adherenceCRR:          { type: String, default: '' },
   },
+  evaluator3AgreedWithEvaluator2: { type: Boolean, default: false },
+  evaluator3AgreedAt: { type: Date, default: null },
 
   hrFactorComments: {
     kpi1:                  { type: String, default: '' },

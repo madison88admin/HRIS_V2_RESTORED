@@ -193,6 +193,11 @@ const isSameDay = (a, b) => {
 const getAttentionMessage = (status, pe = null) => {
   if (status === 'self-rating') return 'Waiting for employee self-rating';
   if (status === 'supervisor-rating') return 'Waiting for supervisor rating';
+  // Simplified check: if in evaluator2-review or evaluator3-review and HR hasn't rated yet, show waiting message
+  // Note: This doesn't check if evaluator has acted since those fields aren't available in list view
+  if (['evaluator2-review', 'evaluator3-review'].includes(status) && pe?.scores?.adherenceCRR?.hr == null) {
+    return 'Waiting for HR rating';
+  }
   if (status === 'under-review') return 'Waiting for discussion to be scheduled and completed';
   if (status === 'completed') {
     const hasRemarks = Boolean(String(pe?.remarks ?? '').trim());
@@ -1310,7 +1315,7 @@ export default function AdminPerformance() {
   const isEmployee = user?.role === 'employee';
   const canViewScores = isHRAdmin || selectedIsEvaluator || (isEmployee && ['completed', 'acknowledged'].includes(selectedPEStatus));
   const scoresLocked = Boolean(selectedPE?.scoresLockedAt) || selectedPEStatus === 'completed' || selectedPEStatus === 'acknowledged';
-  const crrEditOnly = selectedPEStatus === 'under-review' && crrPending && canRateHrOnly;
+  const crrEditOnly = ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPEStatus) && crrPending && canRateHrOnly;
   // Consolidated visibility and edit rules:
   // - Assigned evaluator: sees all NON-HR factors (editable)
   // - HR/admin (not evaluator): sees ALL factors; HR-only factors are editable, non-HR factors are read-only
@@ -1337,11 +1342,11 @@ export default function AdminPerformance() {
     visibleSupervisorFactors = FACTOR_KEYS.slice();
   }
   const showSupervisorEditor = (selectedIsEvaluator || canRateHrOnly) && (
-    selectedPEStatus === 'supervisor-rating'
+    ['supervisor-rating', 'evaluator2-review', 'evaluator3-review'].includes(selectedPEStatus)
     || (selectedPEStatus === 'under-review' && (editingSupervisorRating || crrEditOnly) && !scoresLocked)
   );
   const selectedHasRemarks = Boolean(String(selectedPE?.remarks ?? '').trim());
-  const showLockedScores = ['completed', 'under-review'].includes(selectedPEStatus);
+  const showLockedScores = ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged', 'deliberation'].includes(selectedPEStatus);
   const canToggleSupervisorEdit = selectedPEStatus === 'under-review' && !scoresLocked && (
     selectedIsEvaluator
     || (canRateHrOnly && hrCrrPending)
@@ -2972,6 +2977,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 </div>
               </div>
             ) : null}
+
 
             {selectedPEStatus === 'under-review' ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
