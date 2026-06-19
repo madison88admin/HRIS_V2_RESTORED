@@ -685,16 +685,17 @@ export const exportPEPdfController =
        * getPDFScoreDisplay: Determines what scores to display in the PDF based on PE status and deliberation.
        * Returns object with displayScore, grade, evaluatedScore, deliberationScore, showBoth.
        * 
-       * Case 1 (not completed): show totalScore only
-       * Case 2 (completed, scores equal): show totalScore only
+       * Case 1 (not completed): show resolvedTotal only
+       * Case 2 (completed, scores equal): show resolvedTotal only
        * Case 3 (completed, scores differ): show both evaluated and deliberation scores
        * 
-       * Grade label always derives from deliberationScore if set, else totalScore.
+       * Grade label always derives from deliberationScore if set, else resolvedTotal.
        * 
        * @param {Object} pe - The performance evaluation object
+       * @param {number} resolvedTotal - The total score computed with evaluator override precedence
        * @returns {Object} - { displayScore, grade, evaluatedScore, deliberationScore, showBoth, remarks }
        */
-      const getPDFScoreDisplay = (pe) => {
+      const getPDFScoreDisplay = (pe, resolvedTotal) => {
         const getGradeFromScore = (score) => {
           if (score == null) return 'E'
           if (score >= 98) return 'S'
@@ -710,8 +711,8 @@ export const exportPEPdfController =
         // Case 1: Not completed
         if (pe.status !== 'completed') {
           return {
-            displayScore: pe.totalScore ?? '—',
-            grade: getGradeFromScore(pe.totalScore),
+            displayScore: resolvedTotal ?? '—',
+            grade: getGradeFromScore(resolvedTotal),
             evaluatedScore: null,
             deliberationScore: null,
             showBoth: false,
@@ -720,10 +721,10 @@ export const exportPEPdfController =
         }
 
         // Case 2: Completed, scores equal (or no deliberationScore set)
-        if (pe.deliberationScore == null || pe.deliberationScore === pe.totalScore) {
+        if (pe.deliberationScore == null || pe.deliberationScore === resolvedTotal) {
           return {
-            displayScore: pe.totalScore ?? '—',
-            grade: getGradeFromScore(pe.totalScore),
+            displayScore: resolvedTotal ?? '—',
+            grade: getGradeFromScore(resolvedTotal),
             evaluatedScore: null,
             deliberationScore: null,
             showBoth: false,
@@ -735,7 +736,7 @@ export const exportPEPdfController =
         return {
           displayScore: pe.deliberationScore,
           grade: getGradeFromScore(pe.deliberationScore),
-          evaluatedScore: pe.totalScore,
+          evaluatedScore: resolvedTotal,
           deliberationScore: pe.deliberationScore,
           showBoth: true,
           remarks: pe.deliberationRemarks || null,
@@ -781,7 +782,7 @@ export const exportPEPdfController =
 
       const footerDate = formatPdfDate(new Date())
 
-      // Compute manager total using HR scores where applicable
+      // Compute manager total using evaluator override precedence
       const managerTotalComputed = (() => {
         const keys = [
           'kpi1', 'teamKpi',
@@ -789,13 +790,13 @@ export const exportPEPdfController =
           'mvvEmbrace', 'adherenceCRR', 'humanRelations',
         ]
         return keys.reduce((sum, k) => {
-          const val = Number(pe?.scores?.[k]?.hr ?? pe?.scores?.[k]?.supervisor ?? 0)
+          const val = Number(getPDFFactorScore(pe, k))
           return sum + (Number.isFinite(val) ? val : 0)
         }, 0)
       })()
 
       // Use the getPDFScoreDisplay helper to determine what to display
-      const scoreDisplay = getPDFScoreDisplay(pe)
+      const scoreDisplay = getPDFScoreDisplay(pe, managerTotalComputed)
       const finalDisplayScore = scoreDisplay.displayScore
       const finalGrade = scoreDisplay.grade
 
