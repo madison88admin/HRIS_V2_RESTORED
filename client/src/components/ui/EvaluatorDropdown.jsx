@@ -31,9 +31,15 @@ export default function EvaluatorDropdown({
   // Format evaluator display text
   const formatEvaluatorLabel = (evaluator) => {
     const fullName = EMPLOYEE_FIELDS.fullName(evaluator) || 'Unknown';
-    const position = evaluator.positionTitle || 'N/A';
+    const positionRaw = evaluator.positionTitle || 'N/A';
+
+    // If the position title is like "Developer Supervisor" or "Manager", keep only the role word.
+    // Otherwise, keep full position title.
+    const positionMatch = String(positionRaw).match(/\b(manager|supervisor)\b/i);
+    const position = positionMatch ? positionMatch[1] : positionRaw;
+
     const department = evaluator.department || 'N/A';
-    return `${fullName} — ${position} — ${department}`;
+    return `${fullName} - ${department}/${position}`;
   };
 
   // Show search input when list > 50 items

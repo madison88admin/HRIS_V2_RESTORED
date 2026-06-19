@@ -14,6 +14,12 @@ const buildNotificationEventKey = (type, recordId, suffix = '') => {
   return suffix ? `${base}_${suffix}` : base
 }
 
+const getRefId = (ref) => {
+  if (ref == null) return ''
+  if (typeof ref === 'object' && ref._id != null) return String(ref._id)
+  return String(ref)
+}
+
 const computeGrade = (total) => {
   if (total >= 98) return 'S'
   if (total >= 95) return 'A+'
@@ -197,8 +203,9 @@ const ACTIVE_PE_STATUSES = [
   'evaluator2-review',
   'evaluator3-review',
   'under-review',
-  'completed',
   'acknowledged',
+  'deliberation',
+  'completed',
 ]
 
 const NEXT_PE_FLOW_BY_CLASSIFICATION = {
@@ -1857,7 +1864,7 @@ export const requestDiscussion = async (peId, userId, reason = '') => {
       throw Object.assign(new Error('PE not found'), { status: 404 })
 
     // Only the assigned employee can request a discussion
-    const isEmployee = pe.employeeId?.toString() === String(userId)
+    const isEmployee = getRefId(pe.employeeId) === String(userId)
     if (!isEmployee) {
       throw Object.assign(
         new Error('Only the assigned employee may request a discussion'),
@@ -2164,7 +2171,7 @@ export const acknowledgePE = async (peId, userId) => {
       )
     
     // Reject non-employee with 403
-    if (pe.employeeId.toString() !== userId)
+    if (getRefId(pe.employeeId) !== String(userId))
       throw Object.assign(
         new Error('Only the assigned employee may acknowledge this evaluation'), 
         { status: 403 }
@@ -2186,7 +2193,7 @@ export const acknowledgePE = async (peId, userId) => {
       )
     }
 
-    if (!pe.discussionDoneAt) {
+    if (pe.discussionRequestedAt && !pe.discussionDoneAt) {
       throw Object.assign(
         new Error('Discussion must be completed before acknowledging this evaluation'),
         { status: 409 }

@@ -861,6 +861,11 @@ export default function EmployeePerformance() {
       setEditingSupervisorRating(false);
       const res = await api.get('/performance/assigned');
       setAssignedPes(res.data?.data ?? []);
+      // Refresh selected PE if it's still in the list to update status for other evaluators viewing it
+      const updatedPE = res.data?.data?.find((pe) => pe._id === selectedPE._id);
+      if (updatedPE) {
+        setSelectedPE(updatedPE);
+      }
     } catch (err) {
       setToast({ message: err.response?.data?.error || 'Failed to submit supervisor rating', type: 'error' });
     } finally {
@@ -1025,9 +1030,12 @@ export default function EmployeePerformance() {
     (selectedStatus === 'completed' && selectedPE?.discussionDoneAt && !hasHRRemarks)
   );
 
+  const discussionBlocksAcknowledge =
+    Boolean(selectedPE?.discussionRequestedAt) && !selectedPE?.discussionDoneAt;
+
   const canAcknowledge =
     selectedStatus === 'under-review' &&
-    Boolean(selectedPE?.discussionDoneAt) &&
+    !discussionBlocksAcknowledge &&
     !selectedPE?.acknowledgedAt &&
     !selectedIsEvaluator;
 
@@ -1321,11 +1329,15 @@ export default function EmployeePerformance() {
                             <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
                               status === 'self-rating' ? 'bg-yellow-100 text-yellow-800' :
                               status === 'supervisor-rating' ? 'bg-yellow-100 text-yellow-800' :
+                              status === 'evaluator2-review' ? 'bg-yellow-100 text-yellow-800' :
+                              status === 'evaluator3-review' ? 'bg-yellow-100 text-yellow-800' :
                               status === 'under-review' ? 'bg-blue-100 text-blue-800' :
+                              status === 'deliberation' ? 'bg-orange-100 text-orange-800' :
                               status === 'completed' ? 'bg-green-100 text-green-800' :
-                              'bg-purple-100 text-purple-800'
+                              status === 'acknowledged' ? 'bg-purple-100 text-purple-800' :
+                              'bg-gray-100 text-gray-800'
                             }`}>
-                              {status === 'self-rating' ? 'self-rating' : status === 'supervisor-rating' ? 'supervisor-rating' : status === 'under-review' ? 'under-review' : status === 'completed' ? 'completed' : 'acknowledged'}
+                              {status}
                             </span>
                             {isOverdue && (
                               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
@@ -1349,7 +1361,7 @@ export default function EmployeePerformance() {
 
                         {/* Score */}
                         <div className="col-span-1">
-                          {['completed', 'acknowledged'].includes(status) ? (
+                          {['completed', 'acknowledged', 'deliberation'].includes(status) && totalScore != null ? (
                             <div className="flex items-center gap-1">
                               <span className="font-bold text-gray-900">{totalScore}</span>
                               <span className="text-xs text-gray-500">({gradeLabel(totalScore)})</span>
@@ -1361,10 +1373,12 @@ export default function EmployeePerformance() {
 
                         {/* Disposition */}
                         <div className="col-span-1">
-                          {ape.disposition ? (
+                          {status === 'completed' && ape.disposition ? (
                             <StatusBadge status={ape.disposition} />
-                          ) : (
+                          ) : status === 'completed' ? (
                             <span className="text-gray-500">—</span>
+                          ) : (
+                            <span className="text-gray-500 text-xs">Pending Deliberation</span>
                           )}
                         </div>
 
@@ -1392,6 +1406,14 @@ export default function EmployeePerformance() {
                           >
                             View
                           </button>
+                          {['under-review', 'completed', 'acknowledged', 'deliberation'].includes(status) && (
+                            <button
+                              onClick={() => handleDownloadPDF(ape._id)}
+                              className="px-3 py-1.5 bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold rounded hover:bg-gray-200 transition flex items-center gap-1"
+                            >
+                              <Download size={12} /> PDF
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -1418,70 +1440,74 @@ export default function EmployeePerformance() {
           {/* PE list cards */}
           <div className="space-y-4">
             {pes.map((pe) => {
-          const canViewScoreInList = ['completed', 'acknowledged'].includes(pe.status) && Boolean(pe.discussionDoneAt);
-          const liveTotal =
-            canViewScoreInList
-              ? computeEmployeeTotal(pe)
+              const canViewScoreInList = ['completed', 'acknowledged'].includes(pe.status) && Boolean(pe.discussionDoneAt);
+              const liveTotal =
+                canViewScoreInList
+                  ? computeEmployeeTotal(pe)
               : pe.totalScore ?? null;
-          const liveRank = liveTotal !== null ? gradeLabel(liveTotal) : '—';
+              const liveRank = liveTotal !== null ? gradeLabel(liveTotal) : '—';
 
-          return (
-            <div key={pe._id} className="bg-white border border-gray-200 rounded-lg p-4">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3 mb-2">
-                    <h3 className="text-[14px] font-semibold text-brand-primary">
-                      {pe.evaluationType
-                        ? pe.evaluationType.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
-                        : '—'}
-                    </h3>
-                    <StatusBadge status={pe.status} />
-                  </div>
-                  <div className="text-[12px] text-gray-500 mb-3">
-                    {pe.periodFrom && pe.periodTo
-                      ? `${new Date(pe.periodFrom).toLocaleDateString('en-PH')} — ${new Date(pe.periodTo).toLocaleDateString('en-PH')}`
-                      : '—'}
-                  </div>
-                  {pe.status === 'acknowledged' && pe.acknowledgedAt && (
-                    <div className="text-[11px] text-gray-500 mb-3">
-                      Acknowledged on {new Date(pe.acknowledgedAt).toLocaleDateString('en-PH')}
+              return (
+                <div key={pe._id} className="bg-white border border-gray-200 rounded-lg p-4">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-2">
+                        <h3 className="text-[14px] font-semibold text-brand-primary">
+                          {pe.evaluationType
+                            ? pe.evaluationType.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+                            : '—'}
+                        </h3>
+                        <StatusBadge status={pe.status} />
+                      </div>
+                      <div className="text-[12px] text-gray-500 mb-3">
+                        {pe.periodFrom && pe.periodTo
+                          ? `${new Date(pe.periodFrom).toLocaleDateString('en-PH')} — ${new Date(pe.periodTo).toLocaleDateString('en-PH')}`
+                          : '—'}
+                      </div>
+                      {pe.status === 'acknowledged' && pe.acknowledgedAt && (
+                        <div className="text-[11px] text-gray-500 mb-3">
+                          Acknowledged on {new Date(pe.acknowledgedAt).toLocaleDateString('en-PH')}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-4">
+                        {liveTotal !== null && (
+                          <span className="text-[13px] font-medium text-brand-primary">
+                            {canViewScoreInList
+                              ? <>
+                                  {liveTotal}{' '}
+                                  <span className="text-[11px] text-gray-400 font-normal">({liveRank})</span>
+                                </>
+                              : <span className="text-[12px] font-normal text-gray-500">Pending deliberation outcome</span>}
+                          </span>
+                        )}
+                        {pe.status === 'completed' && pe.disposition ? (
+                          <StatusBadge status={pe.disposition} />
+                        ) : pe.status === 'completed' ? (
+                          <span className="text-gray-500 text-xs">—</span>
+                        ) : null}
+                      </div>
                     </div>
-                  )}
-                  <div className="flex flex-wrap items-center gap-4">
-                    {liveTotal !== null && (
-                      <span className="text-[13px] font-medium text-brand-primary">
-                        {canViewScoreInList
-                          ? <>
-                              {liveTotal}{' '}
-                              <span className="text-[11px] text-gray-400 font-normal">({liveRank})</span>
-                            </>
-                          : <span className="text-[12px] font-normal text-gray-500">Available after discussion</span>}
-                      </span>
-                    )}
-                    {pe.disposition && <StatusBadge status={pe.disposition} />}
+
+                    <div className="flex flex-col gap-2 ml-4">
+                      <button
+                        onClick={() => handleOpenDetail(pe)}
+                        className="text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50 font-medium"
+                      >
+                        {pe.status === 'self-rating' ? 'Rate' : pe.status === 'completed' ? 'Review' : 'View'}
+                      </button>
+                      {['under-review', 'completed', 'acknowledged', 'deliberation'].includes(pe.status) && (
+                        <button
+                          onClick={() => handleDownloadPDF(pe._id)}
+                          className="text-[12px] text-gray-500 border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50 flex items-center justify-center gap-1"
+                        >
+                          <Download size={12} /> PDF
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-
-                <div className="flex flex-col gap-2 ml-4">
-                  <button
-                    onClick={() => handleOpenDetail(pe)}
-                    className="text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50 font-medium"
-                  >
-                    {pe.status === 'self-rating' ? 'Rate' : pe.status === 'completed' ? 'Review' : 'View'}
-                  </button>
-                  {['completed', 'acknowledged'].includes(pe.status) && (
-                    <button
-                      onClick={() => handleDownloadPDF(pe._id)}
-                      className="text-[12px] text-gray-500 border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50 flex items-center justify-center gap-1"
-                    >
-                      <Download size={12} /> PDF
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
+              );
+            })}
       </div>
         </>
       )}
@@ -1535,10 +1561,16 @@ export default function EmployeePerformance() {
             {/* ══════════════════════════════════════════════════════════
                 EVALUATOR WAITING / SUPERVISOR RATING / EMPLOYEE SELF-RATING
             ══════════════════════════════════════════════════════════ */}
-            {selectedIsEvaluator && selectedPE.status === 'self-rating' ? (
+            {selectedIsEvaluator1 && selectedPE.status === 'self-rating' ? (
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
                 <p className="text-[13px] text-blue-800">
                   This evaluation is in <strong>self-rating</strong> status. Waiting for the employee to submit their self-rating before you can complete your supervisor rating.
+                </p>
+              </div>
+            ) : (selectedIsEvaluator2 || selectedIsEvaluator3) && selectedPE.status === 'self-rating' ? (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                <p className="text-[13px] text-blue-800">
+                  This evaluation is in <strong>self-rating</strong> status. Waiting for the employee and supervisor to submit their rating before you can review it.
                 </p>
               </div>
             ) : selectedIsEvaluator2 && selectedPE.status === 'supervisor-rating' ? (
@@ -1600,6 +1632,10 @@ export default function EmployeePerformance() {
                 <p className="text-[13px] text-green-800">
                   {selectedPE.status === 'acknowledged'
                     ? '✅ Evaluation acknowledged by employee.'
+                    : selectedPE?.discussionRequestedAt && !selectedPE?.discussionDoneAt
+                    ? 'Discussion requested - awaiting scheduling/completion'
+                    : selectedPE?.discussionDoneAt
+                    ? 'Your discussion has been completed — you can now acknowledge your results'
                     : '✅ Supervisor rating submitted. Waiting for discussion and employee acknowledgment.'}
                 </p>
               </div>
@@ -1850,9 +1886,13 @@ export default function EmployeePerformance() {
                     ? (selectedIsEvaluator
                         ? 'The discussion is complete. Waiting for HR remarks before the employee can acknowledge the results.'
                         : 'Your discussion is complete. Waiting for HR remarks before you can acknowledge your results.')
+                    : selectedStatus === 'under-review' && selectedPE?.discussionRequestedAt && !selectedPE?.discussionDoneAt
+                    ? 'Discussion requested - awaiting scheduling/completion'
+                    : selectedStatus === 'under-review' && selectedPE?.discussionDoneAt
+                    ? 'Your discussion has been completed — you can now acknowledge your results' 
                     : (selectedIsEvaluator
-                        ? "The employee's performance evaluation is currently under review. You will be notified once the discussion meeting is completed and the employee can acknowledge the results."
-                        : 'Your performance evaluation is currently under review. You will be notified once the discussion meeting is completed and you can acknowledge your results.')}
+                    ? "The employee's performance evaluation is currently under review. You will be notified once the discussion meeting is completed and the employee can acknowledge the results."
+                    : 'Your performance evaluation is currently under review. You will be notified once the discussion meeting is completed and you can acknowledge your results.')}
                 </p>
               </div>
             ) : null}
@@ -1901,21 +1941,13 @@ export default function EmployeePerformance() {
 
                 {/* Acknowledgment Button (requires completed discussion) */}
                 <div className="rounded-xl border border-green-200 bg-green-50 p-5 shadow-sm">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1">
-                      <p className="text-[13px] font-bold text-brand-primary mb-1">Acknowledge Evaluation</p>
-                      <p className="text-[12px] text-gray-600 leading-relaxed">
-                        You can acknowledge your evaluation after the discussion meeting is marked completed by your evaluator.
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setAcknowledgmentConfirm({ peId: selectedPE._id })}
-                      disabled={submitting || !selectedPE?.discussionDoneAt}
-                      title={!selectedPE?.discussionDoneAt ? 'Discussion must be completed first' : 'Acknowledge evaluation'}
-                      className="flex-shrink-0 h-[32px] px-4 border border-green-300 rounded-md text-[12px] font-semibold bg-white text-green-600 hover:bg-green-50 transition disabled:bg-gray-100 disabled:text-gray-400 disabled:border-gray-300 disabled:cursor-not-allowed"
-                    >
-                      {submitting ? 'Processing...' : 'Acknowledge'}
-                    </button>
+                  <div>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1">Acknowledge Evaluation</p>
+                    <p className="text-[12px] text-gray-600 leading-relaxed">
+                      {discussionBlocksAcknowledge
+                        ? 'You requested a discussion. Acknowledge becomes available once your evaluator marks the discussion as completed.'
+                        : 'You may acknowledge your evaluation now, or request a discussion first if you want to meet with your evaluator.'}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -2046,12 +2078,6 @@ export default function EmployeePerformance() {
             {/* ── Acknowledge panel ── */}
             {canAcknowledge ? (
               <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-                <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
-                  <p className="text-[13px] text-amber-800 leading-relaxed">
-                    I hereby certify that this performance evaluation has been discussed with me on{' '}
-                    <strong>{acknowledgementDate}</strong>.
-                  </p>
-                </div>
                 <div className="flex gap-2 justify-end">
                   <button
                     onClick={() => setShowDetailModal(false)}
@@ -2496,7 +2522,7 @@ export default function EmployeePerformance() {
                     This will notify your evaluator to complete the discussion meeting.
                   </p>
                   <p className="mt-2 text-sm text-gray-600 italic">
-                    You can acknowledge your evaluation only after the discussion is marked completed.
+                    After requesting a discussion, you must wait until it is marked completed before you can acknowledge.
                   </p>
                 </div>
               </div>
@@ -2539,11 +2565,14 @@ export default function EmployeePerformance() {
                 <div>
                   <p className="text-sm font-semibold text-brand-primary">Acknowledge Your Evaluation?</p>
                   <p className="mt-2 text-sm text-gray-700">
-                    By acknowledging, you confirm that you have reviewed your performance evaluation results.
+                    I hereby certify that this performance evaluation has been discussed with me on{' '}
+                    <strong>{acknowledgementDate}</strong>.
                   </p>
-                  <p className="mt-2 text-sm text-gray-600 italic">
-                    This is available only after your discussion meeting has been completed.
-                  </p>
+                  {discussionBlocksAcknowledge ? (
+                    <p className="mt-2 text-sm text-gray-600 italic">
+                      Complete your requested discussion before acknowledging.
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </div>
