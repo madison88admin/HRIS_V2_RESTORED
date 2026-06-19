@@ -4,6 +4,8 @@
   submitSupervisorRating,
   submitEvaluator2Rating,
   submitEvaluator3Rating,
+  agreeEvaluator2Rating,
+  agreeEvaluator3Rating,
   requestDiscussion,
   confirmDeliberation,
   getDeliberationList,
@@ -186,6 +188,58 @@ export const evaluator3RatingController =
       logActivity(
         req,
         `Evaluator 3 rating submitted for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      if (error.name === 'VersionError') {
+        return res.status(409).json({ message: 'Rating was updated by another request. Please refresh and try again.' })
+      }
+      next(error)
+    }
+  }
+
+export const agreeEvaluator2RatingController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const userId = req.user.id
+
+      const pe = await agreeEvaluator2Rating(id, userId)
+
+      logActivity(
+        req,
+        `Evaluator 2 agreed with supervisor rating for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      if (error.name === 'VersionError') {
+        return res.status(409).json({ message: 'Rating was updated by another request. Please refresh and try again.' })
+      }
+      next(error)
+    }
+  }
+
+export const agreeEvaluator3RatingController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const userId = req.user.id
+
+      const pe = await agreeEvaluator3Rating(id, userId)
+
+      logActivity(
+        req,
+        `Evaluator 3 agreed with previous rating for PE: ${id}`,
         'performance',
         id
       )

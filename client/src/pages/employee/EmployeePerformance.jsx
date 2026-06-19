@@ -1017,10 +1017,10 @@ export default function EmployeePerformance() {
   const hasHRRemarks = Boolean(String(selectedPE?.remarks ?? '').trim());
   const scoresLocked = ['completed', 'acknowledged'].includes(selectedStatus);
 
-  // Evaluator always sees scores once they've submitted (under-review, completed, acknowledged)
+  // Evaluator always sees scores once they've submitted (evaluator2-review, evaluator3-review, under-review, completed, acknowledged)
   // Employee sees scores only after discussion is done + HR remarks added
   const scoresVisible = isAssignedEvaluator
-    ? ['under-review', 'completed', 'acknowledged'].includes(selectedStatus)
+    ? ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged', 'deliberation'].includes(selectedStatus)
     : ['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt);
 
   // Evaluator sees a different pending message than the employee
@@ -1046,7 +1046,7 @@ export default function EmployeePerformance() {
   // Evaluator can always view scores they submitted; employee needs discussionDoneAt
   const canViewScore = Boolean(selectedPE)
     && (isAssignedEvaluator
-      ? ['under-review', 'completed', 'acknowledged'].includes(selectedStatus)
+      ? ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged'].includes(selectedStatus)
       : ['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt));
 
   // Supervisor rating editor: shows when supervisor-rating, OR under-review + editing mode (not locked)
@@ -1348,6 +1348,10 @@ export default function EmployeePerformance() {
                           {status === 'self-rating' && (
                             <div className="text-xs text-gray-600">Waiting for employee self-rating</div>
                           )}
+                          {['evaluator2-review', 'evaluator3-review'].includes(status) &&
+                           ape?.scores?.adherenceCRR?.hr == null && (
+                            <div className="text-xs text-amber-700">Waiting for HR rating</div>
+                          )}
                         </div>
 
                         {/* Discussion */}
@@ -1477,7 +1481,9 @@ export default function EmployeePerformance() {
                                   {liveTotal}{' '}
                                   <span className="text-[11px] text-gray-400 font-normal">({liveRank})</span>
                                 </>
-                              : <span className="text-[12px] font-normal text-gray-500">Pending deliberation outcome</span>}
+                              : pe.status === 'deliberation'
+                              ? <span className="text-[12px] font-normal text-gray-500">Pending deliberation outcome</span>
+                              : null}
                           </span>
                         )}
                         {pe.status === 'completed' && pe.disposition ? (
@@ -1644,17 +1650,6 @@ export default function EmployeePerformance() {
                 <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-[13px] text-amber-800">
                   Rate the applicable supervisor factors below and add comments for each selected score.
                 </div>
-
-                {selectedPE?.status === 'under-review' && selectedPE?.scores?.adherenceCRR?.hr == null && (
-                  <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex items-start gap-2 text-[13px] text-amber-900">
-                    <span className="mt-0.5">⚠️</span>
-                    <p>
-                      HR has not yet rated the CR&amp;R (Adherence to Employee Handbook) factor.
-                      This must be rated by HR before the discussion meeting can be scheduled.
-                      Your score edits will still be saved.
-                    </p>
-                  </div>
-                )}
 
                 <p className="text-[14px] font-bold text-brand-primary px-1">{sectionALabel}</p>
 
@@ -1878,6 +1873,18 @@ export default function EmployeePerformance() {
               </div>
             ) : null}
 
+            {/* ── Waiting for HR banner ── */}
+            {['evaluator2-review', 'evaluator3-review'].includes(selectedStatus) &&
+             selectedPE?.scores?.adherenceCRR?.hr == null && (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                <p className="text-[13px] text-amber-800 leading-relaxed">
+                  {selectedIsEvaluator
+                    ? 'Evaluator review is complete. Waiting for HR to complete the Adherence to Employee Handbook / CR&R rating before this evaluation can proceed to discussion.'
+                    : 'Evaluator review is complete. Waiting for HR to complete the Adherence to Employee Handbook / CR&R rating before this evaluation can proceed.'}
+                </p>
+              </div>
+            )}
+
             {/* ── Discussion pending ── */}
             {discussionPendingMessage ? (
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
@@ -1891,8 +1898,8 @@ export default function EmployeePerformance() {
                     : selectedStatus === 'under-review' && selectedPE?.discussionDoneAt
                     ? 'Your discussion has been completed — you can now acknowledge your results' 
                     : (selectedIsEvaluator
-                    ? "The employee's performance evaluation is currently under review. You will be notified once the discussion meeting is completed and the employee can acknowledge the results."
-                    : 'Your performance evaluation is currently under review. You will be notified once the discussion meeting is completed and you can acknowledge your results.')}
+                    ? "This evaluation has completed all evaluator and HR ratings and is now under review for discussion."
+                    : 'Your performance evaluation has completed evaluator and HR review and is now under review. You will be notified once HR rated and you can acknowledge your results.')}
                 </p>
               </div>
             ) : null}
@@ -1979,7 +1986,7 @@ export default function EmployeePerformance() {
                 <p className="text-[13px] font-bold text-brand-primary mb-3">Your Current Score</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
-                    <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Total Score</p>
+                    <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Evaluated Total Score</p>
                     <p className="text-[24px] font-bold text-blue-900">{computeEmployeeTotal(selectedPE) || selectedPE.totalScore || '—'}</p>
                   </div>
                   <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
@@ -2004,7 +2011,7 @@ export default function EmployeePerformance() {
                     <p className="text-[13px] font-bold text-brand-primary mb-3">Your Final Score</p>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
-                        <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Total Score</p>
+                        <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Evaluated Total Score</p>
                         <p className="text-[24px] font-bold text-blue-900">{computedTotal}</p>
                       </div>
                       <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
@@ -2342,7 +2349,7 @@ export default function EmployeePerformance() {
                 {/* summary row */}
                 <div className="mt-2 grid grid-cols-3 gap-3">
                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-center">
-                      <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Total Score</p>
+                      <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Evaluated Total Score</p>
                     <p className="text-[22px] font-bold text-blue-900">
                         {canViewScore
                           ? (computeEmployeeTotal(selectedPE) || selectedPE.totalScore || '—')

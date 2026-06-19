@@ -6,6 +6,8 @@ import {
   supervisorRatingController,
   evaluator2RatingController,
   evaluator3RatingController,
+  agreeEvaluator2RatingController,
+  agreeEvaluator3RatingController,
   requestDiscussionController,
   confirmDeliberationController,
   deliberationListController,
@@ -125,10 +127,24 @@ router.patch(
 )
 
 router.patch(
+  '/:id/evaluator2-rating/agree',
+  verifyToken,
+  requireEvaluatorAccess('evaluator2Id'),
+  agreeEvaluator2RatingController
+)
+
+router.patch(
   '/:id/evaluator3-rating',
   verifyToken,
   requireEvaluatorAccess('evaluator3Id'),
   evaluator3RatingController
+)
+
+router.patch(
+  '/:id/evaluator3-rating/agree',
+  verifyToken,
+  requireEvaluatorAccess('evaluator3Id'),
+  agreeEvaluator3RatingController
 )
 
 router.patch(
