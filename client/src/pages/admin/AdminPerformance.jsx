@@ -4,7 +4,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
 import { useBeforeUnload } from '../../hooks/useBeforeUnload';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { buildPESteps } from '../../utils/buildPESteps';
@@ -22,6 +22,7 @@ const getStatValueColor = (title) => {
   return 'text-brand-primary';
 };
 import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, GRADE_COLORS, GRADE_COLORS_8, getAllowedEvaluationTypes, TYPE_LABEL_MAP, EVALUATION_TYPES_BY_CLASSIFICATION, CLASSIFICATION_LABELS } from '../../constants/peCriteria';
+import { getOriginalResolvedTotalScore } from '../../utils/peScoreUtils';
 
 const formatEvaluationTypeLabel = (value) => {
   if (!value) return '—';
@@ -154,6 +155,11 @@ const formatDiscussionDate = (value) => {
 
 const computeManagerTotal = (row) => {
   try {
+    // If HR has set a deliberation score (override), use that instead of recalculating
+    if (row?.deliberationScore != null) {
+      return Number(row.deliberationScore);
+    }
+
     const keys = SCORING_FACTOR_KEYS
     const evaluatorCount = Math.min(3, Math.max(1, Number(row?.evaluatorCount) || 1))
     return keys.reduce((s,k) => {
@@ -1756,14 +1762,19 @@ export default function AdminPerformance() {
     {
       key: 'disposition',
       label: 'Disposition',
-      render: (row) =>
-        row.status === 'acknowledged' && row.disposition ? (
-          <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getDispositionBadgeClass(row.disposition)}`}>
-            {row.disposition}
-          </span>
-        ) : (
-          '—'
-        ),
+      render: (row) => {
+        if (row.status === 'deliberation') {
+          return <span className="text-gray-500 text-xs">Pending Deliberation</span>;
+        }
+        if (row.status === 'acknowledged' && row.disposition) {
+          return (
+            <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getDispositionBadgeClass(row.disposition)}`}>
+              {row.disposition}
+            </span>
+          );
+        }
+        return '—';
+      },
     },
     {
       key: 'actions',
@@ -3850,6 +3861,32 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               />
             ) : null}
 
+            {/* Deliberation Panel - HR/Admin only */}
+            {selectedPEStatus === 'deliberation' && isHRAdmin && selectedPE?.deliberationScore == null ? (
+              <DeliberationPanel
+                pe={selectedPE}
+                onUpdate={(updated) => {
+                  setSelectedPE(updated);
+                  setPes((prev) => prev.map((row) => (
+                    row._id === updated._id ? updated : row
+                  )));
+                }}
+                onError={(message) => {
+                  setToast({
+                    message,
+                    type: 'error',
+                  });
+                }}
+                onSuccess={(message) => {
+                  setToast({
+                    message,
+                    type: 'success',
+                  });
+                  fetchPEs();
+                }}
+              />
+            ) : null}
+
             {false && selectedPEStatus === 'under-review' && canManageDiscussion && !selectedIsEvaluator ? (
                   <div className="space-y-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
                 <h4 className="text-[13px] font-semibold text-brand-primary">Schedule Discussion Meeting</h4>
@@ -4220,7 +4257,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       // Task 13.7: Handle deliberation score display logic
                       const isCompleted = selectedPEStatus === 'completed';
                       const deliberationScore = selectedPE?.deliberationScore;
-                      const hasDeliberation = isCompleted && deliberationScore != null && deliberationScore !== computedTotal;
+                      const originalTotal = getOriginalResolvedTotalScore(selectedPE);
+                      const hasDeliberation = isCompleted && deliberationScore != null && deliberationScore !== originalTotal;
 
                       // When status is NOT 'completed': Show only totalScore
                       // When status IS 'completed' AND deliberationScore === totalScore: Show only totalScore

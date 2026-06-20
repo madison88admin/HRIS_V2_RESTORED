@@ -127,7 +127,7 @@ export default function EmployeeLayout() {
           }`}
         >
           {!isCollapsed && (
-            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-8 w-auto" />
+            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-10 w-auto" />
           )}
           <button
             onClick={() => setIsSidebarOpen(false)}

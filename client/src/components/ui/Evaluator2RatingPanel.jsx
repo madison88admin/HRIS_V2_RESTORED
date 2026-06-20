@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Button } from './index';
+import { Button, FactorScoreOverrideForm } from './index';
 import {
   PE_CRITERIA,
   SECTION_GROUPS,
@@ -7,7 +7,9 @@ import {
   EVALUATOR_RATEABLE_KEYS,
   GRADE_COLORS,
   GRADE_COLORS_8,
+  HR_RATEABLE_KEYS,
 } from '../../constants/peCriteria';
+import { getResolvedFactorScore } from '../../utils/peScoreUtils';
 import api from '../../lib/api';
 
 export default function Evaluator2RatingPanel({
@@ -17,89 +19,24 @@ export default function Evaluator2RatingPanel({
   onSuccess,
 }) {
   const [isEditMode, setIsEditMode] = useState(false);
-  const [scores, setScores] = useState(pe?.evaluator2Scores || {});
-  const [comments, setComments] = useState(pe?.evaluator2FactorComments || {});
-  const [overallComment, setOverallComment] = useState(pe?.evaluator2OverallComment || '');
   const [submitting, setSubmitting] = useState(false);
 
   const evaluator1Scores = useMemo(() => {
-    const e1 = pe?.scores || {};
     return SCORING_FACTOR_KEYS.reduce((acc, key) => {
-      acc[key] = Number(e1?.[key]?.hr ?? e1?.[key]?.supervisor ?? 0) || 0;
+      acc[key] = getResolvedFactorScore(pe, key);
       return acc;
     }, {});
-  }, [pe?.scores]);
+  }, [pe]);
 
-  const changedFactors = useMemo(() => {
-    const changed = new Set();
-    EVALUATOR_RATEABLE_KEYS.forEach((key) => {
-      const e2Score = scores?.[key] ?? null;
-      const e1Score = evaluator1Scores[key] ?? 0;
-      if (e2Score !== null && e2Score !== e1Score) {
-        changed.add(key);
-      }
-    });
-    return changed;
-  }, [scores, evaluator1Scores]);
+  const evaluator1Total = SCORING_FACTOR_KEYS.reduce((sum, key) => sum + (evaluator1Scores[key] || 0), 0);
 
-  const validationErrors = useMemo(() => {
-    const errors = {};
-    changedFactors.forEach((key) => {
-      const comment = comments?.[key]?.trim() || '';
-      if (comment.length < 10) {
-        errors[key] = 'Comment required (min 10 chars) for changed factors';
-      }
-    });
-    return errors;
-  }, [changedFactors, comments]);
-
-  const hasValidationErrors = Object.keys(validationErrors).length > 0;
-
-  const computeTotal = (scoreObj) => SCORING_FACTOR_KEYS.reduce((sum, key) => {
-    const val = EVALUATOR_RATEABLE_KEYS.includes(key)
-      ? scoreObj?.[key] ?? evaluator1Scores[key] ?? 0
-      : evaluator1Scores[key] ?? 0;
-    return sum + Number(val);
-  }, 0);
-
-  const currentTotal = computeTotal(scores);
-  const evaluator1Total = computeTotal(evaluator1Scores);
-
-  const handleScoreChange = (key, value) => {
-    if (!EVALUATOR_RATEABLE_KEYS.includes(key)) return;
-    setScores((prev) => ({
-      ...prev,
-      [key]: Number(value),
-    }));
-  };
-
-  const handleCommentChange = (key, value) => {
-    setComments((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
-  };
-
-  const handleSubmit = async () => {
-    if (hasValidationErrors) {
-      onError?.('Please provide comments (min 10 chars) for all changed factors');
-      return;
-    }
-
+  const handleSubmit = async ({ scores, comments, overallComment }) => {
     try {
       setSubmitting(true);
 
-      const changedData = {};
-      const changedComments = {};
-
-      changedFactors.forEach((key) => {
-        changedData[key] = scores?.[key] ?? null;
-        changedComments[key] = comments?.[key] || '';
-      });
-
       const response = await api.patch(`/performance/${pe._id}/evaluator2-rating`, {
-        scores: changedData,
-        comments: changedComments,
+        scores,
+        comments,
         overallComment,
       });
 
@@ -116,9 +53,6 @@ export default function Evaluator2RatingPanel({
   };
 
   const handleCancel = () => {
-    setScores(pe?.evaluator2Scores || {});
-    setComments(pe?.evaluator2FactorComments || {});
-    setOverallComment(pe?.evaluator2OverallComment || '');
     setIsEditMode(false);
   };
 
@@ -203,133 +137,6 @@ export default function Evaluator2RatingPanel({
     );
   };
 
-  const renderFactorCard = (key) => {
-    const factor = PE_CRITERIA[key];
-    if (!factor) return null;
-
-    const referenceScore = evaluator1Scores[key] ?? 0;
-    if (!EVALUATOR_RATEABLE_KEYS.includes(key)) {
-      return (
-        <div key={key} className="border border-gray-200 rounded-lg overflow-hidden bg-white">
-          <div className="bg-gray-100 px-4 py-3 flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
-              <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
-            </div>
-            <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">
-              Max {factor.max} pts
-            </span>
-          </div>
-          <div className="px-4 py-4 bg-purple-50 border-t border-purple-100">
-            <p className="text-[13px] text-purple-700 font-medium">HR-rated only</p>
-            <p className="text-[13px] text-purple-600 mt-1">
-              This factor is reserved for HR and cannot be rated by Evaluator 2.
-            </p>
-            <p className="text-[12px] text-purple-700 mt-2 font-semibold">
-              Current HR score: {referenceScore || '—'} / {factor.max}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    const selectedScore = scores?.[key] ?? referenceScore;
-    const isChanged = scores?.[key] !== null && scores?.[key] !== undefined && scores[key] !== referenceScore;
-    const hasError = validationErrors[key];
-    const commentValue = comments?.[key] || '';
-
-    return (
-      <div key={key} className="border border-gray-200 rounded-lg overflow-hidden bg-white">
-        <div className="grid grid-cols-2 gap-4 items-start bg-brand-primary px-4 py-3">
-          <div>
-            <p className="text-[14px] font-semibold text-white">{factor.label}</p>
-            <p className="text-[12px] text-blue-200 mt-0.5">{factor.description}</p>
-          </div>
-          <div className="flex flex-col items-end gap-2">
-            <span className="text-[12px] font-semibold text-white bg-white/20 px-3 py-1 rounded">Max {factor.max} pts</span>
-            <span className="text-[12px] font-semibold text-blue-900 bg-blue-100 px-3 py-1 rounded">
-              Evaluator 1: {referenceScore} pts
-            </span>
-          </div>
-        </div>
-
-        <div className="divide-y divide-gray-100">
-          {factor.options.map((option) => {
-            const isSelected = Number(selectedScore) === Number(option.score);
-            const gradeColor = GRADE_COLORS[option.grade] || GRADE_COLORS_8[option.grade];
-
-            return (
-              <label
-                key={option.score}
-                className={`flex items-start gap-3 px-4 py-2.5 transition-colors cursor-pointer ${
-                  isSelected ? 'bg-blue-50' : 'bg-white hover:bg-gray-50'
-                }`}
-                onClick={() => handleScoreChange(key, option.score)}
-              >
-                <input
-                  type="radio"
-                  name={`evaluator2-${key}`}
-                  value={option.score}
-                  checked={isSelected}
-                  onChange={() => handleScoreChange(key, option.score)}
-                  className="mt-0.5 flex-shrink-0 accent-brand-accent"
-                />
-                <div className="flex items-start gap-2 flex-1 min-w-0">
-                  <span
-                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold flex-shrink-0 border"
-                    style={{ background: gradeColor?.bg, color: gradeColor?.text, borderColor: gradeColor?.border }}
-                  >
-                    {option.grade}
-                  </span>
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold flex-shrink-0 border border-gray-200 bg-gray-50 text-gray-600">
-                    {option.score} pts
-                  </span>
-                  <span className={`text-[13px] leading-snug ${isSelected ? 'text-brand-accent font-medium' : 'text-gray-700'}`}>
-                    {option.text}
-                  </span>
-                </div>
-              </label>
-            );
-          })}
-        </div>
-
-        <div className="border-t border-gray-100 px-4 py-3 bg-gray-50 space-y-2">
-          {isChanged ? (
-            <>
-              <label className="block text-[12px] font-semibold text-gray-600 uppercase tracking-wider">
-                Override Comment <span className="text-red-500">*</span>
-              </label>
-              <textarea
-                value={commentValue}
-                onChange={(event) => handleCommentChange(key, event.target.value)}
-                placeholder={`Explain the score change for ${factor.label}...`}
-                className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 transition-colors ${
-                  hasError
-                    ? 'border-red-300 bg-red-50 focus:border-red-400 focus:ring-red-300'
-                    : 'border-gray-200 bg-white focus:ring-brand-accent'
-                }`}
-                rows={3}
-              />
-              {hasError ? (
-                <p className="text-[12px] text-red-500">{hasError}</p>
-              ) : (
-                <p className="text-[12px] text-gray-500">{commentValue.length} characters</p>
-              )}
-            </>
-          ) : pe?.supervisorFactorComments?.[key] ? (
-            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
-                Evaluator 1 Comment
-              </div>
-              <p className="text-[11px] text-emerald-800 italic break-words">
-                "{pe.supervisorFactorComments[key]}"
-              </p>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    );
-  };
 
   // Hide panel entirely if Evaluator 2 has already acted (submitted or agreed)
   // Check if evaluator2Scores has any non-null values, not just if the object exists
@@ -364,62 +171,31 @@ export default function Evaluator2RatingPanel({
       </div>
 
       {isEditMode ? (
-        <div className="rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-[13px] text-yellow-800">
-          Select a different score to override Evaluator 1. Changed factors require a comment of at least 10 characters.
-        </div>
-      ) : null}
+        <FactorScoreOverrideForm
+          pe={pe}
+          priorScores={evaluator1Scores}
+          priorLabel="Evaluator 1"
+          readOnlyKeys={HR_RATEABLE_KEYS}
+          viewerIsHR={false}
+          onSubmit={handleSubmit}
+          onCancel={handleCancel}
+          submitLabel="Submit Override"
+          cancelLabel="Cancel"
+          showOverallComment={true}
+        />
+      ) : (
+        <>
+          <div className="space-y-4">
+            {SECTION_GROUPS.map(renderGroup)}
+          </div>
 
-      <div className="space-y-4">
-        {SECTION_GROUPS.map(renderGroup)}
-      </div>
-
-      {isEditMode ? (
-        <div className="space-y-2">
-          <label className="text-[12px] font-semibold text-gray-700">
-            Overall Comment (Optional)
-          </label>
-          <textarea
-            value={overallComment}
-            onChange={(event) => setOverallComment(event.target.value)}
-            placeholder="Provide overall remarks about this override (optional)"
-            className="w-full px-3 py-2 text-[12px] border border-gray-200 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-accent"
-            rows={3}
-          />
-        </div>
-      ) : null}
-
-      <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-2">
-        <p className="text-[13px] text-blue-900">
-          <span className="font-semibold">Evaluator 1 Total:</span> {evaluator1Total}
-        </p>
-        {isEditMode ? (
-          <p className="text-[13px] text-blue-900">
-            <span className="font-semibold">Evaluator 2 Total:</span> {currentTotal}
-          </p>
-        ) : null}
-        {changedFactors.size > 0 ? (
-          <p className="text-[13px] text-blue-800">
-            <span className="font-semibold">{changedFactors.size}</span> factor{changedFactors.size !== 1 ? 's' : ''} changed
-          </p>
-        ) : null}
-      </div>
-
-      {isEditMode ? (
-        <div className="flex items-center gap-2 justify-end pt-4 border-t border-gray-200">
-          <Button size="sm" variant="secondary" onClick={handleCancel} isDisabled={submitting}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={handleSubmit}
-            isLoading={submitting}
-            isDisabled={submitting || hasValidationErrors}
-          >
-            Submit Override
-          </Button>
-        </div>
-      ) : null}
+          <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-2">
+            <p className="text-[13px] text-blue-900">
+              <span className="font-semibold">Evaluator 1 Total:</span> {evaluator1Total}
+            </p>
+          </div>
+        </>
+      )}
     </div>
   );
 }
