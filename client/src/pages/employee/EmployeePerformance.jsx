@@ -2282,7 +2282,7 @@ export default function EmployeePerformance() {
                                   {/* Column 1: Self Rating */}
                                   <div>
                                     <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                      Your Rating
+                                      {selectedIsEvaluator ? 'Employee Rating' : 'Your Rating'}
                                     </p>
                                     {selfScore != null ? (
                                       <>
