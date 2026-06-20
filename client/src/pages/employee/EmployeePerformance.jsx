@@ -2249,8 +2249,8 @@ export default function EmployeePerformance() {
                           const evaluator2Gc = evaluator2Option ? (GRADE_COLORS[evaluator2Option.grade] || GRADE_COLORS_8[evaluator2Option.grade]) : null;
                           const evaluator3Gc = evaluator3Option ? (GRADE_COLORS[evaluator3Option.grade] || GRADE_COLORS_8[evaluator3Option.grade]) : null;
 
-                          // New 3-column layout for employee view in deliberation/completed status
-                          const useNewLayout = (selectedStatus === 'deliberation' || selectedStatus === 'completed') && !selectedIsEvaluator;
+                          // New 3-column layout for all viewers in deliberation/completed status
+                          const useNewLayout = (selectedStatus === 'deliberation' || selectedStatus === 'completed');
 
                           return (
                             <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">

@@ -7,7 +7,9 @@
   agreeEvaluator2Rating,
   agreeEvaluator3Rating,
   requestDiscussion,
+  requestDeliberationDiscussion,
   confirmDeliberation,
+  acknowledgeDeliberation,
   getDeliberationList,
   getDeliberationEvaluations,
   acknowledgePE,
@@ -279,14 +281,47 @@ export const requestDiscussionController =
     }
   }
 
+export const requestDeliberationDiscussionController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { reason } = req.body
+      const userId = req.user.id
+
+      const pe = await requestDeliberationDiscussion(id, userId, reason)
+
+      logActivity(
+        req,
+        `Deliberation discussion requested for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: { deliberationDiscussionRequestedAt: pe.deliberationDiscussionRequestedAt } })
+    } catch (error) {
+      next(error)
+    }
+  }
+
 export const confirmDeliberationController =
   async (req, res, next) => {
     try {
       const { id } = req.params
-      const { deliberationScore } = req.body
+      const { deliberationScore, deliberationScores, deliberationComments, deliberationRemarks } = req.body
       const userId = req.user.id
+      const user = req.user
 
-      const pe = await confirmDeliberation(id, userId, deliberationScore)
+      const pe = await confirmDeliberation(
+        id,
+        userId,
+        deliberationScore,
+        deliberationScores,
+        deliberationComments,
+        deliberationRemarks,
+        user
+      )
 
       logActivity(
         req,
@@ -312,6 +347,29 @@ export const deliberationListController =
       const result = await getDeliberationList(userId, isHrAdmin, filters)
 
       res.status(200).json({ success: true, ...result })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const acknowledgeDeliberationController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const userId = req.user.id
+
+      const pe = await acknowledgeDeliberation(id, userId)
+
+      logActivity(
+        req,
+        `Deliberation acknowledged by employee for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
     } catch (error) {
       next(error)
     }
@@ -713,12 +771,40 @@ export const exportPEPdfController =
 
       /**
        * getPDFFactorScore: Returns the factor score using the multi-evaluator fallback chain.
-       * Fallback priority: evaluator3 → evaluator2 → evaluator1 supervisor
+       * Fallback priority: deliberationScores (if set) → evaluator3 → evaluator2 → evaluator1 supervisor
        * @param {Object} pe - The performance evaluation object
        * @param {string} factorKey - The factor key (e.g., 'kpi1', 'qualityOfWork')
        * @returns {string} - The score as a string, or '-' if no value found
        */
       const getPDFFactorScore = (pe, factorKey) => {
+        // If HR has set deliberation scores (override), use those first
+        if (pe?.deliberationScores && pe.deliberationScores[factorKey] != null) {
+          return String(pe.deliberationScores[factorKey])
+        }
+        // Check evaluator3 first (highest priority)
+        if (pe?.evaluator3Scores && pe.evaluator3Scores[factorKey] != null) {
+          return String(pe.evaluator3Scores[factorKey])
+        }
+        // Fall back to evaluator2
+        if (pe?.evaluator2Scores && pe.evaluator2Scores[factorKey] != null) {
+          return String(pe.evaluator2Scores[factorKey])
+        }
+        // Fall back to evaluator1 supervisor or HR
+        const s = pe?.scores?.[factorKey] ?? {}
+        if (s?.hr != null) return String(s.hr)
+        if (s?.supervisor != null) return String(s.supervisor)
+        // Return '-' if no value found
+        return '-'
+      }
+
+      /**
+       * getOriginalPDFFactorScore: Returns the factor score WITHOUT deliberationScores (for comparison).
+       * Fallback priority: evaluator3 → evaluator2 → evaluator1 supervisor (no deliberationScores)
+       * @param {Object} pe - The performance evaluation object
+       * @param {string} factorKey - The factor key (e.g., 'kpi1', 'qualityOfWork')
+       * @returns {string} - The score as a string, or '-' if no value found
+       */
+      const getOriginalPDFFactorScore = (pe, factorKey) => {
         // Check evaluator3 first (highest priority)
         if (pe?.evaluator3Scores && pe.evaluator3Scores[factorKey] != null) {
           return String(pe.evaluator3Scores[factorKey])
@@ -738,18 +824,21 @@ export const exportPEPdfController =
       /**
        * getPDFScoreDisplay: Determines what scores to display in the PDF based on PE status and deliberation.
        * Returns object with displayScore, grade, evaluatedScore, deliberationScore, showBoth.
-       * 
-       * Case 1 (not completed): show resolvedTotal only
+       *
+       * Universal rule: If deliberationScore is set, it takes priority over recalculated totals.
+       *
+       * Case 1 (deliberationScore set): show deliberationScore (HR's explicit decision)
        * Case 2 (completed, scores equal): show resolvedTotal only
        * Case 3 (completed, scores differ): show both evaluated and deliberation scores
-       * 
+       * Case 4 (not completed, no deliberationScore): show resolvedTotal only
+       *
        * Grade label always derives from deliberationScore if set, else resolvedTotal.
-       * 
+       *
        * @param {Object} pe - The performance evaluation object
        * @param {number} resolvedTotal - The total score computed with evaluator override precedence
        * @returns {Object} - { displayScore, grade, evaluatedScore, deliberationScore, showBoth, remarks }
        */
-      const getPDFScoreDisplay = (pe, resolvedTotal) => {
+      const getPDFScoreDisplay = (pe, resolvedTotal, originalTotal) => {
         const getGradeFromScore = (score) => {
           if (score == null) return 'E'
           if (score >= 98) return 'S'
@@ -762,8 +851,32 @@ export const exportPEPdfController =
           return 'E'
         }
 
-        // Case 1: Not completed
-        if (pe.status !== 'completed') {
+        // Case 1: Deliberation score is set (HR override) - takes priority regardless of status
+        if (pe.deliberationScore != null) {
+          // If deliberationScore differs from originalTotal (without deliberation), show both
+          if (pe.deliberationScore !== originalTotal) {
+            return {
+              displayScore: pe.deliberationScore,
+              grade: getGradeFromScore(pe.deliberationScore),
+              evaluatedScore: originalTotal,
+              deliberationScore: pe.deliberationScore,
+              showBoth: true,
+              remarks: pe.deliberationRemarks || null,
+            }
+          }
+          // If equal, just show deliberationScore (no need to show both)
+          return {
+            displayScore: pe.deliberationScore,
+            grade: getGradeFromScore(pe.deliberationScore),
+            evaluatedScore: null,
+            deliberationScore: null,
+            showBoth: false,
+            remarks: null,
+          }
+        }
+
+        // Case 2: Completed, no deliberationScore set - show resolvedTotal
+        if (pe.status === 'completed') {
           return {
             displayScore: resolvedTotal ?? '—',
             grade: getGradeFromScore(resolvedTotal),
@@ -774,26 +887,14 @@ export const exportPEPdfController =
           }
         }
 
-        // Case 2: Completed, scores equal (or no deliberationScore set)
-        if (pe.deliberationScore == null || pe.deliberationScore === resolvedTotal) {
-          return {
-            displayScore: resolvedTotal ?? '—',
-            grade: getGradeFromScore(resolvedTotal),
-            evaluatedScore: null,
-            deliberationScore: null,
-            showBoth: false,
-            remarks: null,
-          }
-        }
-
-        // Case 3: Completed, scores differ
+        // Case 3: Not completed, no deliberationScore - show resolvedTotal
         return {
-          displayScore: pe.deliberationScore,
-          grade: getGradeFromScore(pe.deliberationScore),
-          evaluatedScore: resolvedTotal,
-          deliberationScore: pe.deliberationScore,
-          showBoth: true,
-          remarks: pe.deliberationRemarks || null,
+          displayScore: resolvedTotal ?? '—',
+          grade: getGradeFromScore(resolvedTotal),
+          evaluatedScore: null,
+          deliberationScore: null,
+          showBoth: false,
+          remarks: null,
         }
       }
 
@@ -803,22 +904,48 @@ export const exportPEPdfController =
         || pe?.selfComments?.[key]
         || '-'
       const getManagerComment = key => {
-        // Prefer HR comments when available
-        if (pe?.hrFactorComments?.[key]) return pe.hrFactorComments[key]
-        return pe?.managerFactorComments?.[key]
-          || pe?.supervisorFactorComments?.[key]
-          || pe?.managerComments?.[key]
-          || '-'
+        // Build stacked history of comments with labels
+        const lines = []
+
+        // Always include Supervisor comment
+        const supervisorComment = pe?.supervisorFactorComments?.[key] || pe?.managerFactorComments?.[key] || pe?.managerComments?.[key]
+        if (supervisorComment) {
+          lines.push(`Supervisor: ${supervisorComment}`)
+        }
+
+        // Include Evaluator 2 comment only if they overrode (not just agreed)
+        const evaluator2Comment = pe?.evaluator2FactorComments?.[key]
+        const evaluator2Agreed = pe?.evaluator2AgreedWithEvaluator1 === true
+        if (evaluator2Comment && !evaluator2Agreed) {
+          lines.push(`Evaluator 2: ${evaluator2Comment}`)
+        }
+
+        // Include Evaluator 3 comment only if they overrode (not just agreed)
+        const evaluator3Comment = pe?.evaluator3FactorComments?.[key]
+        const evaluator3Agreed = pe?.evaluator3AgreedWithEvaluator2 === true
+        if (evaluator3Comment && !evaluator3Agreed) {
+          lines.push(`Evaluator 3: ${evaluator3Comment}`)
+        }
+
+        // Include HR comment only for adherenceCRR (HR-only factor) or if HR overrode this factor
+        const hrComment = pe?.hrFactorComments?.[key]
+        const isHROnlyFactor = key === 'adherenceCRR'
+        if (hrComment && (isHROnlyFactor || pe?.hrOverride?.[key])) {
+          lines.push(`HR: ${hrComment}`)
+        }
+
+        // Include Deliberation comment if it exists
+        const deliberationComment = pe?.deliberationComments?.[key]
+        if (deliberationComment) {
+          lines.push(`Deliberation: ${deliberationComment}`)
+        }
+
+        return lines.length > 0 ? lines.join('\n') : '-'
       }
 
       const selfTotalComment    = pe?.factorComments?.total || pe?.selfTotalComment || '-'
       const managerTotalComment =
         pe?.managerTotalComment || pe?.supervisorTotalComment || pe?.remarks || '-'
-
-      const acknowledgementDate = pe?.acknowledgedAt || null
-      const acknowledgementDateLabel = acknowledgementDate
-        ? formatPdfDate(acknowledgementDate)
-        : '______________________'
 
       const selfTotal = pe.totalSelfScore != null
         ? String(pe.totalSelfScore)
@@ -836,21 +963,31 @@ export const exportPEPdfController =
 
       const footerDate = formatPdfDate(new Date())
 
-      // Compute manager total using evaluator override precedence
-      const managerTotalComputed = (() => {
+      // Compute original manager total WITHOUT deliberationScore (for comparison)
+      const originalManagerTotal = (() => {
         const keys = [
           'kpi1', 'teamKpi',
           'qualityOfWork', 'accuracy', 'customerSatisfaction',
           'mvvEmbrace', 'adherenceCRR', 'humanRelations',
         ]
         return keys.reduce((sum, k) => {
-          const val = Number(getPDFFactorScore(pe, k))
+          const val = Number(getOriginalPDFFactorScore(pe, k))
           return sum + (Number.isFinite(val) ? val : 0)
         }, 0)
       })()
 
+      // Compute manager total using evaluator override precedence
+      // If deliberationScore is set (HR override), use that directly to ensure TOTAL matches exactly
+      const managerTotalComputed = (() => {
+        if (pe?.deliberationScore != null) {
+          return Number(pe.deliberationScore);
+        }
+        return originalManagerTotal
+      })()
+
       // Use the getPDFScoreDisplay helper to determine what to display
-      const scoreDisplay = getPDFScoreDisplay(pe, managerTotalComputed)
+      // Pass originalManagerTotal for comparison to detect if deliberation changed the score
+      const scoreDisplay = getPDFScoreDisplay(pe, managerTotalComputed, originalManagerTotal)
       const finalDisplayScore = scoreDisplay.displayScore
       const finalGrade = scoreDisplay.grade
 
@@ -874,6 +1011,8 @@ export const exportPEPdfController =
       const GOLD_BD = '#d4c5a0'
 
       const logoCandidates = [
+        // User-specified path
+        'C:\\Users\\stephanie\\Desktop\\HRIS\\HRIS-V2\\client\\src\\components\\images\\darklogo.png',
         // Bundled with server (always available in deployment)
         path.resolve(__dirname, '../../assets/darklogo.png'),
         // Built client dist (available after npm run build)
@@ -925,7 +1064,6 @@ export const exportPEPdfController =
 
       /** Draw header + content box for Section B–E items (combined) */
       const drawSectionBESection = (headerText, subtitle, content) => {
-        const footerReserve = 120
         const isEmpty = !content || content === '—' || (typeof content === 'string' && content.trim() === '')
 
         const contentHeight = isEmpty
@@ -933,16 +1071,25 @@ export const exportPEPdfController =
           : doc.font('Helvetica').fontSize(8.5)
               .heightOfString(content, { width: CONTENT_W - 20 })
 
-        const boxHeight = isEmpty ? 24 : Math.max(36, contentHeight + 16)
+        const boxHeight = isEmpty ? 20 : Math.max(24, contentHeight + 12)
         // Header bar is taller when subtitle is present
-        const headerBarH = subtitle ? 34 : 22
+        const headerBarH = subtitle ? 28 : 20
         const totalNeeded = headerBarH + boxHeight + 8
 
-        if (y + totalNeeded > doc.page.height - MARGIN - footerReserve) {
-          doc.addPage()
-          y = MARGIN
-          y = drawPageHeader(`Performance Evaluation — ${empName} — ${typeLabel}`, y)
-          y += 14
+        // footerReserve: only reserve space for the actual footer line (~30pt)
+        // totalNeeded already includes the full computed height of this section
+        const FOOTER_SAFE = 30
+        const pageBottom = doc.page.height - MARGIN - FOOTER_SAFE
+
+        if (y + totalNeeded > pageBottom) {
+          // If totalNeeded itself is larger than a full page, allow it to render anyway
+          // (content that tall will just run to the next natural page break)
+          if (totalNeeded < doc.page.height - MARGIN * 2 - FOOTER_SAFE) {
+            doc.addPage()
+            y = MARGIN
+            y = drawPageHeader(`Performance Evaluation — ${empName} — ${typeLabel}`, y)
+            y += 6
+          }
         }
 
         // Draw single navy header bar (title + subtitle inside)
@@ -959,7 +1106,7 @@ export const exportPEPdfController =
         doc.rect(MARGIN, y, CONTENT_W, boxHeight).fillAndStroke(GRAY, BORDER)
         doc.font('Helvetica').fontSize(8.5).fillColor(isEmpty ? MUTED : TEXT)
            .text(isEmpty ? '—' : content, MARGIN + 10, y + (isEmpty ? 6 : 8), { width: CONTENT_W - 20 })
-        y += boxHeight + 8
+        y += boxHeight + 4
       }
 
 /** Page footer removed per request */
@@ -1249,35 +1396,6 @@ export const exportPEPdfController =
       // advance y past outer card
       y += outerInnerHeight
 
-      // ══ DELIBERATION SECTION (if scores differ) ════════════════
-      if (scoreDisplay.showBoth) {
-        y += 14  // gap before deliberation section
-
-        // Deliberation info box with both scores
-        const deliberationBoxHeight = 80
-        doc.rect(MARGIN, y, CONTENT_W, deliberationBoxHeight).fillAndStroke(GOLD, GOLD_BD)
-
-        doc.font('Helvetica-Bold').fontSize(9).fillColor(NAVY)
-          .text('Evaluated Total Score', MARGIN + 10, y + 8)
-        doc.font('Helvetica').fontSize(11).fillColor(TEXT)
-          .text(String(scoreDisplay.evaluatedScore ?? '—'), MARGIN + 10, y + 20)
-
-        doc.font('Helvetica-Bold').fontSize(9).fillColor(NAVY)
-          .text('Deliberation Final Score', MARGIN + 10, y + 38)
-        doc.font('Helvetica-Bold').fontSize(11).fillColor(TEXT)
-          .text(String(scoreDisplay.deliberationScore ?? '—'), MARGIN + 10, y + 50)
-
-        // Deliberation remarks if available
-        if (scoreDisplay.remarks) {
-          doc.font('Helvetica-Bold').fontSize(8).fillColor(NAVY)
-            .text('Deliberation Remarks', MARGIN + 10, y + 64)
-          doc.font('Helvetica').fontSize(7.5).fillColor(TEXT)
-            .text(scoreDisplay.remarks, MARGIN + 10, y + 72, { width: CONTENT_W - 20 })
-        }
-
-        y += deliberationBoxHeight
-      }
-
       // ══ SIGNATURES CARD (separate, with gap) ═════════════════
       const cardGap = 14   // gap between the two cards
       y += cardGap
@@ -1386,9 +1504,9 @@ export const exportPEPdfController =
           .heightOfString(managerText, { width: WA3 - 10 })
 
         const rowHeight = opts.group ? TR : Math.max(CMT_H, Math.ceil(Math.max(labelHeight, teamHeight, managerHeight) + 14))
-        const footerReserve = 120
 
-        if (y + rowHeight > doc.page.height - MARGIN - footerReserve) {
+        const FOOTER_SAFE = 30
+        if (y + rowHeight > doc.page.height - MARGIN - FOOTER_SAFE) {
           appendCommentsPage()
         }
 
@@ -1434,7 +1552,7 @@ export const exportPEPdfController =
       // Add Overall Comment row under Appendix A (Team Member / Manager)
       commentRow('Overall Comment', pe?.employeeComment || '-', pe?.overallComment || '-', { dark: true, bold: true })
 
-      y += 16
+      y += 8
 
       // ── Sections B–E: Strengths, Progress, Mistakes, Corrections ────────
       drawSectionBESection('SECTION B — Progress Achieved', 'in attaining goals established during the previous rating period, as applicable', pe?.progress || '—')
@@ -1445,7 +1563,7 @@ export const exportPEPdfController =
       y += 8
 
       // ── Check for page break before acknowledgement ─────────────
-      const acknowledgeHeight = 112 // Acknowledgement box + discussion attendees + signatures
+      const acknowledgeHeight = 88 // Acknowledgement box + discussion attendees + signatures
       if (y + acknowledgeHeight > doc.page.height - MARGIN - 40) {
         doc.addPage()
         y = MARGIN
@@ -1454,42 +1572,68 @@ export const exportPEPdfController =
       }
 
       // ── Acknowledgement box ────────────────────────────────────
-      const acknowledgementPrefix = 'I hereby certify that this performance evaluation has been discussed with me on '
-      const acknowledgementSuffix = '.'
-      doc.rect(MARGIN, y, CONTENT_W, 62).fillAndStroke('#fffef5', '#eadfbe')
-      doc.font('Helvetica-Bold').fontSize(8).fillColor(NAVY)
-         .text('ACKNOWLEDGEMENT', MARGIN + 10, y + 7)
-      doc.font('Helvetica').fontSize(8.5).fillColor(MUTED_LIGHT)
-         .text(
-          `${acknowledgementPrefix}${acknowledgementDateLabel}${acknowledgementSuffix}`,
-           MARGIN + 10, y + 19, { width: CONTENT_W - 20 },
-         )
+      const ackHasDiscussion = !!pe?.discussionDoneAt
+      const ackBoxHeight = ackHasDiscussion ? 60 : 48
+      doc.rect(MARGIN, y, CONTENT_W, ackBoxHeight).fillAndStroke('#fffef5', '#d4c5a0')
 
-      // Draw an underline for the date segment (replaces the underscores).
-      const acknowledgementDateStartX = MARGIN + 10 + doc.widthOfString(acknowledgementPrefix)
-      const acknowledgementDateWidth = doc.widthOfString(String(acknowledgementDateLabel || ''))
-      const acknowledgementDateUnderlineY = y + 29
+      // Title
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(NAVY)
+         .text('ACKNOWLEDGEMENT', MARGIN + 10, y + 8)
+
+      // First line — "I hereby certify..."
+      const ackPrefix = 'I hereby certify that this performance evaluation has been discussed with me on '
+      const ackDateLabel = pe?.acknowledgedAt ? formatPdfDate(pe.acknowledgedAt) : '______________________'
+      doc.font('Helvetica').fontSize(8.5).fillColor(TEXT)
+         .text(`${ackPrefix}${ackDateLabel}.`, MARGIN + 10, y + 21, { width: CONTENT_W - 20 })
+
+      // Underline beneath the date — measured after font is set
+      const ackPrefixW = doc.widthOfString(ackPrefix)
+      const ackDateW   = doc.widthOfString(String(ackDateLabel))
       doc.save()
-      doc.strokeColor(MUTED_LIGHT).lineWidth(0.8)
-      doc.moveTo(acknowledgementDateStartX, acknowledgementDateUnderlineY)
-      doc.lineTo(acknowledgementDateStartX + acknowledgementDateWidth, acknowledgementDateUnderlineY)
-      doc.stroke()
-      doc.restore()
-      if (pe?.discussionDoneAt) {
+         .strokeColor(TEXT).lineWidth(0.6)
+         .moveTo(MARGIN + 10 + ackPrefixW, y + 29)
+         .lineTo(MARGIN + 10 + ackPrefixW + ackDateW, y + 29)
+         .stroke()
+         .restore()
+
+      // Second line — discussion attendees
+      if (ackHasDiscussion) {
         const discussionEvaluator = pe?.discussionDoneBy || pe?.evaluator1Id
-        doc.font('Helvetica').fontSize(8).fillColor(MUTED_LIGHT)
-          .text(
-            `The discussion was completed on ${getDiscussionCompletedLabel(pe?.discussionDoneAt)} and was attended by ${getPersonNameAndPosition(pe?.employeeId, empName)} as the employee and ${getPersonNameAndPosition(discussionEvaluator, evaluatorName)} as Evaluator 1.`,
-            MARGIN + 10,
-            y + 38,
-            { width: CONTENT_W - 20 }
-          )
+        doc.font('Helvetica').fontSize(8.5).fillColor(TEXT)
+           .text(
+             `Discussion completed on ${formatPdfDate(pe.discussionDoneAt)}, attended by ` +
+             `${getPersonNameAndPosition(pe?.employeeId, empName)} (Employee) and ` +
+             `${getPersonNameAndPosition(discussionEvaluator, evaluatorName)} (Evaluator 1).`,
+             MARGIN + 10, y + 36, { width: CONTENT_W - 20 }
+           )
       } else {
-        doc.font('Helvetica').fontSize(8).fillColor(MUTED_LIGHT)
-          .text('The discussion has not yet been completed.', MARGIN + 10, y + 38, { width: CONTENT_W - 20 })
+        doc.font('Helvetica').fontSize(8.5).fillColor(MUTED)
+           .text('Discussion not yet completed.', MARGIN + 10, y + 36, { width: CONTENT_W - 20 })
       }
 
-      y += 76
+      y += ackBoxHeight + 6
+
+      // ══ DELIBERATION SECTION (if scores differ) ════════════════
+      if (scoreDisplay.showBoth) {
+        const deliberationBoxHeight = 36
+        doc.rect(MARGIN, y, CONTENT_W, deliberationBoxHeight).fillAndStroke('#f5f0e8', '#d4c5a0')
+
+        // Score line — bold, navy
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor(NAVY)
+           .text(
+             `Evaluated Total Score: ${scoreDisplay.evaluatedScore ?? '—'}  |  Deliberation Final Score: ${scoreDisplay.deliberationScore ?? '—'}`,
+             MARGIN + 10, y + 8
+           )
+
+        // Note line — regular, TEXT (not muted, not blue)
+        doc.font('Helvetica-Oblique').fontSize(8).fillColor(TEXT)
+           .text(
+             'This final score reflects a decision made during management deliberation, which may differ from the originally evaluated score.',
+             MARGIN + 10, y + 20, { width: CONTENT_W - 20 }
+           )
+
+        y += deliberationBoxHeight + 8
+      }
 
       // ── Signatures page 2 ──────────────────────────────────────
       ;["Employee's Name & Signature + Date",
