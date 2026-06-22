@@ -210,6 +210,7 @@ export const login = async (email, password) => {
       id: user._id,
       email: user.email,
       role: user.role,
+      isFormerEmployee: user.isFormerEmployee || false,
     });
 
     return {
@@ -218,6 +219,7 @@ export const login = async (email, password) => {
         id: user._id,
         email: user.email,
         role: user.role,
+        isFormerEmployee: user.isFormerEmployee || false,
         isVerified: user.isVerified,
         status: user.status,
         personalInfo: {

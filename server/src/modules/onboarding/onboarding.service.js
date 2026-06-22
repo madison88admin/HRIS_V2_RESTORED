@@ -67,12 +67,12 @@ export async function getOnboardingSurveys({ employeeId, surveyType, page = 1, l
 }
 
 export async function getMyOnboardingSurveys(employeeId) {
-  const employee = await User.findOne({ _id: employeeId, role: 'employee' })
+  const employee = await User.findById(employeeId)
     .select('personalInfo email employmentInfo department positionTitle hireDate dateOfEmployment createdAt')
     .lean();
 
   if (!employee) {
-    const err = new Error('Employee not found');
+    const err = new Error('User not found');
     err.status = 404;
     throw err;
   }
@@ -524,12 +524,12 @@ const attachDueMetaToChecklist = (checklist = [], employee = {}) => {
 
 export const getMyOnboarding = async (employeeId) => {
   try {
-    const user = await User.findOne({ _id: employeeId, role: 'employee' })
+    const user = await User.findById(employeeId)
       .select('onboardingChecklist onboardingStatus onboardingPhase dateOfEmployment hireDate employmentInfo.dateOfEmployment employmentInfo.hireDate employmentInfo.dateHired employmentInfo.startDate createdAt')
       .lean();
 
     if (!user) {
-      const err = new Error('Employee not found');
+      const err = new Error('User not found');
       err.status = 404;
       throw err;
     }
@@ -553,12 +553,12 @@ export const getMyOnboarding = async (employeeId) => {
 
 export const getMyNopa = async (employeeId) => {
   try {
-    const user = await User.findOne({ _id: employeeId, role: 'employee' })
+    const user = await User.findById(employeeId)
       .select('nopa employmentStatus')
       .lean();
 
     if (!user) {
-      const err = new Error('Employee not found');
+      const err = new Error('User not found');
       err.status = 404;
       throw err;
     }

@@ -298,10 +298,10 @@ export const getEmployees = async (query = {}) => {
 
 export const getEmployeeById = async (id) => {
   try {
-    const employee = await User.findOne({ _id: id, role: 'employee' }).select('-password');
+    const employee = await User.findById(id).select('-password');
 
     if (!employee) {
-      throw createError(404, 'Employee not found');
+      throw createError(404, 'User not found');
     }
 
     return normalizeEmployeeShape(employee);

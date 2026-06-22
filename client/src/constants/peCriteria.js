@@ -245,6 +245,13 @@ export const EVALUATION_TYPES_BY_CLASSIFICATION = {
     { value: '4th-month', label: '4th Month' },
     { value: '5th-month', label: '5th Month' },
   ],
+  'Fixed Term': [
+    { value: '1st-month', label: '1st Month' },
+    { value: '2nd-month', label: '2nd Month' },
+    { value: '3rd-month', label: '3rd Month' },
+    { value: '4th-month', label: '4th Month' },
+    { value: '5th-month', label: '5th Month' },
+  ],
   Regular: [
     { value: '1st-half', label: '1st Half (Jan. 1 - Jun. 30)' },
     { value: '2nd-half', label: '2nd Half (Jul. 1 - Dec. 31)' },
@@ -254,6 +261,7 @@ export const EVALUATION_TYPES_BY_CLASSIFICATION = {
 export const CLASSIFICATION_LABELS = {
   Probationary: 'PROBATIONARY / NEW HIRE',
   Contractual: 'CONTRACTUAL',
+  'Fixed Term': 'FIXED TERM',
   Regular: 'REGULAR / FTE ',
 }
 

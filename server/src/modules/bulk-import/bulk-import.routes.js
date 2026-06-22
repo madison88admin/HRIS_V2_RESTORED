@@ -54,7 +54,7 @@ router.get('/template', verifyToken, requireRole(['admin', 'super-admin', 'hr'])
         label: 'classification',
         required: true,
         example: 'Regular',
-        note: 'Affects PE access. Valid values: Regular, Probationary, Contractual.',
+        note: 'Affects PE access. Valid values: Regular, Probationary, Contractual, Fixed Term.',
       },
       {
         key: 'department',

@@ -83,14 +83,6 @@ const getDispositionLabel = (disposition) => {
   return 'Pending'
 }
 
-const getRequiredPreviousEvaluationType = (evaluationType) => {
-  if (evaluationType === '3rd-month') return '1st-month'
-  if (evaluationType === '4th-month') return '2nd-month'
-  if (evaluationType === '5th-month') return '3rd-month'
-  if (evaluationType === '2nd-half') return '1st-half'
-  if (evaluationType === 'annual') return '5th-month'
-  return null
-}
 
 // ---------------------------------------------------------------------------
 // Status Flow Engine — pure functions, no DB calls
@@ -261,7 +253,7 @@ const normalizePerformanceClassification = (employee = {}) => {
     normalized.includes('contract') ||
     normalized.includes('fixed-term') ||
     normalized.includes('fixed term')
-  ) return 'Contractual'
+  ) return 'Fixed Term'
   if (normalized.includes('regular')) return 'Regular'
   return 'Regular'
 }
@@ -950,47 +942,6 @@ export const createPerformanceEvaluation = async (data) => {
       );
     }
 
-    const requiredPreviousEvaluationType =
-      getRequiredPreviousEvaluationType(evaluationType)
-
-    if (requiredPreviousEvaluationType) {
-      const previousEvaluation = await PerformanceEvaluation.findOne({
-        employeeId,
-        evaluationType: requiredPreviousEvaluationType,
-      })
-        .sort({ createdAt: -1 })
-        .lean()
-
-      if (!previousEvaluation) {
-        throw Object.assign(
-          new Error(
-            `Cannot create ${evaluationType} evaluation before ${requiredPreviousEvaluationType} exists`
-          ),
-          { status: 400 }
-        )
-      }
-
-      if (!['acknowledged', 'deliberation', 'completed'].includes(previousEvaluation.status)) {
-        throw Object.assign(
-          new Error(
-            `Cannot create ${evaluationType} evaluation before ${requiredPreviousEvaluationType} is acknowledged`
-          ),
-          { status: 400 }
-        )
-      }
-
-      if (
-        evaluationType === 'annual' &&
-        previousEvaluation.disposition !== 'regularize'
-      ) {
-        throw Object.assign(
-          new Error(
-            'Cannot create annual evaluation until 5th-month evaluation is acknowledged with regularize disposition'
-          ),
-          { status: 400 }
-        )
-      }
-    }
 
     const existingBlockingPE = await PerformanceEvaluation.findOne({
       employeeId,
@@ -1042,17 +993,16 @@ export const createPerformanceEvaluation = async (data) => {
       )
     }
 
-    // Duplicate PE prevention: check for active PE of same type
-    const existingActivePE = await PerformanceEvaluation.findOne({
+    // Duplicate PE prevention: check for ANY PE of same type (regardless of status)
+    const existingPE = await PerformanceEvaluation.findOne({
       employeeId,
       evaluationType,
-      status: { $nin: ['completed', 'acknowledged'] },
     }).lean()
 
-    if (existingActivePE)
+    if (existingPE)
       throw Object.assign(
         new Error(
-          'An active Performance Evaluation of this type already exists for this employee'
+          `An evaluation of type '${evaluationType}' already exists for this employee`
         ),
         { status: 409 }
       )
@@ -1061,7 +1011,8 @@ export const createPerformanceEvaluation = async (data) => {
     const classification = employee.classification ?? employee.employmentInfo?.classification ?? 'Regular'
     const ALLOWED_TYPES = {
       Probationary: ['1st-month', '3rd-month', '5th-month'],
-      Contractual:  ['1st-month', '2nd-month', '4th-month'],
+      Contractual:  ['1st-month', '2nd-month', '3rd-month', '4th-month', '5th-month'],
+      'Fixed Term': ['1st-month', '2nd-month', '3rd-month', '4th-month', '5th-month'],
       Regular:      ['1st-half',  '2nd-half'],
     }
 
@@ -1070,7 +1021,8 @@ export const createPerformanceEvaluation = async (data) => {
     if (!allowedForClass.includes(evaluationType)) {
       const labels = {
         Probationary: '1st Month, 3rd Month, 5th Month',
-        Contractual:  '1st Month, 2nd Month, 4th Month',
+        Contractual:  '1st Month, 2nd Month, 3rd Month, 4th Month, 5th Month',
+        'Fixed Term': '1st Month, 2nd Month, 3rd Month, 4th Month, 5th Month',
         Regular:      '1st Half (Jan–Jun), 2nd Half (Jul–Dec)',
       }
       throw Object.assign(
@@ -1081,8 +1033,8 @@ export const createPerformanceEvaluation = async (data) => {
       )
     }
 
-    // Validate that probationary/contractual evaluations start after hired date
-    if ((classification === 'Probationary' || classification === 'Contractual') && employee.dateOfEmployment) {
+    // Validate that probationary/contractual/fixed-term evaluations start after hired date
+    if ((classification === 'Probationary' || classification === 'Contractual' || classification === 'Fixed Term') && employee.dateOfEmployment) {
       const rawHiredDate = employee.dateOfEmployment && typeof employee.dateOfEmployment === 'object' && employee.dateOfEmployment['$date']
         ? employee.dateOfEmployment['$date']
         : employee.dateOfEmployment;
@@ -1109,7 +1061,7 @@ export const createPerformanceEvaluation = async (data) => {
       if (!baseDate || Number.isNaN(baseDate.getTime())) {
         baseDate = normalizedPeriodFrom
       }
-      // For tenure-based types (NEW HIRE/CONTRACTUAL), add days from hire date
+      // For tenure-based types (NEW HIRE/CONTRACTUAL/FIXED TERM), add days from hire date
       // For fiscal-year types (REGULAR), use calendar dates
       let daysOffset;
       if (evaluationType === '1st-month') {
@@ -3233,17 +3185,9 @@ export const sendReminder = async (evaluationId, target) => {
     }
 
     // Stage-aware reminder validation so reminders match the active workflow step.
-    const employeeAckReminderAllowed = pe.status === 'completed' && String(pe.remarks || '').trim()
     if (normalizedTarget === 'employee' && !['self-rating', 'completed'].includes(pe.status)) {
       throw Object.assign(
         new Error('Employee reminders are only allowed while PE status is self-rating or completed acknowledgement.'),
-        { status: 400 }
-      )
-    }
-
-    if (normalizedTarget === 'employee' && pe.status === 'completed' && !employeeAckReminderAllowed) {
-      throw Object.assign(
-        new Error('Employee acknowledgment reminders require completed discussion remarks.'),
         { status: 400 }
       )
     }
@@ -3605,27 +3549,6 @@ export const peNeedsCreate = async () => {
         const existingEvaluation = findEvaluationForWindow(employeeEvaluations, evaluationType, window)
         if (existingEvaluation) continue
 
-        const requiredPreviousType = getRequiredPreviousEvaluationType(evaluationType)
-        if (requiredPreviousType) {
-          const previousWindow = getNeededEvaluationWindow(requiredPreviousType, baseDate, now)
-          const previousEvaluation = findEvaluationForWindow(
-            employeeEvaluations,
-            requiredPreviousType,
-            previousWindow
-          )
-
-          if (!previousEvaluation || previousEvaluation.status !== 'acknowledged') {
-            break
-          }
-
-          if (
-            evaluationType === 'annual' &&
-            previousEvaluation.disposition !== 'regularize'
-          ) {
-            break
-          }
-        }
-
         if (hasBlockingEvaluation) break
 
         const dueBy = toValidDate(computeDueBy(evaluationType, baseDate))
@@ -3695,11 +3618,13 @@ export const peNeedsCreate = async () => {
       byClassification: {
         Probationary: 0,
         Contractual: 0,
+        'Fixed Term': 0,
         Regular: 0,
       },
       actionableByClassification: {
         Probationary: 0,
         Contractual: 0,
+        'Fixed Term': 0,
         Regular: 0,
       },
       byUrgency: {

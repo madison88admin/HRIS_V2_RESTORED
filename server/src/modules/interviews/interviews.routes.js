@@ -21,7 +21,7 @@ router.post(
 router.get(
 	'/',
 	verifyToken,
-	requireRole('admin', 'super-admin'),
+	requireRole(['admin', 'super-admin', 'hr']),
 	getInterviewsController
 );
 

@@ -1350,7 +1350,7 @@ export const exportPEPdfController =
 
       // draw 3 result cards inside inner area
       const isDispositionEligible =
-        pe.classification === 'Contractual' || pe.classification === 'Probationary'
+        ['Contractual', 'Fixed Term'].includes(pe.classification) || pe.classification === 'Probationary'
 
       const gradeColorMap = {
         'S':  '#1a3a5c',

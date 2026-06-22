@@ -36,7 +36,7 @@ router.post('/assignments/:id/remind', verifyToken, requireRole('admin', 'super-
 router.post('/requirements/:id/remind-all', verifyToken, requireRole('admin', 'super-admin', 'hr'), remindAllForRequirementController);
 
 // Employee routes
-router.get('/my', verifyToken, requireRole('employee'), getEmployeeComplianceController);
-router.post('/requirements/:id/submit', verifyToken, requireRole('employee'), submitDocumentController);
+router.get('/my', verifyToken, requireRole(['employee', 'hr', 'admin', 'super-admin']), getEmployeeComplianceController);
+router.post('/requirements/:id/submit', verifyToken, requireRole(['employee', 'hr', 'admin', 'super-admin']), submitDocumentController);
 
 export default router;
