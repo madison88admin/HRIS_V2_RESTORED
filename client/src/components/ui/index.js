@@ -26,6 +26,8 @@ export { default as ActivityFeed } from './ActivityFeed';
 export { default as PageSkeleton } from './PageSkeleton';
 export { default as Evaluator2RatingPanel } from './Evaluator2RatingPanel';
 export { default as Evaluator3RatingPanel } from './Evaluator3RatingPanel';
+export { default as DeliberationPanel } from './DeliberationPanel';
+export { default as FactorScoreOverrideForm } from './FactorScoreOverrideForm';
 export { default as ScoreComparisonTable } from './ScoreComparisonTable';
 export { default as DeliberationSection } from './DeliberationSection';
 export { AdminKpiCard, AdminKpiCardDark, AdminAtsBars, AdminPendingActions,

@@ -198,3 +198,75 @@ export const setAdminStatus = async (id, isActive) => {
     throw error;
   }
 };
+
+/**
+ * Promote an employee to admin or hr
+ */
+export const promoteUser = async (userId, requestedRole) => {
+  try {
+    // Validate requested role
+    if (!['admin', 'hr'].includes(requestedRole)) {
+      throw createError(400, 'Requested role must be admin or hr');
+    }
+
+    // Find user
+    const user = await User.findById(userId).select('-password');
+    if (!user) {
+      throw createError(404, 'User not found');
+    }
+
+    // Validate current role is exactly 'employee'
+    if (user.role !== 'employee') {
+      if (['admin', 'hr', 'super-admin'].includes(user.role)) {
+        throw createError(400, 'User is already an admin, hr, or super-admin. Cannot promote.');
+      }
+      throw createError(400, 'User must have role "employee" to be promoted');
+    }
+
+    // Update user
+    const updated = await User.findByIdAndUpdate(
+      userId,
+      { $set: { role: requestedRole, isFormerEmployee: true } },
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    logger.info(`User promoted: ${user.email} from employee to ${requestedRole}`);
+    return updated;
+  } catch (error) {
+    logger.error(`Promote user error: ${error.message}`);
+    throw error;
+  }
+};
+
+/**
+ * Search employees by name or email
+ */
+export const searchEmployees = async (query) => {
+  try {
+    if (!query || typeof query !== 'string') {
+      return [];
+    }
+
+    const searchQuery = query.trim();
+    if (!searchQuery) {
+      return [];
+    }
+
+    const results = await User.find({
+      role: 'employee',
+      $or: [
+        { 'personalInfo.firstName': { $regex: searchQuery, $options: 'i' } },
+        { 'personalInfo.lastName': { $regex: searchQuery, $options: 'i' } },
+        { email: { $regex: searchQuery, $options: 'i' } },
+      ],
+    })
+      .select('_id personalInfo.firstName personalInfo.lastName email department position')
+      .limit(10)
+      .lean();
+
+    return results;
+  } catch (error) {
+    logger.error(`Search employees error: ${error.message}`);
+    throw error;
+  }
+};

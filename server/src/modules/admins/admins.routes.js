@@ -5,6 +5,8 @@ import {
   createAdminController,
   updateAdminController,
   setAdminStatusController,
+  promoteUserController,
+  searchEmployeesController,
 } from './admins.controller.js';
 import { verifyToken } from '../../middleware/auth.js';
 import { requireRole } from '../../middleware/auth.js';
@@ -36,5 +38,11 @@ router.patch('/:id', updateAdminController);
 
 // PATCH /api/admins/:id/status
 router.patch('/:id/status', setAdminStatusController);
+
+// GET /api/admins/users/employees/search (must come before dynamic :userId routes)
+router.get('/users/employees/search', searchEmployeesController);
+
+// PUT /api/admins/users/:userId/promote
+router.put('/users/:userId/promote', promoteUserController);
 
 export default router;

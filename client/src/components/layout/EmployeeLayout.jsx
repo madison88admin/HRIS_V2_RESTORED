@@ -93,7 +93,11 @@ export default function EmployeeLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  if (!user || user.role !== 'employee') {
+  const isPromotedEmployeeInEmployeeMode =
+    ['admin', 'super-admin', 'hr'].includes(user?.role) &&
+    sessionStorage.getItem('sessionMode') === 'employee';
+
+  if (!user || (user.role !== 'employee' && !isPromotedEmployeeInEmployeeMode)) {
     return <Navigate to="/login" replace />;
   }
 
@@ -127,7 +131,7 @@ export default function EmployeeLayout() {
           }`}
         >
           {!isCollapsed && (
-            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-8 w-auto" />
+            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-10 w-auto" />
           )}
           <button
             onClick={() => setIsSidebarOpen(false)}

@@ -11,6 +11,7 @@
     "migrate:interviews": "node --experimental-vm-modules src/scripts/migrateInterviews.js",
     "backfill:encrypt": "node src/scripts/backfillEncryption.js",
     "migrate:legacy": "node src/scripts/migrate-legacy-employees.js",
+    "backfill:isFormerEmployee": "node src/scripts/backfill-is-former-employee.js",
     "test": "vitest",
     "test:coverage": "vitest --coverage",
     "lint": "eslint src --ext .js"

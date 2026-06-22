@@ -36,6 +36,9 @@ export default function PrivacyGate({ children }) {
         setIsLoading(false);
       } catch (error) {
         console.error('Privacy check error:', error);
+        // If consent check fails, default to showing policy modal instead of blocking
+        // This prevents auth errors from logging out the user
+        setHasAgreed(false);
         setIsLoading(false);
       }
     };

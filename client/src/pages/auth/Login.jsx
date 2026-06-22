@@ -53,6 +53,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [showChoiceScreen, setShowChoiceScreen] = useState(false);
+  const [loggedInUser, setLoggedInUser] = useState(null);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -68,14 +70,34 @@ export default function Login() {
     setWarning('');
 
     try {
-      const result = await login(formData.email, formData.password);
-      const role = result?.user?.role;
+      await login(formData.email, formData.password);
+      const { user } = useAuthStore.getState();
+      const role = user?.role;
+      const isFormerEmployee = user?.isFormerEmployee;
+
+      // Check if user is admin/hr and isFormerEmployee - show choice screen
+      if (['admin', 'hr'].includes(role) && isFormerEmployee) {
+        setLoggedInUser(user);
+        setShowChoiceScreen(true);
+        setLoading(false);
+        return;
+      }
 
       // Redirect based on role
-      if (['admin', 'super-admin', 'hr'].includes(role)) navigate('/admin/dashboard');
-      else if (role === 'employee')                       navigate('/employee/dashboard');
-      else if (role === 'applicant')                      navigate('/applicant/dashboard');
-      else                                                navigate('/pending');
+      if (['admin', 'super-admin', 'hr'].includes(role)) {
+        sessionStorage.setItem('sessionMode', 'admin');
+        navigate('/admin/dashboard');
+      }
+      else if (role === 'employee') {
+        navigate('/employee/dashboard');
+      }
+      else if (role === 'applicant') {
+        navigate('/applicant/dashboard');
+      }
+      else {
+        console.warn('Unknown role after login:', role);
+        setError('Login failed: unknown account type. Contact HR.');
+      }
     } catch (err) {
       // Extract error message
       let errorMessage = 'Login failed. Please try again.';
@@ -86,7 +108,7 @@ export default function Login() {
           errorMessage = err.response.data.error;
         }
       }
-      
+
       // Check if this is a pending approval message
       const isPendingMessage = errorMessage.toLowerCase().includes('pending');
       if (isPendingMessage) {
@@ -99,6 +121,15 @@ export default function Login() {
     }
   };
 
+  const handleChoice = (mode) => {
+    sessionStorage.setItem('sessionMode', mode);
+    if (mode === 'employee') {
+      navigate('/employee/dashboard');
+    } else {
+      navigate('/admin/dashboard');
+    }
+  };
+
   return (
     <div className="font-sans min-h-screen bg-[radial-gradient(circle_at_top_right,_#d2e4ff_0%,_#faf9fc_45%,_#eeedf1_100%)] px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
       {/* Forgot Password Modal */}
@@ -106,6 +137,36 @@ export default function Login() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
           <div className="w-full max-w-[32rem] rounded-[28px] border border-white/70 bg-white/95 p-6 shadow-[0_30px_80px_rgba(26,58,92,0.12)] backdrop-blur sm:p-8">
             <ForgotPassword onBack={() => setShowForgotPassword(false)} />
+          </div>
+        </div>
+      )}
+
+      {/* Login Choice Screen */}
+      {showChoiceScreen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
+          <div className="w-full max-w-[32rem] rounded-[28px] border border-white/70 bg-white/95 p-8 shadow-[0_30px_80px_rgba(26,58,92,0.12)] backdrop-blur">
+            <div className="mb-6 text-center">
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+                Welcome back, {loggedInUser?.personalInfo?.firstName || 'User'}
+              </h2>
+              <p className="mt-2 text-sm text-slate-500">How would you like to log in?</p>
+            </div>
+            <div className="space-y-3">
+              <button
+                onClick={() => handleChoice('employee')}
+                className="w-full flex items-center justify-center gap-3 rounded-2xl border-2 border-slate-200 bg-white px-6 py-4 text-sm font-semibold text-slate-900 transition-all hover:border-brand-accent hover:bg-brand-accent/5"
+              >
+                <span className="text-2xl">👤</span>
+                Employee Portal
+              </button>
+              <button
+                onClick={() => handleChoice('admin')}
+                className="w-full flex items-center justify-center gap-3 rounded-2xl border-2 border-slate-200 bg-white px-6 py-4 text-sm font-semibold text-slate-900 transition-all hover:border-brand-accent hover:bg-brand-accent/5"
+              >
+                <span className="text-2xl">🔧</span>
+                Admin Console
+              </button>
+            </div>
           </div>
         </div>
       )}

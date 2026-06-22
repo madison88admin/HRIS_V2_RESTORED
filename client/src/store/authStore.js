@@ -72,6 +72,7 @@ export const useAuthStore = create((set, get) => ({
   },
 
   logout: () => {
+    sessionStorage.removeItem('sessionMode');
     localStorage.removeItem('hris_token');
     localStorage.removeItem('hris_user');
     set({ user: null, token: null, error: null });

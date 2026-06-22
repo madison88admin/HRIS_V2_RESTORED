@@ -1,4 +1,4 @@
-import { getAdmins, getEvaluators, createAdmin, updateAdmin, setAdminStatus } from './admins.service.js';
+import { getAdmins, getEvaluators, createAdmin, updateAdmin, setAdminStatus, promoteUser, searchEmployees } from './admins.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
 import { createNotification } from '../notifications/notification.service.js';
@@ -196,6 +196,50 @@ export const setAdminStatusController = async (req, res, next) => {
       success: true,
       data: updated,
       message: `Admin ${isActive ? 'activated' : 'deactivated'} successfully`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PUT /api/admin/users/:userId/promote
+ * Promote an employee to admin or hr
+ */
+export const promoteUserController = async (req, res, next) => {
+  try {
+    const { userId } = req.params;
+    const { role } = req.body;
+
+    const updated = await promoteUser(userId, role);
+    await logActivity(
+      req,
+      `Promoted user to ${role}: ${updated.email}`,
+      'admin',
+      userId
+    );
+
+    res.status(200).json({
+      success: true,
+      data: updated,
+      message: `User promoted to ${role} successfully`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/admin/users/employees/search
+ * Search employees by name or email
+ */
+export const searchEmployeesController = async (req, res, next) => {
+  try {
+    const { q } = req.query;
+    const results = await searchEmployees(q);
+    res.status(200).json({
+      success: true,
+      data: results,
     });
   } catch (error) {
     next(error);

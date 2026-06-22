@@ -59,6 +59,10 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isFormerEmployee: {
+      type: Boolean,
+      default: false,
+    },
     terminatedAt: Date,
 
     // Employment Info (canonical)
@@ -67,7 +71,7 @@ const userSchema = new mongoose.Schema(
       department: { type: String },
       classification: {
         type: String,
-        enum: ['Regular', 'Probationary', 'Contractual', 'Intern'],
+        enum: ['Regular', 'Probationary', 'Contractual', 'Fixed Term', 'Intern'],
       },
       position: { type: String },
     },

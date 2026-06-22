@@ -83,14 +83,6 @@ const getDispositionLabel = (disposition) => {
   return 'Pending'
 }
 
-const getRequiredPreviousEvaluationType = (evaluationType) => {
-  if (evaluationType === '3rd-month') return '1st-month'
-  if (evaluationType === '4th-month') return '2nd-month'
-  if (evaluationType === '5th-month') return '3rd-month'
-  if (evaluationType === '2nd-half') return '1st-half'
-  if (evaluationType === 'annual') return '5th-month'
-  return null
-}
 
 // ---------------------------------------------------------------------------
 // Status Flow Engine — pure functions, no DB calls
@@ -261,7 +253,7 @@ const normalizePerformanceClassification = (employee = {}) => {
     normalized.includes('contract') ||
     normalized.includes('fixed-term') ||
     normalized.includes('fixed term')
-  ) return 'Contractual'
+  ) return 'Fixed Term'
   if (normalized.includes('regular')) return 'Regular'
   return 'Regular'
 }
@@ -950,47 +942,6 @@ export const createPerformanceEvaluation = async (data) => {
       );
     }
 
-    const requiredPreviousEvaluationType =
-      getRequiredPreviousEvaluationType(evaluationType)
-
-    if (requiredPreviousEvaluationType) {
-      const previousEvaluation = await PerformanceEvaluation.findOne({
-        employeeId,
-        evaluationType: requiredPreviousEvaluationType,
-      })
-        .sort({ createdAt: -1 })
-        .lean()
-
-      if (!previousEvaluation) {
-        throw Object.assign(
-          new Error(
-            `Cannot create ${evaluationType} evaluation before ${requiredPreviousEvaluationType} exists`
-          ),
-          { status: 400 }
-        )
-      }
-
-      if (!['acknowledged', 'deliberation', 'completed'].includes(previousEvaluation.status)) {
-        throw Object.assign(
-          new Error(
-            `Cannot create ${evaluationType} evaluation before ${requiredPreviousEvaluationType} is acknowledged`
-          ),
-          { status: 400 }
-        )
-      }
-
-      if (
-        evaluationType === 'annual' &&
-        previousEvaluation.disposition !== 'regularize'
-      ) {
-        throw Object.assign(
-          new Error(
-            'Cannot create annual evaluation until 5th-month evaluation is acknowledged with regularize disposition'
-          ),
-          { status: 400 }
-        )
-      }
-    }
 
     const existingBlockingPE = await PerformanceEvaluation.findOne({
       employeeId,
@@ -1042,17 +993,16 @@ export const createPerformanceEvaluation = async (data) => {
       )
     }
 
-    // Duplicate PE prevention: check for active PE of same type
-    const existingActivePE = await PerformanceEvaluation.findOne({
+    // Duplicate PE prevention: check for ANY PE of same type (regardless of status)
+    const existingPE = await PerformanceEvaluation.findOne({
       employeeId,
       evaluationType,
-      status: { $nin: ['completed', 'acknowledged'] },
     }).lean()
 
-    if (existingActivePE)
+    if (existingPE)
       throw Object.assign(
         new Error(
-          'An active Performance Evaluation of this type already exists for this employee'
+          `An evaluation of type '${evaluationType}' already exists for this employee`
         ),
         { status: 409 }
       )
@@ -1061,7 +1011,8 @@ export const createPerformanceEvaluation = async (data) => {
     const classification = employee.classification ?? employee.employmentInfo?.classification ?? 'Regular'
     const ALLOWED_TYPES = {
       Probationary: ['1st-month', '3rd-month', '5th-month'],
-      Contractual:  ['1st-month', '2nd-month', '4th-month'],
+      Contractual:  ['1st-month', '2nd-month', '3rd-month', '4th-month', '5th-month'],
+      'Fixed Term': ['1st-month', '2nd-month', '3rd-month', '4th-month', '5th-month'],
       Regular:      ['1st-half',  '2nd-half'],
     }
 
@@ -1070,7 +1021,8 @@ export const createPerformanceEvaluation = async (data) => {
     if (!allowedForClass.includes(evaluationType)) {
       const labels = {
         Probationary: '1st Month, 3rd Month, 5th Month',
-        Contractual:  '1st Month, 2nd Month, 4th Month',
+        Contractual:  '1st Month, 2nd Month, 3rd Month, 4th Month, 5th Month',
+        'Fixed Term': '1st Month, 2nd Month, 3rd Month, 4th Month, 5th Month',
         Regular:      '1st Half (Jan–Jun), 2nd Half (Jul–Dec)',
       }
       throw Object.assign(
@@ -1081,8 +1033,8 @@ export const createPerformanceEvaluation = async (data) => {
       )
     }
 
-    // Validate that probationary/contractual evaluations start after hired date
-    if ((classification === 'Probationary' || classification === 'Contractual') && employee.dateOfEmployment) {
+    // Validate that probationary/contractual/fixed-term evaluations start after hired date
+    if ((classification === 'Probationary' || classification === 'Contractual' || classification === 'Fixed Term') && employee.dateOfEmployment) {
       const rawHiredDate = employee.dateOfEmployment && typeof employee.dateOfEmployment === 'object' && employee.dateOfEmployment['$date']
         ? employee.dateOfEmployment['$date']
         : employee.dateOfEmployment;
@@ -1109,7 +1061,7 @@ export const createPerformanceEvaluation = async (data) => {
       if (!baseDate || Number.isNaN(baseDate.getTime())) {
         baseDate = normalizedPeriodFrom
       }
-      // For tenure-based types (NEW HIRE/CONTRACTUAL), add days from hire date
+      // For tenure-based types (NEW HIRE/CONTRACTUAL/FIXED TERM), add days from hire date
       // For fiscal-year types (REGULAR), use calendar dates
       let daysOffset;
       if (evaluationType === '1st-month') {
@@ -1394,6 +1346,7 @@ export const submitSupervisorRating = async (
       throw Object.assign(
         new Error('PE not found'), { status: 404 }
       )
+
     const isHRAdmin = ['admin', 'super-admin', 'hr'].includes(userRole)
     const primaryEvaluatorId = getPrimaryEvaluatorId(pe)
     const isAssignedEvaluator = primaryEvaluatorId && String(primaryEvaluatorId) === String(userId)
@@ -1402,6 +1355,7 @@ export const submitSupervisorRating = async (
       evaluatorRateableFactors.includes(factor)
     )
     const canRateHROnly = isHRAdmin && !isAssignedEvaluator && !isSubmittingEvaluatorScores
+
     if (!isHRAdmin && !isAssignedEvaluator) {
       throw Object.assign(new Error('Forbidden'), { status: 403 })
     }
@@ -2141,7 +2095,7 @@ export const requestDiscussion = async (peId, userId, reason = '') => {
     if (!pe.discussionRequestedAt) {
       pe.discussionRequestedAt = new Date()
     }
-    
+
     pe.discussionNotes = typeof reason === 'string' ? reason.trim() : ''
     await pe.save()
 
@@ -2175,7 +2129,78 @@ export const requestDiscussion = async (peId, userId, reason = '') => {
   }
 }
 
-export const confirmDeliberation = async (peId, userId, deliberationScore) => {
+export const requestDeliberationDiscussion = async (peId, userId, reason = '') => {
+  try {
+    const pe = await PerformanceEvaluation.findById(peId)
+      .populate('employeeId', 'personalInfo email contactInfo')
+    if (!pe)
+      throw Object.assign(new Error('PE not found'), { status: 404 })
+
+    // Only the assigned employee can request a deliberation discussion
+    const isEmployee = getRefId(pe.employeeId) === String(userId)
+    if (!isEmployee) {
+      throw Object.assign(
+        new Error('Only the assigned employee may request a deliberation discussion'),
+        { status: 403 }
+      )
+    }
+
+    // Only allow at deliberation status
+    if (pe.status !== 'deliberation') {
+      throw Object.assign(
+        new Error('Deliberation discussion can only be requested during deliberation status'),
+        { status: 409 }
+      )
+    }
+
+    // Set deliberationDiscussionRequestedAt idempotently (no-op if already set)
+    if (!pe.deliberationDiscussionRequestedAt) {
+      pe.deliberationDiscussionRequestedAt = new Date()
+    }
+
+    await pe.save()
+
+    // Notify HR/Admin recipients
+    const employeeName = getUserDisplayName(pe.employeeId, 'Employee')
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+    const admins = await getAdminRecipients(pe)
+
+    if (admins.length > 0) {
+      notifyUsersWithEmail({
+        users: admins,
+        notificationType: 'pe_deliberation_discussion_requested',
+        title: 'Deliberation Discussion Requested',
+        message: `${employeeName} requested a discussion regarding their deliberation for ${evaluationTypeLabel} performance evaluation.`,
+        link: '/admin/performance',
+        eventKeyPrefix: buildNotificationEventKey('pe_deliberation_discussion_requested', pe._id),
+        emailSubject: '[PE] Deliberation Discussion Requested',
+        emailHtml: () => buildSimpleEmailHtml({
+          title: 'Deliberation Discussion Requested',
+          message: `${employeeName} requested a discussion regarding their deliberation for ${evaluationTypeLabel} performance evaluation. Please review the deliberation and respond to the employee.`,
+          buttonLabel: 'Open Performance Module',
+          buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+        }),
+      }).catch((notifyErr) => {
+        logger.error(`PE deliberation discussion request notification error for ${peId}: ${notifyErr.message}`)
+      })
+    }
+
+    return pe
+  } catch (error) {
+    logger.error(`requestDeliberationDiscussion error: ${error.message}`)
+    throw error
+  }
+}
+
+export const confirmDeliberation = async (
+  peId,
+  userId,
+  deliberationScore,
+  deliberationScores = null,
+  deliberationComments = null,
+  deliberationRemarks = null,
+  user = null
+) => {
   try {
     // Validate deliberationScore range FIRST — before any DB access
     const numericScore = Number(deliberationScore)
@@ -2198,6 +2223,17 @@ export const confirmDeliberation = async (peId, userId, deliberationScore) => {
     // Middleware checks: isHrAdmin OR isAssignedEvaluator.
     // This service receives userId and checks only assigned IDs for business logic (deliberation participants).
     // To support both HR Admin and evaluators, we don't re-check here — middleware is the gate.
+
+    // HR-only factor authorization check: adherenceCRR can only be changed by HR users
+    if (deliberationScores && deliberationScores['adherenceCRR'] !== undefined) {
+      const isHRAdmin = hasAdminOrHrRole(user)
+      if (!isHRAdmin) {
+        throw Object.assign(
+          new Error('Attendance & Punctuality (adherenceCRR) can only be changed by HR Admin'),
+          { status: 403 }
+        )
+      }
+    }
 
     if (pe.status === 'completed') {
       throw Object.assign(
@@ -2223,49 +2259,148 @@ export const confirmDeliberation = async (peId, userId, deliberationScore) => {
     }
 
     const previousTotalScore = pe.totalScore
+    const scoreChanged = numericScore !== previousTotalScore
 
     pe.deliberationScore = numericScore
     pe.deliberationConfirmedAt = new Date()
     pe.deliberationConfirmedBy = userId
-    pe.status = 'completed'
-    pe.completedAt = new Date()
+
+    // Save per-factor scores and comments if provided (for HR override of adherenceCRR)
+    if (deliberationScores) {
+      pe.deliberationScores = deliberationScores
+    }
+    if (deliberationComments) {
+      pe.deliberationComments = deliberationComments
+    }
+    if (deliberationRemarks) {
+      pe.deliberationRemarks = deliberationRemarks
+    }
+
+    // PART 3: Status transition logic
+    // If score changed (Override case), keep status at 'deliberation' until employee acknowledges
+    // If score unchanged (Agree case), transition directly to 'completed'
+    if (scoreChanged) {
+      // Override case: keep status at 'deliberation' for employee acknowledgment
+      pe.status = 'deliberation'
+    } else {
+      // Agree case: transition directly to 'completed'
+      pe.status = 'completed'
+      pe.completedAt = new Date()
+    }
+
     await pe.save()
 
-    // Requirement 5.6, 5.7: Conditional employee notification on score change
-    // Send notification only if deliberationScore differs from totalScore
-    if (numericScore !== previousTotalScore) {
-      const employee = await User.findById(pe.employeeId)
-      if (employee?.email) {
-        const overallRating = computeGrade(numericScore)
+    // PART 2: Send notifications to employee and evaluator 1
+    const employee = await User.findById(pe.employeeId)
+    const evaluator1Id = pe.evaluator1Id?._id ?? pe.evaluator1Id
+    const evaluator1 = evaluator1Id ? await User.findById(evaluator1Id) : null
+
+    const notificationRecipients = []
+    if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
+    if (evaluator1) notificationRecipients.push({ user: evaluator1, type: 'evaluator1' })
+
+    // Different messages for Agree vs Override cases
+    const emailSubject = scoreChanged
+      ? '[PE] Management deliberation - New score set'
+      : '[PE] Your performance evaluation is complete'
+    const emailTitle = scoreChanged
+      ? 'New Score Set After Management Deliberation'
+      : 'Your Performance Evaluation is Complete'
+    const emailMessage = scoreChanged
+      ? `A new score of ${numericScore} (${computeGrade(numericScore)}) has been set based on management deliberation. Please review and acknowledge your results.`
+      : `Your performance evaluation is now complete with a score of ${numericScore} (${computeGrade(numericScore)}).`
+
+    const notificationTitle = scoreChanged
+      ? 'New Score Set After Management Deliberation'
+      : 'Your Performance Evaluation is Complete'
+    const notificationMessage = scoreChanged
+      ? `A new score of ${numericScore} has been set based on management deliberation. Please review and acknowledge your results.`
+      : 'Your performance evaluation is now complete.'
+
+    // Send emails to both employee and evaluator 1
+    for (const recipient of notificationRecipients) {
+      if (recipient.user?.email) {
         sendEmail({
-          to: employee.email,
-          subject: '[PE] Your final evaluation score has been updated',
+          to: recipient.user.email,
+          subject: emailSubject,
           html: buildSimpleEmailHtml({
-            title: 'Your Performance Evaluation Score Updated',
-            message: `Your final evaluation score has been updated to ${numericScore} (${overallRating}) after management review. Please log in to view the complete details.`,
-            buttonLink: '/employee/performance',
+            title: emailTitle,
+            message: emailMessage,
+            buttonLink: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
           }),
         }).catch(err =>
-          logger.error(`PE deliberation completion notification error: ${err.message}`)
+          logger.error(`PE deliberation notification email error for ${recipient.type}: ${err.message}`)
         )
       }
+    }
 
-      // Fire-and-forget in-app notification
+    // Send in-app notifications to both employee and evaluator 1
+    for (const recipient of notificationRecipients) {
       await createNotificationSafe({
-        userId: pe.employeeId,
-        type: 'pe_completed',
-        title: 'Your Performance Evaluation Score Updated',
-        message: `Your final evaluation score has been updated to ${numericScore}. Please log in to review.`,
-        link: '/employee/performance',
-        eventKey: buildNotificationEventKey('pe_completed', pe._id),
+        userId: recipient.user._id,
+        type: scoreChanged ? 'pe_deliberation_override' : 'pe_completed',
+        title: notificationTitle,
+        message: notificationMessage,
+        link: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+        eventKey: buildNotificationEventKey(scoreChanged ? 'pe_deliberation_override' : 'pe_completed', pe._id),
       }).catch(err =>
-        logger.error(`PE deliberation completion in-app notification error: ${err.message}`)
+        logger.error(`PE deliberation in-app notification error for ${recipient.type}: ${err.message}`)
       )
     }
 
     return pe
   } catch (error) {
     logger.error(`confirmDeliberation error: ${error.message}`)
+    throw error
+  }
+}
+
+/**
+ * PART 3: Employee acknowledgment of deliberation override
+ * Called by employee to acknowledge a deliberation override (when score changed).
+ * Transitions status from 'deliberation' to 'completed' and sets deliberationAcknowledgedAt.
+ *
+ * @param {string} peId - Performance evaluation ID
+ * @param {string} userId - User ID of the employee acknowledging
+ * @returns {Promise<Object>} Updated PE document
+ */
+export const acknowledgeDeliberation = async (peId, userId) => {
+  try {
+    const pe = await PerformanceEvaluation.findById(peId)
+    if (!pe) {
+      throw Object.assign(new Error('PE not found'), { status: 404 })
+    }
+
+    // Verify the user is the employee
+    const employeeId = pe.employeeId?._id ?? pe.employeeId
+    if (String(employeeId) !== String(userId)) {
+      throw Object.assign(new Error('Only the employee can acknowledge deliberation'), { status: 403 })
+    }
+
+    // Verify status is 'deliberation' and deliberationScore is set
+    if (pe.status !== 'deliberation') {
+      throw Object.assign(new Error('Deliberation is not open for acknowledgment'), { status: 409 })
+    }
+
+    if (pe.deliberationScore == null) {
+      throw Object.assign(new Error('Deliberation score not set'), { status: 400 })
+    }
+
+    // Verify deliberationAcknowledgedAt is not already set
+    if (pe.deliberationAcknowledgedAt != null) {
+      throw Object.assign(new Error('Deliberation already acknowledged'), { status: 409 })
+    }
+
+    // Set acknowledgment timestamp and transition to completed
+    pe.deliberationAcknowledgedAt = new Date()
+    pe.status = 'completed'
+    pe.completedAt = new Date()
+
+    await pe.save()
+
+    return pe
+  } catch (error) {
+    logger.error(`acknowledgeDeliberation error: ${error.message}`)
     throw error
   }
 }
@@ -2956,7 +3091,9 @@ export const listPerformanceEvaluations = async (
           'scores totalScore overallRating disposition strengths progress mistakes corrections overallComment ' +
           'remarks developmentNotes employeeComment factorComments supervisorFactorComments ' +
           'underReviewAt discussionScheduledAt discussionScheduledBy discussionLocation discussionNotes ' +
-          'discussionDoneAt discussionDoneBy scoresLockedAt selfRatedAt supervisorRatedAt acknowledgedAt acknowledgedBy'
+          'discussionDoneAt discussionDoneBy scoresLockedAt selfRatedAt supervisorRatedAt acknowledgedAt acknowledgedBy ' +
+          'deliberationScore deliberationScores deliberationComments deliberationRemarks deliberationAcknowledgedAt ' +
+          'deliberationConfirmedAt deliberationConfirmedBy'
         )
         .populate('employeeId',
           'personalInfo.fullName personalInfo.givenName personalInfo.firstName ' +
@@ -3048,17 +3185,9 @@ export const sendReminder = async (evaluationId, target) => {
     }
 
     // Stage-aware reminder validation so reminders match the active workflow step.
-    const employeeAckReminderAllowed = pe.status === 'completed' && String(pe.remarks || '').trim()
     if (normalizedTarget === 'employee' && !['self-rating', 'completed'].includes(pe.status)) {
       throw Object.assign(
         new Error('Employee reminders are only allowed while PE status is self-rating or completed acknowledgement.'),
-        { status: 400 }
-      )
-    }
-
-    if (normalizedTarget === 'employee' && pe.status === 'completed' && !employeeAckReminderAllowed) {
-      throw Object.assign(
-        new Error('Employee acknowledgment reminders require completed discussion remarks.'),
         { status: 400 }
       )
     }
@@ -3420,27 +3549,6 @@ export const peNeedsCreate = async () => {
         const existingEvaluation = findEvaluationForWindow(employeeEvaluations, evaluationType, window)
         if (existingEvaluation) continue
 
-        const requiredPreviousType = getRequiredPreviousEvaluationType(evaluationType)
-        if (requiredPreviousType) {
-          const previousWindow = getNeededEvaluationWindow(requiredPreviousType, baseDate, now)
-          const previousEvaluation = findEvaluationForWindow(
-            employeeEvaluations,
-            requiredPreviousType,
-            previousWindow
-          )
-
-          if (!previousEvaluation || previousEvaluation.status !== 'acknowledged') {
-            break
-          }
-
-          if (
-            evaluationType === 'annual' &&
-            previousEvaluation.disposition !== 'regularize'
-          ) {
-            break
-          }
-        }
-
         if (hasBlockingEvaluation) break
 
         const dueBy = toValidDate(computeDueBy(evaluationType, baseDate))
@@ -3510,11 +3618,13 @@ export const peNeedsCreate = async () => {
       byClassification: {
         Probationary: 0,
         Contractual: 0,
+        'Fixed Term': 0,
         Regular: 0,
       },
       actionableByClassification: {
         Probationary: 0,
         Contractual: 0,
+        'Fixed Term': 0,
         Regular: 0,
       },
       byUrgency: {
@@ -3587,18 +3697,26 @@ export const filterPEForEmployee = (pe, userRole) => {
   if (pe.status === 'deliberation') {
     // Create a shallow copy to avoid mutating the original
     const filtered = { ...pe }
-    
-    // Exclude deliberation fields
-    delete filtered.deliberationScore
+
+    // Keep deliberationScore if employee needs to acknowledge (override case)
+    // Override case: deliberationScore is set AND differs from original total AND not yet acknowledged
+    const needsAcknowledgment =
+      pe.deliberationScore != null &&
+      pe.deliberationAcknowledgedAt == null &&
+      pe.deliberationScore !== pe.totalScore // totalScore is the original evaluated score
+
+    if (!needsAcknowledgment) {
+      // Hide deliberationScore if not needed for acknowledgment (e.g., agree case already completed)
+      delete filtered.deliberationScore
+    }
+
+    // Always hide deliberation metadata (who confirmed, when)
     delete filtered.deliberationConfirmedAt
     delete filtered.deliberationConfirmedBy
-    
-    // Exclude evaluator 2 & 3 override data
-    delete filtered.evaluator2Scores
-    delete filtered.evaluator2FactorComments
-    delete filtered.evaluator3Scores
-    delete filtered.evaluator3FactorComments
-    
+
+    // Keep evaluator 2 & 3 scores and comments for resolved score calculation and comment display
+    // (needed for "Final Score" column and its corresponding evaluator comment)
+
     return filtered
   }
 

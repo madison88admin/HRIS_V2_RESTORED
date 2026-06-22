@@ -24,7 +24,7 @@ const getVisibleSections = (classification, country) => {
     return base;
   }
 
-  if (country === 'Philippines' && classification === 'Regular') {
+  if (country === 'Philippines' && (classification === 'Regular' || classification === 'Fixed Term')) {
     return [...base, 7, 8, 9];
   }
 

@@ -9,7 +9,9 @@ import {
   agreeEvaluator2RatingController,
   agreeEvaluator3RatingController,
   requestDiscussionController,
+  requestDeliberationDiscussionController,
   confirmDeliberationController,
+  acknowledgeDeliberationController,
   deliberationListController,
   acknowledgePEController,
   updateDispositionController,
@@ -154,10 +156,22 @@ router.patch(
 )
 
 router.patch(
+  '/:id/deliberation/request-discussion',
+  verifyToken,
+  requestDeliberationDiscussionController
+)
+
+router.patch(
   '/:id/deliberation',
   verifyToken,
   requireAnyAssignedEvaluator,
   confirmDeliberationController
+)
+
+router.patch(
+  '/:id/deliberation/acknowledge',
+  verifyToken,
+  acknowledgeDeliberationController
 )
 
 router.patch(

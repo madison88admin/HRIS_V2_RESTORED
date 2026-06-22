@@ -300,7 +300,7 @@ export default function AdminLayout() {
         {/* Sidebar Header */}
         <div className={`flex items-center h-14 border-b border-slate-700 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-6'}`}>
           {!isCollapsed && (
-            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-8 w-auto" />
+            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-10 w-auto" />
           )}
           <button
             onClick={() => setIsSidebarOpen(false)}

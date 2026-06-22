@@ -41,6 +41,9 @@ export function buildPESteps(pe) {
 
     if (stepIdx === -1) return 'upcoming'; // Step not in flow
 
+    // Special case: 'completed' status should always show as 'completed' (checked)
+    if (currentStatus === 'completed' && stepKey === 'completed') return 'completed';
+
     if (stepIdx === currentIdx) return 'current';
     if (stepIdx < currentIdx) return 'completed';
     return 'upcoming';

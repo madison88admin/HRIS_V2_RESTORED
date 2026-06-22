@@ -240,14 +240,20 @@ const performanceEvaluationSchema = new mongoose.Schema({
   completedAt:        { type: Date,     default: null },
 
   // --- Deliberation fields ---
-  deliberationScore:       { type: Number,   default: null },
-  deliberationConfirmedAt: { type: Date,     default: null },
-  deliberationConfirmedBy: { type: ObjectId, ref: 'User', default: null },
-  deliberationStartedAt:   { type: Date,     default: null },
-  deliberationRemarks:     { type: String,   default: '' },
+  deliberationScore:           { type: Number,   default: null },
+  deliberationScores:          { type: Object,   default: null }, // Per-factor scores from HR override
+  deliberationComments:        { type: Object,   default: null }, // Per-factor comments from HR override
+  deliberationConfirmedAt:     { type: Date,     default: null },
+  deliberationConfirmedBy:     { type: ObjectId, ref: 'User', default: null },
+  deliberationStartedAt:       { type: Date,     default: null },
+  deliberationAcknowledgedAt:  { type: Date,     default: null }, // Employee acknowledgment of deliberation override
+  deliberationRemarks:         { type: String,   default: '' },
 
   // --- Discussion request ---
   discussionRequestedAt: { type: Date, default: null },
+
+  // --- Deliberation discussion request ---
+  deliberationDiscussionRequestedAt: { type: Date, default: null },
 
 }, { timestamps: true })
 

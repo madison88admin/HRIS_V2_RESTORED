@@ -1,4 +1,4 @@
-/**
+﻿/**
  * migrate-legacy-employees.js
  * Madison 88 HRIS — Legacy Employee Migration
  *
@@ -350,7 +350,7 @@ function validateBucketARow(row, rowNumber) {
     issues.push(formatColumnError('position', row.position, 'Required — job position missing'));
   }
   if (!classification) {
-    issues.push(formatColumnError('classification', row.classification, 'Invalid — must be Regular, Probationary, Contractual, or Intern'));
+    issues.push(formatColumnError('classification', row.classification, 'Invalid — must be Regular, Probationary, Contractual, Fixed Term, or Intern'));
   }
 
   return issues;
@@ -402,6 +402,7 @@ async function createUser(row, log) {
     Regular: 'regular',
     Probationary: 'probationary',
     Contractual: 'contractual',
+    'Fixed Term': 'fixed-term',
     Intern: 'intern',
   };
   const topLevelStatus = statusMap[classification] || 'probationary';
@@ -605,7 +606,7 @@ async function sendInviteEmail(name, email, token, log, rowNumber) {
     return true;
   } catch (err) {
     log.push({ action: 'EMAIL_FAILED', email, error: err.message });
-    console.warn(`    ? Email failed (${email}): ${err.message} � will need manual resend`);
+    console.warn(`    ? Email failed (${email}): ${err.message} � will need manual resend`);
     return false;
   }
 }
@@ -633,7 +634,7 @@ async function run() {
   console.log(`✓ Read ${rows.length} rows from: ${INPUT}\n`);
 
   const log = [];
-  const results = { created: 0, patched: 0, skipped: 0, emailsQueued: 0, errors: 0, duplicates: 0 };
+  const results = { created: 0, patched: 0, skipped: 0, emailsQueued: 0, errors: 0, duplicates: 0, conflicts: 0, updated: 0, conflictDetails: [] };
   const errorReports = []; // Track all validation errors for summary display
 
   // Process in batches
@@ -658,6 +659,39 @@ async function run() {
             continue;
           }
           // ── Bucket A: create new User ──
+          // Pre-insert existence check for conflict detection
+          const existing = await User.findOne({ email }).select('role').lean();
+          if (existing) {
+            if (['admin', 'super-admin', 'hr'].includes(existing.role)) {
+              // Flag as conflict — do NOT modify privileged accounts
+              log.push({
+                action: 'CONFLICT',
+                email,
+                reason: 'Existing privileged account — promote from Admin Console instead'
+              });
+              console.log(`    → Conflict: existing privileged account (${existing.role}): ${email}`);
+              results.conflicts++;
+              results.conflictDetails.push({ email, reason: 'Existing privileged account — promote from Admin Console instead' });
+              continue;
+            }
+            if (existing.role === 'employee') {
+              // Update existing employee record with imported data
+              const classification = normalizeClassification(row.classification || row.status);
+              const updateData = {
+                department: safeTrim(row.department),
+                positionTitle: safeTrim(row.position),
+                employmentInfo: {
+                  position: safeTrim(row.position),
+                  classification: classification,
+                },
+              };
+              await User.updateOne({ email }, { $set: updateData });
+              log.push({ action: 'UPDATED', email });
+              console.log(`    → Updated existing employee: ${email}`);
+              results.updated++;
+              continue;
+            }
+          }
           const result = await createUser(row, log);
           if (result) {
             if (result.skipped) {
@@ -723,7 +757,8 @@ async function run() {
   console.log(`║  Run ID     : ${MIGRATION_RUN_ID.slice(0, 38)}`.padEnd(54) + '║');
   if (BUCKET === 'a') {
   console.log(`║  Created    : ${String(results.created).padEnd(38)}║`);
-  console.log(`║  Duplicates : ${String(results.duplicates).padEnd(38)}║`);
+  console.log(`║  Updated    : ${String(results.updated).padEnd(38)}║`);
+  console.log(`║  Conflicts  : ${String(results.conflicts).padEnd(38)}║`);
   console.log(`║  Emails     : ${String(results.emailsQueued).padEnd(38)}║`);
   } else {
   console.log(`║  Patched    : ${String(results.patched).padEnd(38)}║`);
@@ -748,3 +783,4 @@ run().catch(err => {
   mongoose.disconnect();
   process.exit(1);
 });
+

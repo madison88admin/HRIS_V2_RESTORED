@@ -52,19 +52,13 @@ export default function AdminList() {
   const [pagination, setPagination] = useState(null);
   const [total, setTotal] = useState(0);
 
-  // Create Modal
+  // Create Modal (Promote Employee to Admin)
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    email: '',
-    password: '',
-    confirmPassword: '',
-    firstName: '',
-    lastName: '',
-    role: 'admin',
-    department: '',
-    positionTitle: '',
-  });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [selectedRole, setSelectedRole] = useState('admin');
   const [formError, setFormError] = useState('');
 
   // Edit Modal
@@ -102,16 +96,10 @@ export default function AdminList() {
   };
 
   const resetCreateForm = () => {
-    setCreateForm({
-      email: '',
-      password: '',
-      confirmPassword: '',
-      firstName: '',
-      lastName: '',
-      role: 'admin',
-      department: '',
-      positionTitle: '',
-    });
+    setSearchQuery('');
+    setSearchResults([]);
+    setSelectedEmployee(null);
+    setSelectedRole('admin');
     setFormError('');
   };
 
@@ -121,7 +109,7 @@ export default function AdminList() {
       setError('Only super-admin accounts can access Admin List.');
       setAdmins([]);
       setTotal(0);
-      setTotalPages(1);
+      setPagination({ page: 1, limit: 20, total: 0, totalPages: 1, hasNextPage: false, hasPrevPage: false });
       return;
     }
 
@@ -164,46 +152,44 @@ export default function AdminList() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  // Create handler
+  // Search employees handler
+  const handleSearchEmployees = async (query) => {
+    setSearchQuery(query);
+    if (!query || query.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    try {
+      const res = await api.get(`/admins/users/employees/search?q=${encodeURIComponent(query)}`);
+      setSearchResults(res.data?.data || []);
+    } catch (err) {
+      console.error('Search error:', err);
+      setSearchResults([]);
+    }
+  };
+
+  // Promote handler
   const handleCreate = async () => {
     setFormError('');
-    if (
-      !createForm.email ||
-      !createForm.password ||
-      !createForm.firstName ||
-      !createForm.lastName ||
-      !createForm.role
-    ) {
-      setFormError('Please fill in all required fields.');
+    if (!selectedEmployee) {
+      setFormError('Please select an employee to promote.');
       return;
     }
-    if (createForm.password !== createForm.confirmPassword) {
-      setFormError('Passwords do not match.');
-      return;
-    }
-    if (createForm.password.length < 8) {
-      setFormError('Password must be at least 8 characters.');
+    if (!selectedRole) {
+      setFormError('Please select a role.');
       return;
     }
     try {
       setIsSubmitting(true);
-      await api.post('/admins', {
-        email: createForm.email,
-        password: createForm.password,
-        role: createForm.role,
-        department: createForm.department,
-        positionTitle: createForm.positionTitle,
-        personalInfo: {
-          firstName: createForm.firstName,
-          lastName: createForm.lastName,
-        },
+      await api.put(`/admins/users/${selectedEmployee._id}/promote`, {
+        role: selectedRole,
       });
       setIsCreateOpen(false);
       resetCreateForm();
       await fetchAdmins();
-      setToast({ message: 'Admin account created.', type: 'success' });
+      setToast({ message: `Employee promoted to ${selectedRole}.`, type: 'success' });
     } catch (err) {
-      setFormError(extractErrorMessage(err, 'Failed to create admin.'));
+      setFormError(extractErrorMessage(err, 'Failed to promote employee.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -444,7 +430,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         />
       ) : null}
 
-      {/* === CREATE MODAL === */}
+      {/* === PROMOTE MODAL === */}
       <Modal
         isOpen={isCreateOpen}
         onClose={() => {
@@ -452,92 +438,63 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           resetCreateForm();
           setFormError('');
         }}
-        title="Create Admin Account"
+        title="Promote Employee to Admin"
         size="md"
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              placeholder="First name *"
-              value={createForm.firstName}
-              onChange={(e) =>
-                setCreateForm({ ...createForm, firstName: e.target.value })
-              }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
-            />
-            <input
-              placeholder="Last name *"
-              value={createForm.lastName}
-              onChange={(e) =>
-                setCreateForm({ ...createForm, lastName: e.target.value })
-              }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
-            />
-          </div>
-
           <input
-            type="email"
-            placeholder="Email address *"
-            value={createForm.email}
-            onChange={(e) =>
-              setCreateForm({ ...createForm, email: e.target.value })
-            }
+            placeholder="Search employees by name or email..."
+            value={searchQuery}
+            onChange={(e) => handleSearchEmployees(e.target.value)}
             className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
           />
 
-          <div className="grid grid-cols-2 gap-3">
-            <select
-              value={createForm.role}
-              onChange={(e) =>
-                setCreateForm({ ...createForm, role: e.target.value })
-              }
-              className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
-            >
-              <option value="admin">Admin</option>
-              <option value="hr">HR</option>
-            </select>
-            <input
-              placeholder="Department (optional)"
-              value={createForm.department}
-              onChange={(e) =>
-                setCreateForm({ ...createForm, department: e.target.value })
-              }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
-            />
-          </div>
+          {searchResults.length > 0 && !selectedEmployee && (
+            <div className="border border-gray-200 rounded-md max-h-48 overflow-y-auto">
+              {searchResults.map((emp) => (
+                <div
+                  key={emp._id}
+                  onClick={() => setSelectedEmployee(emp)}
+                  className="px-3 py-2 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                >
+                  <div className="text-sm font-medium text-gray-900">
+                    {emp.personalInfo?.firstName} {emp.personalInfo?.lastName}
+                  </div>
+                  <div className="text-xs text-gray-500">{emp.email}</div>
+                  <div className="text-xs text-gray-400">
+                    {emp.department} • {emp.position}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
-          <input
-            placeholder="Position Title (optional)"
-            value={createForm.positionTitle}
-            onChange={(e) =>
-              setCreateForm({ ...createForm, positionTitle: e.target.value })
-            }
-            className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
-          />
+          {selectedEmployee && (
+            <div className="bg-gray-50 border border-gray-200 rounded-md p-3">
+              <div className="text-sm font-medium text-gray-900">
+                {selectedEmployee.personalInfo?.firstName} {selectedEmployee.personalInfo?.lastName}
+              </div>
+              <div className="text-xs text-gray-500">{selectedEmployee.email}</div>
+              <div className="text-xs text-gray-400">
+                {selectedEmployee.department} • {selectedEmployee.position}
+              </div>
+              <button
+                onClick={() => setSelectedEmployee(null)}
+                className="mt-2 text-xs text-red-600 hover:text-red-700"
+              >
+                Change selection
+              </button>
+            </div>
+          )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              type="password"
-              placeholder="Password (min 8 chars) *"
-              value={createForm.password}
-              onChange={(e) =>
-                setCreateForm({ ...createForm, password: e.target.value })
-              }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
-            />
-            <input
-              type="password"
-              placeholder="Confirm password *"
-              value={createForm.confirmPassword}
-              onChange={(e) =>
-                setCreateForm({
-                  ...createForm,
-                  confirmPassword: e.target.value,
-                })
-              }
-              className="w-full h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
-            />
-          </div>
+          <select
+            value={selectedRole}
+            onChange={(e) => setSelectedRole(e.target.value)}
+            className="h-[32px] px-3 border border-gray-200 rounded-md text-[13px] text-gray-700 bg-white outline-none focus:border-brand-accent"
+          >
+            <option value="admin">Admin</option>
+            <option value="hr">HR</option>
+          </select>
 
           {formError ? (
             <p className="text-sm text-red-500 text-center">{formError}</p>
@@ -545,8 +502,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
             <p className="text-xs text-brand-accent">
-              This account will have immediate access to the Admin Console.
-              Share credentials securely.
+              This will promote the selected employee to {selectedRole}. They will have immediate access to the Admin Console.
             </p>
           </div>
 
@@ -565,9 +521,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               variant="primary"
               onClick={handleCreate}
               isLoading={isSubmitting}
-              isDisabled={isSubmitting}
+              isDisabled={isSubmitting || !selectedEmployee}
             >
-              Create Admin
+              Promote to {selectedRole === 'admin' ? 'Admin' : 'HR'}
             </Button>
           </div>
         </div>
