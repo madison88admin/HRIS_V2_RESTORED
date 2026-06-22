@@ -96,12 +96,17 @@ const PrivateRoute = ({ children, roles }) => {
     return <Navigate
       to="/employee/dashboard" replace />;
 
-  if (['admin','super-admin'].includes(user.role)
+  if (['admin', 'super-admin', 'hr'].includes(user.role)
       && roles?.length === 1
-      && roles[0] === 'employee')
+      && roles[0] === 'employee'
+      && sessionStorage.getItem('sessionMode') !== 'employee')
     return <Navigate to="/pending" replace />;
 
-  if (roles && !roles.includes(user.role))
+  if (roles && !roles.includes(user.role)
+      && !(['admin', 'super-admin', 'hr'].includes(user.role)
+          && roles?.length === 1
+          && roles[0] === 'employee'
+          && sessionStorage.getItem('sessionMode') === 'employee'))
     return <Navigate to="/pending" replace />;
 
   return children;

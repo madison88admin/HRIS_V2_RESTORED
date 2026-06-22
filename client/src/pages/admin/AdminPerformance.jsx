@@ -206,10 +206,9 @@ const getAttentionMessage = (status, pe = null) => {
   }
   if (status === 'under-review') return 'Waiting for discussion to be scheduled and completed';
   if (status === 'completed') {
-    const hasRemarks = Boolean(String(pe?.remarks ?? '').trim());
-    return hasRemarks
-      ? 'Waiting for employee acknowledgment'
-      : 'Waiting for HR remarks before employee acknowledgment';
+    const isAcknowledged = pe?.acknowledgedAt || pe?.deliberationAcknowledgedAt;
+    if (isAcknowledged) return ''; // Already acknowledged, no waiting message needed
+    return 'Waiting for employee acknowledgment';
   }
   return '';
 };
@@ -458,6 +457,7 @@ export default function AdminPerformance() {
     byClassification: {
       Probationary: 0,
       Contractual: 0,
+      'Fixed Term': 0,
       Regular: 0,
     },
   });
@@ -668,6 +668,7 @@ export default function AdminPerformance() {
         byClassification: {
           Probationary: 0,
           Contractual: 0,
+          'Fixed Term': 0,
           Regular: 0,
         },
       });
@@ -678,6 +679,7 @@ export default function AdminPerformance() {
         byClassification: {
           Probationary: 0,
           Contractual: 0,
+          'Fixed Term': 0,
           Regular: 0,
         },
       });
@@ -1157,13 +1159,6 @@ export default function AdminPerformance() {
 
   const handleSaveRemarks = async () => {
     if (!selectedPE?._id) return;
-    if (!remarksDraft.trim()) {
-      setToast({
-        message: 'HR remarks are required before employee acknowledgment',
-        type: 'error',
-      });
-      return;
-    }
     try {
       setSavingRemarks(true);
       await api.patch(`/performance/${selectedPE._id}/remarks`, {
@@ -1246,19 +1241,19 @@ export default function AdminPerformance() {
         setTimelineDates({
           selfRatedAt: selectedPE.selfRatedAt || selfRatedLog?.createdAt || null,
           supervisorRatedAt: selectedPE.supervisorRatedAt || supervisorRatedLog?.createdAt || null,
-          acknowledgedAt: selectedPE.acknowledgedAt || acknowledgedLog?.createdAt || null,
+          acknowledgedAt: selectedPE.acknowledgedAt || selectedPE.deliberationAcknowledgedAt || acknowledgedLog?.createdAt || null,
         });
       } catch {
         setTimelineDates({
           selfRatedAt: selectedPE.selfRatedAt || null,
           supervisorRatedAt: selectedPE.supervisorRatedAt || null,
-          acknowledgedAt: selectedPE.acknowledgedAt || null,
+          acknowledgedAt: selectedPE.acknowledgedAt || selectedPE.deliberationAcknowledgedAt || null,
         });
       }
     };
 
     loadTimelineDates();
-  }, [showDetailModal, selectedPE?._id, selectedPE?.selfRatedAt, selectedPE?.supervisorRatedAt, selectedPE?.acknowledgedAt]);
+  }, [showDetailModal, selectedPE?._id, selectedPE?.selfRatedAt, selectedPE?.supervisorRatedAt, selectedPE?.acknowledgedAt, selectedPE?.deliberationAcknowledgedAt]);
 
   const openReminderConfirm = (row, target) => {
     setReminderConfirm({
@@ -2064,7 +2059,15 @@ export default function AdminPerformance() {
   const pendingPE = pes.filter((row) => ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'pending', 'in-progress'].includes(row.status)).length;
   const underReviewPE = pes.filter((row) => row.status === 'under-review').length;
   const passPE = pes.filter((row) => row.disposition === 'pass').length;
-  const attentionItems = pes.filter((p) => ['self-rating', 'supervisor-rating', 'under-review', 'completed'].includes(p.status));
+  const attentionItems = pes.filter((p) => {
+    if (['self-rating', 'supervisor-rating', 'under-review'].includes(p.status)) return true;
+    if (p.status === 'completed') {
+      // Only include completed PEs that haven't been acknowledged yet
+      const isAcknowledged = p.acknowledgedAt || p.deliberationAcknowledgedAt;
+      return !isAcknowledged;
+    }
+    return false;
+  });
   const activePathname = typeof window !== 'undefined' ? window.location.pathname : location.pathname;
   const showPEAttentionBanner =
     /^\/admin\/performance(?:\/|$)/.test(activePathname)
@@ -2115,7 +2118,7 @@ export default function AdminPerformance() {
                 </p>
               ) : null}
               <p className="hidden mt-1 text-[11px] text-amber-800">
-                Probationary: {needsCreateUrgentSummary.byClassification?.Probationary || 0} · Contractual: {needsCreateUrgentSummary.byClassification?.Contractual || 0} · Regular: {needsCreateUrgentSummary.byClassification?.Regular || 0}
+                Probationary: {needsCreateUrgentSummary.byClassification?.Probationary || 0} · Contractual: {needsCreateUrgentSummary.byClassification?.Contractual || 0} · Fixed Term: {needsCreateUrgentSummary.byClassification?.['Fixed Term'] || 0} · Regular: {needsCreateUrgentSummary.byClassification?.Regular || 0}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -2488,9 +2491,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getDispositionBadgeClass(row.disposition)}`}>{row.disposition}</span>
                         ) : null}
                       </div>
-                      {row.acknowledgedAt ? (
+                      {row.acknowledgedAt || row.deliberationAcknowledgedAt ? (
                         <div className="mt-1 text-[11px] text-gray-500">
-                          Acknowledged on {new Date(row.acknowledgedAt).toLocaleDateString('en-PH')}
+                          Acknowledged on {new Date(row.acknowledgedAt || row.deliberationAcknowledgedAt).toLocaleDateString('en-PH')}
                         </div>
                       ) : row.supervisorRatedAt ? (
                         <div className="mt-1 text-[11px] text-gray-500">
@@ -3002,22 +3005,18 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               </div>
             ) : null}
 
-            {selectedPEStatus === 'completed' ? (
+            {selectedPEStatus === 'completed' && !selectedPE.acknowledgedAt && !selectedPE.deliberationAcknowledgedAt ? (
               <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 flex items-center justify-between gap-3">
                 <p className="text-[13px] text-green-800">
-                  {selectedHasRemarks
-                    ? '✅ Discussion complete. Waiting for employee acknowledgment.'
-                    : '✅ Discussion complete. Add HR remarks before employee acknowledgment.'}
+                  ✅ Discussion complete. Waiting for employee acknowledgment.
                 </p>
-                {selectedHasRemarks ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => openReminderConfirm(selectedPE, 'employee')}
-                  >
-                    Remind Employee to Acknowledge
-                  </Button>
-                ) : null}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => openReminderConfirm(selectedPE, 'employee')}
+                >
+                  Remind Employee to Acknowledge
+                </Button>
               </div>
             ) : null}
 

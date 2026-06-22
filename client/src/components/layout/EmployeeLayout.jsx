@@ -93,7 +93,11 @@ export default function EmployeeLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  if (!user || user.role !== 'employee') {
+  const isPromotedEmployeeInEmployeeMode =
+    ['admin', 'super-admin', 'hr'].includes(user?.role) &&
+    sessionStorage.getItem('sessionMode') === 'employee';
+
+  if (!user || (user.role !== 'employee' && !isPromotedEmployeeInEmployeeMode)) {
     return <Navigate to="/login" replace />;
   }
 

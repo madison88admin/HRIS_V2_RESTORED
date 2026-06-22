@@ -602,6 +602,8 @@ export default function EmployeePerformance() {
   const [requestingDeliberationDiscussion, setRequestingDeliberationDiscussion] = useState(false);
   const [acknowledgmentConfirm, setAcknowledgmentConfirm] = useState(null);
   const adminRoles = ['admin','super-admin','hr'];
+  const sessionMode = sessionStorage.getItem('sessionMode');
+  const isInEmployeeMode = sessionMode === 'employee';
 
   const [supervisorScores, setSupervisorScores] = useState({});
   const [supervisorComments, setSupervisorComments] = useState({});
@@ -706,7 +708,7 @@ export default function EmployeePerformance() {
         }
 
         // If current user is admin/HR, fetch admin-specific metrics and needs-create
-        if (adminRoles.includes(user?.role)) {
+        if (adminRoles.includes(user?.role) && !isInEmployeeMode) {
           try {
             const [needsRes, listRes] = await Promise.all([
               api.get('/performance/needs-create'),
@@ -1047,7 +1049,7 @@ export default function EmployeePerformance() {
   const scoresLocked = ['completed', 'acknowledged'].includes(selectedStatus);
 
   // Evaluator always sees scores once they've submitted (evaluator2-review, evaluator3-review, under-review, completed, acknowledged)
-  // Employee sees scores only after discussion is done + HR remarks added, OR when deliberationScore is set (override case), OR after deliberation acknowledgment
+  // Employee sees scores only after discussion is done, OR when deliberationScore is set (override case), OR after deliberation acknowledgment
   const scoresVisible = isAssignedEvaluator
     ? ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged', 'deliberation'].includes(selectedStatus)
     : (['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt)) ||
@@ -1058,8 +1060,7 @@ export default function EmployeePerformance() {
   // Exclude deliberation-acknowledged PEs (they don't need discussionDoneAt)
   const discussionPendingMessage = !isAssignedEvaluator && !selectedPE?.deliberationAcknowledgedAt && (
     selectedStatus === 'under-review' ||
-    (selectedStatus === 'completed' && !selectedPE?.discussionDoneAt) ||
-    (selectedStatus === 'completed' && selectedPE?.discussionDoneAt && !hasHRRemarks)
+    (selectedStatus === 'completed' && !selectedPE?.discussionDoneAt)
   );
 
   const discussionBlocksAcknowledge =
@@ -1175,13 +1176,13 @@ export default function EmployeePerformance() {
             </button>
           </div>
 
-          {adminRoles.includes(user?.role) && (
+          {adminRoles.includes(user?.role) && !isInEmployeeMode && (
             <Button onClick={() => navigate('/admin/performance')}>+ New Evaluation</Button>
           )}
         </div>
 
         {/* Admin banners / metrics */}
-        {adminRoles.includes(user?.role) && needsCreateData && (
+        {adminRoles.includes(user?.role) && !isInEmployeeMode && needsCreateData && (
           <div className="mt-3 space-y-2">
             <div className="bg-amber-50 border border-amber-100 rounded p-3 text-sm text-amber-900">
               {needsCreateData.summary.actionableTotal || 0} evaluations need your attention — Review the evaluations below, complete required steps, and send reminders as needed.
@@ -1598,11 +1599,8 @@ export default function EmployeePerformance() {
                     <p className="mt-1 text-[12px] text-gray-500">Your supervisor is completing their rating</p>
                   )}
                   {selectedPE.status === 'under-review' && null}
-                  {selectedPE.status === 'completed' && selectedPE.discussionDoneAt && hasHRRemarks && !selectedPE.deliberationAcknowledgedAt && (
+                  {selectedPE.status === 'completed' && selectedPE.discussionDoneAt && !selectedPE.deliberationAcknowledgedAt && (
                     <p className="mt-1 text-[12px] text-gray-500">Please Acknowledge</p>
-                  )}
-                  {selectedPE.status === 'completed' && selectedPE.discussionDoneAt && !hasHRRemarks && !selectedPE.deliberationAcknowledgedAt && (
-                    <p className="mt-1 text-[12px] text-gray-500">Waiting for HR remarks</p>
                   )}
                 </div>
               </div>
@@ -1933,11 +1931,7 @@ export default function EmployeePerformance() {
             {discussionPendingMessage ? (
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
                 <p className="text-[13px] text-amber-800 leading-relaxed">
-                  {selectedStatus === 'completed' && selectedPE?.discussionDoneAt && !hasHRRemarks
-                    ? (selectedIsEvaluator
-                        ? 'The discussion is complete. Waiting for HR remarks before the employee can acknowledge the results.'
-                        : 'Your discussion is complete. Waiting for HR remarks before you can acknowledge your results.')
-                    : selectedStatus === 'under-review' && selectedPE?.discussionRequestedAt && !selectedPE?.discussionDoneAt
+                  {selectedStatus === 'under-review' && selectedPE?.discussionRequestedAt && !selectedPE?.discussionDoneAt
                     ? 'Discussion requested - awaiting scheduling/completion'
                     : selectedStatus === 'under-review' && selectedPE?.discussionDoneAt
                     ? 'Your discussion has been completed — you can now acknowledge your results' 
