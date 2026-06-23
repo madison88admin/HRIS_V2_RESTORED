@@ -601,6 +601,8 @@ export default function EmployeePerformance() {
   const [deliberationDiscussionConfirm, setDeliberationDiscussionConfirm] = useState(null);
   const [requestingDeliberationDiscussion, setRequestingDeliberationDiscussion] = useState(false);
   const [acknowledgmentConfirm, setAcknowledgmentConfirm] = useState(null);
+  const [selfRatingConfirm, setSelfRatingConfirm] = useState(null);
+  const [supervisorRatingConfirm, setSupervisorRatingConfirm] = useState(null);
   const adminRoles = ['admin','super-admin','hr'];
   const sessionMode = sessionStorage.getItem('sessionMode');
   const isInEmployeeMode = sessionMode === 'employee';
@@ -822,6 +824,7 @@ export default function EmployeePerformance() {
       });
       setToast({ message: 'Self-rating submitted successfully', type: 'success' });
       setShowDetailModal(false);
+      setSelfRatingConfirm(null);
       const res = await api.get('/performance/my');
       setPes(res.data.data ?? []);
     } catch (err) {
@@ -869,6 +872,7 @@ export default function EmployeePerformance() {
       setToast({ message: 'Supervisor rating submitted successfully', type: 'success' });
       setShowDetailModal(false);
       setEditingSupervisorRating(false);
+      setSupervisorRatingConfirm(null);
       const res = await api.get('/performance/assigned');
       setAssignedPes(res.data?.data ?? []);
       // Refresh selected PE if it's still in the list to update status for other evaluators viewing it
@@ -1803,7 +1807,7 @@ export default function EmployeePerformance() {
                   >
                     Cancel
                   </button>
-                  <Button onClick={handleSubmitSupervisorRating} isLoading={submitting} isDisabled={submitting}>
+                  <Button onClick={() => setSupervisorRatingConfirm(true)} isLoading={submitting} isDisabled={submitting}>
                     Submit Supervisor Rating
                   </Button>
                 </div>
@@ -1913,7 +1917,7 @@ export default function EmployeePerformance() {
                   >
                     Cancel
                   </button>
-                  <Button onClick={handleSubmitSelfRating} isLoading={submitting} isDisabled={submitting}>
+                  <Button onClick={() => setSelfRatingConfirm(true)} isLoading={submitting} isDisabled={submitting}>
                     Submit Self-Rating
                   </Button>
                 </div>
@@ -2143,7 +2147,7 @@ export default function EmployeePerformance() {
             ) : null}
 
             {/* ── Deliberation Discussion Request (for employee at deliberation status) ── */}
-            {selectedStatus === 'deliberation' && !selectedIsEvaluator ? (
+            {selectedStatus === 'deliberation' && !selectedIsEvaluator && !selectedPE?.deliberationAcknowledgedAt && scoreChanged ? (
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-4">
@@ -2808,6 +2812,54 @@ export default function EmployeePerformance() {
           </Modal>
         );
       })() : null}
+
+      {/* ── Self-Rating Confirmation Dialog ── */}
+      {selfRatingConfirm ? (
+        <Modal
+          isOpen
+          onClose={() => setSelfRatingConfirm(null)}
+          title="Submit Self-Rating?"
+          size="sm"
+          footer={
+            <div className="flex gap-2 justify-end">
+              <Button variant="secondary" onClick={() => setSelfRatingConfirm(null)} isDisabled={submitting}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={handleSubmitSelfRating} isLoading={submitting} isDisabled={submitting}>
+                Submit
+              </Button>
+            </div>
+          }
+        >
+          <p className="text-sm text-gray-700">
+            You are about to submit your self-rating. This will notify your supervisor to complete their evaluation.
+          </p>
+        </Modal>
+      ) : null}
+
+      {/* ── Supervisor Rating Confirmation Dialog ── */}
+      {supervisorRatingConfirm ? (
+        <Modal
+          isOpen
+          onClose={() => setSupervisorRatingConfirm(null)}
+          title="Submit Supervisor Rating?"
+          size="sm"
+          footer={
+            <div className="flex gap-2 justify-end">
+              <Button variant="secondary" onClick={() => setSupervisorRatingConfirm(null)} isDisabled={submitting}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={handleSubmitSupervisorRating} isLoading={submitting} isDisabled={submitting}>
+                Submit
+              </Button>
+            </div>
+          }
+        >
+          <p className="text-sm text-gray-700">
+            You are about to submit your supervisor rating. This will notify the employee and other evaluators (if applicable).
+          </p>
+        </Modal>
+      ) : null}
 
       {/* ── Acknowledgment Confirmation Dialog ── */}
       {acknowledgmentConfirm ? (() => {

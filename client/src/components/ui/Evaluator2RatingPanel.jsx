@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Button, FactorScoreOverrideForm } from './index';
+import { Button, FactorScoreOverrideForm, Modal } from './index';
 import {
   PE_CRITERIA,
   SECTION_GROUPS,
@@ -20,6 +20,8 @@ export default function Evaluator2RatingPanel({
 }) {
   const [isEditMode, setIsEditMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitConfirm, setSubmitConfirm] = useState(null);
+  const [pendingData, setPendingData] = useState(null);
 
   const evaluator1Scores = useMemo(() => {
     return SCORING_FACTOR_KEYS.reduce((acc, key) => {
@@ -44,6 +46,8 @@ export default function Evaluator2RatingPanel({
       onUpdate?.(updated);
       onSuccess?.('Evaluator 2 override submitted. Status transitioned.');
       setIsEditMode(false);
+      setSubmitConfirm(null);
+      setPendingData(null);
     } catch (err) {
       const message = err.response?.data?.error || err.response?.data?.message || 'Failed to submit override';
       onError?.(message);
@@ -54,6 +58,7 @@ export default function Evaluator2RatingPanel({
 
   const handleCancel = () => {
     setIsEditMode(false);
+    setPendingData(null);
   };
 
   const handleAgree = async () => {
