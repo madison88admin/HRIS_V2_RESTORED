@@ -78,6 +78,12 @@ export default function Login() {
       // Check if user is admin/hr and isFormerEmployee - show choice screen
       if (['admin', 'hr'].includes(role) && isFormerEmployee) {
         setLoggedInUser(user);
+        // If deactivated, skip choice screen — go directly to Employee Portal
+        if (user.isActive === false) {
+          sessionStorage.setItem('sessionMode', 'employee');
+          navigate('/employee/dashboard');
+          return;
+        }
         setShowChoiceScreen(true);
         setLoading(false);
         return;

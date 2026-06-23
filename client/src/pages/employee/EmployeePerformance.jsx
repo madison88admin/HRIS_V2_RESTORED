@@ -934,14 +934,18 @@ export default function EmployeePerformance() {
     try {
       setSubmitting(true);
       await api.patch(`/performance/${selectedPE._id}/deliberation/acknowledge`);
-      setToast({ message: 'Deliberation override acknowledged', type: 'success' });
-      setShowDetailModal(false);
-      // Refresh the selected PE to update status and deliberationAcknowledgedAt
+      
+      // Refresh the selected PE to update status and deliberationAcknowledgedAt BEFORE closing modal
       const peRes = await api.get(`/performance/${selectedPE._id}`);
       setSelectedPE(peRes.data?.data ?? peRes.data ?? selectedPE);
+      
       // Also refresh my evaluations list
       const listRes = await api.get('/performance/my');
       setPes(listRes.data.data ?? []);
+      
+      // Only close modal after refresh succeeds
+      setToast({ message: 'Deliberation override acknowledged', type: 'success' });
+      setShowDetailModal(false);
     } catch (err) {
       setToast({ message: err.response?.data?.error || 'Failed to acknowledge deliberation', type: 'error' });
     } finally {
@@ -1599,9 +1603,6 @@ export default function EmployeePerformance() {
                     <p className="mt-1 text-[12px] text-gray-500">Your supervisor is completing their rating</p>
                   )}
                   {selectedPE.status === 'under-review' && null}
-                  {selectedPE.status === 'completed' && selectedPE.discussionDoneAt && !selectedPE.deliberationAcknowledgedAt && (
-                    <p className="mt-1 text-[12px] text-gray-500">Please Acknowledge</p>
-                  )}
                 </div>
               </div>
             </div>
@@ -1704,7 +1705,11 @@ export default function EmployeePerformance() {
                     const value = Number(supervisorScores[fk]) || Number(selectedPE?.scores?.[fk]?.supervisor) || 0;
                     return s + value;
                   }, 0);
-                  const maxForGroup = groupFactorKeys.reduce((s, fk) => s + (PE_CRITERIA[fk]?.max || 0), 0);
+                  const maxForGroup = groupFactorKeys.reduce((s, fk) => {
+                    const factor = PE_CRITERIA[fk];
+                    if (!factor || factor.futureOnly) return s;
+                    return s + (factor.max || 0);
+                  }, 0);
 
                   return (
                     <SectionGroup

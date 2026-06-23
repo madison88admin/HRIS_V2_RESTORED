@@ -589,8 +589,8 @@ const notifyEvaluatorOverride = async (pe, submittingUserId, newScores, previous
           await createNotificationSafe({
             userId: recipient._id,
             type: 'pe_evaluator_override',
-            title: 'Performance Evaluation Score Override',
-            message: `${submitterName} has overridden evaluation scores for ${employeeName}'s ${evaluationType} evaluation.`,
+            title: 'Evaluation score updated',
+            message: `The evaluation score for ${employeeName} has been revised by a subsequent evaluator.`,
             link: '/admin/performance',
             eventKey: `${buildNotificationEventKey('pe_evaluator_override', pe._id)}_${recipient._id}`,
           })
@@ -715,7 +715,7 @@ const sendFailDispositionNotifications = (pe) => {
 
         await sendEmail({
           to: employee.email,
-          subject: 'Performance Evaluation Rejected — Action Required',
+          subject: 'Action required: Your performance evaluation requires attention',
           html: `
             <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
               <h2 style="color:#1a3a5c">Performance Evaluation Rejected — Action Required</h2>
@@ -735,8 +735,8 @@ const sendFailDispositionNotifications = (pe) => {
       await createNotificationSafe({
         userId: pe.employeeId,
         type: 'pe_rejected',
-        title: 'Performance Evaluation — Action Required',
-        message: `Your ${getEvaluationTypeLabel(pe.evaluationType)} evaluation received a Fail disposition. Please contact HR for next steps.`,
+        title: 'Performance evaluation — action required',
+        message: `Your ${getEvaluationTypeLabel(pe.evaluationType)} performance evaluation requires attention. Please contact HR for next steps.`,
         link: '/employee/performance',
         eventKey: buildNotificationEventKey('pe_rejected', pe._id, 'employee'),
       })
@@ -748,8 +748,8 @@ const sendFailDispositionNotifications = (pe) => {
           createNotificationSafe({
             userId: recipient._id,
             type: 'pe_failed',
-            title: 'Performance Evaluation Failed',
-            message: `An employee received a Fail disposition for ${getEvaluationTypeLabel(pe.evaluationType)} evaluation.`,
+            title: 'Employee evaluation failed',
+            message: `${employeeName}'s ${getEvaluationTypeLabel(pe.evaluationType)} performance evaluation has been marked as failed.`,
             link: '/admin/performance',
             eventKey: buildNotificationEventKey('pe_failed', pe._id, `admin_${recipient._id}`)
           })
@@ -1121,7 +1121,7 @@ export const createPerformanceEvaluation = async (data) => {
 
     sendEmail({
       to: employee.email,
-      subject: 'Performance Evaluation Created',
+      subject: 'Your performance evaluation has been initiated',
       html: `
         <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
           <h2 style="color:#1a3a5c">Performance Evaluation Created</h2>
@@ -1139,8 +1139,8 @@ export const createPerformanceEvaluation = async (data) => {
     createNotification(
       pe.employeeId,
       'pe_created',
-      'Performance Evaluation Ready',
-      `Your ${pe.evaluationType} performance evaluation is ready. Please submit your self-rating.`,
+      'Performance evaluation initiated',
+      `Your ${pe.evaluationType} performance evaluation has been created and is awaiting your self-assessment.`,
       '/employee/performance',
       `pe_created_${pe.employeeId}_${pe._id}`
     ).catch(err =>
@@ -1165,7 +1165,7 @@ export const createPerformanceEvaluation = async (data) => {
             if (evaluatorEmail) {
               sendEmail({
                 to: evaluatorEmail,
-                subject: 'Performance Evaluation Assignment — Action Required',
+                subject: 'Action required: You have been assigned as an evaluator',
                 html: buildSimpleEmailHtml({
                   title: 'Performance Evaluation Assigned',
                   message: `Hi ${evaluatorName},<br/><br/>You have been assigned as an evaluator for <strong>${empName}</strong>'s <strong>${evaluationTypeLabel}</strong> performance evaluation. Please log in to complete your evaluation when required.`,
@@ -1180,8 +1180,8 @@ export const createPerformanceEvaluation = async (data) => {
             createNotification(
               evaluator._id,
               'pe_assigned',
-              'Performance Evaluation Assigned',
-              `You have been assigned to evaluate ${empName}'s ${evaluationTypeLabel} performance evaluation.`,
+              'Evaluation assignment',
+              `You have been assigned to evaluate ${empName} for their ${evaluationTypeLabel} performance review.`,
               '/employee/performance',
               `pe_assigned_${pe._id}_${evaluator._id}`
             ).catch((err) =>
@@ -1274,7 +1274,7 @@ export const submitSelfRating = async (
 
           sendEmail({
             to: evaluator.email,
-            subject: 'Self-Rating Submitted — Action Required',
+            subject: `Action required: ${employeeName} has completed their self-assessment`,
             html: `
               <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
                 <h2 style="color:#1a3a5c">Self-Rating Submitted — Action Required</h2>
@@ -1301,8 +1301,8 @@ export const submitSelfRating = async (
       createNotification(
         primaryEvaluatorId,
         'pe_self_rated',
-        'Employee Self-Rating Submitted',
-        `Employee has submitted self-rating for ${pe.evaluationType} evaluation. Please complete the supervisor rating.`,
+        'Self-assessment submitted',
+        `${employeeName} has completed their self-assessment. Please submit your evaluation.`,
         '/employee/performance',
         buildNotificationEventKey('pe_self_rated', pe._id, `evaluator_${primaryEvaluatorId}`)
       ).catch(err =>
@@ -1320,8 +1320,8 @@ export const submitSelfRating = async (
               createNotification(
                 a._id,
                 'pe_self_rated',
-                'Employee Self-Rating Submitted',
-                `An employee has submitted their self-rating. Please complete the supervisor rating.`,
+                'Self-assessment submitted',
+                `${employeeName} has completed their self-assessment for their ${evaluationTypeLabel} performance evaluation.`,
                 '/admin/performance',
                 buildNotificationEventKey('pe_self_rated', pe._id, `admin_${a._id}`)
               )
@@ -1518,8 +1518,8 @@ export const submitSupervisorRating = async (
           createNotificationSafe({
             userId: admin._id,
             type: 'pe_under_review',
-            title: 'Supervisor Rating Submitted',
-            message: `Supervisor rating submitted for ${employeeName} — ready for review`,
+            title: 'Evaluation under review',
+            message: `${employeeName}'s ${evaluationTypeLabel} performance evaluation is now under review.`,
             link: '/admin/performance',
             eventKey: buildNotificationEventKey('pe_under_review', pe._id, `admin_${admin._id}`),
           }).catch(err => logger.error(`PE under-review notification error for ${peId}, admin ${admin._id}: ${err.message}`))
@@ -1533,11 +1533,11 @@ export const submitSupervisorRating = async (
           notifyUsersWithEmail({
             users: [employee],
             notificationType: 'pe_under_review_employee',
-            title: 'Supervisor Completed Rating',
-            message: `Your supervisor has completed the rating for ${evaluationTypeLabel}. A discussion meeting will be scheduled shortly.`,
+            title: 'Your evaluation is under review',
+            message: `Your ${evaluationTypeLabel} performance evaluation has been submitted and is currently under review.`,
             link: `/employee/performance`,
             eventKeyPrefix: buildNotificationEventKey('pe_under_review_employee', pe._id),
-            emailSubject: 'Your Performance Evaluation is Ready for Discussion',
+            emailSubject: 'Your performance evaluation is under review',
             emailHtml: (user) => buildSimpleEmailHtml({
               title: 'Supervisor Completed Rating',
               message: `Hi ${getUserDisplayName(user, 'Employee')},<br/><br/>Your supervisor has completed the rating for your ${evaluationTypeLabel} performance evaluation. You will be notified when the discussion meeting is scheduled.`,
@@ -1565,11 +1565,11 @@ export const submitSupervisorRating = async (
           notifyUsersWithEmail({
             users: [evaluator2],
             notificationType: 'pe_evaluator2_assigned',
-            title: 'Performance Evaluation Review Required',
-            message: `You are assigned as Evaluator 2 for ${employeeName}'s ${evaluationTypeLabel}`,
+            title: 'Evaluation review required',
+            message: `Evaluator 1 has submitted their rating for ${employeeName}. Your review is now required.`,
             link: '/admin/performance',
             eventKeyPrefix: buildNotificationEventKey('pe_evaluator2_assigned', pe._id),
-            emailSubject: '[PE] Evaluator 1 rating complete — Your review required',
+            emailSubject: 'Action required: Evaluator 1 has submitted — your review is needed',
             emailHtml: () => buildSimpleEmailHtml({
               title: 'Performance Evaluation Review Required',
               message: `Hi ${evaluator2Name},<br/><br/>Evaluator 1 has completed the rating for ${employeeName}'s ${evaluationTypeLabel} performance evaluation (${evaluationPeriodLabel}). Your review is now required.<br/><br/>Please log in to the platform to complete your evaluation.`,
@@ -1599,7 +1599,7 @@ export const submitSupervisorRating = async (
             message: `You are assigned as Evaluator 3 for ${employeeName}'s ${evaluationTypeLabel}`,
             link: '/admin/performance',
             eventKeyPrefix: buildNotificationEventKey('pe_evaluator3_assigned', pe._id),
-            emailSubject: '[PE] Evaluator 1 rating complete — Your review required',
+            emailSubject: 'Action required: Your deliberation review is needed',
             emailHtml: () => buildSimpleEmailHtml({
               title: 'Performance Evaluation Review Required',
               message: `Hi ${evaluator3Name},<br/><br/>Evaluator 1 has completed the rating for ${employeeName}'s ${evaluationTypeLabel} performance evaluation (${evaluationPeriodLabel}). Your review will be required after Evaluator 2 completes their review.<br/><br/>Please log in to the platform to complete your evaluation.`,
@@ -1751,11 +1751,11 @@ export const submitEvaluator2Rating = async (
         notifyUsersWithEmail({
           users: [evaluator3],
           notificationType: 'pe_evaluator3_review',
-          title: 'Performance Evaluation Ready for Your Review',
-          message: `Evaluator 2 has completed the rating for ${employeeName}'s ${evaluationTypeLabel} evaluation. Please complete your review.`,
+          title: 'Deliberation review required',
+          message: `Evaluator 2 has submitted their review for ${employeeName}. Your deliberation is now required.`,
           link: '/employee/performance',
           eventKeyPrefix: buildNotificationEventKey('pe_evaluator3_review', pe._id, `evaluator3_${pe.evaluator3Id}`),
-          emailSubject: '[PE] Evaluator 2 review complete — Your review required',
+          emailSubject: 'Action required: Evaluator 2 has submitted — your deliberation is needed',
           emailHtml: () => buildSimpleEmailHtml({
             title: 'Evaluator 2 Review Complete',
             message: `Hi ${getUserDisplayName(evaluator3, 'Evaluator')},<br/><br/>Evaluator 2 has completed the rating for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. Your review is now required.`,                buttonLabel: 'Open Performance Module',
@@ -1769,11 +1769,11 @@ export const submitEvaluator2Rating = async (
         notifyUsersWithEmail({
           users: [employee],
           notificationType: 'pe_evaluator2_completed',
-          title: 'Evaluator 2 Review Complete',
-          message: `Evaluator 2 has completed the review for your ${evaluationTypeLabel} evaluation. The evaluation is now with Evaluator 3.`,
+          title: 'Evaluation progressing',
+          message: `Your ${evaluationTypeLabel} performance evaluation review is progressing. You will be notified once complete.`,
           link: '/employee/performance',
           eventKeyPrefix: buildNotificationEventKey('pe_evaluator2_completed', pe._id, `employee_${pe.employeeId}`),
-          emailSubject: '[PE] Evaluator 2 Review Complete',
+          emailSubject: 'Update: Your performance evaluation review is progressing',
           emailHtml: () => buildSimpleEmailHtml({
             title: 'Evaluator 2 Review Complete',
             message: `Hi ${employeeName},<br/><br/>Evaluator 2 has completed the review for your ${evaluationTypeLabel} performance evaluation. The evaluation is now with Evaluator 3 for final review.`,
@@ -1978,7 +1978,7 @@ export const agreeEvaluator2Rating = async (peId, userId) => {
           message: `Evaluator 2 has agreed with the supervisor rating for ${employeeName}'s ${evaluationTypeLabel} evaluation. Please complete your review.`,
           link: '/employee/performance',
           eventKeyPrefix: buildNotificationEventKey('pe_evaluator3_review', pe._id, `evaluator3_${pe.evaluator3Id}`),
-          emailSubject: '[PE] Evaluator 2 review complete — Your review required',
+          emailSubject: 'Action required: Evaluator 2 has submitted — your deliberation is needed',
           emailHtml: () => buildSimpleEmailHtml({
             title: 'Evaluator 2 Review Complete',
             content: `Evaluator 2 has agreed with the supervisor rating for ${employeeName}'s ${evaluationTypeLabel} evaluation. Please complete your review.`,
@@ -2339,8 +2339,8 @@ export const confirmDeliberation = async (
       await createNotificationSafe({
         userId: recipient.user._id,
         type: scoreChanged ? 'pe_deliberation_override' : 'pe_completed',
-        title: notificationTitle,
-        message: notificationMessage,
+        title: scoreChanged ? 'Evaluation score revised' : 'Evaluation completed',
+        message: scoreChanged ? `The final evaluation score for ${employeeName} has been revised during deliberation.` : notificationMessage,
         link: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
         eventKey: buildNotificationEventKey(scoreChanged ? 'pe_deliberation_override' : 'pe_completed', pe._id),
       }).catch(err =>
@@ -2397,6 +2397,29 @@ export const acknowledgeDeliberation = async (peId, userId) => {
     pe.completedAt = new Date()
 
     await pe.save()
+
+    // Notify admins that employee has acknowledged deliberation override
+    const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+    const employeeName = getUserDisplayName(employee, 'Employee')
+    const admins = await getAdminRecipients(pe)
+
+    if (admins.length > 0) {
+      notifyUsersWithEmail({
+        users: admins,
+        notificationType: 'pe_acknowledged',
+        title: 'Deliberation override acknowledged',
+        message: `${employeeName} has acknowledged their deliberation override for ${getEvaluationTypeLabel(pe.evaluationType)} performance evaluation.`,
+        link: '/admin/performance',
+        eventKeyPrefix: buildNotificationEventKey('pe_acknowledged', pe._id),
+        emailSubject: '[PE] Deliberation override acknowledged',
+        emailHtml: () => buildSimpleEmailHtml({
+          title: 'Deliberation Override Acknowledged',
+          message: `${employeeName} has acknowledged the deliberation override for their ${getEvaluationTypeLabel(pe.evaluationType)} performance evaluation. The evaluation is now complete.`,
+          buttonLabel: 'Open Performance Module',
+          buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+        }),
+      }).catch(err => logger.error(`PE deliberation acknowledgment notification error: ${err.message}`))
+    }
 
     return pe
   } catch (error) {
@@ -2676,20 +2699,16 @@ export const acknowledgePE = async (peId, userId) => {
 
       const adminRecipients = await getAdminRecipients(pe)
 
-      const recipients = [...evaluatorUsers, ...adminRecipients]
-        .filter(Boolean)
-        .filter((recipient, index, array) => (
-          array.findIndex((candidate) => String(candidate._id) === String(recipient._id)) === index
-        ))
+      const recipients = adminRecipients
 
       notifyUsersWithEmail({
         users: recipients,
         notificationType: 'pe_acknowledged',
-        title: 'Performance Evaluation Acknowledged',
-        message: `${employeeName} has acknowledged their PE evaluation.`,
+        title: 'Evaluation acknowledged',
+        message: `${employeeName} has acknowledged their ${getEvaluationTypeLabel(pe.evaluationType)} performance evaluation.`,
         link: '/admin/performance',
         eventKeyPrefix: buildNotificationEventKey('pe_acknowledged', pe._id),
-        emailSubject: 'Performance Evaluation Acknowledged',
+        emailSubject: `[Employee name] has acknowledged their performance evaluation`,
         emailHtml: () => buildSimpleEmailHtml({
           title: 'Performance Evaluation Acknowledged',
           message: `<strong>${employeeName}</strong> has acknowledged a <strong>${getEvaluationTypeLabel(pe.evaluationType)}</strong> performance evaluation.<br/><br/><strong>Final Disposition:</strong> ${getDispositionLabel(pe.disposition)}`,
@@ -2791,11 +2810,11 @@ export const updateDisposition = async (
       notifyUsersWithEmail({
         users: recipients,
         notificationType: 'pe_disposition',
-        title: 'Performance Evaluation Disposition Updated',
-        message: `Your PE disposition has been set: ${disposition}`,
+        title: 'Evaluation outcome set',
+        message: `${employeeName}'s ${getEvaluationTypeLabel(pe.evaluationType)} evaluation outcome has been recorded as ${disposition}.`,
         link: '/admin/performance',
         eventKeyPrefix: buildNotificationEventKey('pe_disposition', pe._id),
-        emailSubject: 'Performance Evaluation Disposition Updated',
+        emailSubject: `Performance evaluation outcome: ${disposition}`,
         emailHtml: () => buildSimpleEmailHtml({
           title: 'Performance Evaluation Disposition Updated',
           message: `Your PE disposition has been set: <strong>${disposition}</strong>.`,
@@ -2942,11 +2961,11 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
     notifyUsersWithEmail({
       users: adminRecipients,
       notificationType: 'pe_discussion_scheduled',
-      title: 'Performance Evaluation Discussion Scheduled',
-      message: `PE discussion scheduled by ${schedulerName} for ${employeeName} on ${formattedSchedule} at ${normalizedLocation}`,
+      title: 'Discussion scheduled',
+      message: `Your performance evaluation discussion has been scheduled. Please check your calendar.`,
       link: '/admin/performance',
       eventKeyPrefix: buildNotificationEventKey('pe_discussion_scheduled', pe._id),
-      emailSubject: 'Performance Evaluation Discussion Scheduled',
+      emailSubject: 'Your performance evaluation discussion has been scheduled',
       emailHtml: () => buildSimpleEmailHtml({
         title: 'Performance Evaluation Discussion Scheduled',
         message: `PE discussion scheduled by <strong>${schedulerName}</strong> for <strong>${employeeName}</strong> on <strong>${formattedSchedule}</strong>.<br/><br/><strong>Location:</strong> ${normalizedLocation}<br/><strong>Supervisor:</strong> ${evaluatorName}`,
@@ -2964,11 +2983,11 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
         notifyUsersWithEmail({
           users: personalRecipientsFiltered,
           notificationType: 'pe_discussion_scheduled',
-          title: 'Performance Evaluation Discussion Scheduled',
-          message: `PE discussion scheduled by ${schedulerName} for ${employeeName} on ${formattedSchedule} at ${normalizedLocation}`,
+          title: 'Discussion scheduled',
+          message: `Your performance evaluation discussion has been scheduled. Please check your calendar.`,
           link: '/employee/performance',
           eventKeyPrefix: buildNotificationEventKey('pe_discussion_scheduled', pe._id),
-          emailSubject: 'Performance Evaluation Discussion Scheduled',
+          emailSubject: 'Your performance evaluation discussion has been scheduled',
           emailHtml: () => buildSimpleEmailHtml({
             title: 'Performance Evaluation Discussion Scheduled',
             message: `PE discussion scheduled by <strong>${schedulerName}</strong> for <strong>${employeeName}</strong> on <strong>${formattedSchedule}</strong>.<br/><br/><strong>Location:</strong> ${normalizedLocation}<br/><strong>Supervisor:</strong> ${evaluatorName}`,
@@ -3043,11 +3062,11 @@ export const markDiscussionDone = async (peId, doneBy) => {
     notifyUsersWithEmail({
       users: employeeRecipients,
       notificationType: 'pe_discussion_done',
-      title: 'Performance Evaluation Discussion Complete',
-      message: 'Your PE discussion is complete. Please log in to acknowledge your evaluation.',
+      title: 'Discussion complete',
+      message: 'Your performance evaluation discussion has been marked complete. Please acknowledge your evaluation.',
       link: '/employee/performance',
       eventKeyPrefix: buildNotificationEventKey('pe_discussion_done', pe._id),
-      emailSubject: 'Performance Evaluation Discussion Complete',
+      emailSubject: 'Your performance evaluation discussion is complete',
       emailHtml: () => buildSimpleEmailHtml({
         title: 'Performance Evaluation Discussion Complete',
         message: `Your PE discussion is complete. Please log in to acknowledge your evaluation.`,

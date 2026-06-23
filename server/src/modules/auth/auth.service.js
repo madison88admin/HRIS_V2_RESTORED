@@ -194,12 +194,26 @@ export const login = async (email, password) => {
       throw createError(401, 'Invalid email or password');
     }
 
-    // Check if user account is verified and active (only for employees)
-    // Admins/HR/Super-admin bypass this check
-    if (user.role === 'employee' && (user.isVerified === false || user.isActive === false)) {
+    // Check 1: Block login entirely only if:
+    // - account is deactivated AND
+    // - they are not a former employee (no employee portal to fall back to) AND
+    // - they are not super-admin
+    if (
+      user.isActive === false &&
+      user.role !== 'super-admin' &&
+      user.isFormerEmployee !== true
+    ) {
       throw createError(
-        401,
-        'Your account is pending approval. Please wait until you have been hired and verified.'
+        403,
+        'Your account has been deactivated. Contact your administrator.'
+      );
+    }
+
+    // Check 2: isVerified applies to employees only
+    if (user.role === 'employee' && user.isVerified === false) {
+      throw createError(
+        403,
+        'Your account is pending approval. An administrator will review and activate your account shortly.'
       );
     }
 
@@ -221,6 +235,7 @@ export const login = async (email, password) => {
         role: user.role,
         isFormerEmployee: user.isFormerEmployee || false,
         isVerified: user.isVerified,
+        isActive: user.isActive,
         status: user.status,
         personalInfo: {
           firstName: user.personalInfo?.firstName || user.personalInfo?.givenName || '',

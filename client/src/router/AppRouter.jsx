@@ -109,6 +109,17 @@ const PrivateRoute = ({ children, roles }) => {
           && sessionStorage.getItem('sessionMode') === 'employee'))
     return <Navigate to="/pending" replace />;
 
+  // Deactivated admin/hr trying to access admin routes
+  if (
+    ['admin', 'hr'].includes(user.role) &&
+    user.isActive === false &&
+    roles?.includes('admin')
+  ) {
+    return user.isFormerEmployee
+      ? <Navigate to="/employee/dashboard" replace />
+      : <Navigate to="/login" replace />;
+  }
+
   return children;
 };
 

@@ -3274,7 +3274,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
 {(() => {
                       if (isHRSummaryView) {
-                        const comparisonKeys = FACTOR_KEYS.filter((k) => !PE_CRITERIA[k]?.hrOnly);
+                        const comparisonKeys = FACTOR_KEYS.filter((k) => !PE_CRITERIA[k]?.hrOnly && !PE_CRITERIA[k]?.futureOnly);
                         const employeeTotal = comparisonKeys.reduce(
                           (sum, k) => sum + (Number(selectedPE?.scores?.[k]?.self) || 0),
                           0
@@ -3294,10 +3294,11 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           const fallbackScore = selectedPE?.scores?.[k]?.supervisor;
                           return sum + (Number(evaluator3Score ?? evaluator2Score ?? fallbackScore) || 0);
                         }, 0);
-                        const maxScore = comparisonKeys.reduce(
-                          (sum, k) => sum + (PE_CRITERIA[k]?.max || 0),
-                          0
-                        );
+                        const maxScore = comparisonKeys.reduce((sum, k) => {
+                          const factor = PE_CRITERIA[k];
+                          if (factor?.futureOnly) return sum;
+                          return sum + (factor?.max || 0);
+                        }, 0);
                         const hrCrr = selectedPE?.scores?.adherenceCRR?.hr;
 
                         return (
@@ -3329,7 +3330,11 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           return true;
                         });
                       const totalScore = rateableFactorKeys.reduce((sum, k) => sum + (Number(scoreForm[k]) || 0), 0);
-                      const maxScore = rateableFactorKeys.reduce((sum, k) => sum + (PE_CRITERIA[k]?.max || 0), 0);
+                      const maxScore = rateableFactorKeys.reduce((sum, k) => {
+                        const factor = PE_CRITERIA[k];
+                        if (factor?.futureOnly) return sum;
+                        return sum + (factor?.max || 0);
+                      }, 0);
                       // 8-grade threshold mapping (0-100 percentage)
                       // totalScore is pts; convert using computed max for this view.
                       const score100 = maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
