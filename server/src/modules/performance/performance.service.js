@@ -1311,26 +1311,25 @@ export const submitSelfRating = async (
     }
 
     // Notify creator HR + super-admins (in-app only, no email)
-    getAdminRecipients(pe)
-      .then(admins =>
-        Promise.allSettled(
-          admins
-            .filter(a => !primaryEvaluatorId || String(a._id) !== String(primaryEvaluatorId))
-            .map(a =>
-              createNotification(
-                a._id,
-                'pe_self_rated',
-                'Self-assessment submitted',
-                `${employeeName} has completed their self-assessment for their ${evaluationTypeLabel} performance evaluation.`,
-                '/admin/performance',
-                buildNotificationEventKey('pe_self_rated', pe._id, `admin_${a._id}`)
-              )
-            )
-        )
+    try {
+      const admins = await getAdminRecipients(pe)
+      await Promise.allSettled(
+        admins
+          .filter(a => !primaryEvaluatorId || String(a._id) !== String(primaryEvaluatorId))
+          .map(a =>
+            createNotification(
+              a._id,
+              'pe_self_rated',
+              'Self-assessment submitted',
+              `${employeeName} has completed their self-assessment for their ${evaluationTypeLabel} performance evaluation.`,
+              '/admin/performance',
+              buildNotificationEventKey('pe_self_rated', pe._id, `admin_${a._id}`)
+            ).catch(err => logger.error(`PE self-rated notif error for admin ${a._id}: ${err.message}`))
+          )
       )
-      .catch(err =>
-        logger.error(`PE self-rated bulk notif error: ${err.message}`)
-      )
+    } catch (err) {
+      logger.error(`PE self-rated bulk notif error: ${err.message}`)
+    }
 
     logger.info(`Self-rating submitted for PE ${peId}`)
     return pe
@@ -2294,6 +2293,7 @@ export const confirmDeliberation = async (
     const employee = await User.findById(pe.employeeId)
     const evaluator1Id = pe.evaluator1Id?._id ?? pe.evaluator1Id
     const evaluator1 = evaluator1Id ? await User.findById(evaluator1Id) : null
+    const employeeName = getUserDisplayName(employee, 'Employee')
 
     const notificationRecipients = []
     if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
