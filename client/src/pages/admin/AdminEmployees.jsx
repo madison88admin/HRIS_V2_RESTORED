@@ -65,7 +65,10 @@ export default function Employees() {
   const getEmployeeName = (employee) => {
     const firstName = employee?.personalInfo?.firstName || '';
     const lastName = employee?.personalInfo?.lastName || '';
-    const fullName = `${firstName} ${lastName}`.trim();
+    const removeEmail = (text) => text.split(/\s+/).filter(w => !w.includes('@')).join(' ').trim();
+    const cleanFirstName = removeEmail(firstName);
+    const cleanLastName = removeEmail(lastName);
+    const fullName = `${cleanFirstName} ${cleanLastName}`.trim();
     return fullName || employee?.email || 'Unknown';
   };
 
@@ -755,23 +758,29 @@ export default function Employees() {
                 {/* Personal Info */}
                 {profileTab === 'personal' && (
                   <div className="grid grid-cols-2 gap-x-10 gap-y-6">
-                    {[
-                      { label: 'First Name', value: selectedEmployee.personalInfo?.firstName },
-                      { label: 'Last Name', value: selectedEmployee.personalInfo?.lastName },
-                      { label: 'Middle Name', value: selectedEmployee.personalInfo?.middleName },
-                      { label: 'Date of Birth', value: selectedEmployee.personalInfo?.dateOfBirth },
-                      { label: 'Gender', value: selectedEmployee.personalInfo?.sex },
-                      { label: 'Civil Status', value: selectedEmployee.personalInfo?.civilStatus },
-                      { label: 'Religion', value: selectedEmployee.personalInfo?.religion },
-                      { label: 'Blood Type', value: selectedEmployee.hmoInfo?.bloodType },
-                      { label: 'Willing to Donate', value: selectedEmployee.hmoInfo?.bloodDonationConsent ? 'Yes' : 'No' },
-                      { label: 'Nationality', value: selectedEmployee.personalInfo?.nationality },
-                    ].map(field => (
-                      <div key={field.label} className="bg-white rounded-lg px-4 py-3 border border-gray-100">
-                        <p className="text-[10px] text-gray-400 uppercase tracking-widest mb-1">{field.label}</p>
-                        <p className="text-gray-800 font-semibold text-sm">{field.value || '-'}</p>
-                      </div>
-                    ))}
+                    {(() => {
+                      const removeEmail = (text) => text ? String(text).split(/\s+/).filter(w => !w.includes('@')).join(' ').trim() : '';
+                      const cleanFirstName = removeEmail(selectedEmployee.personalInfo?.firstName);
+                      const cleanLastName = removeEmail(selectedEmployee.personalInfo?.lastName);
+                      const cleanMiddleName = removeEmail(selectedEmployee.personalInfo?.middleName);
+                      return [
+                        { label: 'First Name', value: cleanFirstName },
+                        { label: 'Last Name', value: cleanLastName },
+                        { label: 'Middle Name', value: cleanMiddleName },
+                        { label: 'Date of Birth', value: selectedEmployee.personalInfo?.dateOfBirth },
+                        { label: 'Gender', value: selectedEmployee.personalInfo?.sex },
+                        { label: 'Civil Status', value: selectedEmployee.personalInfo?.civilStatus },
+                        { label: 'Religion', value: selectedEmployee.personalInfo?.religion },
+                        { label: 'Blood Type', value: selectedEmployee.hmoInfo?.bloodType },
+                        { label: 'Willing to Donate', value: selectedEmployee.hmoInfo?.bloodDonationConsent ? 'Yes' : 'No' },
+                        { label: 'Nationality', value: selectedEmployee.personalInfo?.nationality },
+                      ].map(field => (
+                        <div key={field.label} className="bg-white rounded-lg px-4 py-3 border border-gray-100">
+                          <p className="text-[10px] text-gray-400 uppercase tracking-widest mb-1">{field.label}</p>
+                          <p className="text-gray-800 font-semibold text-sm">{field.value || '-'}</p>
+                        </div>
+                      ));
+                    })()}
                   </div>
                 )}
 

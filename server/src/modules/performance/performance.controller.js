@@ -1619,9 +1619,12 @@ export const exportPEPdfController =
         doc.rect(MARGIN, y, CONTENT_W, deliberationBoxHeight).fillAndStroke('#f5f0e8', '#d4c5a0')
 
         // Score line — bold, navy
+        const showDeliberation = scoreDisplay.deliberationScore != null && scoreDisplay.deliberationScore !== scoreDisplay.evaluatedScore;
         doc.font('Helvetica-Bold').fontSize(8.5).fillColor(NAVY)
            .text(
-             `Evaluated Total Score: ${scoreDisplay.evaluatedScore ?? '—'}  |  Deliberation Final Score: ${scoreDisplay.deliberationScore ?? '—'}`,
+             showDeliberation
+               ? `Deliberation Final Score: ${scoreDisplay.deliberationScore}`
+               : `Final Score: ${scoreDisplay.evaluatedScore ?? '—'}`,
              MARGIN + 10, y + 8
            )
 

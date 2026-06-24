@@ -1252,26 +1252,25 @@ export const submitSelfRating = async (
     pe.status = 'supervisor-rating'
     await pe.save()
 
+    // Fetch employee data for notifications (outside try block so it's available for all notification paths)
+    const employee = await User.findById(pe.employeeId)
+      .select('personalInfo email')
+      .lean();
+    const employeeName =
+      employee?.personalInfo?.fullName ??
+      `${employee?.personalInfo?.firstName ?? ''} ${employee?.personalInfo?.lastName ?? ''}`.trim() ??
+      employee?.email ??
+      'Employee';
+
     // Non-blocking email to the primary evaluator
     try {
       const primaryEvaluatorId = getPrimaryEvaluatorId(pe)
       if (primaryEvaluatorId) {
-        const [employee, evaluator] = await Promise.all([
-          User.findById(pe.employeeId)
-            .select('personalInfo email')
-            .lean(),
-          User.findById(primaryEvaluatorId)
-            .select('personalInfo email')
-            .lean(),
-        ])
+        const evaluator = await User.findById(primaryEvaluatorId)
+          .select('personalInfo email')
+          .lean();
 
         if (evaluator?.email) {
-          const employeeName =
-            employee?.personalInfo?.fullName ??
-            `${employee?.personalInfo?.firstName ?? ''} ${employee?.personalInfo?.lastName ?? ''}`.trim() ??
-            employee?.email ??
-            'Employee'
-
           sendEmail({
             to: evaluator.email,
             subject: `Action required: ${employeeName} has completed their self-assessment`,
@@ -1487,14 +1486,8 @@ export const submitSupervisorRating = async (
 
     const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
     if (evaluatorCount === 1) {
-      // Block transition to under-review until HR has rated adherenceCRR
-      if (!pe.scores?.adherenceCRR?.hr) {
-        pe.status = 'supervisor-rating'
-        pe[STATUS_AUDIT_FIELD['supervisor-rating']] = new Date()
-      } else {
-        pe.status = 'under-review'
-        pe[STATUS_AUDIT_FIELD['under-review']] = new Date()
-      }
+      pe.status = 'under-review'
+      pe[STATUS_AUDIT_FIELD['under-review']] = new Date()
     } else {
       pe.status = 'evaluator2-review'
     }
@@ -1706,12 +1699,7 @@ export const submitEvaluator2Rating = async (
       pe.status = 'evaluator3-review'
     } else {
       // evaluatorCount === 2
-      // Block transition to under-review until HR has rated adherenceCRR
-      if (!pe.scores?.adherenceCRR?.hr) {
-        pe.status = 'evaluator2-review'
-      } else {
-        pe.status = 'under-review'
-      }
+      pe.status = 'under-review'
     }
 
     // Write audit timestamp for the new status
@@ -1938,12 +1926,7 @@ export const agreeEvaluator2Rating = async (peId, userId) => {
     if (evaluatorCount === 3) {
       pe.status = 'evaluator3-review'
     } else {
-      // Block transition to under-review until HR has rated adherenceCRR
-      if (!pe.scores?.adherenceCRR?.hr) {
-        pe.status = 'evaluator2-review'
-      } else {
-        pe.status = 'under-review'
-      }
+      pe.status = 'under-review'
     }
 
     pe[STATUS_AUDIT_FIELD[pe.status]] = new Date()
@@ -2605,6 +2588,14 @@ export const acknowledgePE = async (peId, userId) => {
       throw Object.assign(
         new Error(`PE must be in under-review status before acknowledging. Current status: ${pe.status}`),
         { status: 409 }
+      )
+    }
+
+    // Require HR to rate adherenceCRR before allowing acknowledgement
+    if (pe.scores?.adherenceCRR?.hr == null) {
+      throw Object.assign(
+        new Error('Adherence to Employee Handbook / CR&R must be rated by HR before acknowledging this evaluation'),
+        { status: 400 }
       )
     }
 

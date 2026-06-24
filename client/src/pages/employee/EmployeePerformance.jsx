@@ -822,12 +822,24 @@ export default function EmployeePerformance() {
         employeeComment: comment,
         factorComments: selfComments,
       });
+
+      // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
+      try {
+        const peRes = await api.get(`/performance/${selectedPE._id}`);
+        setSelectedPE(peRes.data?.data ?? peRes.data ?? selectedPE);
+        const listRes = await api.get('/performance/my');
+        setPes(listRes.data?.data ?? []);
+      } catch (refreshErr) {
+        // Refresh failed but submission succeeded — don't show error, just log it
+        console.warn('PE list refresh failed after self-rating:', refreshErr);
+      }
+
+      // Show success and close modal after refresh
       setToast({ message: 'Self-rating submitted successfully', type: 'success' });
       setShowDetailModal(false);
       setSelfRatingConfirm(null);
-      const res = await api.get('/performance/my');
-      setPes(res.data.data ?? []);
     } catch (err) {
+      // Only fires if the PATCH itself failed
       setToast({ message: err.response?.data?.error || 'Failed to submit self-rating', type: 'error' });
     } finally {
       setSubmitting(false);
@@ -869,18 +881,28 @@ export default function EmployeePerformance() {
         sections: supervisorSections,
         supervisorFactorComments: supervisorComments,
       });
+
+      // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
+      try {
+        const res = await api.get('/performance/assigned');
+        setAssignedPes(res.data?.data ?? []);
+        // Refresh selected PE if it's still in the list to update status for other evaluators viewing it
+        const updatedPE = res.data?.data?.find((pe) => pe._id === selectedPE._id);
+        if (updatedPE) {
+          setSelectedPE(updatedPE);
+        }
+      } catch (refreshErr) {
+        // Refresh failed but submission succeeded — don't show error, just log it
+        console.warn('PE list refresh failed after supervisor rating:', refreshErr);
+      }
+
+      // Show success and close modal after refresh
       setToast({ message: 'Supervisor rating submitted successfully', type: 'success' });
       setShowDetailModal(false);
       setEditingSupervisorRating(false);
       setSupervisorRatingConfirm(null);
-      const res = await api.get('/performance/assigned');
-      setAssignedPes(res.data?.data ?? []);
-      // Refresh selected PE if it's still in the list to update status for other evaluators viewing it
-      const updatedPE = res.data?.data?.find((pe) => pe._id === selectedPE._id);
-      if (updatedPE) {
-        setSelectedPE(updatedPE);
-      }
     } catch (err) {
+      // Only fires if the PATCH itself failed
       setToast({ message: err.response?.data?.error || 'Failed to submit supervisor rating', type: 'error' });
     } finally {
       setSubmitting(false);
@@ -923,11 +945,23 @@ export default function EmployeePerformance() {
     try {
       setSubmitting(true);
       await api.patch(`/performance/${selectedPE._id}/acknowledge`);
+
+      // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
+      try {
+        const peRes = await api.get(`/performance/${selectedPE._id}`);
+        setSelectedPE(peRes.data?.data ?? peRes.data ?? selectedPE);
+        const listRes = await api.get('/performance/my');
+        setPes(listRes.data?.data ?? []);
+      } catch (refreshErr) {
+        // Refresh failed but submission succeeded — don't show error, just log it
+        console.warn('PE list refresh failed after acknowledge:', refreshErr);
+      }
+
+      // Show success and close modal after refresh
       setToast({ message: 'Performance evaluation acknowledged', type: 'success' });
       setShowDetailModal(false);
-      const res = await api.get('/performance/my');
-      setPes(res.data.data ?? []);
     } catch (err) {
+      // Only fires if the PATCH itself failed
       setToast({ message: err.response?.data?.error || 'Failed to acknowledge', type: 'error' });
     } finally {
       setSubmitting(false);
@@ -961,15 +995,24 @@ export default function EmployeePerformance() {
     try {
       setRequestingDiscussion(true);
       await api.patch(`/performance/${selectedPE._id}/request-discussion`);
+
+      // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
+      try {
+        const res = await api.get(`/performance/${selectedPE._id}`);
+        setSelectedPE(res.data?.data ?? res.data ?? selectedPE);
+        // Also refresh my evaluations list
+        const listRes = await api.get('/performance/my');
+        setPes(listRes.data?.data ?? []);
+      } catch (refreshErr) {
+        // Refresh failed but submission succeeded — don't show error, just log it
+        console.warn('PE list refresh failed after discussion request:', refreshErr);
+      }
+
+      // Show success and close after refresh
       setToast({ message: 'Discussion request sent successfully', type: 'success' });
       setDiscussionConfirm(null);
-      // Refresh the selected PE to update discussionRequestedAt
-      const res = await api.get(`/performance/${selectedPE._id}`);
-      setSelectedPE(res.data?.data ?? res.data ?? selectedPE);
-      // Also refresh my evaluations list
-      const listRes = await api.get('/performance/my');
-      setPes(listRes.data.data ?? []);
     } catch (err) {
+      // Only fires if the PATCH itself failed
       setToast({ message: err.response?.data?.error || 'Failed to request discussion', type: 'error' });
     } finally {
       setRequestingDiscussion(false);
@@ -980,15 +1023,24 @@ export default function EmployeePerformance() {
     try {
       setRequestingDeliberationDiscussion(true);
       await api.patch(`/performance/${selectedPE._id}/deliberation/request-discussion`);
+
+      // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
+      try {
+        const res = await api.get(`/performance/${selectedPE._id}`);
+        setSelectedPE(res.data?.data ?? res.data ?? selectedPE);
+        // Also refresh my evaluations list
+        const listRes = await api.get('/performance/my');
+        setPes(listRes.data?.data ?? []);
+      } catch (refreshErr) {
+        // Refresh failed but submission succeeded — don't show error, just log it
+        console.warn('PE list refresh failed after deliberation discussion request:', refreshErr);
+      }
+
+      // Show success and close after refresh
       setToast({ message: 'Deliberation discussion request sent successfully', type: 'success' });
       setDeliberationDiscussionConfirm(null);
-      // Refresh the selected PE to update deliberationDiscussionRequestedAt
-      const res = await api.get(`/performance/${selectedPE._id}`);
-      setSelectedPE(res.data?.data ?? res.data ?? selectedPE);
-      // Also refresh my evaluations list
-      const listRes = await api.get('/performance/my');
-      setPes(listRes.data.data ?? []);
     } catch (err) {
+      // Only fires if the PATCH itself failed
       setToast({ message: err.response?.data?.error || 'Failed to request deliberation discussion', type: 'error' });
     } finally {
       setRequestingDeliberationDiscussion(false);
@@ -999,12 +1051,22 @@ export default function EmployeePerformance() {
     try {
       setSubmitting(true);
       await api.patch(`/performance/${selectedPE._id}/discussion-done`);
+
+      // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
+      try {
+        const res = await api.get(`/performance/${selectedPE._id}`);
+        setSelectedPE(res.data?.data ?? res.data ?? selectedPE);
+        const assignedRes = await api.get('/performance/assigned');
+        setAssignedPes(assignedRes.data?.data ?? []);
+      } catch (refreshErr) {
+        // Refresh failed but submission succeeded — don't show error, just log it
+        console.warn('PE list refresh failed after marking discussion done:', refreshErr);
+      }
+
+      // Show success after refresh
       setToast({ message: 'Discussion marked as completed', type: 'success' });
-      const res = await api.get(`/performance/${selectedPE._id}`);
-      setSelectedPE(res.data?.data ?? res.data ?? selectedPE);
-      const assignedRes = await api.get('/performance/assigned');
-      setAssignedPes(assignedRes.data?.data ?? []);
     } catch (err) {
+      // Only fires if the PATCH itself failed
       setToast({
         message: err.response?.data?.message || err.response?.data?.error || 'Failed to mark discussion done',
         type: 'error'
@@ -1018,12 +1080,24 @@ export default function EmployeePerformance() {
     try {
       setSubmitting(true);
       await api.patch(`/performance/${selectedPE._id}/acknowledge`);
+
+      // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
+      try {
+        const peRes = await api.get(`/performance/${selectedPE._id}`);
+        setSelectedPE(peRes.data?.data ?? peRes.data ?? selectedPE);
+        const listRes = await api.get('/performance/my');
+        setPes(listRes.data?.data ?? []);
+      } catch (refreshErr) {
+        // Refresh failed but submission succeeded — don't show error, just log it
+        console.warn('PE list refresh failed after acknowledgment:', refreshErr);
+      }
+
+      // Show success and close modal after refresh
       setToast({ message: 'Performance evaluation acknowledged', type: 'success' });
       setAcknowledgmentConfirm(null);
       setShowDetailModal(false);
-      const res = await api.get('/performance/my');
-      setPes(res.data.data ?? []);
     } catch (err) {
+      // Only fires if the PATCH itself failed
       setToast({ message: err.response?.data?.error || 'Failed to acknowledge', type: 'error' });
     } finally {
       setSubmitting(false);
@@ -1078,7 +1152,8 @@ export default function EmployeePerformance() {
     selectedStatus === 'under-review' &&
     !discussionBlocksAcknowledge &&
     !selectedPE?.acknowledgedAt &&
-    !selectedIsEvaluator;
+    !selectedIsEvaluator &&
+    selectedPE?.scores?.adherenceCRR?.hr != null;
 
   // PART 3: Employee acknowledgment of deliberation override
   const priorResolvedScore = selectedPE ? getOriginalResolvedTotalScore(selectedPE) : null;
@@ -1400,7 +1475,7 @@ export default function EmployeePerformance() {
                           {status === 'self-rating' && (
                             <div className="text-xs text-gray-600">Waiting for employee self-rating</div>
                           )}
-                          {['evaluator2-review', 'evaluator3-review'].includes(status) &&
+                          {['evaluator2-review', 'evaluator3-review', 'under-review'].includes(status) &&
                            ape?.scores?.adherenceCRR?.hr == null && (
                             <div className="text-xs text-amber-700">Waiting for HR rating</div>
                           )}
@@ -1689,6 +1764,8 @@ export default function EmployeePerformance() {
                     ? 'Discussion requested - awaiting scheduling/completion'
                     : selectedPE?.discussionDoneAt
                     ? 'Your discussion has been completed — you can now acknowledge your results'
+                    : selectedPE?.scores?.adherenceCRR?.hr == null
+                    ? '✅ Supervisor rating submitted. Waiting for HR rating.'
                     : '✅ Supervisor rating submitted. Waiting for discussion and employee acknowledgment.'}
                 </p>
               </div>
@@ -1969,10 +2046,10 @@ export default function EmployeePerformance() {
                       </div>
                       <button
                         onClick={() => setDiscussionConfirm({ peId: selectedPE._id })}
-                        disabled={Boolean(selectedPE?.discussionRequestedAt) || requestingDiscussion}
-                        title={selectedPE?.discussionRequestedAt ? 'Discussion request already sent' : 'Request a discussion meeting'}
+                        disabled={Boolean(selectedPE?.discussionRequestedAt) || requestingDiscussion || selectedPE?.scores?.adherenceCRR?.hr == null}
+                        title={selectedPE?.scores?.adherenceCRR?.hr == null ? 'HR must rate adherenceCRR first' : selectedPE?.discussionRequestedAt ? 'Discussion request already sent' : 'Request a discussion meeting'}
                         className={`flex-shrink-0 h-[32px] px-4 border rounded-md text-[12px] font-semibold transition ${
-                          selectedPE?.discussionRequestedAt || requestingDiscussion
+                          selectedPE?.discussionRequestedAt || requestingDiscussion || selectedPE?.scores?.adherenceCRR?.hr == null
                             ? 'bg-gray-100 text-gray-400 border-gray-300 cursor-not-allowed'
                             : 'bg-white text-blue-600 border-blue-300 hover:bg-blue-50'
                         }`}
@@ -2243,10 +2320,15 @@ export default function EmployeePerformance() {
                             : scores?.supervisor;
                           const evaluator2Score = selectedPE?.evaluator2Scores?.[key];
                           const evaluator3Score = selectedPE?.evaluator3Scores?.[key];
+                          // Fallback to supervisor score for display when E2/E3 didn't explicitly rate
+                          const displayEvaluator2Score = evaluator2Score != null ? evaluator2Score : supervisorScore;
+                          const displayEvaluator3Score = evaluator3Score != null ? evaluator3Score : (evaluator2Score != null ? evaluator2Score : supervisorScore);
+                          const isEvaluator2Inherited = evaluator2Score == null;
+                          const isEvaluator3Inherited = evaluator3Score == null;
                           const selfOption = factor.options?.find((o) => o.score === selfScore);
                           const supOption = factor.options?.find((o) => o.score === supervisorScore);
-                          const evaluator2Option = factor.options?.find((o) => o.score === evaluator2Score);
-                          const evaluator3Option = factor.options?.find((o) => o.score === evaluator3Score);
+                          const evaluator2Option = factor.options?.find((o) => o.score === displayEvaluator2Score);
+                          const evaluator3Option = factor.options?.find((o) => o.score === displayEvaluator3Score);
                           const selfGc = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
                           const supGc = supOption ? (GRADE_COLORS[supOption.grade] || GRADE_COLORS_8[supOption.grade]) : null;
                           const evaluator2Gc = evaluator2Option ? (GRADE_COLORS[evaluator2Option.grade] || GRADE_COLORS_8[evaluator2Option.grade]) : null;
@@ -2281,45 +2363,48 @@ export default function EmployeePerformance() {
                               {/* score columns */}
                               {useNewLayout ? (
                                 // NEW 3-COLUMN LAYOUT: Self Rating | Final Score | Deliberation Score
-                                <div className="grid gap-2 p-3 bg-gray-50" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-                                  {/* Column 1: Self Rating */}
-                                  <div>
-                                    <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                      {selectedIsEvaluator ? 'Employee Rating' : 'Your Rating'}
-                                    </p>
-                                    {selfScore != null ? (
-                                      <>
-                                        <div className="text-[24px] font-bold text-brand-primary mb-1">
-                                          {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                        </div>
-                                        {selfOption && (
-                                          <>
-                                            <div className="flex items-center gap-1.5 mb-2">
-                                              <span
-                                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                                style={{ background: selfGc.bg, color: selfGc.text, borderColor: selfGc.border }}
-                                              >
-                                                {selfOption.grade}
-                                              </span>
-                                            </div>
-                                            <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
-                                              {selfOption.text}
-                                            </p>
-                                            {selectedPE?.factorComments?.[key] && (
-                                              <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
-                                                <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
-                                                  Employee Comment
-                                                </div>
-                                                <p className="text-[11px] text-blue-800 italic">"{selectedPE.factorComments[key]}"</p>
+                                // For HR-rated factors, hide Employee Rating column (show only 2 columns)
+                                <div className="grid gap-2 p-3 bg-gray-50" style={{ gridTemplateColumns: factor.hrOnly ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))' }}>
+                                  {/* Column 1: Self Rating (hidden for HR-rated factors) */}
+                                  {!factor.hrOnly && (
+                                    <div>
+                                      <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                        {selectedIsEvaluator ? 'Employee Rating' : 'Your Rating'}
+                                      </p>
+                                      {selfScore != null ? (
+                                        <>
+                                          <div className="text-[24px] font-bold text-brand-primary mb-1">
+                                            {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                          </div>
+                                          {selfOption && (
+                                            <>
+                                              <div className="flex items-center gap-1.5 mb-2">
+                                                <span
+                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                  style={{ background: selfGc.bg, color: selfGc.text, borderColor: selfGc.border }}
+                                                >
+                                                  {selfOption.grade}
+                                                </span>
                                               </div>
-                                            )}
-                                          </>
-                                        )}
-                                      </>
-                                    ) : (
-                                      <p className="text-[12px] text-gray-500">—</p>
-                                    )}
-                                  </div>
+                                              <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
+                                                {selfOption.text}
+                                              </p>
+                                              {selectedPE?.factorComments?.[key] && (
+                                                <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
+                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                                                    Employee Comment
+                                                  </div>
+                                                  <p className="text-[11px] text-blue-800 italic">"{selectedPE.factorComments[key]}"</p>
+                                                </div>
+                                              )}
+                                            </>
+                                          )}
+                                        </>
+                                      ) : (
+                                        <p className="text-[12px] text-gray-500">—</p>
+                                      )}
+                                    </div>
+                                  )}
 
                                   {/* Column 2: Final Score (resolved evaluator score) */}
                                   <div>
@@ -2367,35 +2452,51 @@ export default function EmployeePerformance() {
                                     })()}
                                   </div>
 
-                                  {/* Column 3: Deliberation Score (only if HR changed this specific factor) */}
+                                  {/* Column 3: Deliberation Score */}
                                   <div>
                                     <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                       Deliberation Score
                                     </p>
                                     {(() => {
                                       const deliberationScore = selectedPE?.deliberationScores?.[key];
-                                      const deliberationOption = factor.options?.find((o) => o.score === deliberationScore);
-                                      const deliberationGc = deliberationOption ? (GRADE_COLORS[deliberationOption.grade] || GRADE_COLORS_8[deliberationOption.grade]) : null;
+                                      const finalScore = getResolvedFactorScore(selectedPE, key);
+                                      const hasOverride = deliberationScore != null && deliberationScore !== finalScore;
+                                      const displayScore = hasOverride ? deliberationScore : finalScore;
+                                      const displayOption = factor.options?.find((o) => o.score === displayScore);
+                                      const displayGc = displayOption
+                                        ? (GRADE_COLORS[displayOption.grade] || GRADE_COLORS_8[displayOption.grade])
+                                        : null;
+                                      const deliberationComment = selectedPE?.deliberationComments?.[key];
 
-                                      return deliberationScore != null ? (
+                                      return displayScore != null && displayScore !== 0 ? (
                                         <>
-                                          <div className="text-[24px] font-bold text-orange-700 mb-1">
-                                            {deliberationScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                          <div className={`text-[24px] font-bold mb-1 ${hasOverride ? 'text-orange-700' : 'text-green-700'}`}>
+                                            {displayScore}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
-                                          {deliberationOption && (
+                                          {displayOption && (
                                             <>
                                               <div className="flex items-center gap-1.5 mb-2">
                                                 <span
                                                   className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                                  style={{ background: deliberationGc.bg, color: deliberationGc.text, borderColor: deliberationGc.border }}
+                                                  style={{ background: displayGc.bg, color: displayGc.text, borderColor: displayGc.border }}
                                                 >
-                                                  {deliberationOption.grade}
+                                                  {displayOption.grade}
                                                 </span>
                                               </div>
-                                              <p className="text-[11px] text-gray-700 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
-                                                {deliberationOption.text}
+                                              <p className={`text-[11px] text-gray-700 rounded px-2 py-1.5 border ${
+                                                hasOverride ? 'bg-orange-50 border-orange-200' : 'bg-green-50 border-green-200'
+                                              }`}>
+                                                {displayOption.text}
                                               </p>
                                             </>
+                                          )}
+                                          {hasOverride && deliberationComment && (
+                                            <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5">
+                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
+                                                HR Comment
+                                              </div>
+                                              <p className="text-[11px] text-orange-800 italic">"{deliberationComment}"</p>
+                                            </div>
                                           )}
                                         </>
                                       ) : (
@@ -2492,23 +2593,24 @@ export default function EmployeePerformance() {
                                   <div>
                                     <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                       Evaluator 2
+                                      {isEvaluator2Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                     </div>
-                                    {evaluator2Score !== null && evaluator2Score !== undefined && evaluator2Score !== '' ? (
+                                    {displayEvaluator2Score !== null && displayEvaluator2Score !== undefined && displayEvaluator2Score !== '' ? (
                                       <>
-                                        <div className="text-[24px] font-bold text-teal-700 mb-1">
-                                          {evaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                        <div className={`text-[24px] font-bold mb-1 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-teal-700'}`}>
+                                          {displayEvaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
                                         </div>
                                         {evaluator2Option && (
                                           <>
                                             <div className="flex items-center gap-1.5 mb-2">
                                               <span
-                                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator2Inherited ? 'opacity-50' : ''}`}
                                                 style={{ background: evaluator2Gc.bg, color: evaluator2Gc.text, borderColor: evaluator2Gc.border }}
                                               >
                                                 {evaluator2Option.grade}
                                               </span>
                                             </div>
-                                            <p className="text-[11px] text-gray-700 bg-teal-50 border border-teal-200 rounded px-2 py-1.5">
+                                            <p className={`text-[11px] bg-teal-50 border border-teal-200 rounded px-2 py-1.5 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                               {evaluator2Option.text}
                                             </p>
                                             {selectedPE?.evaluator2FactorComments?.[key] && (
@@ -2532,23 +2634,24 @@ export default function EmployeePerformance() {
                                   <div>
                                     <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                       Evaluator 3
+                                      {isEvaluator3Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                     </div>
-                                    {evaluator3Score !== null && evaluator3Score !== undefined && evaluator3Score !== '' ? (
+                                    {displayEvaluator3Score !== null && displayEvaluator3Score !== undefined && displayEvaluator3Score !== '' ? (
                                       <>
-                                        <div className="text-[24px] font-bold text-orange-700 mb-1">
-                                          {evaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                        <div className={`text-[24px] font-bold mb-1 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-orange-700'}`}>
+                                          {displayEvaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
                                         </div>
                                         {evaluator3Option && (
                                           <>
                                             <div className="flex items-center gap-1.5 mb-2">
                                               <span
-                                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator3Inherited ? 'opacity-50' : ''}`}
                                                 style={{ background: evaluator3Gc.bg, color: evaluator3Gc.text, borderColor: evaluator3Gc.border }}
                                               >
                                                 {evaluator3Option.grade}
                                               </span>
                                             </div>
-                                            <p className="text-[11px] text-gray-700 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
+                                            <p className={`text-[11px] bg-orange-50 border border-orange-200 rounded px-2 py-1.5 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                               {evaluator3Option.text}
                                             </p>
                                             {selectedPE?.evaluator3FactorComments?.[key] && (
@@ -2897,6 +3000,9 @@ export default function EmployeePerformance() {
                   <p className="mt-2 text-sm text-gray-700">
                     I hereby certify that this performance evaluation has been discussed with me on{' '}
                     <strong>{acknowledgementDate}</strong>.
+                  </p>
+                  <p className="mt-2 text-sm text-gray-700">
+                    This acknowledgment does not signify my agreement with the scores and comments made.
                   </p>
                   {discussionBlocksAcknowledge ? (
                     <p className="mt-2 text-sm text-gray-600 italic">

@@ -204,6 +204,10 @@ const getAttentionMessage = (status, pe = null) => {
   if (['evaluator2-review', 'evaluator3-review'].includes(status) && pe?.scores?.adherenceCRR?.hr == null) {
     return 'Waiting for HR rating';
   }
+  // Check if HR has rated adherenceCRR before allowing discussion scheduling
+  if (status === 'under-review' && pe?.scores?.adherenceCRR?.hr == null) {
+    return 'Waiting for HR rating';
+  }
   if (status === 'under-review') return 'Waiting for discussion to be scheduled and completed';
   if (status === 'completed') {
     const isAcknowledged = pe?.acknowledgedAt || pe?.deliberationAcknowledgedAt;
@@ -1296,7 +1300,8 @@ export default function AdminPerformance() {
   };
 
   const selectedPEStatus = selectedPE?.status;
-  const selectedIsEvaluator = String(selectedPE?.evaluator1Id?._id ?? selectedPE?.evaluator1Id ?? '') === currentUserId;
+  const selectedEvaluator1Id = selectedPE?.evaluator1Id?._id ?? selectedPE?.evaluator1Id ?? selectedPE?.evaluatorId?._id ?? selectedPE?.evaluatorId ?? '';
+  const selectedIsEvaluator = String(selectedEvaluator1Id) === currentUserId;
   const selectedIsEvaluator2 = String(selectedPE?.evaluator2Id?._id ?? selectedPE?.evaluator2Id ?? '') === currentUserId;
   const selectedIsEvaluator3 = String(selectedPE?.evaluator3Id?._id ?? selectedPE?.evaluator3Id ?? '') === currentUserId;
   const showEvaluator2Panel = selectedPEStatus === 'evaluator2-review' && selectedIsEvaluator2;
@@ -1676,23 +1681,26 @@ export default function AdminPerformance() {
     {
       key: 'evaluators',
       label: 'Evaluators',
-      render: (row) => (
-        <div className="space-y-1">
-          <div className="text-[12px] text-gray-700">
-            <span className="font-semibold">E1:</span> {formatEvaluatorDisplay(row.evaluator1Id) || '—'}
+      render: (row) => {
+        const evaluator1 = row.evaluator1Id || row.evaluatorId || null;
+        return (
+          <div className="space-y-1">
+            <div className="text-[12px] text-gray-700">
+              <span className="font-semibold">E1:</span> {formatEvaluatorDisplay(evaluator1) || '—'}
+            </div>
+            {row.evaluatorCount >= 2 ? (
+              <div className="text-[12px] text-gray-700">
+                <span className="font-semibold">E2:</span> {formatEvaluatorDisplay(row.evaluator2Id) || 'Not assigned'}
+              </div>
+            ) : null}
+            {row.evaluatorCount >= 3 ? (
+              <div className="text-[12px] text-gray-700">
+                <span className="font-semibold">E3:</span> {formatEvaluatorDisplay(row.evaluator3Id) || 'Not assigned'}
+              </div>
+            ) : null}
           </div>
-          {row.evaluatorCount >= 2 ? (
-            <div className="text-[12px] text-gray-700">
-              <span className="font-semibold">E2:</span> {formatEvaluatorDisplay(row.evaluator2Id) || 'Not assigned'}
-            </div>
-          ) : null}
-          {row.evaluatorCount >= 3 ? (
-            <div className="text-[12px] text-gray-700">
-              <span className="font-semibold">E3:</span> {formatEvaluatorDisplay(row.evaluator3Id) || 'Not assigned'}
-            </div>
-          ) : null}
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'evaluationType',
@@ -2601,13 +2609,27 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
               <option value="">Select employee</option>
-              {filteredCreateEmployees.map((emp) => (
+              {[...filteredCreateEmployees].sort((a, b) => {
+                const getDisplayName = (emp) => {
+                  const firstName = (emp.personalInfo?.firstName || emp.personalInfo?.givenName || '').trim();
+                  const lastName = (emp.personalInfo?.lastName || '').trim();
+                  const removeEmail = (text) => text.split(/\s+/).filter(w => !w.includes('@')).join(' ').trim();
+                  const cleanFirstName = removeEmail(firstName);
+                  const cleanLastName = removeEmail(lastName);
+                  return [cleanFirstName, cleanLastName].filter(Boolean).join(' ').trim().toLowerCase();
+                };
+                return getDisplayName(a).localeCompare(getDisplayName(b));
+              }).map((emp) => (
                 <option key={emp._id} value={emp._id}>
-                  {emp.personalInfo?.fullName
-                    ?? `${emp.personalInfo?.firstName || ''} ${emp.personalInfo?.lastName || ''}`.trim()
-                    ?? emp.email
-                    ?? emp.contactInfo?.companyEmail
-                    ?? 'Employee'}
+                  {(() => {
+                    const firstName = (emp.personalInfo?.firstName || emp.personalInfo?.givenName || '').trim();
+                    const lastName = (emp.personalInfo?.lastName || '').trim();
+                    const removeEmail = (text) => text.split(/\s+/).filter(w => !w.includes('@')).join(' ').trim();
+                    const cleanFirstName = removeEmail(firstName);
+                    const cleanLastName = removeEmail(lastName);
+                    const displayName = [cleanFirstName, cleanLastName].filter(Boolean).join(' ').trim();
+                    return displayName || 'Unknown Employee';
+                  })()}
                 </option>
               ))}
             </select>
@@ -2668,10 +2690,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             value={createForm.evaluator1Id}
             onChange={(id) => setCreateForm((prev) => ({ ...prev, evaluator1Id: id }))}
             evaluators={evaluators.filter((ev) => {
-              // Only show users with manager or supervisor in their position title
+              // Only show users with manager, supervisor, president, vice president, or chief in their position title
               const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
-              const isMgrSup = /manager|supervisor/.test(position);
-              if (!isMgrSup) return false;
+              const isEligible = /manager|supervisor|president|vice president|chief/.test(position);
+              if (!isEligible) return false;
               // Respect department filter when set
               const dept = ev.department || ev.employmentInfo?.department || ev.personalInfo?.department || '';
               if (createDepartment && String(dept) !== String(createDepartment)) return false;
@@ -2690,12 +2712,12 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               value={createForm.evaluator2Id}
               onChange={(id) => setCreateForm((prev) => ({ ...prev, evaluator2Id: id }))}
                 evaluators={evaluators2And3.filter((ev) => {
-                  // For evaluator 2/3: only include users who are managers or admins (explicitly exclude supervisors)
+                  // For evaluator 2/3: only include users who are managers, presidents, vice presidents, chiefs, or admins (explicitly exclude supervisors)
                   const role = (String(ev.role || '')).toLowerCase();
                   const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
                   // Exclude supervisors explicitly
                   if (/supervisor/.test(position)) return false;
-                  const isManager = /manager/.test(position) || ['admin', 'super-admin'].includes(role);
+                  const isManager = /manager|president|vice president|chief/.test(position) || ['admin', 'super-admin'].includes(role);
                   if (!isManager) return false;
                   if (createMode === 'employee' && isManager) return false;
                   if (createMode === 'manager-supervisor' && !isManager) return false;
@@ -2721,7 +2743,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 const role = (String(ev.role || '')).toLowerCase();
                 const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
                 if (/supervisor/.test(position)) return false;
-                const isManager = /manager/.test(position) || ['admin', 'super-admin'].includes(role);
+                const isManager = /manager|president|vice president|chief/.test(position) || ['admin', 'super-admin'].includes(role);
                 if (!isManager) return false;
                 if (createMode === 'employee' && isManager) return false;
                 if (createMode === 'manager-supervisor' && !isManager) return false;
@@ -2876,7 +2898,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       Evaluator 1
                     </p>
                     <p className="text-[13px] font-medium text-gray-800 mt-0.5">
-                      {formatEvaluatorDisplay(selectedPE.evaluator1Id)}
+                      {formatEvaluatorDisplay(selectedPE.evaluator1Id || selectedPE.evaluatorId)}
                     </p>
                   </div>
                 </div>
@@ -2897,7 +2919,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           value={evaluator2Draft}
                           onChange={(id) => setEvaluator2Draft(id)}
                           evaluators={evaluators2And3}
-                          disabledIds={[selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id, selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id].filter(Boolean)}
+                          disabledIds={[selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId, selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id].filter(Boolean)}
                           placeholder="Select Evaluator 2"
                           isLoading={false}
                           error={null}
@@ -3484,17 +3506,22 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             const hrScore = scores?.hr;
                             const evaluator2Score = selectedPE?.evaluator2Scores?.[key];
                             const evaluator3Score = selectedPE?.evaluator3Scores?.[key];
+                            // Fallback to supervisor score for display when E2/E3 didn't explicitly rate
+                            const displayEvaluator2Score = evaluator2Score != null ? evaluator2Score : supervisorScore;
+                            const displayEvaluator3Score = evaluator3Score != null ? evaluator3Score : (evaluator2Score != null ? evaluator2Score : supervisorScore);
+                            const isEvaluator2Inherited = evaluator2Score == null;
+                            const isEvaluator3Inherited = evaluator3Score == null;
                             const selfOption = factor.options.find((o) => o.score === selfScore);
                             const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
                             const hrOption = factor.options.find((o) => o.score === hrScore);
-                            const evaluator2Option = factor.options.find((o) => o.score === evaluator2Score);
-                            const evaluator3Option = factor.options.find((o) => o.score === evaluator3Score);
+                            const evaluator2Option = factor.options.find((o) => o.score === displayEvaluator2Score);
+                            const evaluator3Option = factor.options.find((o) => o.score === displayEvaluator3Score);
                             const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
                             const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
                             const hrGradeCfg = hrOption ? (GRADE_COLORS[hrOption.grade] || GRADE_COLORS_8[hrOption.grade]) : null;
                             const evaluator2GradeCfg = evaluator2Option ? (GRADE_COLORS[evaluator2Option.grade] || GRADE_COLORS_8[evaluator2Option.grade]) : null;
                             const evaluator3GradeCfg = evaluator3Option ? (GRADE_COLORS[evaluator3Option.grade] || GRADE_COLORS_8[evaluator3Option.grade]) : null;
-                            const scoreColumnCount = 2 + (selectedHasEvaluator2 ? 1 : 0) + (selectedHasEvaluator3 ? 1 : 0);
+                            const scoreColumnCount = (2 - (factor.hrOnly ? 1 : 0)) + ((selectedHasEvaluator2 && !factor.hrOnly) ? 1 : 0) + ((selectedHasEvaluator3 && !factor.hrOnly) ? 1 : 0);
 
                             return (
                               <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -3524,49 +3551,51 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                   className="grid gap-2 p-3 bg-gray-50"
                                   style={{ gridTemplateColumns: `repeat(${scoreColumnCount}, minmax(0, 1fr))` }}
                                 >
-                                  <div>
-                                    <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                      Employee Rating
-                                    </div>
-                                    {selfScore !== null && selfScore !== undefined && selfScore !== '' ? (
-                                      <div>
-                                        <div className="text-[24px] font-bold text-brand-primary mb-1">
-                                          {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                        </div>
-                                        {selfOption ? (
-                                          <div>
-                                            <div className="flex items-center gap-1.5 mb-2">
-                                              <span
-                                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                                style={{
-                                                  background: selfGradeCfg.bg,
-                                                  color: selfGradeCfg.text,
-                                                  borderColor: selfGradeCfg.border,
-                                                }}
-                                              >
-                                                {selfOption.grade}
-                                              </span>
-                                            </div>
-                                            <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
-                                              {selfOption.text}
-                                            </p>
-                                            {selectedPE?.factorComments?.[key] ? (
-                                              <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
-                                                <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
-                                                  Employee Comment
-                                                </div>
-                                                <p className="text-[11px] text-blue-800 italic">
-                                                  "{selectedPE.factorComments[key]}"
-                                                </p>
-                                              </div>
-                                            ) : null}
-                                          </div>
-                                        ) : null}
+                                  {!factor.hrOnly && (
+                                    <div>
+                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                        Employee Rating
                                       </div>
-                                    ) : (
-                                      <p className="text-[12px] text-gray-500">—</p>
-                                    )}
-                                  </div>
+                                      {selfScore !== null && selfScore !== undefined && selfScore !== '' ? (
+                                        <div>
+                                          <div className="text-[24px] font-bold text-brand-primary mb-1">
+                                            {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                          </div>
+                                          {selfOption ? (
+                                            <div>
+                                              <div className="flex items-center gap-1.5 mb-2">
+                                                <span
+                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                  style={{
+                                                    background: selfGradeCfg.bg,
+                                                    color: selfGradeCfg.text,
+                                                    borderColor: selfGradeCfg.border,
+                                                  }}
+                                                >
+                                                  {selfOption.grade}
+                                                </span>
+                                              </div>
+                                              <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
+                                                {selfOption.text}
+                                              </p>
+                                              {selectedPE?.factorComments?.[key] ? (
+                                                <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
+                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                                                    Employee Comment
+                                                  </div>
+                                                  <p className="text-[11px] text-blue-800 italic">
+                                                    "{selectedPE.factorComments[key]}"
+                                                  </p>
+                                                </div>
+                                              ) : null}
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      ) : (
+                                        <p className="text-[12px] text-gray-500">—</p>
+                                      )}
+                                    </div>
+                                  )}
 
                                   {factor.hrOnly ? (
                                     <div>
@@ -3657,21 +3686,22 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                       )}
                                     </div>
                                   )}
-                                  {selectedHasEvaluator2 ? (
+                                  {!factor.hrOnly && selectedHasEvaluator2 ? (
                                     <div>
                                       <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                         Evaluator 2
+                                        {isEvaluator2Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                       </div>
-                                      {evaluator2Score !== null && evaluator2Score !== undefined && evaluator2Score !== '' ? (
+                                      {displayEvaluator2Score !== null && displayEvaluator2Score !== undefined && displayEvaluator2Score !== '' ? (
                                         <div>
-                                          <div className="text-[24px] font-bold text-teal-700 mb-1">
-                                            {evaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                          <div className={`text-[24px] font-bold mb-1 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-teal-700'}`}>
+                                            {displayEvaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
                                           {evaluator2Option ? (
                                             <div>
                                               <div className="flex items-center gap-1.5 mb-2">
                                                 <span
-                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator2Inherited ? 'opacity-50' : ''}`}
                                                   style={{
                                                     background: evaluator2GradeCfg.bg,
                                                     color: evaluator2GradeCfg.text,
@@ -3681,7 +3711,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                                   {evaluator2Option.grade}
                                                 </span>
                                               </div>
-                                              <p className="text-[11px] text-gray-700 bg-teal-50 border border-teal-200 rounded px-2 py-1.5">
+                                              <p className={`text-[11px] bg-teal-50 border border-teal-200 rounded px-2 py-1.5 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                                 {evaluator2Option.text}
                                               </p>
                                               {selectedPE?.evaluator2FactorComments?.[key] ? (
@@ -3703,21 +3733,22 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                     </div>
                                   ) : null}
 
-                                  {selectedHasEvaluator3 ? (
+                                  {!factor.hrOnly && selectedHasEvaluator3 ? (
                                     <div>
                                       <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                         Evaluator 3
+                                        {isEvaluator3Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                       </div>
-                                      {evaluator3Score !== null && evaluator3Score !== undefined && evaluator3Score !== '' ? (
+                                      {displayEvaluator3Score !== null && displayEvaluator3Score !== undefined && displayEvaluator3Score !== '' ? (
                                         <div>
-                                          <div className="text-[24px] font-bold text-orange-700 mb-1">
-                                            {evaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                          <div className={`text-[24px] font-bold mb-1 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-orange-700'}`}>
+                                            {displayEvaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
                                           {evaluator3Option ? (
                                             <div>
                                               <div className="flex items-center gap-1.5 mb-2">
                                                 <span
-                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator3Inherited ? 'opacity-50' : ''}`}
                                                   style={{
                                                     background: evaluator3GradeCfg.bg,
                                                     color: evaluator3GradeCfg.text,
@@ -3727,7 +3758,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                                   {evaluator3Option.grade}
                                                 </span>
                                               </div>
-                                              <p className="text-[11px] text-gray-700 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
+                                              <p className={`text-[11px] bg-orange-50 border border-orange-200 rounded px-2 py-1.5 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                                 {evaluator3Option.text}
                                               </p>
                                               {selectedPE?.evaluator3FactorComments?.[key] ? (
@@ -4042,7 +4073,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
                         const evaluator2GradeCfg = evaluator2Option ? (GRADE_COLORS[evaluator2Option.grade] || GRADE_COLORS_8[evaluator2Option.grade]) : null;
                         const evaluator3GradeCfg = evaluator3Option ? (GRADE_COLORS[evaluator3Option.grade] || GRADE_COLORS_8[evaluator3Option.grade]) : null;
-                        const scoreColumnCount = 2 + (selectedHasEvaluator2 ? 1 : 0) + (selectedHasEvaluator3 ? 1 : 0);
+                        const scoreColumnCount = (2 - (factor.hrOnly ? 1 : 0)) + ((selectedHasEvaluator2 && !factor.hrOnly) ? 1 : 0) + ((selectedHasEvaluator3 && !factor.hrOnly) ? 1 : 0);
 
                         return (
                           <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -4069,49 +4100,51 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                               className="grid gap-2 p-3 bg-gray-50"
                               style={{ gridTemplateColumns: `repeat(${scoreColumnCount}, minmax(0, 1fr))` }}
                             >
-                              <div>
-                                <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                  {leftLabel}
-                                </div>
-                                {selfScore ? (
-                                  <div>
-                                    <div className="text-[24px] font-bold text-brand-primary mb-1">
-                                      {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                    </div>
-                                    {selfOption ? (
-                                      <div>
-                                        <div className="flex items-center gap-1.5 mb-2">
-                                          <span
-                                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                            style={{
-                                              background: selfGradeCfg.bg,
-                                              color: selfGradeCfg.text,
-                                              borderColor: selfGradeCfg.border,
-                                            }}
-                                          >
-                                            {selfOption.grade}
-                                          </span>
-                                        </div>
-                                        <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
-                                          {selfOption.text}
-                                        </p>
-                                        {selectedPE?.factorComments?.[key] ? (
-                                          <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
-                                            <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
-                                              {leftCommentLabel}
-                                            </div>
-                                            <p className="text-[11px] text-blue-800 italic break-words">
-                                              "{selectedPE.factorComments[key]}"
-                                            </p>
-                                          </div>
-                                        ) : null}
-                                      </div>
-                                    ) : null}
+                              {!factor.hrOnly && (
+                                <div>
+                                  <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    {leftLabel}
                                   </div>
-                                ) : (
-                                  <p className="text-[12px] text-gray-500">—</p>
-                                )}
-                              </div>
+                                  {selfScore ? (
+                                    <div>
+                                      <div className="text-[24px] font-bold text-brand-primary mb-1">
+                                        {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
+                                      </div>
+                                      {selfOption ? (
+                                        <div>
+                                          <div className="flex items-center gap-1.5 mb-2">
+                                            <span
+                                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                              style={{
+                                                background: selfGradeCfg.bg,
+                                                color: selfGradeCfg.text,
+                                                borderColor: selfGradeCfg.border,
+                                              }}
+                                            >
+                                              {selfOption.grade}
+                                            </span>
+                                          </div>
+                                          <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
+                                            {selfOption.text}
+                                          </p>
+                                          {selectedPE?.factorComments?.[key] ? (
+                                            <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
+                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                                                {leftCommentLabel}
+                                              </div>
+                                              <p className="text-[11px] text-blue-800 italic break-words">
+                                                "{selectedPE.factorComments[key]}"
+                                              </p>
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  ) : (
+                                    <p className="text-[12px] text-gray-500">—</p>
+                                  )}
+                                </div>
+                              )}
 
                               <div>
                                 <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
@@ -4157,21 +4190,22 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                 )}
                               </div>
 
-                              {selectedHasEvaluator2 ? (
+                              {!factor.hrOnly && selectedHasEvaluator2 ? (
                                 <div>
                                   <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                     Evaluator 2
+                                    {isEvaluator2Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                   </div>
-                                  {evaluator2Score !== null && evaluator2Score !== undefined && evaluator2Score !== '' ? (
+                                  {displayEvaluator2Score !== null && displayEvaluator2Score !== undefined && displayEvaluator2Score !== '' ? (
                                     <div>
-                                      <div className="text-[24px] font-bold text-teal-700 mb-1">
-                                        {evaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                      <div className={`text-[24px] font-bold mb-1 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-teal-700'}`}>
+                                        {displayEvaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
                                       </div>
                                       {evaluator2Option ? (
                                         <div>
                                           <div className="flex items-center gap-1.5 mb-2">
                                             <span
-                                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator2Inherited ? 'opacity-50' : ''}`}
                                               style={{
                                                 background: evaluator2GradeCfg.bg,
                                                 color: evaluator2GradeCfg.text,
@@ -4181,7 +4215,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                               {evaluator2Option.grade}
                                             </span>
                                           </div>
-                                          <p className="text-[11px] text-gray-700 bg-teal-50 border border-teal-200 rounded px-2 py-1.5">
+                                          <p className={`text-[11px] bg-teal-50 border border-teal-200 rounded px-2 py-1.5 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                             {evaluator2Option.text}
                                           </p>
                                           {selectedPE?.evaluator2FactorComments?.[key] ? (
@@ -4203,7 +4237,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                 </div>
                               ) : null}
 
-                              {selectedHasEvaluator3 ? (
+                              {!factor.hrOnly && selectedHasEvaluator3 ? (
                                 <div>
                                   <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                     Evaluator 3
@@ -4596,7 +4630,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         </p>
                       </div>
                       <div className="px-4 py-4 bg-white">
-                        <p className="text-[13px] text-gray-700 leading-relaxed italic">
+                        <p className="text-[11px] text-gray-700 leading-relaxed italic">
                           "{selectedPE.employeeComment}"
                         </p>
                       </div>

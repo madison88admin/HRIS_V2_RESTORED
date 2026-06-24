@@ -115,15 +115,26 @@ export const getEmployees = async (query = {}) => {
     } = query;
 
     // Build filter
+    // Include regular employees (role: 'employee') AND promoted employees (isFormerEmployee: true)
+    // This ensures promoted employees still appear in Employee Records for PE creation and management
     const filter = {
-      role: 'employee',
+      $or: [
+        { role: 'employee' },
+        { isFormerEmployee: true }
+      ]
     };
 
     if (department && department !== 'All Departments') {
-      filter.$or = [
-        { 'employmentInfo.department': department },
-        { department },
+      filter.$and = [
+        { $or: filter.$or },
+        {
+          $or: [
+            { 'employmentInfo.department': department },
+            { department },
+          ]
+        }
       ];
+      delete filter.$or;
     }
 
     if (status && status !== 'All Statuses') {
@@ -206,7 +217,7 @@ export const getEmployees = async (query = {}) => {
       'dateOfEmployment',
       'status',
     ];
-    const safeSortBy = allowedSortFields.includes(sortBy) ? sortBy : 'createdAt';
+    const safeSortBy = allowedSortFields.includes(sortBy) ? sortBy : 'personalInfo.lastName';
     const safeSortOrder = sortOrder === 'asc' ? 1 : -1;
 
     const [employeesRaw, total] = await Promise.all([
@@ -261,13 +272,20 @@ export const getEmployees = async (query = {}) => {
     });
 
     // Get unique departments for filter dropdown
+    // Include both regular employees and promoted employees
     const [legacyDepartments, canonicalDepartments] = await Promise.all([
       User.distinct('department', {
-        role: 'employee',
+        $or: [
+          { role: 'employee' },
+          { isFormerEmployee: true }
+        ],
         department: { $exists: true, $nin: [null, ''] },
       }),
       User.distinct('employmentInfo.department', {
-        role: 'employee',
+        $or: [
+          { role: 'employee' },
+          { isFormerEmployee: true }
+        ],
         'employmentInfo.department': { $exists: true, $nin: [null, ''] },
       }),
     ]);

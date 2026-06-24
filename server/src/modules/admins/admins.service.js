@@ -54,29 +54,38 @@ export const getAdmins = async (filters = {}, pagination = {}) => {
 
 export const getEvaluators = async (roleFilter = null) => {
   try {
+    let query;
     // If role=evaluator2, return only users with supervisor/manager/admin in positionTitle
     if (roleFilter === 'evaluator2') {
-      return await User.find({
+      query = User.find({
         isActive: { $ne: false },
         positionTitle: {
           $regex: 'supervisor|manager|admin',
           $options: 'i',
         },
-      })
-        .select(
-          '_id personalInfo department role positionTitle'
-        )
-        .lean();
+      });
+    } else {
+      // Default: return all active users
+      query = User.find({
+        isActive: { $ne: false },
+      });
     }
 
-    // Default: return all active users
-    return await User.find({
-      isActive: { $ne: false },
-    })
+    const results = await query
       .select(
         '_id personalInfo department role positionTitle'
       )
       .lean();
+
+    // Sort alphabetically by lastName then firstName
+    return results.sort((a, b) => {
+      const lastA = (a.personalInfo?.lastName || '').toLowerCase();
+      const lastB = (b.personalInfo?.lastName || '').toLowerCase();
+      if (lastA !== lastB) return lastA.localeCompare(lastB);
+      const firstA = (a.personalInfo?.firstName || a.personalInfo?.givenName || '').toLowerCase();
+      const firstB = (b.personalInfo?.firstName || b.personalInfo?.givenName || '').toLowerCase();
+      return firstA.localeCompare(firstB);
+    });
   } catch (error) {
     logger.error(`Get evaluators error: ${error.message}`);
     throw error;

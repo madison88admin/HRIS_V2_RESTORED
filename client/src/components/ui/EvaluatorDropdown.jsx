@@ -21,8 +21,8 @@ export default function EvaluatorDropdown({
     if (!searchQuery.trim()) return true;
     const query = searchQuery.toLowerCase();
     const fullName = EMPLOYEE_FIELDS.fullName(evaluator).toLowerCase();
-    const department = evaluator.department?.toLowerCase() || '';
-    return fullName.includes(query) || department.includes(query);
+    const position = (evaluator.positionTitle || '').toLowerCase();
+    return fullName.includes(query) || position.includes(query);
   });
 
   // Find selected evaluator
@@ -31,15 +31,8 @@ export default function EvaluatorDropdown({
   // Format evaluator display text
   const formatEvaluatorLabel = (evaluator) => {
     const fullName = EMPLOYEE_FIELDS.fullName(evaluator) || 'Unknown';
-    const positionRaw = evaluator.positionTitle || 'N/A';
-
-    // If the position title is like "Developer Supervisor" or "Manager", keep only the role word.
-    // Otherwise, keep full position title.
-    const positionMatch = String(positionRaw).match(/\b(manager|supervisor)\b/i);
-    const position = positionMatch ? positionMatch[1] : positionRaw;
-
-    const department = evaluator.department || 'N/A';
-    return `${fullName} - ${department}/${position}`;
+    const position = evaluator.positionTitle || 'N/A';
+    return `${fullName} - ${position}`;
   };
 
   // Show search input when list > 50 items
@@ -120,7 +113,11 @@ export default function EvaluatorDropdown({
               </div>
             ) : (
               <ul className="max-h-64 overflow-y-auto">
-                {filteredEvaluators.map((evaluator) => {
+                {[...filteredEvaluators].sort((a, b) => {
+                  const nameA = EMPLOYEE_FIELDS.fullName(a) || '';
+                  const nameB = EMPLOYEE_FIELDS.fullName(b) || '';
+                  return nameA.localeCompare(nameB);
+                }).map((evaluator) => {
                   const isDisabled = disabledIds.includes(evaluator._id);
                   const tooltip = getDisabledTooltip(evaluator._id);
                   const isSelected = value === evaluator._id;

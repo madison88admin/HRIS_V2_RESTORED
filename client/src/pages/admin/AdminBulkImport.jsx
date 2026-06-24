@@ -171,7 +171,7 @@ const AdminBulkImport = () => {
 		if (fileInputRef.current) fileInputRef.current.value = '';
 	};
 
-	const totalProcessed = (results?.created || 0) + (results?.patched || 0) + (results?.skipped || 0) + (results?.errors || 0);
+	const totalProcessed = (results?.created || 0) + (results?.patched || 0) + (results?.skipped || 0) + (results?.errors || 0) + (results?.updated || 0) + (results?.conflicts || 0);
 
 	const steps = ['Upload file', 'Configure', 'Import', 'Results'].map((label, idx) => ({
 		key: String(idx + 1),
@@ -312,11 +312,13 @@ const AdminBulkImport = () => {
 								<div className={`${getProgressClass(progress?.percent)} bg-brand-accent h-2 rounded`} />
 							</div>
 
-							<div className="grid grid-cols-2 gap-3 mt-4">
+							<div className="grid grid-cols-3 gap-3 mt-4">
 								<StatCard title="Created" value={results?.created || 0} valueClassName="text-success-text" />
 								<StatCard title="Patched" value={results?.patched || 0} valueClassName="text-blue-600" />
 								<StatCard title="Skipped" value={results?.skipped || 0} valueClassName="text-amber-600" />
 								<StatCard title="Errors" value={results?.errors || 0} valueClassName="text-red-600" />
+								<StatCard title="Updated" value={results?.updated || 0} valueClassName="text-blue-600" />
+								<StatCard title="Conflicts" value={results?.conflicts || 0} valueClassName="text-amber-600" />
 							</div>
 
 							{results?.errors > 0 && results?.errorItems?.length ? (
@@ -337,6 +339,26 @@ const AdminBulkImport = () => {
 									</div>
 								</div>
 							) : null}
+
+							{results?.conflicts > 0 && results?.conflictDetails?.length ? (
+								<div className="mt-4">
+									<div className="text-sm font-medium text-amber-700 mb-2">
+										⚠ Conflicts — these emails belong to existing admin/hr accounts and were skipped. Promote them from the Admin Console instead.
+									</div>
+									<div className="space-y-2">
+										{results.conflictDetails.map((c, idx) => (
+											<div key={idx} className="flex items-start gap-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+												<span className="text-sm font-medium text-amber-800">
+													{c.email}
+												</span>
+												<span className="text-sm text-amber-600">
+													{c.reason}
+												</span>
+											</div>
+										))}
+									</div>
+								</div>
+							) : null}
 						</div>
 					</Card>
 
@@ -349,6 +371,8 @@ const AdminBulkImport = () => {
 									<div className="p-3 bg-blue-50 rounded">Patched: <strong>{results.patched || 0}</strong></div>
 									<div className="p-3 bg-amber-50 rounded">Skipped: <strong>{results.skipped || 0}</strong></div>
 									<div className="p-3 bg-red-50 rounded">Errors: <strong>{results.errors || 0}</strong></div>
+									<div className="p-3 bg-blue-50 rounded">Updated: <strong>{results.updated || 0}</strong></div>
+									<div className="p-3 bg-amber-50 rounded">Conflicts: <strong>{results.conflicts || 0}</strong></div>
 								</div>
 							) : (
 								<div className="text-sm text-gray-500">No results yet. Start an import to see results here.</div>
