@@ -778,7 +778,7 @@ export default function AdminPerformance() {
 
   const fetchEvaluators = async () => {
     try {
-      const res = await api.get('/admins/evaluators')
+      const res = await api.get('/evaluators')
       setEvaluators(res.data ?? [])
     } catch {
       setEvaluators([])
@@ -874,7 +874,6 @@ export default function AdminPerformance() {
     try {
       if (
         !createForm.employeeId ||
-        !createForm.evaluator1Id ||
         !createForm.evaluationType ||
         !createForm.periodFrom ||
         !createForm.periodTo
@@ -886,26 +885,81 @@ export default function AdminPerformance() {
         return;
       }
 
-      // Validate distinct evaluator IDs
+      // Check if any evaluator slots are empty based on evaluator count
       const evaluatorIds = [
         createForm.evaluator1Id,
         createForm.evaluator2Id,
         createForm.evaluator3Id,
       ].filter(Boolean);
-      const uniqueIds = new Set(evaluatorIds);
-      if (uniqueIds.size !== evaluatorIds.length) {
+      
+      const expectedCount = createForm.evaluatorCount;
+      const actualCount = evaluatorIds.length;
+      
+      if (actualCount === 0) {
         setToast({
-          message: 'Each evaluator must be different',
+          message: 'At least one evaluator is required. Please assign evaluators in the Evaluator Assignments page.',
+          type: 'error',
+        });
+        return;
+      }
+      
+      // Validate that slots are filled in order (slot1 must be filled before slot2, etc.)
+      if (!createForm.evaluator1Id) {
+        setToast({
+          message: 'Evaluator 1 (Slot 1) is required. Please assign an evaluator in the Evaluator Assignments page.',
+          type: 'error',
+        });
+        return;
+      }
+      
+      if (createForm.evaluatorCount >= 2 && !createForm.evaluator2Id) {
+        setToast({
+          message: 'Evaluator 2 (Slot 2) is required when evaluator count is 2 or 3.',
+          type: 'error',
+        });
+        return;
+      }
+      
+      if (createForm.evaluatorCount === 3 && !createForm.evaluator3Id) {
+        setToast({
+          message: 'Evaluator 3 (Slot 3) is required when evaluator count is 3.',
           type: 'error',
         });
         return;
       }
 
-      // Validate evaluatorCount matches non-null evaluator IDs
-      const nonNullEvaluatorCount = evaluatorIds.length;
-      if (nonNullEvaluatorCount !== createForm.evaluatorCount) {
+      // Validate that all assigned evaluator IDs exist in the evaluators array
+      const evaluatorIdSet = new Set(evaluators.map(ev => ev._id));
+      const missingEvaluatorIds = evaluatorIds.filter(id => !evaluatorIdSet.has(id));
+      if (missingEvaluatorIds.length > 0) {
         setToast({
-          message: 'Please assign all selected evaluator slots',
+          message: 'One or more assigned evaluators are invalid or no longer marked as evaluators. Please fix their assignments in Evaluator Assignments page.',
+          type: 'error',
+        });
+        return;
+      }
+
+      // Validate that all assigned evaluators are active
+      const assignedEvaluators = evaluators.filter(ev => evaluatorIds.includes(ev._id));
+      const inactiveEvaluators = assignedEvaluators.filter(ev => !ev.isActive);
+      if (inactiveEvaluators.length > 0) {
+        const inactiveNames = inactiveEvaluators.map(ev => {
+          const firstName = ev.personalInfo?.firstName || ev.personalInfo?.givenName || '';
+          const lastName = ev.personalInfo?.lastName || '';
+          return `${firstName} ${lastName}`.trim() || ev.email;
+        }).join(', ');
+        setToast({
+          message: `Cannot create PE: The following evaluators are inactive - ${inactiveNames}. Please fix their assignments in Evaluator Assignments page.`,
+          type: 'error',
+        });
+        return;
+      }
+
+      // Validate distinct evaluator IDs
+      const uniqueIds = new Set(evaluatorIds);
+      if (uniqueIds.size !== evaluatorIds.length) {
+        setToast({
+          message: 'Each evaluator must be different',
           type: 'error',
         });
         return;
@@ -2597,13 +2651,58 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             </label>
             <select
               value={createForm.employeeId}
-              onChange={(e) => {
+              onChange={async (e) => {
                 const employeeId = e.target.value;
                 const selectedEmployee = allEmployees.find((emp) => emp._id === employeeId) || employees.find((emp) => emp._id === employeeId);
                 const hireDate = getHireDateForEvaluation(selectedEmployee);
                 const allowedTypes = getAllowedEvaluationTypes(selectedEmployee);
                 const firstType = allowedTypes[0]?.value ?? '1st-month';
-                setCreateForm((prev) => ({ ...prev, employeeId, evaluationType: firstType }));
+                
+                // Auto-populate evaluators from employee's assignment
+                let evaluator1Id = '';
+                let evaluator2Id = '';
+                let evaluator3Id = '';
+                let evaluatorCount = 1;
+                
+                if (selectedEmployee?.evaluatorAssignment) {
+                  const assignment = selectedEmployee.evaluatorAssignment;
+                  // Create a map of active evaluators
+                  const activeEvaluatorMap = new Map(evaluators.map(ev => [ev._id, ev]));
+                  
+                  // Only auto-populate if the evaluator is in the evaluator pool AND active
+                  if (assignment.slot1 && activeEvaluatorMap.has(assignment.slot1)) {
+                    const evaluator = activeEvaluatorMap.get(assignment.slot1);
+                    if (evaluator.isActive) {
+                      evaluator1Id = assignment.slot1;
+                    }
+                  }
+                  if (assignment.slot2 && activeEvaluatorMap.has(assignment.slot2)) {
+                    const evaluator = activeEvaluatorMap.get(assignment.slot2);
+                    if (evaluator.isActive) {
+                      evaluator2Id = assignment.slot2;
+                    }
+                  }
+                  if (assignment.slot3 && activeEvaluatorMap.has(assignment.slot3)) {
+                    const evaluator = activeEvaluatorMap.get(assignment.slot3);
+                    if (evaluator.isActive) {
+                      evaluator3Id = assignment.slot3;
+                    }
+                  }
+                  
+                  // Count non-null slots
+                  const filledSlots = [evaluator1Id, evaluator2Id, evaluator3Id].filter(Boolean).length;
+                  evaluatorCount = filledSlots > 0 ? filledSlots : 1;
+                }
+                
+                setCreateForm((prev) => ({ 
+                  ...prev, 
+                  employeeId, 
+                  evaluationType: firstType,
+                  evaluator1Id,
+                  evaluator2Id,
+                  evaluator3Id,
+                  evaluatorCount
+                }));
                 if (hireDate) autoSetDates(firstType, hireDate);
               }}
               className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
@@ -2690,11 +2789,21 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             value={createForm.evaluator1Id}
             onChange={(id) => setCreateForm((prev) => ({ ...prev, evaluator1Id: id }))}
             evaluators={evaluators.filter((ev) => {
-              // Only show users with manager, supervisor, president, vice president, or chief in their position title
+              // Exclude inactive evaluators
+              if (!ev.isActive) return false;
+              
+              // Include all evaluators from the evaluator pool (isEvaluator flag)
+              // Fall back to position-based filtering for backward compatibility
+              const isEvaluatorPool = ev.isEvaluator === true;
               const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
+              
+              // If in evaluator pool, include them regardless of position or department
+              if (isEvaluatorPool) return true;
+              
+              // Otherwise, use position-based filtering (manager, supervisor, president, vice president, or chief)
               const isEligible = /manager|supervisor|president|vice president|chief/.test(position);
               if (!isEligible) return false;
-              // Respect department filter when set
+              // Respect department filter when set (only for non-evaluator-pool members)
               const dept = ev.department || ev.employmentInfo?.department || ev.personalInfo?.department || '';
               if (createDepartment && String(dept) !== String(createDepartment)) return false;
               return true;
@@ -2711,17 +2820,24 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             <EvaluatorDropdown
               value={createForm.evaluator2Id}
               onChange={(id) => setCreateForm((prev) => ({ ...prev, evaluator2Id: id }))}
-                evaluators={evaluators2And3.filter((ev) => {
-                  // For evaluator 2/3: only include users who are managers, presidents, vice presidents, chiefs, or admins (explicitly exclude supervisors)
+                evaluators={evaluators.filter((ev) => {
+                  // Exclude inactive evaluators
+                  if (!ev.isActive) return false;
+                  
+                  // Include all evaluators from the evaluator pool (isEvaluator flag)
+                  const isEvaluatorPool = ev.isEvaluator === true;
+                  
+                  // If in evaluator pool, include them regardless of position, department, or mode
+                  if (isEvaluatorPool) return true;
+                  
+                  // Otherwise, use position-based filtering (managers, presidents, vice presidents, chiefs, or admins)
                   const role = (String(ev.role || '')).toLowerCase();
                   const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
-                  // Exclude supervisors explicitly
-                  if (/supervisor/.test(position)) return false;
                   const isManager = /manager|president|vice president|chief/.test(position) || ['admin', 'super-admin'].includes(role);
                   if (!isManager) return false;
                   if (createMode === 'employee' && isManager) return false;
                   if (createMode === 'manager-supervisor' && !isManager) return false;
-                  // Department match when set
+                  // Department match when set (only for non-evaluator-pool members)
                   const dept = ev.department || ev.employmentInfo?.department || ev.personalInfo?.department || '';
                   if (createDepartment && String(dept) !== String(createDepartment)) return false;
                   return true;
@@ -2739,9 +2855,20 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             <EvaluatorDropdown
               value={createForm.evaluator3Id}
               onChange={(id) => setCreateForm((prev) => ({ ...prev, evaluator3Id: id }))}
-              evaluators={evaluators2And3.filter((ev) => {
+              evaluators={evaluators.filter((ev) => {
+                // Exclude inactive evaluators
+                if (!ev.isActive) return false;
+                
+                // Include all evaluators from the evaluator pool (isEvaluator flag)
+                // Fall back to position-based filtering for backward compatibility
+                const isEvaluatorPool = ev.isEvaluator === true;
                 const role = (String(ev.role || '')).toLowerCase();
                 const position = String(ev.positionTitle || ev.employmentInfo?.positionTitle || ev.employmentInfo?.position || ev.personalInfo?.positionTitle || ev.personalInfo?.position || '').toLowerCase();
+                
+                // If in evaluator pool, include them regardless of position or department
+                if (isEvaluatorPool) return true;
+                
+                // Otherwise, use position-based filtering (managers, presidents, vice presidents, chiefs, or admins)
                 if (/supervisor/.test(position)) return false;
                 const isManager = /manager|president|vice president|chief/.test(position) || ['admin', 'super-admin'].includes(role);
                 if (!isManager) return false;

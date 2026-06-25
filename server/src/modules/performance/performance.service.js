@@ -776,45 +776,6 @@ export const createPerformanceEvaluation = async (data) => {
       adminId,
     } = data
 
-    const primaryEvaluatorId = evaluator1Id || evaluatorId || null
-    const assignedEvaluators = [primaryEvaluatorId, evaluator2Id, evaluator3Id].filter(Boolean)
-    const normalizedEvaluatorCount = Number(evaluatorCount) || assignedEvaluators.length || 1
-
-    // Change 1: Validate evaluator1Id is present (Requirement 1.10)
-    if (!primaryEvaluatorId) {
-      throw Object.assign(
-        new Error('evaluator1Id is required.'),
-        { status: 400 }
-      )
-    }
-
-    // Change 3a: Validate evaluatorCount range (1–3) — must come before count-match check
-    if (normalizedEvaluatorCount < 1 || normalizedEvaluatorCount > 3) {
-      throw Object.assign(
-        new Error('evaluatorCount must be between 1 and 3.'),
-        { status: 400 }
-      )
-    }
-
-    // Change 3b: Validate evaluatorCount matches the number of non-null evaluator IDs provided (Requirement 1.2)
-    const providedEvaluatorCount = [primaryEvaluatorId, evaluator2Id, evaluator3Id].filter(Boolean).length
-    if (normalizedEvaluatorCount !== providedEvaluatorCount) {
-      throw Object.assign(
-        new Error(`evaluatorCount (${normalizedEvaluatorCount}) does not match the number of evaluators provided (${providedEvaluatorCount}).`),
-        { status: 400 }
-      )
-    }
-
-    // Change 2: Validate all provided evaluator IDs are distinct (Requirement 1.11)
-    const evaluatorIdList = [primaryEvaluatorId, evaluator2Id, evaluator3Id].filter(Boolean).map(String)
-    const uniqueIds = new Set(evaluatorIdList)
-    if (uniqueIds.size !== evaluatorIdList.length) {
-      throw Object.assign(
-        new Error('evaluator1Id, evaluator2Id, and evaluator3Id must all be distinct.'),
-        { status: 400 }
-      )
-    }
-
     // Parse date inputs as local dates (not UTC) and accept strings, Date objects, or BSON date wrappers.
     const parseLocalDateString = (dateInput) => {
       if (!dateInput) return new Date(NaN)
@@ -885,7 +846,7 @@ export const createPerformanceEvaluation = async (data) => {
     const employee = await User.findOne({
       _id: employeeId, role: 'employee'
     }).select(
-      'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment'
+      'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment evaluatorAssignment employmentInfo.directSupervisor'
     ).lean()
 
     if (!employee)
@@ -900,35 +861,62 @@ export const createPerformanceEvaluation = async (data) => {
       )
     }
 
-    // Change 4: Validate evaluator2 and evaluator3 position titles (Requirements 12.8, 12.9)
-    if (evaluator2Id || evaluator3Id) {
-      const idsToCheck = [evaluator2Id, evaluator3Id].filter(Boolean)
-      const evalUsers = await User.find({ _id: { $in: idsToCheck } })
-        .select('_id positionTitle employmentInfo')
-        .lean()
-      const evalUserMap = Object.fromEntries(evalUsers.map(u => [u._id.toString(), u]))
+    // Auto-populate evaluators from employee's evaluatorAssignment if not provided
+    const assignment = employee.evaluatorAssignment || {}
+    const autoEvaluator1Id = assignment.slot1 || null
+    const autoEvaluator2Id = assignment.slot2 || null
+    const autoEvaluator3Id = assignment.slot3 || null
 
-      if (evaluator2Id) {
-        const e2User = evalUserMap[evaluator2Id.toString()]
-        const e2Title = (e2User?.positionTitle ?? e2User?.employmentInfo?.position ?? '').toLowerCase()
-        if (!e2Title || !/supervisor|manager|admin/.test(e2Title)) {
-          throw Object.assign(
-            new Error('Evaluator 2 must have a position of Supervisor, Manager, or Admin.'),
-            { status: 400 }
-          )
-        }
-      }
+    // Use auto-populated values if not explicitly provided
+    const finalEvaluator1Id = evaluator1Id || evaluatorId || autoEvaluator1Id
+    const finalEvaluator2Id = evaluator2Id || autoEvaluator2Id
+    const finalEvaluator3Id = evaluator3Id || autoEvaluator3Id
 
-      if (evaluator3Id) {
-        const e3User = evalUserMap[evaluator3Id.toString()]
-        const e3Title = (e3User?.positionTitle ?? e3User?.employmentInfo?.position ?? '').toLowerCase()
-        if (!e3Title || !/supervisor|manager|admin/.test(e3Title)) {
-          throw Object.assign(
-            new Error('Evaluator 3 must have a position of Supervisor, Manager, or Admin.'),
-            { status: 400 }
-          )
-        }
-      }
+    // Fallback to direct supervisor if slot1 is empty
+    let fallbackEvaluatorId = null
+    if (!finalEvaluator1Id && employee.employmentInfo?.directSupervisor) {
+      fallbackEvaluatorId = employee.employmentInfo.directSupervisor
+    }
+
+    const primaryEvaluatorId = finalEvaluator1Id || fallbackEvaluatorId
+
+    // Update the variables used in validation
+    const assignedEvaluators = [primaryEvaluatorId, finalEvaluator2Id, finalEvaluator3Id].filter(Boolean)
+    const normalizedEvaluatorCount = Number(evaluatorCount) || assignedEvaluators.length || 1
+
+    // Change 1: Validate evaluator1Id is present (Requirement 1.10)
+    if (!primaryEvaluatorId) {
+      throw Object.assign(
+        new Error('evaluator1Id is required. Please assign evaluators in the Evaluator Assignments page or provide a direct supervisor.'),
+        { status: 400 }
+      )
+    }
+
+    // Change 3a: Validate evaluatorCount range (1–3) — must come before count-match check
+    if (normalizedEvaluatorCount < 1 || normalizedEvaluatorCount > 3) {
+      throw Object.assign(
+        new Error('evaluatorCount must be between 1 and 3.'),
+        { status: 400 }
+      )
+    }
+
+    // Change 3b: Validate evaluatorCount matches the number of non-null evaluator IDs provided (Requirement 1.2)
+    const providedEvaluatorCount = [primaryEvaluatorId, finalEvaluator2Id, finalEvaluator3Id].filter(Boolean).length
+    if (normalizedEvaluatorCount !== providedEvaluatorCount) {
+      throw Object.assign(
+        new Error(`evaluatorCount (${normalizedEvaluatorCount}) does not match the number of evaluators provided (${providedEvaluatorCount}).`),
+        { status: 400 }
+      )
+    }
+
+    // Change 2: Validate all provided evaluator IDs are distinct (Requirement 1.11)
+    const evaluatorIdList = [primaryEvaluatorId, finalEvaluator2Id, finalEvaluator3Id].filter(Boolean).map(String)
+    const uniqueIds = new Set(evaluatorIdList)
+    if (uniqueIds.size !== evaluatorIdList.length) {
+      throw Object.assign(
+        new Error('evaluator1Id, evaluator2Id, and evaluator3Id must all be distinct.'),
+        { status: 400 }
+      )
     }
 
     const activeOffboarding = await (await import('../offboarding/offboarding.model.js')).default.findOne({
@@ -1093,8 +1081,8 @@ export const createPerformanceEvaluation = async (data) => {
     const pe = await PerformanceEvaluation.create({
       employeeId,
       evaluator1Id: primaryEvaluatorId,
-      evaluator2Id: evaluator2Id || null,
-      evaluator3Id: evaluator3Id || null,
+      evaluator2Id: finalEvaluator2Id || null,
+      evaluator3Id: finalEvaluator3Id || null,
       evaluatorCount: normalizedEvaluatorCount,
       evaluationType,
       periodFrom: normalizedPeriodFrom,

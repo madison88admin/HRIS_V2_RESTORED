@@ -77,6 +77,13 @@ router.get('/template', verifyToken, requireRole(['admin', 'super-admin', 'hr'])
         example: 'yes',
         note: 'Use yes or no.',
       },
+      {
+        key: 'isEvaluator',
+        label: 'isEvaluator',
+        required: false,
+        example: 'no',
+        note: 'Use yes or no. Is this employee an evaluator?',
+      },
     ];
 
 
@@ -94,15 +101,15 @@ router.get('/template', verifyToken, requireRole(['admin', 'super-admin', 'hr'])
     const titleRow = sheet.insertRow(1, ['Employee Import Template']);
     titleRow.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
     titleRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1A3A5C' } };
-    sheet.mergeCells('A1:H1');
+    sheet.mergeCells('A1:I1');
 
     const subtitleRow = sheet.insertRow(2, ['Download the template, complete the fields below, and delete the example rows before uploading.']);
     subtitleRow.font = { italic: true, size: 10, color: { argb: 'FF374151' } };
-    sheet.mergeCells('A2:H2');
+    sheet.mergeCells('A2:I2');
 
     sheet.addRows([
-      ['Jane Dela Cruz', 'jane.delacruz@madison88.com', 'jane@gmail.com', '2023-06-01', 'Regular', 'Engineering', 'Developer', 'yes'],
-      ['Mark Santos', 'mark.santos@madison88.com', 'mark@gmail.com', '2024-01-15', 'Probationary', 'HR', 'HR Assistant', 'no'],
+      ['Jane Dela Cruz', 'jane.delacruz@madison88.com', 'jane@gmail.com', '2023-06-01', 'Regular', 'Engineering', 'Developer', 'yes', 'no'],
+      ['Mark Santos', 'mark.santos@madison88.com', 'mark@gmail.com', '2024-01-15', 'Probationary', 'HR', 'HR Assistant', 'no', 'no'],
     ]);
 
     sheet.getRow(3).eachCell((cell) => {

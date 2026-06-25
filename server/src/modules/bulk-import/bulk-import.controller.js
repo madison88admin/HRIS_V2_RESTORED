@@ -55,7 +55,7 @@ export const bulkImportController = async (req, res, next) => {
         if (rowNumber <= 3) return; // Skip title, subtitle, and template header rows
         
         const values = [];
-        for (let colNum = 1; colNum <= 8; colNum++) {
+        for (let colNum = 1; colNum <= 9; colNum++) {
           const cell = row.getCell(colNum);
           let value = cell.value;
           
@@ -92,7 +92,7 @@ export const bulkImportController = async (req, res, next) => {
       });
 
       // Prepend a header row so downstream CSV parsers can detect columns reliably.
-      const headers = ['name','companyEmail','personalEmail','hireDate','classification','department','position','activeFlag'];
+      const headers = ['name','companyEmail','personalEmail','hireDate','classification','department','position','activeFlag','isEvaluator'];
       inputPath = path.join(path.dirname(csvFile.path), `${path.basename(csvFile.path, ext)}.csv`);
       fs.writeFileSync(inputPath, [headers.join(',')].concat(rows).join('\n'), 'utf8');
       cleanupPaths.push(inputPath);

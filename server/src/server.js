@@ -35,6 +35,7 @@ import complianceRoutes from './modules/compliance/compliance.routes.js';
 import resourcesRoutes from './modules/resources/resources.routes.js';
 import privacyRoutes from './modules/privacy/privacy.routes.js';
 import bulkImportRoutes from './modules/bulk-import/bulk-import.routes.js';
+import evaluatorRoutes from './modules/evaluators/evaluator.routes.js';
 
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
 import { startPerformanceReminderJob } from './jobs/performanceReminderJob.js';
@@ -177,6 +178,7 @@ app.use('/api/compliance', complianceRoutes);
 app.use('/api/resources', resourcesRoutes);
 app.use('/api/privacy', privacyRoutes);
 app.use('/api/admin/bulk-import', bulkImportRoutes);
+app.use('/api/evaluators', evaluatorRoutes);
 
 // 404 handler
 app.use((req, res) => {

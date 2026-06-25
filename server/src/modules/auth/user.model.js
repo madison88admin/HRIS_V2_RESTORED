@@ -289,6 +289,31 @@ const userSchema = new mongoose.Schema(
       trainingReminders: { type: Boolean, default: true },
       hrUpdates: { type: Boolean, default: true },
     },
+
+    // Evaluator Assignment Configuration
+    isEvaluator: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
+    evaluatorAssignment: {
+      slot1: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
+      slot2: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
+      slot3: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
+    },
   },
   { timestamps: true }
 );

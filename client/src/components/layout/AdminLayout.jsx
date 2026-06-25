@@ -60,6 +60,7 @@ const ROUTE_TITLE_MAP = {
   '/admin/onboarding-surveys': 'Onboarding Surveys',
   '/admin/pips': 'Active PIPs',
   '/admin/regularization': 'Regularization',
+  '/admin/evaluator-assignments': 'Evaluator Assignments',
   '/admin/admins': 'Admin List',
   '/admin/requests': 'Requests',
   '/admin/inquiries': 'Inquiries',
@@ -140,6 +141,7 @@ export default function AdminLayout() {
   const performanceParentItem = { path: '/admin/performance', label: 'Performance', icon: TrendingUp };
 
   const performanceSubItems = [
+    { path: '/admin/evaluator-assignments', label: 'Evaluator Assignments', icon: UserCheck },
     { path: '/admin/regularization', label: 'Regularization', icon: GraduationCap },
     { path: '/admin/pips', label: 'Active PIPs', icon: BarChart3 },
   ];
@@ -251,7 +253,7 @@ export default function AdminLayout() {
 
   const PerformanceNavItem = () => {
     const Icon = performanceParentItem.icon;
-    const active = isActive('/admin/performance') || isActive('/admin/pips');
+    const active = isActive('/admin/performance') || isActive('/admin/pips') || isActive('/admin/evaluator-assignments');
     return (
       <div className={`w-full ${isCollapsed ? '' : 'relative'}`}>
         <button

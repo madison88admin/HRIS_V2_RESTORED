@@ -231,12 +231,12 @@ const AdminBulkImport = () => {
 				<Card>
 					<div className="text-sm font-medium text-gray-700 mb-3">Required columns</div>
 					<div className="flex flex-wrap gap-2">
-						{['name', 'companyEmail', 'hireDate', 'classification', 'department', 'position', 'personalEmail', 'activeFlag'].map((c) => (
+						{['name', 'companyEmail', 'hireDate', 'classification', 'department', 'position', 'personalEmail', 'activeFlag', 'isEvaluator'].map((c) => (
 							<span key={c} className="px-3 py-1.5 rounded-sm text-xs font-medium border border-brand-accent text-brand-accent bg-white">{c}</span>
 						))}
 					</div>
 					<div className="text-xs text-gray-500 mt-3">
-				Highlighted columns are required. <strong>hireDate</strong> accepts only YYYY-MM-DD. <strong>classification</strong> must be "Regular", "Probationary", "Contractual", or "Fixed Term".
+				Highlighted columns are required. <strong>hireDate</strong> accepts only YYYY-MM-DD. <strong>classification</strong> must be "Regular", "Probationary", "Contractual", or "Fixed Term". <strong>isEvaluator</strong> must be "yes" or "no".
 				</div>
 			</Card>
 

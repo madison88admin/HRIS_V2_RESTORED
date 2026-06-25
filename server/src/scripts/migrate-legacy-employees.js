@@ -243,6 +243,13 @@ function normalizeClassification(val) {
   return null;
 }
 
+function normalizeIsEvaluator(val) {
+  const v = String(val ?? '').trim().toLowerCase();
+  if (['yes', 'true', '1'].includes(v)) return true;
+  if (['no', 'false', '0', ''].includes(v)) return false;
+  return null; // invalid value — will trigger a warning
+}
+
 // ─── Visual Debugging Helpers ──────────────────────────────────────────────────
 const COLORS = {
   RESET:   '\x1b[0m',
@@ -351,6 +358,10 @@ function validateBucketARow(row, rowNumber) {
   }
   if (!classification) {
     issues.push(formatColumnError('classification', row.classification, 'Invalid — must be Regular, Probationary, Contractual, Fixed Term, or Intern'));
+  }
+  const isEvaluatorRaw = safeTrim(row.isEvaluator ?? '');
+  if (isEvaluatorRaw !== '' && normalizeIsEvaluator(isEvaluatorRaw) === null) {
+    issues.push(formatColumnError('isEvaluator', row.isEvaluator, 'Invalid — must be yes, no, true, false, 1, or 0 (or leave blank)'));
   }
 
   return issues;
@@ -461,6 +472,8 @@ async function createUser(row, log) {
     // Invite token (reuses password-reset pattern)
     resetPasswordToken:   token,
     resetPasswordExpires: expiry,
+    // Evaluator assignment
+    isEvaluator: normalizeIsEvaluator(row.isEvaluator) === true,
     // Migration tracking
     migrationRunId: MIGRATION_RUN_ID,
     migrationCreatedAt: new Date(),
@@ -547,6 +560,11 @@ async function patchUser(row, existingUserId, log) {
   setIfMissing('dateOfEmployment',              toValidDate(row.hireDate));
   setIfMissing('employmentInfo.hireDate',      toValidDate(row.hireDate));
   setIfMissing('employmentInfo.classification', normalizeClassification(row.classification || row.status));
+  // Only set isEvaluator if column is present and valid; never override existing true value
+  const parsedIsEvaluator = normalizeIsEvaluator(row.isEvaluator);
+  if (parsedIsEvaluator !== null && !user.isEvaluator) {
+    patch.isEvaluator = parsedIsEvaluator;
+  }
 
   // Always stamp migration run ID
   patch.migrationRunId    = MIGRATION_RUN_ID;

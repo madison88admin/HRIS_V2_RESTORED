@@ -46,6 +46,7 @@ import AdminCompliance from '../pages/admin/AdminCompliance';
 import AdminResources from '../pages/admin/AdminResources';
 import AdminPrivacyPolicy from '../pages/admin/AdminPrivacyPolicy';
 import AdminBulkImport from '../pages/admin/AdminBulkImport';
+import AdminEvaluatorAssignments from '../pages/admin/AdminEvaluatorAssignments';
 import NotificationsCenter from '../pages/common/NotificationsCenter';
 
 // Pages - Employee
@@ -207,6 +208,7 @@ export default function AppRouter() {
           <Route path="interviews" element={<Interviews />} />
           <Route path="training" element={<Training />} />
           <Route path="performance" element={<AdminPerformance />} />
+          <Route path="evaluator-assignments" element={<AdminEvaluatorAssignments />} />
           <Route path="offboarding" element={<AdminOffboarding />} />
           <Route path="onboarding" element={<AdminOnboarding />} />
           <Route path="pips" element={<AdminPIPs />} />
