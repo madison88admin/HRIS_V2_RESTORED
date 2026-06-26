@@ -1140,7 +1140,7 @@ export default function EmployeePerformance() {
 
   // Evaluator sees a different pending message than the employee
   // Exclude deliberation-acknowledged PEs (they don't need discussionDoneAt)
-  const discussionPendingMessage = !isAssignedEvaluator && !selectedPE?.deliberationAcknowledgedAt && (
+  const discussionPendingMessage = !isAssignedEvaluator && !selectedPE?.deliberationAcknowledgedAt && selectedPE?.scores?.adherenceCRR?.hr != null && (
     selectedStatus === 'under-review' ||
     (selectedStatus === 'completed' && !selectedPE?.discussionDoneAt)
   );
@@ -1200,8 +1200,23 @@ export default function EmployeePerformance() {
     3,
     Math.max(1, Number(selectedPE?.evaluatorCount) || 1)
   );
-  const selectedHasEvaluator2 = selectedEvaluatorCount >= 2;
-  const selectedHasEvaluator3 = selectedEvaluatorCount >= 3;
+
+  // Status-based column visibility - show columns based on PE status progression
+  const PE_STATUSES_ORDERED = [
+    'draft', 'self-rating', 'supervisor-rating',
+    'evaluator2-review', 'evaluator3-review',
+    'under-review', 'acknowledged', 'deliberation',
+    'completed'
+  ];
+  const currentStatusIndex = PE_STATUSES_ORDERED.indexOf(selectedStatus);
+
+  const selectedHasEvaluator2 =
+    selectedEvaluatorCount >= 2 &&
+    currentStatusIndex > PE_STATUSES_ORDERED.indexOf('evaluator2-review');
+
+  const selectedHasEvaluator3 =
+    selectedEvaluatorCount >= 3 &&
+    currentStatusIndex > PE_STATUSES_ORDERED.indexOf('evaluator3-review');
 
   // Filter assigned PEs based on search, status, and type
   const assignedEvaluatorPes = React.useMemo(
@@ -1475,8 +1490,16 @@ export default function EmployeePerformance() {
                           {status === 'self-rating' && (
                             <div className="text-xs text-gray-600">Waiting for employee self-rating</div>
                           )}
-                          {['evaluator2-review', 'evaluator3-review', 'under-review'].includes(status) &&
-                           ape?.scores?.adherenceCRR?.hr == null && (
+                          {status === 'supervisor-rating' && (
+                            <div className="text-xs text-gray-600">Waiting for supervisor rating</div>
+                          )}
+                          {status === 'evaluator2-review' && (
+                            <div className="text-xs text-blue-700">Waiting for Evaluator 2</div>
+                          )}
+                          {status === 'evaluator3-review' && (
+                            <div className="text-xs text-blue-700">Waiting for Evaluator 3</div>
+                          )}
+                          {status === 'under-review' && ape?.scores?.adherenceCRR?.hr == null && (
                             <div className="text-xs text-amber-700">Waiting for HR rating</div>
                           )}
                         </div>
@@ -1537,7 +1560,10 @@ export default function EmployeePerformance() {
                           >
                             View
                           </button>
-                          {['under-review', 'completed', 'acknowledged', 'deliberation'].includes(status) && (
+                          {(
+                            (status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null)
+                            || ['completed', 'acknowledged', 'deliberation'].includes(status)
+                          ) && (
                             <button
                               onClick={() => handleDownloadPDF(ape._id)}
                               className="px-3 py-1.5 bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold rounded hover:bg-gray-200 transition flex items-center gap-1"
@@ -1629,7 +1655,10 @@ export default function EmployeePerformance() {
                       >
                         {pe.status === 'self-rating' ? 'Rate' : pe.status === 'completed' ? 'Review' : 'View'}
                       </button>
-                      {['under-review', 'completed', 'acknowledged', 'deliberation'].includes(pe.status) && (
+                      {(
+                        (pe.status === 'under-review' && pe?.scores?.adherenceCRR?.hr != null)
+                        || ['completed', 'acknowledged', 'deliberation'].includes(pe.status)
+                      ) && (
                         <button
                           onClick={() => handleDownloadPDF(pe._id)}
                           className="text-[12px] text-gray-500 border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50 flex items-center justify-center gap-1"
@@ -1721,8 +1750,16 @@ export default function EmployeePerformance() {
                   setAssignedPes((prev) => prev.map((row) => (row._id === updated._id ? updated : row)));
                 }}
                 onError={(message) => setToast({ message, type: 'error' })}
-                onSuccess={(message) => {
+                onSuccess={async (message) => {
                   setToast({ message, type: 'success' });
+                  // Re-fetch the PE to get the latest status
+                  try {
+                    const peRes = await api.get(`/performance/${selectedPE._id}`);
+                    setSelectedPE(peRes.data?.data ?? peRes.data ?? selectedPE);
+                  } catch (err) {
+                    // Ignore fetch error, keep current state
+                  }
+                  // Refresh assigned list
                   api.get('/performance/assigned')
                     .then((r) => setAssignedPes(r.data?.data ?? []))
                     .catch(() => {});
@@ -1736,8 +1773,16 @@ export default function EmployeePerformance() {
                   setAssignedPes((prev) => prev.map((row) => (row._id === updated._id ? updated : row)));
                 }}
                 onError={(message) => setToast({ message, type: 'error' })}
-                onSuccess={(message) => {
+                onSuccess={async (message) => {
                   setToast({ message, type: 'success' });
+                  // Re-fetch the PE to get the latest status
+                  try {
+                    const peRes = await api.get(`/performance/${selectedPE._id}`);
+                    setSelectedPE(peRes.data?.data ?? peRes.data ?? selectedPE);
+                  } catch (err) {
+                    // Ignore fetch error, keep current state
+                  }
+                  // Refresh assigned list
                   api.get('/performance/assigned')
                     .then((r) => setAssignedPes(r.data?.data ?? []))
                     .catch(() => {});
@@ -1765,8 +1810,8 @@ export default function EmployeePerformance() {
                     : selectedPE?.discussionDoneAt
                     ? 'Your discussion has been completed — you can now acknowledge your results'
                     : selectedPE?.scores?.adherenceCRR?.hr == null
-                    ? '✅ Supervisor rating submitted. Waiting for HR rating.'
-                    : '✅ Supervisor rating submitted. Waiting for discussion and employee acknowledgment.'}
+                    ? '✅ All evaluator ratings submitted. Waiting for HR to complete their review before this evaluation can proceed.'
+                    : '✅ All evaluator ratings submitted. Waiting for discussion and employee acknowledgment.'}
                 </p>
               </div>
             ) : showSupervisorEditor ? (
@@ -2001,14 +2046,29 @@ export default function EmployeePerformance() {
               </div>
             ) : null}
 
-            {/* ── Waiting for HR banner ── */}
-            {['evaluator2-review', 'evaluator3-review'].includes(selectedStatus) &&
-             selectedPE?.scores?.adherenceCRR?.hr == null && (
+            {/* ── Waiting for Evaluator 2 banner ── */}
+            {selectedStatus === 'evaluator2-review' && (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
+                <p className="text-[13px] text-blue-800 leading-relaxed">
+                  Waiting for Evaluator 2 to complete their review.
+                </p>
+              </div>
+            )}
+
+            {/* ── Waiting for Evaluator 3 banner ── */}
+            {selectedStatus === 'evaluator3-review' && (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
+                <p className="text-[13px] text-blue-800 leading-relaxed">
+                  Waiting for Evaluator 3 to complete their review.
+                </p>
+              </div>
+            )}
+
+            {/* ── Waiting for HR banner (for under-review status) ── */}
+            {selectedStatus === 'under-review' && selectedPE?.scores?.adherenceCRR?.hr == null && !selectedIsEvaluator && (
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
                 <p className="text-[13px] text-amber-800 leading-relaxed">
-                  {selectedIsEvaluator
-                    ? 'Evaluator review is complete. Waiting for HR to complete the Adherence to Employee Handbook / CR&R rating before this evaluation can proceed to discussion.'
-                    : 'Evaluator review is complete. Waiting for HR to complete the Adherence to Employee Handbook / CR&R rating before this evaluation can proceed.'}
+                  Waiting for HR to complete the Adherence to Employee Handbook / CR&R rating before this evaluation can proceed to discussion.
                 </p>
               </div>
             )}

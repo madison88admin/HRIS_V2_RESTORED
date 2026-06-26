@@ -199,12 +199,15 @@ const isSameDay = (a, b) => {
 const getAttentionMessage = (status, pe = null) => {
   if (status === 'self-rating') return 'Waiting for employee self-rating';
   if (status === 'supervisor-rating') return 'Waiting for supervisor rating';
-  // Simplified check: if in evaluator2-review or evaluator3-review and HR hasn't rated yet, show waiting message
-  // Note: This doesn't check if evaluator has acted since those fields aren't available in list view
-  if (['evaluator2-review', 'evaluator3-review'].includes(status) && pe?.scores?.adherenceCRR?.hr == null) {
-    return 'Waiting for HR rating';
+  // Show waiting for evaluator 2 message
+  if (status === 'evaluator2-review') {
+    return 'Waiting for Evaluator 2';
   }
-  // Check if HR has rated adherenceCRR before allowing discussion scheduling
+  // Show waiting for evaluator 3 message
+  if (status === 'evaluator3-review') {
+    return 'Waiting for Evaluator 3';
+  }
+  // Show HR waiting message for under-review status
   if (status === 'under-review' && pe?.scores?.adherenceCRR?.hr == null) {
     return 'Waiting for HR rating';
   }
@@ -911,7 +914,7 @@ export default function AdminPerformance() {
         });
         return;
       }
-      
+
       if (createForm.evaluatorCount >= 2 && !createForm.evaluator2Id) {
         setToast({
           message: 'Evaluator 2 (Slot 2) is required when evaluator count is 2 or 3.',
@@ -919,13 +922,57 @@ export default function AdminPerformance() {
         });
         return;
       }
-      
+
       if (createForm.evaluatorCount === 3 && !createForm.evaluator3Id) {
         setToast({
           message: 'Evaluator 3 (Slot 3) is required when evaluator count is 3.',
           type: 'error',
         });
         return;
+      }
+
+      // Validate that employee is not evaluating themselves
+      if (evaluatorIds.includes(createForm.employeeId)) {
+        setToast({
+          message: 'An employee cannot evaluate themselves. Please select different evaluators.',
+          type: 'error',
+        });
+        return;
+      }
+
+      // Validate that all evaluator IDs are distinct (no duplicates)
+      const uniqueEvaluatorIds = new Set(evaluatorIds);
+      if (uniqueEvaluatorIds.size !== evaluatorIds.length) {
+        setToast({
+          message: 'Each evaluator must be unique. Please remove duplicate evaluators.',
+          type: 'error',
+        });
+        return;
+      }
+
+      // Validate circular dependency (A evaluates B, B evaluates A)
+      // Check if any of the assigned evaluators have the current employee as their evaluator
+      const selectedEmployee = employees.find(emp => emp._id === createForm.employeeId);
+      if (selectedEmployee) {
+        const empAssignment = selectedEmployee.evaluatorAssignment || {};
+        const empEvaluators = [empAssignment.slot1, empAssignment.slot2, empAssignment.slot3].filter(Boolean);
+
+        // Check if any assigned evaluator has the current employee as one of their evaluators
+        for (const evaluatorId of evaluatorIds) {
+          const evaluator = employees.find(emp => emp._id === evaluatorId);
+          if (evaluator) {
+            const evaluatorAssignment = evaluator.evaluatorAssignment || {};
+            const evaluatorEvaluators = [evaluatorAssignment.slot1, evaluatorAssignment.slot2, evaluatorAssignment.slot3].filter(Boolean);
+            if (evaluatorEvaluators.includes(createForm.employeeId)) {
+              const evaluatorName = getDisplayName(evaluator);
+              setToast({
+                message: `Circular dependency detected: ${evaluatorName} is evaluating this employee, and this employee is evaluating ${evaluatorName}. Please adjust assignments.`,
+                type: 'error',
+              });
+              return;
+            }
+          }
+        }
       }
 
       // Validate that all assigned evaluator IDs exist in the evaluators array
@@ -1365,8 +1412,24 @@ export default function AdminPerformance() {
     3,
     Math.max(1, Number(selectedPE?.evaluatorCount) || 1)
   );
-  const selectedHasEvaluator2 = selectedEvaluatorCount >= 2;
-  const selectedHasEvaluator3 = selectedEvaluatorCount >= 3;
+
+  // Status-based column visibility - show columns based on PE status progression
+  const PE_STATUSES_ORDERED = [
+    'draft', 'self-rating', 'supervisor-rating',
+    'evaluator2-review', 'evaluator3-review',
+    'under-review', 'acknowledged', 'deliberation',
+    'completed'
+  ];
+  const currentStatusIndex = PE_STATUSES_ORDERED.indexOf(selectedPEStatus);
+
+  const selectedHasEvaluator2 =
+    selectedEvaluatorCount >= 2 &&
+    currentStatusIndex > PE_STATUSES_ORDERED.indexOf('evaluator2-review');
+
+  const selectedHasEvaluator3 =
+    selectedEvaluatorCount >= 3 &&
+    currentStatusIndex > PE_STATUSES_ORDERED.indexOf('evaluator3-review');
+
   const canRateHrOnly = !selectedIsEvaluator && !selectedIsSecondaryEvaluator && isHRAdmin;
   const hrCrrPending = selectedPE?.scores?.adherenceCRR?.hr == null;
   const crrPending = canRateHrOnly
@@ -2692,6 +2755,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   // Count non-null slots
                   const filledSlots = [evaluator1Id, evaluator2Id, evaluator3Id].filter(Boolean).length;
                   evaluatorCount = filledSlots > 0 ? filledSlots : 1;
+                  
+                  // Respect the current evaluator count setting if user manually changed it
+                  // Only auto-set count if it's the initial selection (count is still 1 but slots are filled)
+                  if (createForm.evaluatorCount !== 1 && filledSlots >= createForm.evaluatorCount) {
+                    evaluatorCount = createForm.evaluatorCount;
+                    // Clear slots beyond the selected count
+                    if (evaluatorCount < 3) evaluator3Id = '';
+                    if (evaluatorCount < 2) evaluator2Id = '';
+                  }
                 }
                 
                 setCreateForm((prev) => ({ 
@@ -4039,11 +4111,25 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     type: 'error',
                   });
                 }}
-                onSuccess={(message) => {
+                onSuccess={async (message) => {
                   setToast({
                     message,
                     type: 'success',
                   });
+                  // Re-fetch the PE to get the latest status
+                  try {
+                    const peRes = await api.get(`/performance/${selectedPE._id}`);
+                    const fresh = peRes.data?.data ?? peRes.data;
+                    setSelectedPE(fresh);
+                    setPes((prev) => prev.map((row) =>
+                      row._id === fresh._id ? fresh : row
+                    ));
+                    if (fresh.status === 'completed') {
+                      setShowDetailModal(false);
+                    }
+                  } catch (err) {
+                    // Ignore fetch error, keep current state
+                  }
                   fetchPEs();
                 }}
               />
