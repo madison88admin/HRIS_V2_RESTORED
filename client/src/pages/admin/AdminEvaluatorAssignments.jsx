@@ -91,11 +91,11 @@ const AdminEvaluatorAssignments = () => {
 
   const handleSave = async () => {
     if (!selectedEmployee) return;
-    
+
     try {
       setSaving(true);
       const slots = ['slot1', 'slot2', 'slot3'];
-      
+
       await Promise.all(
         slots.map(slot =>
           api.patch(`/evaluators/${selectedEmployee._id}`, {
@@ -104,11 +104,11 @@ const AdminEvaluatorAssignments = () => {
           })
         )
       );
-      
+
       setSavedConfirmation(true);
       setTimeout(() => setSavedConfirmation(false), 2500);
       setToast({ message: 'Assignment saved', type: 'success' });
-      
+
       await fetchData();
       if (selectedEmployee) {
         await fetchAssignment(selectedEmployee._id);

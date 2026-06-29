@@ -1487,13 +1487,9 @@ export const submitSupervisorRating = async (
 
     const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
     if (evaluatorCount === 1) {
-      // Transition to under-review (block until HR has rated adherenceCRR)
-      if (!pe.scores?.adherenceCRR?.hr) {
-        pe.status = 'supervisor-rating'
-      } else {
-        pe.status = 'under-review'
-        pe[STATUS_AUDIT_FIELD['under-review']] = new Date()
-      }
+      // Transition to under-review after supervisor submits
+      pe.status = 'under-review'
+      pe[STATUS_AUDIT_FIELD['under-review']] = new Date()
     } else {
       pe.status = 'evaluator2-review'
     }
@@ -3132,15 +3128,20 @@ export const listPerformanceEvaluations = async (
 
     return {
       evaluations: evaluations.map((evaluation) => {
-        // Compute manager total using HR scores where present (hr overrides supervisor)
+        // Compute manager total using evaluatorCount-based logic (match frontend computeManagerTotal)
         const keys = [
           'kpi1', 'teamKpi',
           'qualityOfWork', 'accuracy', 'customerSatisfaction',
           'mvvEmbrace', 'adherenceCRR', 'humanRelations',
         ]
+        const evaluatorCount = Number(evaluation?.evaluatorCount) || getAssignedEvaluatorIds(evaluation).length || 1
         const managerTotalComputed = keys.reduce((sum, k) => {
-          const val = Number(evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
-          return sum + (Number.isFinite(val) ? val : 0)
+          const value = evaluatorCount >= 3
+            ? (evaluation?.evaluator3Scores?.[k] ?? evaluation?.evaluator2Scores?.[k] ?? evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
+            : evaluatorCount >= 2
+              ? (evaluation?.evaluator2Scores?.[k] ?? evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
+              : (evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
+          return sum + (Number(value) || 0)
         }, 0)
         const computedGrade = computeGrade(managerTotalComputed)
 
@@ -3447,16 +3448,16 @@ export const getPerformanceEvaluationById = async (
         'dateOfEmployment hireDate dateHired classification'
       )
       .populate('evaluator1Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('evaluator2Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('evaluator3Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('discussionScheduledBy',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('discussionDoneBy',
           'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'

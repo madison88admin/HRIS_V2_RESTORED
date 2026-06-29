@@ -24,6 +24,13 @@ const getStatValueColor = (title) => {
 import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, GRADE_COLORS, GRADE_COLORS_8, getAllowedEvaluationTypes, TYPE_LABEL_MAP, EVALUATION_TYPES_BY_CLASSIFICATION, CLASSIFICATION_LABELS } from '../../constants/peCriteria';
 import { getOriginalResolvedTotalScore } from '../../utils/peScoreUtils';
 
+const getDisplayName = (user) => {
+  const firstName = user?.personalInfo?.givenName || user?.personalInfo?.firstName || '';
+  const lastName = user?.personalInfo?.lastName || '';
+  const full = `${firstName} ${lastName}`.trim();
+  return full || user?.name || user?.email || '—';
+};
+
 const formatEvaluationTypeLabel = (value) => {
   if (!value) return '—';
   return TYPE_LABEL_MAP[value] ?? String(value)
@@ -743,6 +750,15 @@ export default function AdminPerformance() {
       });
       const rows = res.data?.evaluations ?? [];
       setPes(rows);
+
+      // Update selectedPE if it's in the refreshed list
+      if (selectedPE?._id) {
+        const fresh = rows.find((row) => row._id === selectedPE._id);
+        if (fresh) {
+          setSelectedPE(fresh);
+        }
+      }
+
       const apiPagination = res.data?.pagination ?? res.data?.data?.pagination ?? null;
       if (apiPagination) {
         setPagination(apiPagination);
@@ -948,31 +964,6 @@ export default function AdminPerformance() {
           type: 'error',
         });
         return;
-      }
-
-      // Validate circular dependency (A evaluates B, B evaluates A)
-      // Check if any of the assigned evaluators have the current employee as their evaluator
-      const selectedEmployee = employees.find(emp => emp._id === createForm.employeeId);
-      if (selectedEmployee) {
-        const empAssignment = selectedEmployee.evaluatorAssignment || {};
-        const empEvaluators = [empAssignment.slot1, empAssignment.slot2, empAssignment.slot3].filter(Boolean);
-
-        // Check if any assigned evaluator has the current employee as one of their evaluators
-        for (const evaluatorId of evaluatorIds) {
-          const evaluator = employees.find(emp => emp._id === evaluatorId);
-          if (evaluator) {
-            const evaluatorAssignment = evaluator.evaluatorAssignment || {};
-            const evaluatorEvaluators = [evaluatorAssignment.slot1, evaluatorAssignment.slot2, evaluatorAssignment.slot3].filter(Boolean);
-            if (evaluatorEvaluators.includes(createForm.employeeId)) {
-              const evaluatorName = getDisplayName(evaluator);
-              setToast({
-                message: `Circular dependency detected: ${evaluatorName} is evaluating this employee, and this employee is evaluating ${evaluatorName}. Please adjust assignments.`,
-                type: 'error',
-              });
-              return;
-            }
-          }
-        }
       }
 
       // Validate that all assigned evaluator IDs exist in the evaluators array

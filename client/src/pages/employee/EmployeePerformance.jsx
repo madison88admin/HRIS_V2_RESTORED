@@ -882,17 +882,21 @@ export default function EmployeePerformance() {
         supervisorFactorComments: supervisorComments,
       });
 
-      // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
+      // Re-fetch the PE to get the latest status
+      try {
+        const peRes = await api.get(`/performance/${selectedPE._id}`);
+        const fresh = peRes.data?.data ?? peRes.data;
+        setSelectedPE(fresh);
+      } catch (err) {
+        // Ignore fetch error, keep current state
+      }
+
+      // Refresh assigned list
       try {
         const res = await api.get('/performance/assigned');
         setAssignedPes(res.data?.data ?? []);
-        // Refresh selected PE if it's still in the list to update status for other evaluators viewing it
-        const updatedPE = res.data?.data?.find((pe) => pe._id === selectedPE._id);
-        if (updatedPE) {
-          setSelectedPE(updatedPE);
-        }
       } catch (refreshErr) {
-        // Refresh failed but submission succeeded — don't show error, just log it
+        // Refresh failed but submission succeeded — don't show error
         console.warn('PE list refresh failed after supervisor rating:', refreshErr);
       }
 
@@ -2163,108 +2167,6 @@ export default function EmployeePerformance() {
                 </div>
               </div>
             ) : null}
-
-            {/* ── Score Display for under-review status ── */}
-            {selectedStatus === 'under-review' && !selectedIsEvaluator && !selectedIsEvaluator && canViewScore ? (
-              <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-                <p className="text-[13px] font-bold text-brand-primary mb-3">Your Current Score</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
-                    <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Evaluated Total Score</p>
-                    <p className="text-[24px] font-bold text-blue-900">{computeEmployeeTotal(selectedPE) || selectedPE.totalScore || '—'}</p>
-                  </div>
-                  <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
-                    <p className="text-[10px] font-semibold uppercase text-purple-600 mb-1">Grade</p>
-                    <p className="text-[24px] font-bold text-purple-900">{gradeLabel(computeEmployeeTotal(selectedPE) || selectedPE.totalScore || 0)}</p>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {/* ── Score Display for completed status ── */}
-            {selectedStatus === 'completed' && !selectedIsEvaluator ? (() => {
-              const computedTotal = getOriginalResolvedTotalScore(selectedPE) || selectedPE.totalScore || 0;
-              const evaluatedGrade = gradeLabel(computedTotal);
-              const deliberationScore = selectedPE?.deliberationScore;
-              const hasDeliberationChange = deliberationScore != null && deliberationScore !== computedTotal;
-
-              if (!hasDeliberationChange) {
-                // No deliberation change: show only totalScore
-                return (
-                  <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-                    <p className="text-[13px] font-bold text-brand-primary mb-3">Your Final Score</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
-                        <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Evaluated Total Score</p>
-                        <p className="text-[24px] font-bold text-blue-900">{computedTotal}</p>
-                      </div>
-                      <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
-                        <p className="text-[10px] font-semibold uppercase text-purple-600 mb-1">Grade</p>
-                        <p className="text-[24px] font-bold text-purple-900">{evaluatedGrade}</p>
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-
-              // Deliberation change: show both scores side-by-side
-              const finalGrade = gradeLabel(deliberationScore);
-              return (
-                <div className="mt-4 space-y-3">
-                  {/* Score Changed Message */}
-                  <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
-                    <p className="text-[13px] text-amber-800">
-                      ✓ Your final score was updated after management review.
-                    </p>
-                  </div>
-
-                  {/* Side-by-side score display */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Left: Evaluated Total Score */}
-                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                      <div className="text-[11px] font-semibold uppercase text-blue-700 mb-2">
-                        Evaluated Total Score
-                      </div>
-                      <div className="text-[24px] font-bold text-blue-900 mb-2">
-                        {computedTotal}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold"
-                          style={{
-                            background: GRADE_COLORS[evaluatedGrade]?.bg,
-                            color: GRADE_COLORS[evaluatedGrade]?.text,
-                          }}
-                        >
-                          {evaluatedGrade}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Right: Final Deliberation Score (Bold) */}
-                    <div className="p-3 bg-green-50 border border-green-300 rounded-lg shadow-sm">
-                      <div className="text-[11px] font-semibold uppercase text-green-700 mb-2">
-                        Final Score
-                      </div>
-                      <div className="text-[24px] font-bold text-green-900 mb-2">
-                        {deliberationScore}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold"
-                          style={{
-                            background: GRADE_COLORS[finalGrade]?.bg,
-                            color: GRADE_COLORS[finalGrade]?.text,
-                          }}
-                        >
-                          {finalGrade}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })() : null}
 
             {/* ── Acknowledge panel ── */}
             {canAcknowledge ? (
