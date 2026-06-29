@@ -1419,9 +1419,22 @@ export const submitSupervisorRating = async (
       pe.hrReviewedAt = new Date()
       pe.hrReviewedBy = userId
 
-      // If PE was blocked waiting for HR (supervisor-rating, evaluator2-review, or evaluator3-review),
-      // transition to under-review now that HR has rated adherenceCRR
-      if (['supervisor-rating', 'evaluator2-review', 'evaluator3-review'].includes(pe.status)) {
+      // Only transition to under-review if all required evaluators have submitted
+      // Check based on evaluator count
+      const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
+      const allEvaluatorsSubmitted = (() => {
+        if (evaluatorCount === 1) {
+          return pe.supervisorRatedAt != null
+        } else if (evaluatorCount === 2) {
+          return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
+        } else if (evaluatorCount === 3) {
+          return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
+        }
+        return false
+      })()
+
+      // Only transition to under-review if all evaluators have submitted AND HR has rated adherenceCRR
+      if (allEvaluatorsSubmitted && ['supervisor-rating', 'evaluator2-review', 'evaluator3-review'].includes(pe.status)) {
         pe.status = 'under-review'
         pe.underReviewAt = new Date()
       }
@@ -1474,6 +1487,7 @@ export const submitSupervisorRating = async (
 
     const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
     if (evaluatorCount === 1) {
+      // Transition to under-review after supervisor submits
       pe.status = 'under-review'
       pe[STATUS_AUDIT_FIELD['under-review']] = new Date()
     } else {
@@ -1690,8 +1704,10 @@ export const submitEvaluator2Rating = async (
       pe.status = 'under-review'
     }
 
-    // Write audit timestamp for the new status
-    pe[STATUS_AUDIT_FIELD[pe.status]] = new Date()
+    // Write audit timestamp for the new status (but not for evaluator3-review)
+    if (pe.status !== 'evaluator3-review') {
+      pe[STATUS_AUDIT_FIELD[pe.status]] = new Date()
+    }
 
     // =========================================================================
     // Recalculate scores using multi-evaluator hierarchy
@@ -1852,13 +1868,9 @@ export const submitEvaluator3Rating = async (
     pe.meetsStandard = meetsStandardPass(pe.overallRating, pe.classification)
     pe.disposition = suggestDisposition(pe.overallRating, pe.evaluationType)
 
-    // Transition to under-review (block until HR has rated adherenceCRR)
-    if (!pe.scores?.adherenceCRR?.hr) {
-      pe.status = 'evaluator3-review'
-    } else {
-      pe.status = 'under-review'
-      pe.underReviewAt = new Date()
-    }
+    // Transition to under-review after Evaluator 3 submits
+    pe.status = 'under-review'
+    pe.underReviewAt = new Date()
 
     await pe.save()
 
@@ -1917,7 +1929,10 @@ export const agreeEvaluator2Rating = async (peId, userId) => {
       pe.status = 'under-review'
     }
 
-    pe[STATUS_AUDIT_FIELD[pe.status]] = new Date()
+    // Write audit timestamp for the new status (but not for evaluator3-review)
+    if (pe.status !== 'evaluator3-review') {
+      pe[STATUS_AUDIT_FIELD[pe.status]] = new Date()
+    }
 
     // =========================================================================
     // Recalculate scores using multi-evaluator hierarchy
@@ -2017,20 +2032,14 @@ export const agreeEvaluator3Rating = async (peId, userId) => {
     pe.meetsStandard = meetsStandardPass(pe.overallRating, pe.classification)
     pe.disposition = suggestDisposition(pe.overallRating, pe.evaluationType)
 
-    // Transition to under-review (block until HR has rated adherenceCRR)
-    if (!pe.scores?.adherenceCRR?.hr) {
-      pe.status = 'evaluator3-review'
-    } else {
-      pe.status = 'under-review'
-      pe.underReviewAt = new Date()
-    }
+    // Transition to under-review after Evaluator 3 agrees
+    pe.status = 'under-review'
+    pe.underReviewAt = new Date()
 
     await pe.save()
 
-    // Notify employee that evaluation is ready for acknowledgment (only if actually under-review)
-    if (pe.status === 'under-review') {
-      await notifyUnderReview(pe)
-    }
+    // Notify employee that evaluation is ready for acknowledgment
+    await notifyUnderReview(pe)
 
     return pe
   })
@@ -3119,15 +3128,20 @@ export const listPerformanceEvaluations = async (
 
     return {
       evaluations: evaluations.map((evaluation) => {
-        // Compute manager total using HR scores where present (hr overrides supervisor)
+        // Compute manager total using evaluatorCount-based logic (match frontend computeManagerTotal)
         const keys = [
           'kpi1', 'teamKpi',
           'qualityOfWork', 'accuracy', 'customerSatisfaction',
           'mvvEmbrace', 'adherenceCRR', 'humanRelations',
         ]
+        const evaluatorCount = Number(evaluation?.evaluatorCount) || getAssignedEvaluatorIds(evaluation).length || 1
         const managerTotalComputed = keys.reduce((sum, k) => {
-          const val = Number(evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
-          return sum + (Number.isFinite(val) ? val : 0)
+          const value = evaluatorCount >= 3
+            ? (evaluation?.evaluator3Scores?.[k] ?? evaluation?.evaluator2Scores?.[k] ?? evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
+            : evaluatorCount >= 2
+              ? (evaluation?.evaluator2Scores?.[k] ?? evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
+              : (evaluation?.scores?.[k]?.hr ?? evaluation?.scores?.[k]?.supervisor ?? 0)
+          return sum + (Number(value) || 0)
         }, 0)
         const computedGrade = computeGrade(managerTotalComputed)
 
@@ -3434,16 +3448,16 @@ export const getPerformanceEvaluationById = async (
         'dateOfEmployment hireDate dateHired classification'
       )
       .populate('evaluator1Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('evaluator2Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('evaluator3Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('discussionScheduledBy',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('discussionDoneBy',
           'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'

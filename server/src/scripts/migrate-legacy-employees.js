@@ -373,10 +373,12 @@ function getExistingUserId(row) {
 
 function validateBucketBRow(row) {
   const issues = [];
-  const existingUserId = getExistingUserId(row);
+  const email = safeTrim(row.companyEmail);
 
-  if (!existingUserId) {
-    issues.push(formatColumnError('existingUserId/_id', row.existingUserId || row._id || row.id, 'Required — must have user ID from existing database'));
+  if (!email) {
+    issues.push(formatColumnError('companyEmail', row.companyEmail, 'Required — must have company email to find existing user'));
+  } else if (!EMAIL_REGEX.test(email)) {
+    issues.push(formatColumnError('companyEmail', email, 'Invalid format — must be valid email (user@domain.com)'));
   }
 
   return issues;
@@ -518,76 +520,105 @@ async function createUser(row, log) {
 
 // ─── Core: patch existing User (Bucket B) ────────────────────────────────────
 async function patchUser(row, existingUserId, log) {
-  const userId = new mongoose.Types.ObjectId(existingUserId);
-  const user   = await User.findById(userId).lean();
+  const email = safeTrim(row.companyEmail).toLowerCase();
+  const user   = await User.findOne({ email }).lean();
 
   if (!user) {
-    log.push({ action: 'SKIP_NOT_FOUND', existingUserId });
-    console.log(`    ✗ User not found for ID ${existingUserId} — skipping`);
+    log.push({ action: 'SKIP_NOT_FOUND', email });
+    console.log(`    ✗ User not found for email ${email} — skipping`);
     return null;
   }
 
   // Already processed by this or a prior run
   if (user.migrationRunId) {
-    log.push({ action: 'SKIP_ALREADY_MIGRATED', userId: existingUserId, migrationRunId: user.migrationRunId });
-    console.log(`    → Already migrated (${user.migrationRunId}): ${user.email}`);
+    log.push({ action: 'SKIP_ALREADY_MIGRATED', userId: user._id.toString(), email, migrationRunId: user.migrationRunId });
+    console.log(`    → Already migrated (${user.migrationRunId}): ${email}`);
     return null;
   }
 
-  // Build patch — only set fields that are null/undefined/missing
+  // Build patch — overwrite specified fields regardless of current values
   const patch = {};
   const fieldsWritten = [];
 
-  const setIfMissing = (field, value) => {
-    const current = getNestedValue(user, field);
-    if ((current === undefined || current === null || current === '') && value !== undefined && value !== null && value !== '') {
-      // Convert dot-path to mongoose $set format
-      patch[field] = value;
-      fieldsWritten.push(field);
-    }
-  };
+  // Always overwrite these fields if provided in CSV
+  if (row.name) {
+    const { firstName, lastName } = splitFullName(row.name);
+    patch.name = safeTrim(row.name);
+    patch['personalInfo.firstName'] = firstName;
+    patch['personalInfo.lastName'] = lastName;
+    fieldsWritten.push('name', 'personalInfo.firstName', 'personalInfo.lastName');
+  }
 
-  setIfMissing('role',                         'employee');
-  setIfMissing('isActive',                     true);
-  setIfMissing('isVerified',                   true);
-  setIfMissing('onboardingStatus',             'completed');
-  setIfMissing('onboardingPhase',              'complete');
-  setIfMissing('pip',                          { active: false });
-  setIfMissing('department',                   safeTrim(row.department));
-  // Ensure both canonical and legacy position fields are populated when missing
-  setIfMissing('employmentInfo.position',      safeTrim(row.position));
-  setIfMissing('positionTitle',                 safeTrim(row.position));
-  setIfMissing('dateOfEmployment',              toValidDate(row.hireDate));
-  setIfMissing('employmentInfo.hireDate',      toValidDate(row.hireDate));
-  setIfMissing('employmentInfo.classification', normalizeClassification(row.classification || row.status));
-  // Only set isEvaluator if column is present and valid; never override existing true value
+  if (row.hireDate) {
+    const hireDate = toValidDate(row.hireDate);
+    if (hireDate) {
+      patch.dateOfEmployment = hireDate;
+      patch['employmentInfo.hireDate'] = hireDate;
+      fieldsWritten.push('dateOfEmployment', 'employmentInfo.hireDate');
+    }
+  }
+
+  if (row.classification || row.status) {
+    const classification = normalizeClassification(row.classification || row.status);
+    if (classification) {
+      patch.classification = classification;
+      patch['employmentInfo.classification'] = classification;
+      fieldsWritten.push('classification', 'employmentInfo.classification');
+    }
+  }
+
+  if (row.department) {
+    patch.department = safeTrim(row.department);
+    fieldsWritten.push('department');
+  }
+
+  if (row.position) {
+    patch.positionTitle = safeTrim(row.position);
+    patch['employmentInfo.position'] = safeTrim(row.position);
+    fieldsWritten.push('positionTitle', 'employmentInfo.position');
+  }
+
+  if (row.personalEmail) {
+    patch['contactInfo.personalEmail'] = safeTrim(row.personalEmail).toLowerCase();
+    fieldsWritten.push('contactInfo.personalEmail');
+  }
+
+  if (row.activeFlag !== undefined && row.activeFlag !== '') {
+    const activeFlagValue = String(row.activeFlag).trim().toLowerCase();
+    const isActiveValue = activeFlagValue === 'yes';
+    patch.isActive = isActiveValue;
+    fieldsWritten.push('isActive');
+  }
+
+  // Handle isEvaluator - overwrite if provided
   const parsedIsEvaluator = normalizeIsEvaluator(row.isEvaluator);
-  if (parsedIsEvaluator !== null && !user.isEvaluator) {
+  if (parsedIsEvaluator !== null) {
     patch.isEvaluator = parsedIsEvaluator;
+    fieldsWritten.push('isEvaluator');
   }
 
   // Always stamp migration run ID
   patch.migrationRunId    = MIGRATION_RUN_ID;
   patch.migrationPatchedAt = new Date();
 
-  if (Object.keys(patch).length <= 2) {
-    // Only migration stamps, nothing else to set
-    log.push({ action: 'SKIP_ALREADY_COMPLETE', userId: existingUserId, email: user.email });
-    console.log(`    → Already complete, no patch needed: ${user.email}`);
+  if (fieldsWritten.length === 0) {
+    // No fields to update, only migration stamps
+    log.push({ action: 'SKIP_NO_FIELDS', userId: user._id.toString(), email });
+    console.log(`    → No fields to update: ${email}`);
     return null;
   }
 
   if (DRY_RUN) {
-    log.push({ action: 'DRY_RUN_PATCH', userId: existingUserId, email: user.email, fieldsWritten, patch });
-    console.log(`    [DRY-RUN] Would PATCH user: ${user.email} — fields: ${fieldsWritten.join(', ')}`);
-    return { dryRun: true, email: user.email };
+    log.push({ action: 'DRY_RUN_PATCH', userId: user._id.toString(), email, fieldsWritten, patch });
+    console.log(`    [DRY-RUN] Would PATCH user: ${email} — fields: ${fieldsWritten.join(', ')}`);
+    return { dryRun: true, email };
   }
 
-  await User.findByIdAndUpdate(userId, { $set: patch });
-  log.push({ action: 'PATCHED', userId: existingUserId, email: user.email, fieldsWritten });
-  console.log(`    ✓ Patched user: ${user.email} — fields: ${fieldsWritten.join(', ')}`);
+  await User.updateOne({ email }, { $set: patch });
+  log.push({ action: 'PATCHED', userId: user._id.toString(), email, fieldsWritten });
+  console.log(`    ✓ Patched user: ${email} — fields: ${fieldsWritten.join(', ')}`);
 
-  return { userId, email: user.email };
+  return { userId: user._id, email };
 }
 
 // ─── Send invite email (rate-limited, fire-and-forget) ────────────────────────
@@ -733,14 +764,7 @@ async function run() {
             continue;
           }
           // ── Bucket B: patch existing User ──
-          const existingUserId = getExistingUserId(row);
-          if (!existingUserId) {
-            log.push({ action: 'SKIP_NO_ID', email });
-            console.log(`    ✗ No existingUserId or _id in CSV row — skipping`);
-            results.skipped++;
-            continue;
-          }
-          const result = await patchUser(row, existingUserId, log);
+          const result = await patchUser(row, null, log);
           if (result) results.patched++;
           else results.skipped++;
         }
