@@ -8,6 +8,10 @@
   agreeEvaluator3Rating,
   requestDiscussion,
   requestDeliberationDiscussion,
+  startDeliberation,
+  bulkStartDeliberation,
+  countEligibleForBulkDeliberation,
+  markDeliberationDiscussionDone,
   confirmDeliberation,
   acknowledgeDeliberation,
   getDeliberationList,
@@ -281,6 +285,84 @@ export const requestDiscussionController =
     }
   }
 
+export const startDeliberationController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const userId = req.user.id
+
+      const pe = await startDeliberation(id, userId)
+
+      logActivity(
+        req,
+        `Deliberation started for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const bulkStartDeliberationController =
+  async (req, res, next) => {
+    try {
+      const userId = req.user.id
+
+      const result = await bulkStartDeliberation(userId)
+
+      logActivity(
+        req,
+        `Bulk deliberation started for ${result.count} PEs`,
+        'performance',
+        null
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: result })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const countEligibleForBulkDeliberationController =
+  async (req, res, next) => {
+    try {
+      const result = await countEligibleForBulkDeliberation()
+      res.status(200).json({ success: true, data: result })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const markDeliberationDiscussionDoneController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const doneBy = req.user.id
+
+      const pe = await markDeliberationDiscussionDone(id, doneBy)
+
+      logActivity(
+        req,
+        `Deliberation discussion marked done for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
 export const requestDeliberationDiscussionController =
   async (req, res, next) => {
     try {
@@ -357,8 +439,9 @@ export const acknowledgeDeliberationController =
     try {
       const { id } = req.params
       const userId = req.user.id
+      const { acknowledgmentComment } = req.body
 
-      const pe = await acknowledgeDeliberation(id, userId)
+      const pe = await acknowledgeDeliberation(id, userId, acknowledgmentComment)
 
       logActivity(
         req,
@@ -380,7 +463,8 @@ export const acknowledgePEController =
     try {
       const { id } = req.params
       const userId = req.user.id
-      const pe = await acknowledgePE(id, userId)
+      const { acknowledgmentComment } = req.body
+      const pe = await acknowledgePE(id, userId, acknowledgmentComment)
 
       logActivity(
         req,
@@ -841,7 +925,7 @@ export const exportPEPdfController =
       const getPDFScoreDisplay = (pe, resolvedTotal, originalTotal) => {
         const getGradeFromScore = (score) => {
           if (score == null) return 'E'
-          if (score >= 98) return 'S'
+          if (score >= 100) return 'S'
           if (score >= 95) return 'A+'
           if (score >= 90) return 'A-'
           if (score >= 85) return 'B+'
@@ -1313,8 +1397,8 @@ export const exportPEPdfController =
         .text('SCORING LEGEND:', innerLeft + legendCardPad, innerY + 4)
 
       const legendBadges = [
-        { grade: 'S',  range: '98-100', bg: '#1a3a5c' },
-        { grade: 'A+', range: '95-97',  bg: '#0f6e56' },
+        { grade: 'S',  range: '100', bg: '#1a3a5c' },
+        { grade: 'A+', range: '95-99',  bg: '#0f6e56' },
         { grade: 'A-', range: '90-94',  bg: '#1d9e75' },
         { grade: 'B+', range: '85-89',  bg: '#3b6d11' },
         { grade: 'B-', range: '80-84',  bg: '#639922' },
@@ -1560,10 +1644,15 @@ export const exportPEPdfController =
       drawSectionBESection('SECTION D — Areas for Improvement', 'during the period including the impact of such to his work/Department/Company, (For C to E ratings)', pe?.mistakes || '—')
       drawSectionBESection('SECTION E — Plan Moving Forward', 'established for the next performance period either in terms of performance and/or behaviour.', pe?.corrections || '—')
 
+      // ── Employee Comment (if present) ─────────────────────────
+      if (pe?.acknowledgmentComment) {
+        drawSectionBESection('Employee Comment', '', pe?.acknowledgmentComment || '—')
+      }
+
       y += 8
 
       // ── Check for page break before acknowledgement ─────────────
-      const acknowledgeHeight = 88 // Acknowledgement box + discussion attendees + signatures
+      const acknowledgeHeight = 88 // Acknowledgement box + discussion attendees + signatures (Section A has 1 row)
       if (y + acknowledgeHeight > doc.page.height - MARGIN - 40) {
         doc.addPage()
         y = MARGIN
@@ -1599,11 +1688,20 @@ export const exportPEPdfController =
       // Second line — discussion attendees
       if (ackHasDiscussion) {
         const discussionEvaluator = pe?.discussionDoneBy || pe?.evaluator1Id
+        const evaluatorCount = pe?.evaluatorCount || 1
+        let attendeesText = `${getPersonNameAndPosition(pe?.employeeId, empName)} (Employee) and ${getPersonNameAndPosition(discussionEvaluator, evaluatorName)} (Evaluator 1)`
+        
+        if (evaluatorCount >= 2 && pe?.evaluator2Id) {
+          attendeesText += `, ${getPersonNameAndPosition(pe.evaluator2Id, 'Evaluator 2')} (Evaluator 2)`
+        }
+        if (evaluatorCount >= 3 && pe?.evaluator3Id) {
+          attendeesText += `, ${getPersonNameAndPosition(pe.evaluator3Id, 'Evaluator 3')} (Evaluator 3)`
+        }
+        
         doc.font('Helvetica').fontSize(8.5).fillColor(TEXT)
            .text(
              `Discussion completed on ${formatPdfDate(pe.discussionDoneAt)}, attended by ` +
-             `${getPersonNameAndPosition(pe?.employeeId, empName)} (Employee) and ` +
-             `${getPersonNameAndPosition(discussionEvaluator, evaluatorName)} (Evaluator 1).`,
+             `${attendeesText}.`,
              MARGIN + 10, y + 36, { width: CONTENT_W - 20 }
            )
       } else {
@@ -1638,23 +1736,100 @@ export const exportPEPdfController =
         y += deliberationBoxHeight + 8
       }
 
-      // ── Signatures page 2 ──────────────────────────────────────
-      ;["Employee's Name & Signature + Date",
+      // ── Signatures page 2 (dynamic based on evaluator count) ──────────────────────────────────────
+      const evaluatorCount = pe?.evaluatorCount || 1
+
+      // Row 1 is always the same: Employee, Supervisor/Manager, HR
+      const row1Labels = [
+        "Employee's Name & Signature + Date",
         'Supervisor / Manager + Date',
-        'Check and Noted By (HR) + Date']
-        .forEach((lbl, i) => {
-          const sx = sigColX[i]
-          // draw individual signature cell
-          doc.rect(sx, y, sigCellW, sigRowH).fillAndStroke(GRAY, BORDER)
-          const labelY = y + sigRowH - sigLabelOffset
-          const lineW = sigLineWidth
-          const lineX = sx + Math.round((sigCellW - lineW) / 2)
+        'Check and Noted By (HR) + Date',
+      ]
+      const row1CellCount = 3
+      const row1CellW = Math.round((CONTENT_W - sigCardPad * 2 - sigCellGap * 2) / 3)
+      const row1SigLineWidth = Math.max(24, Math.min(row1CellW - 24, sigUnderlineDefault))
+
+      // Calculate row 1 cell positions (same as original)
+      const row1ColX = [
+        MARGIN + sigCardPad,
+        MARGIN + sigCardPad + row1CellW + sigCellGap,
+        MARGIN + sigCardPad + (row1CellW + sigCellGap) * 2,
+      ]
+
+      // Draw row 1
+      row1Labels.forEach((lbl, i) => {
+        const cellX = row1ColX[i]
+        doc.rect(cellX, y, row1CellW, sigRowH).fillAndStroke(GRAY, BORDER)
+        const labelY = y + sigRowH - sigLabelOffset
+        const lineW = row1SigLineWidth
+        const lineX = cellX + Math.round((row1CellW - lineW) / 2)
+        const lineY = labelY - sigLineBottomGap
+        doc.moveTo(lineX, lineY).lineTo(lineX + lineW, lineY)
+          .strokeColor(TEXT).lineWidth(0.8).stroke()
+        doc.font('Helvetica').fontSize(7).fillColor(MUTED)
+          .text(lbl, cellX + sigCellPad, labelY, { width: row1CellW - sigCellPad * 2, align: 'center' })
+      })
+
+      let currentY = y + sigRowH + sigCellGap
+
+      // Row 2 based on evaluator count
+      let row2Labels = []
+      if (evaluatorCount >= 3) {
+        row2Labels = [
+          'Evaluator 2 Name & Signature + Date',
+          'Evaluator 3 Name & Signature + Date',
+          'Vice President Name & Signature + Date',
+        ]
+      } else if (evaluatorCount === 2) {
+        row2Labels = [
+          'Evaluator 2 Name & Signature + Date',
+          'Vice President Name & Signature + Date',
+        ]
+      } else {
+        row2Labels = [
+          'Vice President Name & Signature + Date',
+        ]
+      }
+
+      if (row2Labels.length > 0) {
+        // Use the same cell width as row 1 for consistency
+        const row2CellW = row1CellW
+        const row2SigLineWidth = row1SigLineWidth
+
+        // Calculate row 2 cell positions - center them based on number of cells
+        const row2ColX = []
+        if (row2Labels.length === 1) {
+          // Center single cell
+          row2ColX.push(MARGIN + sigCardPad + (row1CellW + sigCellGap)) // Center position
+        } else if (row2Labels.length === 2) {
+          // Two cells: left and right positions
+          row2ColX.push(MARGIN + sigCardPad)
+          row2ColX.push(MARGIN + sigCardPad + (row1CellW + sigCellGap) * 2)
+        } else {
+          // Three cells: same as row 1
+          row2ColX.push(MARGIN + sigCardPad)
+          row2ColX.push(MARGIN + sigCardPad + row1CellW + sigCellGap)
+          row2ColX.push(MARGIN + sigCardPad + (row1CellW + sigCellGap) * 2)
+        }
+
+        // Draw row 2
+        row2Labels.forEach((lbl, i) => {
+          const cellX = row2ColX[i]
+          doc.rect(cellX, currentY, row2CellW, sigRowH).fillAndStroke(GRAY, BORDER)
+          const labelY = currentY + sigRowH - sigLabelOffset
+          const lineW = row2SigLineWidth
+          const lineX = cellX + Math.round((row2CellW - lineW) / 2)
           const lineY = labelY - sigLineBottomGap
           doc.moveTo(lineX, lineY).lineTo(lineX + lineW, lineY)
-           .strokeColor(TEXT).lineWidth(0.8).stroke()
+            .strokeColor(TEXT).lineWidth(0.8).stroke()
           doc.font('Helvetica').fontSize(7).fillColor(MUTED)
-            .text(lbl, sx + sigCellPad, labelY, { width: sigCellW - sigCellPad * 2, align: 'center' })
+            .text(lbl, cellX + sigCellPad, labelY, { width: row2CellW - sigCellPad * 2, align: 'center' })
         })
+
+        currentY += sigRowH + sigCardPad
+      }
+
+      y = currentY + 8
 
       // ── Add footer to all pages (before ending doc) ────────────────────────────────
       const footerClassification = emp?.classification || '—'

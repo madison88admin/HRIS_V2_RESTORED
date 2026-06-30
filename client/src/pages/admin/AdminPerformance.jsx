@@ -183,7 +183,7 @@ const computeManagerTotal = (row) => {
 }
 
 const computeGrade = (total) => {
-  if (total >= 98) return 'S';
+  if (total >= 100) return 'S';
   if (total >= 95) return 'A+';
   if (total >= 90) return 'A-';
   if (total >= 85) return 'B+';
@@ -204,6 +204,7 @@ const isSameDay = (a, b) => {
 };
 
 const getAttentionMessage = (status, pe = null) => {
+  const classification = pe?.classification || pe?.employeeId?.classification;
   if (status === 'self-rating') return 'Waiting for employee self-rating';
   if (status === 'supervisor-rating') return 'Waiting for supervisor rating';
   // Show waiting for evaluator 2 message
@@ -218,7 +219,26 @@ const getAttentionMessage = (status, pe = null) => {
   if (status === 'under-review' && pe?.scores?.adherenceCRR?.hr == null) {
     return 'Waiting for HR rating';
   }
+  // For Regular/Rank & File employees, show Management Deliberation message
+  // Also treat undefined classification as Regular (default behavior)
+  if (status === 'under-review' && pe?.scores?.adherenceCRR?.hr != null && (!classification || classification === 'Regular' || classification === 'Rank & File')) {
+    return 'Waiting for Management Deliberation';
+  }
   if (status === 'under-review') return 'Waiting for discussion to be scheduled and completed';
+  if (status === 'deliberation') {
+    if (!pe?.deliberationConfirmedAt) {
+      return 'Waiting for Management Deliberation';
+    }
+    if (pe?.deliberationConfirmedAt && !pe?.deliberationDiscussionRequestedAt) {
+      return 'Waiting for employee to request discussion';
+    }
+    if (pe?.deliberationDiscussionRequestedAt && !pe?.deliberationDiscussionDoneAt) {
+      return 'Waiting for discussion completion';
+    }
+    if (pe?.deliberationDiscussionDoneAt && !pe?.deliberationAcknowledgedAt) {
+      return 'Waiting for employee acknowledgment';
+    }
+  }
   if (status === 'completed') {
     const isAcknowledged = pe?.acknowledgedAt || pe?.deliberationAcknowledgedAt;
     if (isAcknowledged) return ''; // Already acknowledged, no waiting message needed
@@ -452,6 +472,8 @@ export default function AdminPerformance() {
 
   const [developmentNotesDraft, setDevelopmentNotesDraft] = useState('');
   const [confirmCloseDetail, setConfirmCloseDetail] = useState(false);
+  const [confirmBulkDeliberation, setConfirmBulkDeliberation] = useState(false);
+  const [eligiblePECount, setEligiblePECount] = useState(0);
 
   const [updatingDisposition, setUpdatingDisposition] = useState(false);
   const [activeTab, setActiveTab] = useState('evaluations');
@@ -1039,6 +1061,74 @@ export default function AdminPerformance() {
     }
   };
 
+  const handleStartDeliberation = async () => {
+    try {
+      await api.post(`/performance/${selectedPE._id}/start-deliberation`);
+      setToast({
+        message: 'Deliberation started successfully',
+        type: 'success',
+      });
+      // Refresh the PE to get the updated status
+      const peRes = await api.get(`/performance/${selectedPE._id}`);
+      const fresh = peRes.data?.data ?? peRes.data;
+      setSelectedPE(fresh);
+      setPes((prev) => prev.map((row) =>
+        row._id === fresh._id ? fresh : row
+      ));
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'Failed to start deliberation';
+      setToast({
+        message: errMsg,
+        type: 'error',
+      });
+    }
+  };
+
+  const handleBulkStartDeliberation = async () => {
+    // Call backend API to get actual count of eligible PEs
+    try {
+      const res = await api.get('/performance/bulk-deliberation-count');
+      const result = res.data?.data ?? res.data;
+      
+      if (result.count === 0) {
+        setToast({
+          message: 'No Regular/Rank & File PEs are ready for deliberation. All evaluators and HR must complete ratings first.',
+          type: 'error',
+        });
+        return;
+      }
+      
+      setEligiblePECount(result.count);
+      setConfirmBulkDeliberation(true);
+    } catch (err) {
+      setToast({
+        message: 'Failed to check eligible PEs for deliberation',
+        type: 'error',
+      });
+    }
+  };
+
+  const handleConfirmBulkDeliberation = async () => {
+    setConfirmBulkDeliberation(false);
+
+    try {
+      const res = await api.post('/performance/bulk-start-deliberation');
+      const result = res.data?.data ?? res.data;
+      setToast({
+        message: `Deliberation started for ${result.count} performance evaluation(s)`,
+        type: 'success',
+      });
+      // Refresh the PE list
+      fetchPEs();
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'Failed to start bulk deliberation';
+      setToast({
+        message: errMsg,
+        type: 'error',
+      });
+    }
+  };
+
   const handleSubmitSupervisorRating = async ({
     closeModal = true,
     successMessage = 'Supervisor rating submitted successfully',
@@ -1145,7 +1235,7 @@ export default function AdminPerformance() {
   const handleMarkDiscussionDone = async () => {
     try {
       setMarkingDone(true);
-      const res = await api.patch(`/performance/${selectedPE._id}/discussion-done`);
+      const res = await api.patch(`/performance/${selectedPE._id}/deliberation/discussion-done`);
       const updated = res.data?.data || {};
       syncPerformanceEvaluation(updated);
       setShowDetailModal(false);
@@ -1351,6 +1441,25 @@ export default function AdminPerformance() {
     loadTimelineDates();
   }, [showDetailModal, selectedPE?._id, selectedPE?.selfRatedAt, selectedPE?.supervisorRatedAt, selectedPE?.acknowledgedAt, selectedPE?.deliberationAcknowledgedAt]);
 
+  // Refresh selected PE data when detail modal opens to ensure up-to-date information
+  useEffect(() => {
+    if (showDetailModal && selectedPE?._id) {
+      (async () => {
+        try {
+          const peRes = await api.get(`/performance/${selectedPE._id}`);
+          const fresh = peRes.data?.data ?? peRes.data;
+          setSelectedPE(fresh);
+          // Also update the PE in the list
+          setPes((prev) => prev.map((row) =>
+            row._id === fresh._id ? fresh : row
+          ));
+        } catch (err) {
+          console.error('Failed to refresh PE detail:', err);
+        }
+      })();
+    }
+  }, [showDetailModal, selectedPE?._id]);
+
   const openReminderConfirm = (row, target) => {
     setReminderConfirm({
       evaluationId: row._id,
@@ -1405,10 +1514,11 @@ export default function AdminPerformance() {
   );
 
   // Status-based column visibility - show columns based on PE status progression
+  // Updated for Regular flow: deliberation comes before acknowledged
   const PE_STATUSES_ORDERED = [
     'draft', 'self-rating', 'supervisor-rating',
     'evaluator2-review', 'evaluator3-review',
-    'under-review', 'acknowledged', 'deliberation',
+    'under-review', 'deliberation', 'acknowledged',
     'completed'
   ];
   const currentStatusIndex = PE_STATUSES_ORDERED.indexOf(selectedPEStatus);
@@ -1424,8 +1534,26 @@ export default function AdminPerformance() {
   const canRateHrOnly = !selectedIsEvaluator && !selectedIsSecondaryEvaluator && isHRAdmin;
   const hrCrrPending = selectedPE?.scores?.adherenceCRR?.hr == null;
   const crrPending = canRateHrOnly
-    ? hrCrrPending
-    : selectedPE?.scores?.adherenceCRR?.supervisor == null;
+    && hrCrrPending;
+
+  // Check if all conditions are met for Conduct Deliberation button (Regular/Rank & File employees only)
+  const canStartDeliberation = selectedPEStatus === 'under-review'
+    && (selectedPE?.classification === 'Regular' || selectedPE?.classification === 'Rank & File')
+    && isHRAdmin
+    && !hrCrrPending
+    && (() => {
+      // Check all evaluators have rated based on evaluatorCount
+      const evaluatorCount = selectedEvaluatorCount;
+      if (evaluatorCount === 1) {
+        return selectedPE?.supervisorRatedAt != null;
+      } else if (evaluatorCount === 2) {
+        return selectedPE?.supervisorRatedAt != null && selectedPE?.evaluator2RatedAt != null;
+      } else if (evaluatorCount === 3) {
+        return selectedPE?.supervisorRatedAt != null && selectedPE?.evaluator2RatedAt != null && selectedPE?.evaluator3RatedAt != null;
+      }
+      return false;
+    })();
+
   const isEmployee = user?.role === 'employee';
   const canViewScores = isHRAdmin || selectedIsEvaluator || (isEmployee && ['completed', 'acknowledged'].includes(selectedPEStatus));
   const scoresLocked = Boolean(selectedPE?.scoresLockedAt) || selectedPEStatus === 'completed' || selectedPEStatus === 'acknowledged';
@@ -1498,7 +1626,7 @@ export default function AdminPerformance() {
   const getStandardLabel = (overallGrade, disposition) => {
     // Standard must be equivalent/rank-based (PASS only for top 5 ranks)
     // Legend used across UI:
-    // S 98-100, A+ 95-97, A- 90-94, B+ 85-89, B- 80-84 => PASS
+    // S 100, A+ 95-99, A- 90-94, B+ 85-89, B- 80-84 => PASS
     // C 75-79, D 70-74, E 69 & below => FAIL
     if (disposition === 'fail') return 'FAIL';
     if (disposition === 'pass' || disposition === 'regularize') return 'PASS';
@@ -2172,11 +2300,11 @@ export default function AdminPerformance() {
 
   const totalPE = pes.length;
   const completedPE = pes.filter((row) => row.status === 'completed' || row.status === 'acknowledged').length;
-  const pendingPE = pes.filter((row) => ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'pending', 'in-progress'].includes(row.status)).length;
+  const pendingPE = pes.filter((row) => ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'deliberation', 'pending', 'in-progress'].includes(row.status)).length;
   const underReviewPE = pes.filter((row) => row.status === 'under-review').length;
   const passPE = pes.filter((row) => row.disposition === 'pass').length;
   const attentionItems = pes.filter((p) => {
-    if (['self-rating', 'supervisor-rating', 'under-review'].includes(p.status)) return true;
+    if (['self-rating', 'supervisor-rating', 'under-review', 'deliberation'].includes(p.status)) return true;
     if (p.status === 'completed') {
       // Only include completed PEs that haven't been acknowledged yet
       const isAcknowledged = p.acknowledgedAt || p.deliberationAcknowledgedAt;
@@ -2340,6 +2468,11 @@ export default function AdminPerformance() {
         }}
         onRefresh={() => fetchPEs()}
         isLoading={loading}
+        leftContent={
+          <Button variant="primary" size="sm" onClick={handleBulkStartDeliberation}>
+            Start Bulk Deliberation
+          </Button>
+        }
       >
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
@@ -3205,18 +3338,6 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             ) : null}
 
 
-            {selectedPEStatus === 'under-review' ? (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
-                <p className="text-[13px] text-amber-800">
-                  {crrEditOnly
-                    ? '📋 HR CR&R rating is pending. Complete it before scheduling the discussion meeting.'
-                    : selectedIsEvaluator
-                      ? '📋 Supervisor rating submitted. Waiting for HR to rate CR&R and schedule the discussion meeting.'
-                      : '📋 Supervisor rating submitted. Schedule a discussion meeting before locking scores.'}
-                </p>
-              </div>
-            ) : null}
-
             {selectedPEStatus === 'completed' && !selectedPE.acknowledgedAt && !selectedPE.deliberationAcknowledgedAt ? (
               <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 flex items-center justify-between gap-3">
                 <p className="text-[13px] text-green-800">
@@ -3551,9 +3672,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       // totalScore is pts; convert using computed max for this view.
                       const score100 = maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
                       // Legend:
-                      // S: 98-100, A+: 95-97, A-: 90-94, B+: 85-89,
+                      // S: 100, A+: 95-99, A-: 90-94, B+: 85-89,
                       // B-: 80-84, C: 75-79, D: 70-74, E: 69 & below
-                      const grade = score100 >= 98 ? 'S'
+                      const grade = score100 >= 100 ? 'S'
                         : score100 >= 95 ? 'A+'
                         : score100 >= 90 ? 'A-'
                         : score100 >= 85 ? 'B+'
@@ -4115,7 +4236,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     setPes((prev) => prev.map((row) =>
                       row._id === fresh._id ? fresh : row
                     ));
-                    if (fresh.status === 'completed') {
+                    // Don't close modal for deliberation status - let HR see the result
+                    // Only close if it's completed or acknowledged
+                    if (fresh.status === 'completed' || fresh.status === 'acknowledged') {
                       setShowDetailModal(false);
                     }
                   } catch (err) {
@@ -4124,6 +4247,49 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   fetchPEs();
                 }}
               />
+            ) : null}
+
+            {/* Deliberation Discussion Done - HR/Admin or assigned evaluators */}
+            {selectedPEStatus === 'deliberation' && selectedPE?.deliberationDiscussionRequestedAt && !selectedPE?.deliberationDiscussionDoneAt && (isHRAdmin || selectedIsEvaluator || selectedIsSecondaryEvaluator) ? (
+              <div className="rounded-xl border border-green-200 bg-green-50 p-5 shadow-sm">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1">
+                      <p className="text-[13px] font-bold text-brand-primary mb-1">Mark Discussion as Done</p>
+                      <p className="text-[12px] text-gray-600 leading-relaxed">
+                        Employee requested a deliberation discussion on {formatDateTime(selectedPE.deliberationDiscussionRequestedAt)}. Mark it as completed to allow acknowledgment.
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={async () => {
+                        try {
+                          await api.patch(`/performance/${selectedPE._id}/deliberation/discussion-done`);
+                          setToast({
+                            message: 'Discussion marked as done',
+                            type: 'success',
+                          });
+                          const peRes = await api.get(`/performance/${selectedPE._id}`);
+                          const fresh = peRes.data?.data ?? peRes.data;
+                          setSelectedPE(fresh);
+                          setPes((prev) => prev.map((row) =>
+                            row._id === fresh._id ? fresh : row
+                          ));
+                        } catch (err) {
+                          const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'Failed to mark discussion as done';
+                          setToast({
+                            message: errMsg,
+                            type: 'error',
+                          });
+                        }
+                      }}
+                    >
+                      Mark Done
+                    </Button>
+                  </div>
+                </div>
+              </div>
             ) : null}
 
             {false && selectedPEStatus === 'under-review' && canManageDiscussion && !selectedIsEvaluator ? (
@@ -4691,6 +4857,16 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         cancelLabel="Keep editing"
         variant="danger"
         tone="warning"
+      />
+
+      {/* Confirm bulk deliberation dialog */}
+      <ConfirmDialog
+        isOpen={confirmBulkDeliberation}
+        onClose={() => setConfirmBulkDeliberation(false)}
+        onConfirm={handleConfirmBulkDeliberation}
+        title="Start Bulk Deliberation"
+        message={`Start deliberation for ${eligiblePECount} Regular/Rank & File evaluation(s)? All ratings must be complete.`}
+        confirmLabel="Start Deliberation"
       />
 
       {/* Self-Rating Modal */}
