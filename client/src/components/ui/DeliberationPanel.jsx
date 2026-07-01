@@ -41,7 +41,7 @@ export default function DeliberationPanel({
       });
       const updated = response.data?.data || {};
       onUpdate?.(updated);
-      onSuccess?.('Agreed with current evaluation score. Status transitioned to completed.');
+      onSuccess?.('Agreed with current evaluation score. Status transitioned to deliberation for employee discussion.');
       setAgreeConfirm(null);
     } catch (err) {
       const message = err.response?.data?.error || err.response?.data?.message || 'Failed to agree with score';
@@ -152,7 +152,7 @@ export default function DeliberationPanel({
         }
       >
         <p className="text-sm text-gray-600">
-          You are about to agree with the current resolved score of <strong>{currentResolvedScore}</strong>. This will transition the evaluation to completed status and notify the employee and Evaluator 1.
+          You are about to agree with the current resolved score of <strong>{currentResolvedScore}</strong>. This will transition the evaluation to deliberation status for the employee to request a discussion.
         </p>
       </Modal>
     )}
@@ -176,7 +176,7 @@ export default function DeliberationPanel({
         }
       >
         <p className="text-sm text-gray-600">
-          You are about to override the current evaluation score. This will allow you to set a new score and provide comments. The employee will need to acknowledge the new score.
+          You are about to override the current evaluation score. This will allow you to set a new score and provide comments. The evaluation will transition to deliberation status for the employee to request a discussion.
         </p>
       </Modal>
     )}
@@ -200,7 +200,7 @@ export default function DeliberationPanel({
         }
       >
         <p className="text-sm text-gray-600">
-          You are about to submit an override score of <strong>{pendingOverrideData?.totalScore}</strong>. This will notify the employee and Evaluator 1 of the new score. The employee will need to acknowledge this change.
+          You are about to submit an override score of <strong>{pendingOverrideData?.totalScore}</strong>. This will notify the employee and Evaluator 1 of the new score. The evaluation will transition to deliberation status for the employee to request a discussion.
         </p>
       </Modal>
     )}

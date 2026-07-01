@@ -11,6 +11,7 @@ export default function FiltersBar({
   isLoading = false,
   children,
   rightContent,
+  leftContent,
   className = '',
 }) {
   return (
@@ -30,6 +31,7 @@ export default function FiltersBar({
       </div>
       <div className="ml-auto flex flex-shrink-0 items-center gap-3">
         {isLoading ? <LoadingSpinner size="sm" /> : null}
+        {leftContent ? <div className="flex items-center gap-2">{leftContent}</div> : null}
         {onRefresh ? (
           <Button variant="primary" size="sm" className="px-0 shadow-none text-white hover:text-white" onClick={onRefresh}>
             Refresh

@@ -110,6 +110,7 @@ const performanceEvaluationSchema = new mongoose.Schema({
   mistakes: { type: String, default: '' },
   corrections: { type: String, default: '' },
   overallComment: { type: String, default: '' },
+  acknowledgmentComment: { type: String, default: '' },
   remarks: { type: String, default: '' },
   employeeComment: { type: String, default: '' },
   factorComments: {
@@ -254,6 +255,12 @@ const performanceEvaluationSchema = new mongoose.Schema({
 
   // --- Deliberation discussion request ---
   deliberationDiscussionRequestedAt: { type: Date, default: null },
+  deliberationDiscussionDoneAt:     { type: Date, default: null },
+  deliberationDiscussionDoneBy:     {
+    type: ObjectId,
+    ref: 'User',
+    default: null,
+  },
 
 }, { timestamps: true })
 

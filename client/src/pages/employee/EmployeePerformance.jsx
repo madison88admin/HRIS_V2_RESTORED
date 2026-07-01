@@ -35,7 +35,7 @@ const computeEmployeeTotal = (pe) => {
 };
 
 const gradeLabel = (t) =>
-  t >= 98 ? 'S'
+  t >= 100 ? 'S'
     : t >= 95 ? 'A+'
     : t >= 90 ? 'A-'
     : t >= 85 ? 'B+'
@@ -601,6 +601,8 @@ export default function EmployeePerformance() {
   const [deliberationDiscussionConfirm, setDeliberationDiscussionConfirm] = useState(null);
   const [requestingDeliberationDiscussion, setRequestingDeliberationDiscussion] = useState(false);
   const [acknowledgmentConfirm, setAcknowledgmentConfirm] = useState(null);
+  const [deliberationAcknowledgmentConfirm, setDeliberationAcknowledgmentConfirm] = useState(null);
+  const [acknowledgmentComment, setAcknowledgmentComment] = useState('');
   const [selfRatingConfirm, setSelfRatingConfirm] = useState(null);
   const [supervisorRatingConfirm, setSupervisorRatingConfirm] = useState(null);
   const adminRoles = ['admin','super-admin','hr'];
@@ -745,6 +747,28 @@ export default function EmployeePerformance() {
     setFormDirty(showDetailModal);
     return () => setFormDirty(false);
   }, [showDetailModal, setFormDirty]);
+
+  // Refresh selected PE data when detail modal opens
+  useEffect(() => {
+    if (showDetailModal && selectedPE?._id) {
+      (async () => {
+        try {
+          setFetchingDetail(true);
+          const peRes = await api.get(`/performance/${selectedPE._id}`);
+          const fresh = peRes.data?.data ?? peRes.data;
+          setSelectedPE(fresh);
+          // Also update the PE in the list
+          setPes((prev) => prev.map((row) =>
+            row._id === fresh._id ? fresh : row
+          ));
+        } catch (err) {
+          console.error('Failed to refresh PE detail:', err);
+        } finally {
+          setFetchingDetail(false);
+        }
+      })();
+    }
+  }, [showDetailModal, selectedPE?._id]);
 
   useBeforeUnload(showDetailModal);
 
@@ -975,7 +999,9 @@ export default function EmployeePerformance() {
   const handleAcknowledgeDeliberation = async () => {
     try {
       setSubmitting(true);
-      await api.patch(`/performance/${selectedPE._id}/deliberation/acknowledge`);
+      await api.patch(`/performance/${selectedPE._id}/deliberation/acknowledge`, {
+        acknowledgmentComment
+      });
       
       // Refresh the selected PE to update status and deliberationAcknowledgedAt BEFORE closing modal
       const peRes = await api.get(`/performance/${selectedPE._id}`);
@@ -987,6 +1013,8 @@ export default function EmployeePerformance() {
       
       // Only close modal after refresh succeeds
       setToast({ message: 'Deliberation override acknowledged', type: 'success' });
+      setDeliberationAcknowledgmentConfirm(null);
+      setAcknowledgmentComment('');
       setShowDetailModal(false);
     } catch (err) {
       setToast({ message: err.response?.data?.error || 'Failed to acknowledge deliberation', type: 'error' });
@@ -1083,7 +1111,9 @@ export default function EmployeePerformance() {
   const handleConfirmAcknowledgment = async () => {
     try {
       setSubmitting(true);
-      await api.patch(`/performance/${selectedPE._id}/acknowledge`);
+      await api.patch(`/performance/${selectedPE._id}/acknowledge`, {
+        acknowledgmentComment
+      });
 
       // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
       try {
@@ -1099,6 +1129,7 @@ export default function EmployeePerformance() {
       // Show success and close modal after refresh
       setToast({ message: 'Performance evaluation acknowledged', type: 'success' });
       setAcknowledgmentConfirm(null);
+      setAcknowledgmentComment('');
       setShowDetailModal(false);
     } catch (err) {
       // Only fires if the PATCH itself failed
@@ -1144,8 +1175,11 @@ export default function EmployeePerformance() {
 
   // Evaluator sees a different pending message than the employee
   // Exclude deliberation-acknowledged PEs (they don't need discussionDoneAt)
-  const discussionPendingMessage = !isAssignedEvaluator && !selectedPE?.deliberationAcknowledgedAt && selectedPE?.scores?.adherenceCRR?.hr != null && (
-    selectedStatus === 'under-review' ||
+  // Exclude Regular/Rank & File employees during under-review (they use deliberation flow, not old discussion flow)
+  // For Non-Regular: only show discussion pending message if discussion was requested, otherwise let Acknowledge button show
+  const isRegular = selectedPE?.classification === 'Regular' || selectedPE?.classification === 'Rank & File';
+  const discussionPendingMessage = !isAssignedEvaluator && !selectedPE?.deliberationAcknowledgedAt && !isRegular && selectedPE?.scores?.adherenceCRR?.hr != null && (
+    (selectedStatus === 'under-review' && selectedPE?.discussionRequestedAt) ||
     (selectedStatus === 'completed' && !selectedPE?.discussionDoneAt)
   );
 
@@ -1157,15 +1191,17 @@ export default function EmployeePerformance() {
     !discussionBlocksAcknowledge &&
     !selectedPE?.acknowledgedAt &&
     !selectedIsEvaluator &&
-    selectedPE?.scores?.adherenceCRR?.hr != null;
+    selectedPE?.scores?.adherenceCRR?.hr != null &&
+    !isRegular; // Regular/Rank & File employees use deliberation flow, not direct acknowledgment
 
-  // PART 3: Employee acknowledgment of deliberation override
+  // PART 3: Employee acknowledgment of deliberation (mandatory after deliberation confirmed and discussion done)
   const priorResolvedScore = selectedPE ? getOriginalResolvedTotalScore(selectedPE) : null;
   const scoreChanged = selectedPE?.deliberationScore != null && priorResolvedScore != null && selectedPE.deliberationScore !== priorResolvedScore;
   const canAcknowledgeDeliberation =
-    selectedStatus === 'deliberation' &&
+    selectedStatus === 'acknowledged' && // Only show in acknowledged status (after discussion is marked done)
     selectedPE?.deliberationScore != null &&
-    scoreChanged &&
+    selectedPE?.deliberationConfirmedAt != null &&
+    selectedPE?.deliberationDiscussionDoneAt != null &&
     !selectedPE?.deliberationAcknowledgedAt &&
     !selectedIsEvaluator;
 
@@ -1178,7 +1214,8 @@ export default function EmployeePerformance() {
     && (isAssignedEvaluator
       ? ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged'].includes(selectedStatus)
       : (['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt)) ||
-        (selectedStatus === 'completed' && selectedPE?.deliberationAcknowledgedAt));
+        (selectedStatus === 'completed' && selectedPE?.deliberationAcknowledgedAt) ||
+        (selectedStatus === 'deliberation' && selectedPE?.deliberationScore != null));
 
   // Supervisor rating editor: shows when supervisor-rating, OR under-review + editing mode (not locked)
   const showSupervisorEditor = selectedIsEvaluator1 && (
@@ -1206,10 +1243,11 @@ export default function EmployeePerformance() {
   );
 
   // Status-based column visibility - show columns based on PE status progression
+  // Updated for Regular flow: deliberation comes before acknowledged
   const PE_STATUSES_ORDERED = [
     'draft', 'self-rating', 'supervisor-rating',
     'evaluator2-review', 'evaluator3-review',
-    'under-review', 'acknowledged', 'deliberation',
+    'under-review', 'deliberation', 'acknowledged',
     'completed'
   ];
   const currentStatusIndex = PE_STATUSES_ORDERED.indexOf(selectedStatus);
@@ -1506,6 +1544,27 @@ export default function EmployeePerformance() {
                           {status === 'under-review' && ape?.scores?.adherenceCRR?.hr == null && (
                             <div className="text-xs text-amber-700">Waiting for HR rating</div>
                           )}
+                          {status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && (ape?.classification === 'Regular' || ape?.classification === 'Rank & File') && (
+                            <div className="text-xs text-blue-700">Waiting for Management Deliberation</div>
+                          )}
+                          {status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && !(ape?.classification === 'Regular' || ape?.classification === 'Rank & File') && !ape?.discussionDoneAt && (
+                            <div className="text-xs text-amber-700">Waiting for discussion</div>
+                          )}
+                          {status === 'deliberation' && !ape?.deliberationDiscussionRequestedAt && (
+                            <div className="text-xs text-blue-700">Waiting for employee to request discussion</div>
+                          )}
+                          {status === 'deliberation' && ape?.deliberationDiscussionRequestedAt && !ape?.deliberationDiscussionDoneAt && (
+                            <div className="text-xs text-amber-700">Waiting for discussion completion</div>
+                          )}
+                          {status === 'acknowledged' && !ape?.deliberationAcknowledgedAt && (ape?.classification === 'Regular' || ape?.classification === 'Rank & File') && (
+                            <div className="text-xs text-green-700">Waiting for employee acknowledgment</div>
+                          )}
+                          {status === 'acknowledged' && !(ape?.classification === 'Regular' || ape?.classification === 'Rank & File') && !ape?.acknowledgedAt && (
+                            <div className="text-xs text-green-700">Waiting for employee acknowledgment</div>
+                          )}
+                          {status === 'completed' && (
+                            <div className="text-xs text-green-600">Completed</div>
+                          )}
                         </div>
 
                         {/* Discussion */}
@@ -1565,8 +1624,9 @@ export default function EmployeePerformance() {
                             View
                           </button>
                           {(
-                            (status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null)
-                            || ['completed', 'acknowledged', 'deliberation'].includes(status)
+                            (status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && ape?.classification !== 'Regular' && ape?.classification !== 'Rank & File')
+                            || (status === 'deliberation' && ape?.deliberationScore != null)
+                            || ['completed', 'acknowledged'].includes(status)
                           ) && (
                             <button
                               onClick={() => handleDownloadPDF(ape._id)}
@@ -1660,8 +1720,9 @@ export default function EmployeePerformance() {
                         {pe.status === 'self-rating' ? 'Rate' : pe.status === 'completed' ? 'Review' : 'View'}
                       </button>
                       {(
-                        (pe.status === 'under-review' && pe?.scores?.adherenceCRR?.hr != null)
-                        || ['completed', 'acknowledged', 'deliberation'].includes(pe.status)
+                        (pe.status === 'under-review' && pe?.scores?.adherenceCRR?.hr != null && pe?.classification !== 'Regular' && pe?.classification !== 'Rank & File')
+                        || (pe.status === 'deliberation' && pe?.deliberationScore != null)
+                        || ['completed', 'acknowledged'].includes(pe.status)
                       ) && (
                         <button
                           onClick={() => handleDownloadPDF(pe._id)}
@@ -2077,6 +2138,60 @@ export default function EmployeePerformance() {
               </div>
             )}
 
+            {/* ── Waiting for Management Deliberation banner (Regular/Rank & File) ── */}
+            {selectedStatus === 'under-review' && selectedPE?.scores?.adherenceCRR?.hr != null && isRegular && !selectedIsEvaluator && (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
+                <p className="text-[13px] text-blue-800 leading-relaxed">
+                  All evaluator ratings submitted. Waiting for Management Deliberation before this evaluation can proceed.
+                </p>
+              </div>
+            )}
+
+            {/* ── Waiting for discussion banner (Non-Regular) ── */}
+            {selectedStatus === 'under-review' && selectedPE?.scores?.adherenceCRR?.hr != null && !isRegular && !selectedPE?.discussionDoneAt && !selectedIsEvaluator && (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                <p className="text-[13px] text-amber-800 leading-relaxed">
+                  All evaluator ratings submitted. You may request a discussion or acknowledge your evaluation to proceed.
+                </p>
+              </div>
+            )}
+
+            {/* ── Waiting for employee to request deliberation discussion banner ── */}
+            {selectedStatus === 'deliberation' && !selectedPE?.deliberationDiscussionRequestedAt && !selectedIsEvaluator && (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
+                <p className="text-[13px] text-blue-800 leading-relaxed">
+                  Management has completed deliberation. Please request a discussion to review the results.
+                </p>
+              </div>
+            )}
+
+            {/* ── Waiting for deliberation discussion completion banner ── */}
+            {selectedStatus === 'deliberation' && selectedPE?.deliberationDiscussionRequestedAt && !selectedPE?.deliberationDiscussionDoneAt && !selectedIsEvaluator && (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                <p className="text-[13px] text-amber-800 leading-relaxed">
+                  Discussion request sent. Waiting for HR/Admin to mark the discussion as completed.
+                </p>
+              </div>
+            )}
+
+            {/* ── Waiting for employee acknowledgment banner (Regular/Rank & File) ── */}
+            {selectedStatus === 'acknowledged' && !selectedPE?.deliberationAcknowledgedAt && isRegular && !selectedIsEvaluator && (
+              <div className="p-4 bg-green-50 border border-green-200 rounded-xl">
+                <p className="text-[13px] text-green-800 leading-relaxed">
+                  Discussion completed. Please acknowledge your evaluation results to complete the process.
+                </p>
+              </div>
+            )}
+
+            {/* ── Waiting for employee acknowledgment banner (Non-Regular) ── */}
+            {selectedStatus === 'acknowledged' && !selectedPE?.acknowledgedAt && !isRegular && !selectedIsEvaluator && (
+              <div className="p-4 bg-green-50 border border-green-200 rounded-xl">
+                <p className="text-[13px] text-green-800 leading-relaxed">
+                  Discussion completed. Please acknowledge your evaluation results to complete the process.
+                </p>
+              </div>
+            )}
+
             {/* ── Discussion pending ── */}
             {discussionPendingMessage ? (
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
@@ -2084,16 +2199,26 @@ export default function EmployeePerformance() {
                   {selectedStatus === 'under-review' && selectedPE?.discussionRequestedAt && !selectedPE?.discussionDoneAt
                     ? 'Discussion requested - awaiting scheduling/completion'
                     : selectedStatus === 'under-review' && selectedPE?.discussionDoneAt
-                    ? 'Your discussion has been completed — you can now acknowledge your results' 
+                    ? 'Your discussion has been completed — you can now acknowledge your results'
                     : (selectedIsEvaluator
                     ? "This evaluation has completed all evaluator and HR ratings and is now under review for discussion."
-                    : 'Your performance evaluation has completed evaluator and HR review and is now under review. You will be notified once HR rated and you can acknowledge your results.')}
+                    : 'Your performance evaluation has completed evaluator and HR review and is now under review. You will be notified once you can acknowledge your results.')}
+                </p>
+              </div>
+            ) : null}
+
+            {/* ── Non-Regular: Under review ready for acknowledgment or discussion request ── */}
+            {selectedStatus === 'under-review' && !selectedIsEvaluator && !isRegular && selectedPE?.scores?.adherenceCRR?.hr != null && !selectedPE?.discussionRequestedAt ? (
+              <div className="p-4 bg-green-50 border border-green-200 rounded-xl">
+                <p className="text-[13px] text-green-800 leading-relaxed">
+                  All evaluator and HR ratings have been completed. You may now acknowledge your evaluation or request a discussion meeting with your evaluator.
                 </p>
               </div>
             ) : null}
 
             {/* ── Discussion Request & Acknowledgment Controls (under-review status) ── */}
-            {selectedStatus === 'under-review' && !selectedIsEvaluator ? (
+            {/* Only for Non-Regular employees - Regular employees use deliberation flow instead */}
+            {selectedStatus === 'under-review' && !selectedIsEvaluator && selectedPE?.classification !== 'Regular' && selectedPE?.classification !== 'Rank & File' ? (
               <div className="space-y-4">
                 {/* Discussion Requested Status & Button */}
                 <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
@@ -2133,18 +2258,6 @@ export default function EmployeePerformance() {
                     </div>
                   </div>
                 </div>
-
-                {/* Acknowledgment Button (requires completed discussion) */}
-                <div className="rounded-xl border border-green-200 bg-green-50 p-5 shadow-sm">
-                  <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-1">Acknowledge Evaluation</p>
-                    <p className="text-[12px] text-gray-600 leading-relaxed">
-                      {discussionBlocksAcknowledge
-                        ? 'You requested a discussion. Acknowledge becomes available once your evaluator marks the discussion as completed.'
-                        : 'You may acknowledge your evaluation now, or request a discussion first if you want to meet with your evaluator.'}
-                    </p>
-                  </div>
-                </div>
               </div>
             ) : null}
 
@@ -2168,42 +2281,22 @@ export default function EmployeePerformance() {
               </div>
             ) : null}
 
-            {/* ── Acknowledge panel ── */}
-            {canAcknowledge ? (
-              <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-                <div className="flex gap-2 justify-end">
-                  <button
-                    onClick={() => setShowDetailModal(false)}
-                    className="h-[32px] px-4 border border-gray-200 rounded-md text-[13px] bg-white hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <Button onClick={() => setAcknowledgmentConfirm({ peId: selectedPE._id })} isLoading={submitting} isDisabled={submitting}>
-                    Acknowledge
-                  </Button>
-                </div>
-              </div>
-            ) : null}
-
             {/* ── Deliberation Discussion Request (for employee at deliberation status) ── */}
-            {selectedStatus === 'deliberation' && !selectedIsEvaluator && !selectedPE?.deliberationAcknowledgedAt && scoreChanged ? (
+            {selectedStatus === 'deliberation' && !selectedIsEvaluator && !selectedPE?.deliberationAcknowledgedAt && !selectedPE?.deliberationDiscussionRequestedAt ? (
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1">
                       <p className="text-[13px] font-bold text-brand-primary mb-1">Request Deliberation Discussion</p>
                       <p className="text-[12px] text-gray-600 leading-relaxed">
-                        {selectedPE?.deliberationDiscussionRequestedAt
-                          ? `Discussion request sent on ${formatDateTime(selectedPE.deliberationDiscussionRequestedAt)}`
-                          : 'Request a discussion with HR/Admin regarding your deliberation score'}
+                        Request a discussion with HR/Admin regarding your deliberation score
                       </p>
                     </div>
                     <button
                       onClick={() => setDeliberationDiscussionConfirm({ peId: selectedPE._id })}
-                      disabled={Boolean(selectedPE?.deliberationDiscussionRequestedAt) || requestingDeliberationDiscussion}
-                      title={selectedPE?.deliberationDiscussionRequestedAt ? 'Discussion request already sent' : 'Request a deliberation discussion'}
+                      disabled={requestingDeliberationDiscussion}
                       className={`flex-shrink-0 h-[32px] px-4 border rounded-md text-[12px] font-semibold transition ${
-                        selectedPE?.deliberationDiscussionRequestedAt || requestingDeliberationDiscussion
+                        requestingDeliberationDiscussion
                           ? 'bg-gray-100 text-gray-400 border-gray-300 cursor-not-allowed'
                           : 'bg-white text-blue-600 border-blue-300 hover:bg-blue-50'
                       }`}
@@ -2221,7 +2314,6 @@ export default function EmployeePerformance() {
                 <div className="p-4 bg-white border border-orange-200 rounded-lg">
                   <p className="text-[13px] text-orange-900 leading-relaxed">
                     <strong>Management has set a new score of {selectedPE.deliberationScore} based on deliberation.</strong><br />
-                    Previous resolved score: {priorResolvedScore}<br />
                     Please review and acknowledge this change.
                   </p>
                 </div>
@@ -2232,9 +2324,38 @@ export default function EmployeePerformance() {
                   >
                     Cancel
                   </button>
-                  <Button onClick={handleAcknowledgeDeliberation} isLoading={submitting} isDisabled={submitting}>
-                    Acknowledge New Score
-                  </Button>
+                  <button
+                    onClick={() => setDeliberationAcknowledgmentConfirm({ peId: selectedPE._id })}
+                    disabled={submitting}
+                    className="h-[32px] px-4 border border-orange-300 rounded-md text-[13px] bg-orange-600 text-white hover:bg-orange-700 disabled:bg-orange-300 disabled:cursor-not-allowed"
+                  >
+                    {submitting ? 'Acknowledging...' : 'Acknowledge'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {/* ── Non-Regular: Acknowledged status - Acknowledge button to complete ── */}
+            {selectedStatus === 'acknowledged' && !selectedIsEvaluator && !isRegular ? (
+              <div className="rounded-xl border border-green-200 bg-green-50 p-5 shadow-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <p className="text-[13px] font-bold text-brand-primary mb-1">Acknowledge Evaluation</p>
+                    <p className="text-[12px] text-gray-600 leading-relaxed">
+                      You may acknowledge your evaluation now, or request a discussion first if you want to meet with your evaluator.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setAcknowledgmentConfirm({ peId: selectedPE._id })}
+                    disabled={submitting}
+                    className={`flex-shrink-0 h-[32px] px-4 border rounded-md text-[12px] font-semibold transition ${
+                      submitting
+                        ? 'bg-gray-100 text-gray-400 border-gray-300 cursor-not-allowed'
+                        : 'bg-white text-green-600 border-green-300 hover:bg-green-50'
+                    }`}
+                  >
+                    {submitting ? 'Sending...' : 'Acknowledge'}
+                  </button>
                 </div>
               </div>
             ) : null}
@@ -2324,9 +2445,9 @@ export default function EmployeePerformance() {
 
                               {/* score columns */}
                               {useNewLayout ? (
-                                // NEW 3-COLUMN LAYOUT: Self Rating | Final Score | Deliberation Score
-                                // For HR-rated factors, hide Employee Rating column (show only 2 columns)
-                                <div className="grid gap-2 p-3 bg-gray-50" style={{ gridTemplateColumns: factor.hrOnly ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))' }}>
+                                // NEW 2-COLUMN LAYOUT: Self Rating | Deliberation Score
+                                // For HR-rated factors, hide Employee Rating column (show only 1 column)
+                                <div className="grid gap-2 p-3 bg-gray-50" style={{ gridTemplateColumns: factor.hrOnly ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))' }}>
                                   {/* Column 1: Self Rating (hidden for HR-rated factors) */}
                                   {!factor.hrOnly && (
                                     <div>
@@ -2368,53 +2489,7 @@ export default function EmployeePerformance() {
                                     </div>
                                   )}
 
-                                  {/* Column 2: Final Score (resolved evaluator score) */}
-                                  <div>
-                                    <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                      Final Score
-                                    </p>
-                                    {(() => {
-                                      const finalScore = getResolvedFactorScore(selectedPE, key);
-                                      const finalOption = factor.options?.find((o) => o.score === finalScore);
-                                      const finalGc = finalOption ? (GRADE_COLORS[finalOption.grade] || GRADE_COLORS_8[finalOption.grade]) : null;
-                                      const finalComment = getResolvedFactorComment(selectedPE, key);
-
-                                      return finalScore != null && finalScore !== 0 ? (
-                                        <>
-                                          <div className="text-[24px] font-bold text-green-700 mb-1">
-                                            {finalScore}<span className="text-[14px] text-gray-500"> pts</span>
-                                          </div>
-                                          {finalOption && (
-                                            <>
-                                              <div className="flex items-center gap-1.5 mb-2">
-                                                <span
-                                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
-                                                  style={{ background: finalGc.bg, color: finalGc.text, borderColor: finalGc.border }}
-                                                >
-                                                  {finalOption.grade}
-                                                </span>
-                                              </div>
-                                              <p className="text-[11px] text-gray-700 bg-green-50 border border-green-200 rounded px-2 py-1.5">
-                                                {finalOption.text}
-                                              </p>
-                                              {finalComment && (
-                                                <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
-                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
-                                                    Evaluator Comment
-                                                  </div>
-                                                  <p className="text-[11px] text-emerald-800 italic">"{finalComment}"</p>
-                                                </div>
-                                              )}
-                                            </>
-                                          )}
-                                        </>
-                                      ) : (
-                                        <p className="text-[12px] text-gray-500">—</p>
-                                      );
-                                    })()}
-                                  </div>
-
-                                  {/* Column 3: Deliberation Score */}
+                                  {/* Column 2: Deliberation Score */}
                                   <div>
                                     <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                       Deliberation Score
@@ -2422,17 +2497,15 @@ export default function EmployeePerformance() {
                                     {(() => {
                                       const deliberationScore = selectedPE?.deliberationScores?.[key];
                                       const finalScore = getResolvedFactorScore(selectedPE, key);
-                                      const hasOverride = deliberationScore != null && deliberationScore !== finalScore;
-                                      const displayScore = hasOverride ? deliberationScore : finalScore;
+                                      // Use deliberation score if set, otherwise fall back to final score
+                                      const displayScore = deliberationScore != null ? deliberationScore : finalScore;
                                       const displayOption = factor.options?.find((o) => o.score === displayScore);
-                                      const displayGc = displayOption
-                                        ? (GRADE_COLORS[displayOption.grade] || GRADE_COLORS_8[displayOption.grade])
-                                        : null;
-                                      const deliberationComment = selectedPE?.deliberationComments?.[key];
+                                      const displayGc = displayOption ? (GRADE_COLORS[displayOption.grade] || GRADE_COLORS_8[displayOption.grade]) : null;
+                                      const displayComment = selectedPE?.deliberationComments?.[key] || getResolvedFactorComment(selectedPE, key);
 
                                       return displayScore != null && displayScore !== 0 ? (
                                         <>
-                                          <div className={`text-[24px] font-bold mb-1 ${hasOverride ? 'text-orange-700' : 'text-green-700'}`}>
+                                          <div className="text-[24px] font-bold text-orange-700 mb-1">
                                             {displayScore}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
                                           {displayOption && (
@@ -2445,20 +2518,18 @@ export default function EmployeePerformance() {
                                                   {displayOption.grade}
                                                 </span>
                                               </div>
-                                              <p className={`text-[11px] text-gray-700 rounded px-2 py-1.5 border ${
-                                                hasOverride ? 'bg-orange-50 border-orange-200' : 'bg-green-50 border-green-200'
-                                              }`}>
+                                              <p className="text-[11px] text-gray-700 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
                                                 {displayOption.text}
                                               </p>
+                                              {displayComment && (
+                                                <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5">
+                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
+                                                    {selectedPE?.deliberationComments?.[key] ? 'HR Comment' : 'Evaluator Comment'}
+                                                  </div>
+                                                  <p className="text-[11px] text-orange-800 italic">"{displayComment}"</p>
+                                                </div>
+                                              )}
                                             </>
-                                          )}
-                                          {hasOverride && deliberationComment && (
-                                            <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5">
-                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
-                                                HR Comment
-                                              </div>
-                                              <p className="text-[11px] text-orange-800 italic">"{deliberationComment}"</p>
-                                            </div>
                                           )}
                                         </>
                                       ) : (
@@ -2655,11 +2726,10 @@ export default function EmployeePerformance() {
                   <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-center">
                       <p className="text-[10px] font-semibold uppercase text-purple-600 mb-1">EQUIVALENT RANK</p>
                     <div
-                      className="text-[22px] font-bold px-2 py-0.5 rounded-lg border"
+                      className="text-[22px] font-bold px-2 py-0.5 rounded-lg"
                       style={{
                         background: 'transparent',
                         color: GRADE_COLORS_8[selectedEquivalentRank]?.text,
-                        borderColor: GRADE_COLORS_8[selectedEquivalentRank]?.border,
                       }}
                     >
                       {selectedEquivalentRank}
@@ -2698,6 +2768,12 @@ export default function EmployeePerformance() {
                   <div>
                     <p className="text-[13px] font-bold text-brand-primary mb-1.5">Section F — Overall Comment</p>
                       <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.overallComment}</p>
+                  </div>
+                ) : null}
+                {selectedPE.acknowledgmentComment ? (
+                  <div>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Employee Comment</p>
+                    <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.acknowledgmentComment}</p>
                   </div>
                 ) : null}
               </div>
@@ -2868,9 +2944,6 @@ export default function EmployeePerformance() {
                   <p className="mt-2 text-sm text-gray-700">
                     This will notify HR/Admin to discuss your deliberation score.
                   </p>
-                  <p className="mt-2 text-sm text-gray-600 italic">
-                    You can still acknowledge the deliberation score directly if you prefer not to request a discussion.
-                  </p>
                 </div>
               </div>
             </div>
@@ -2931,12 +3004,18 @@ export default function EmployeePerformance() {
         return (
           <Modal
             isOpen
-            onClose={() => setAcknowledgmentConfirm(null)}
+            onClose={() => {
+              setAcknowledgmentConfirm(null);
+              setAcknowledgmentComment('');
+            }}
             title="Acknowledge Evaluation?"
-            size="sm"
+            size="md"
             footer={
               <div className="flex gap-2 justify-end">
-                <Button variant="secondary" onClick={() => setAcknowledgmentConfirm(null)} isDisabled={submitting}>
+                <Button variant="secondary" onClick={() => {
+                  setAcknowledgmentConfirm(null);
+                  setAcknowledgmentComment('');
+                }} isDisabled={submitting}>
                   Cancel
                 </Button>
                 <Button
@@ -2951,7 +3030,7 @@ export default function EmployeePerformance() {
             }
           >
             <div className="py-1">
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-3 mb-4">
                 <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-green-50 text-green-600">
                   <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
@@ -2972,6 +3051,90 @@ export default function EmployeePerformance() {
                     </p>
                   ) : null}
                 </div>
+              </div>
+              <div className="mt-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Your Comments (Optional)
+                </label>
+                <p className="text-xs text-gray-500 mb-2">
+                  Please share your thoughts about the scoring and overall evaluation process.
+                </p>
+                <textarea
+                  value={acknowledgmentComment}
+                  onChange={(e) => setAcknowledgmentComment(e.target.value)}
+                  placeholder="Share your feedback on the evaluation process and results..."
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-brand-primary focus:border-brand-primary"
+                  rows={4}
+                  disabled={submitting}
+                />
+              </div>
+            </div>
+          </Modal>
+        );
+      })() : null}
+
+      {/* ── Deliberation Acknowledgment Confirmation Dialog ── */}
+      {deliberationAcknowledgmentConfirm ? (() => {
+        return (
+          <Modal
+            isOpen
+            onClose={() => {
+              setDeliberationAcknowledgmentConfirm(null);
+              setAcknowledgmentComment('');
+            }}
+            title="Acknowledge Deliberation Results?"
+            size="md"
+            footer={
+              <div className="flex gap-2 justify-end">
+                <Button variant="secondary" onClick={() => {
+                  setDeliberationAcknowledgmentConfirm(null);
+                  setAcknowledgmentComment('');
+                }} isDisabled={submitting}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={handleAcknowledgeDeliberation}
+                  isLoading={submitting}
+                  isDisabled={submitting}
+                >
+                  Yes, Acknowledge
+                </Button>
+              </div>
+            }
+          >
+            <div className="py-1">
+              <div className="flex items-start gap-3 mb-4">
+                <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-orange-50 text-orange-600">
+                  <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                  </svg>
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-brand-primary">Acknowledge Your Deliberation Results?</p>
+                  <p className="mt-2 text-sm text-gray-700">
+                    Management has set a new score of <strong>{selectedPE?.deliberationScore}</strong> based on deliberation.
+                  </p>
+                  <p className="mt-2 text-sm text-gray-700">
+                    This acknowledgment does not signify your agreement with the deliberation score.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Your Comments (Optional)
+                </label>
+                <p className="text-xs text-gray-500 mb-2">
+                  Please share your thoughts about the scoring and overall evaluation process.
+                </p>
+                <textarea
+                  value={acknowledgmentComment}
+                  onChange={(e) => setAcknowledgmentComment(e.target.value)}
+                  placeholder="Share your feedback on the evaluation process and results..."
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-brand-primary focus:border-brand-primary"
+                  rows={4}
+                  disabled={submitting}
+                />
               </div>
             </div>
           </Modal>

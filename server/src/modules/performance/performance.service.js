@@ -21,7 +21,7 @@ const getRefId = (ref) => {
 }
 
 const computeGrade = (total) => {
-  if (total >= 98) return 'S'
+  if (total >= 100) return 'S'
   if (total >= 95) return 'A+'
   if (total >= 90) return 'A-'
   if (total >= 85) return 'B+'
@@ -96,15 +96,34 @@ const getDispositionLabel = (disposition) => {
  * @param {number} evaluatorCount  - Number of assigned evaluators (1, 2, or 3)
  * @returns {string|null}
  */
-export function resolveNextStatus(currentStatus, evaluatorCount) {
+export function resolveNextStatus(currentStatus, evaluatorCount, classification = 'Regular') {
   // Guard: evaluatorCount must be exactly 1, 2, or 3 — anything else is invalid
   if (evaluatorCount !== 1 && evaluatorCount !== 2 && evaluatorCount !== 3) return null
 
-  const flow1 = ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'acknowledged', 'deliberation', 'completed']
-  const flow2 = ['draft', 'self-rating', 'supervisor-rating', 'evaluator2-review', 'under-review', 'acknowledged', 'deliberation', 'completed']
-  const flow3 = ['draft', 'self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'acknowledged', 'deliberation', 'completed']
+  // Regular employees include deliberation in their flow
+  // Non-Regular employees (Probationary, Contractual, Fixed Term) skip deliberation
+  // Treat 'Rank & File' as equivalent to 'Regular' for deliberation flow
+  const isRegular = classification === 'Regular' || classification === 'Rank & File'
 
-  const flow = evaluatorCount === 3 ? flow3 : evaluatorCount === 2 ? flow2 : flow1
+  // Regular flows (include deliberation)
+  const regularFlow1 = ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'deliberation', 'acknowledged', 'completed']
+  const regularFlow2 = ['draft', 'self-rating', 'supervisor-rating', 'evaluator2-review', 'under-review', 'deliberation', 'acknowledged', 'completed']
+  const regularFlow3 = ['draft', 'self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation', 'acknowledged', 'completed']
+
+  // Non-Regular flows (skip deliberation - unchanged from old flow)
+  const nonRegularFlow1 = ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'acknowledged', 'completed']
+  const nonRegularFlow2 = ['draft', 'self-rating', 'supervisor-rating', 'evaluator2-review', 'under-review', 'acknowledged', 'completed']
+  const nonRegularFlow3 = ['draft', 'self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'acknowledged', 'completed']
+
+  // Select flow based on classification and evaluator count
+  const flow = (() => {
+    if (isRegular) {
+      return evaluatorCount === 3 ? regularFlow3 : evaluatorCount === 2 ? regularFlow2 : regularFlow1
+    } else {
+      return evaluatorCount === 3 ? nonRegularFlow3 : evaluatorCount === 2 ? nonRegularFlow2 : nonRegularFlow1
+    }
+  })()
+
   const idx = flow.indexOf(currentStatus)
   if (idx === -1 || idx === flow.length - 1) return null
   return flow[idx + 1]
@@ -118,31 +137,32 @@ export function resolveNextStatus(currentStatus, evaluatorCount) {
  * @param {string} currentStatus   - The PE's current status string
  * @param {string} requestedStatus - The status the caller is requesting to transition to
  * @param {number} evaluatorCount  - Number of assigned evaluators (1, 2, or 3)
+ * @param {string} classification  - Employee classification ('Regular', 'Probationary', 'Contractual', 'Fixed Term')
  * @throws {Error} With status: 409 if transition is invalid
  */
-export function assertValidTransition(currentStatus, requestedStatus, evaluatorCount) {
-  const expectedNext = resolveNextStatus(currentStatus, evaluatorCount)
-  
+export function assertValidTransition(currentStatus, requestedStatus, evaluatorCount, classification = 'Regular') {
+  const expectedNext = resolveNextStatus(currentStatus, evaluatorCount, classification)
+
   if (expectedNext === null) {
     throw Object.assign(
       new Error(`PE is already in terminal status '${currentStatus}'`),
       { status: 409 }
     )
   }
-  
+
   if (requestedStatus !== expectedNext) {
     // Determine if backward or skip transition for better error message
     const allStatuses = ['draft', 'self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'acknowledged', 'deliberation', 'completed']
     const currentIdx = allStatuses.indexOf(currentStatus)
     const requestedIdx = allStatuses.indexOf(requestedStatus)
-    
+
     if (requestedIdx <= currentIdx) {
       throw Object.assign(
         new Error(`Backward transition not permitted. Current: '${currentStatus}'.`),
         { status: 409 }
       )
     }
-    
+
     throw Object.assign(
       new Error(`Invalid transition from '${currentStatus}' to '${requestedStatus}'. Expected next: '${expectedNext}'.`),
       { status: 409 }
@@ -635,6 +655,11 @@ const notifyUnderReview = async (pe) => {
       .lean()
 
     if (!employee?._id) return
+
+    // Regular/Rank & File employees should NOT be notified at under-review
+    // They need to wait for deliberation before acknowledging
+    const isRegular = pe.classification === 'Regular' || pe.classification === 'Rank & File'
+    if (isRegular) return
 
     await notifyUsersWithEmail({
       users: [employee],
@@ -1442,6 +1467,36 @@ export const submitSupervisorRating = async (
       await pe.save()
       logger.info(`HR-only review saved for PE ${peId} by ${userId}`)
 
+      // Notify evaluators that HR has completed their review
+      const evaluatorIds = getAssignedEvaluatorIds(pe)
+      if (evaluatorIds.length > 0) {
+        const evaluators = await User.find({ _id: { $in: evaluatorIds } })
+          .select('personalInfo email contactInfo role')
+          .lean()
+
+        if (evaluators.length > 0) {
+          const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+          const employeeName = getUserDisplayName(employee, 'Employee')
+          const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+
+          notifyUsersWithEmail({
+            users: evaluators,
+            notificationType: 'pe_hr_review_complete',
+            title: 'HR review complete',
+            message: `HR has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+            link: '/admin/performance',
+            eventKeyPrefix: buildNotificationEventKey('pe_hr_review_complete', pe._id),
+            emailSubject: 'HR review complete',
+            emailHtml: () => buildSimpleEmailHtml({
+              title: 'HR Review Complete',
+              message: `HR has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. The evaluation is now ready for acknowledgment.`,
+              buttonLabel: 'Open Performance Module',
+              buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+            }),
+          }).catch(err => logger.error(`PE HR review complete notification error: ${err.message}`))
+        }
+      }
+
       // Notify employee that evaluation is ready for acknowledgment (if transitioning to under-review)
       if (pe.status === 'under-review') {
         await notifyUnderReview(pe)
@@ -1773,6 +1828,31 @@ export const submitEvaluator2Rating = async (
           }),
         }).catch(err => logger.error(`PE evaluator2 completed employee notif error: ${err.message}`))
       }
+
+      // Notify Evaluator 1 that Evaluator 2 has completed
+      if (pe.evaluator1Id) {
+        const evaluator1 = await User.findById(pe.evaluator1Id)
+          .select('personalInfo email contactInfo role')
+          .lean()
+
+        if (evaluator1?.email) {
+          notifyUsersWithEmail({
+            users: [evaluator1],
+            notificationType: 'pe_evaluator2_completed_evaluator1',
+            title: 'Evaluator 2 review complete',
+            message: `Evaluator 2 has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+            link: '/admin/performance',
+            eventKeyPrefix: buildNotificationEventKey('pe_evaluator2_completed_evaluator1', pe._id, `evaluator1_${pe.evaluator1Id}`),
+            emailSubject: 'Evaluator 2 has completed their review',
+            emailHtml: () => buildSimpleEmailHtml({
+              title: 'Evaluator 2 Review Complete',
+              message: `Hi ${getUserDisplayName(evaluator1, 'Evaluator')},<br/><br/>Evaluator 2 has completed the review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+              buttonLabel: 'Open Performance Module',
+              buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+            }),
+          }).catch(err => logger.error(`PE evaluator2 completed evaluator1 notif error: ${err.message}`))
+        }
+      }
     } else if (pe.status === 'under-review') {
       await notifyUnderReview(pe)
     }
@@ -1878,6 +1958,41 @@ export const submitEvaluator3Rating = async (
     // Notify previous evaluators of score changes (Task 10.2)
     // =========================================================================
     await notifyEvaluatorOverride(pe, userId, evaluator3Scores, previousScores)
+
+    // Notify Evaluator 1 and Evaluator 2 that Evaluator 3 has completed
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+    const employee = await User.findById(pe.employeeId)
+      .select('personalInfo email contactInfo role')
+      .lean()
+    const employeeName = getUserDisplayName(employee, 'Employee')
+
+    const previousEvaluators = []
+    if (pe.evaluator1Id) previousEvaluators.push(pe.evaluator1Id)
+    if (pe.evaluator2Id) previousEvaluators.push(pe.evaluator2Id)
+
+    if (previousEvaluators.length > 0) {
+      const evaluatorUsers = await User.find({ _id: { $in: previousEvaluators } })
+        .select('personalInfo email contactInfo role')
+        .lean()
+
+      if (evaluatorUsers.length > 0) {
+        notifyUsersWithEmail({
+          users: evaluatorUsers,
+          notificationType: 'pe_evaluator3_completed',
+          title: 'Evaluator 3 review complete',
+          message: `Evaluator 3 has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+          link: '/admin/performance',
+          eventKeyPrefix: buildNotificationEventKey('pe_evaluator3_completed', pe._id),
+          emailSubject: 'Evaluator 3 has completed their review',
+          emailHtml: () => buildSimpleEmailHtml({
+            title: 'Evaluator 3 Review Complete',
+            message: `Evaluator 3 has completed the review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. The evaluation is now ready for HR review.`,
+            buttonLabel: 'Open Performance Module',
+            buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+          }),
+        }).catch(err => logger.error(`PE evaluator3 completed evaluators notif error: ${err.message}`))
+      }
+    }
 
     // Notify employee that evaluation is ready for acknowledgment (only if actually under-review)
     if (pe.status === 'under-review') {
@@ -2171,6 +2286,400 @@ export const requestDeliberationDiscussion = async (peId, userId, reason = '') =
   }
 }
 
+/**
+ * Starts deliberation for a Regular employee's PE.
+ * Validates that all evaluators and HR have rated before allowing the transition.
+ *
+ * @param {string} peId - PE ID
+ * @param {string} userId - User ID of the HR/Admin starting deliberation
+ * @returns {Promise<Object>} Updated PE document
+ */
+export const startDeliberation = async (peId, userId) => {
+  try {
+    const pe = await PerformanceEvaluation.findById(peId)
+    if (!pe) {
+      throw Object.assign(new Error('PE not found'), { status: 404 })
+    }
+
+    // Validate status must be under-review
+    if (pe.status !== 'under-review') {
+      throw Object.assign(
+        new Error('PE must be in under-review status to start deliberation'),
+        { status: 409 }
+      )
+    }
+
+    // Validate classification must be Regular (or Rank & File)
+    if (pe.classification !== 'Regular' && pe.classification !== 'Rank & File') {
+      throw Object.assign(
+        new Error('Deliberation is only available for Regular employees'),
+        { status: 409 }
+      )
+    }
+
+    // Validate all assigned evaluators have submitted ratings (reuse existing logic)
+    const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
+    const allEvaluatorsSubmitted = (() => {
+      if (evaluatorCount === 1) {
+        return pe.supervisorRatedAt != null
+      } else if (evaluatorCount === 2) {
+        return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
+      } else if (evaluatorCount === 3) {
+        return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
+      }
+      return false
+    })()
+
+    if (!allEvaluatorsSubmitted) {
+      throw Object.assign(
+        new Error('All assigned evaluators must submit ratings before deliberation'),
+        { status: 409 }
+      )
+    }
+
+    // Validate HR has rated adherenceCRR
+    if (!pe.scores?.adherenceCRR?.hr && !pe.hrReviewedAt) {
+      throw Object.assign(
+        new Error('HR must rate Attendance & Punctuality (adherenceCRR) before deliberation'),
+        { status: 409 }
+      )
+    }
+
+    // Transition to deliberation
+    pe.status = 'deliberation'
+    pe.deliberationStartedAt = new Date()
+    pe.deliberationStartedBy = userId
+    await pe.save()
+
+    // Send notifications to employee and evaluators
+    const employee = await User.findById(pe.employeeId)
+    const evaluatorIds = getAssignedEvaluatorIds(pe)
+    const evaluators = await User.find({ _id: { $in: evaluatorIds } })
+    const employeeName = getUserDisplayName(employee, 'Employee')
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+
+    const notificationRecipients = []
+    if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
+    evaluators.forEach(evaluator => notificationRecipients.push({ user: evaluator, type: 'evaluator' }))
+
+    // Send emails to employee and evaluators
+    for (const recipient of notificationRecipients) {
+      if (recipient.user?.email) {
+        sendEmail({
+          to: recipient.user.email,
+          subject: '[PE] Management Deliberation Started',
+          html: buildSimpleEmailHtml({
+            title: 'Management Deliberation Started',
+            message: `Management deliberation has started for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. You will be notified when the deliberation is confirmed.`,
+            buttonLink: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+          }),
+        }).catch(err =>
+          logger.error(`PE deliberation start email error for ${recipient.type}: ${err.message}`)
+        )
+      }
+    }
+
+    // Send in-app notifications to employee and evaluators
+    for (const recipient of notificationRecipients) {
+      await createNotificationSafe({
+        userId: recipient.user._id,
+        type: 'pe_deliberation_started',
+        title: 'Management Deliberation Started',
+        message: `Management deliberation has started for ${employeeName}'s ${evaluationTypeLabel} evaluation.`,
+        link: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+        eventKey: buildNotificationEventKey('pe_deliberation_started', pe._id),
+      }).catch(err =>
+        logger.error(`PE deliberation start in-app notification error for ${recipient.type}: ${err.message}`)
+      )
+    }
+
+    logger.info(`Deliberation started for PE ${peId} by user ${userId}`)
+    return pe
+  } catch (error) {
+    logger.error(`startDeliberation error: ${error.message}`)
+    throw error
+  }
+}
+
+/**
+ * Count PEs eligible for bulk deliberation without executing.
+ * Finds all PEs in under-review status with all evaluators and HR ratings complete.
+ *
+ * @returns {Promise<Object>} Object with count of eligible PEs
+ */
+export const countEligibleForBulkDeliberation = async () => {
+  try {
+    // Find all Regular/Rank & File PEs in under-review status
+    // Include PEs with undefined/null classification (treat as Regular/Rank & File - default)
+    const pendingPEs = await PerformanceEvaluation.find({
+      status: 'under-review',
+      $or: [
+        { classification: { $in: ['Regular', 'Rank & File'] } },
+        { classification: { $exists: false } },
+        { classification: null }
+      ]
+    })
+
+    let count = 0
+
+    for (const pe of pendingPEs) {
+      // Validate all assigned evaluators have submitted ratings
+      const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
+      const allEvaluatorsSubmitted = (() => {
+        if (evaluatorCount === 1) {
+          return pe.supervisorRatedAt != null
+        } else if (evaluatorCount === 2) {
+          return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
+        } else if (evaluatorCount === 3) {
+          return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
+        }
+        return false
+      })()
+
+      if (!allEvaluatorsSubmitted) {
+        continue
+      }
+
+      // Validate HR has rated adherenceCRR
+      if (!pe.scores?.adherenceCRR?.hr && !pe.hrReviewedAt) {
+        continue
+      }
+
+      count++
+    }
+
+    return { count }
+  } catch (error) {
+    logger.error(`countEligibleForBulkDeliberation error: ${error.message}`)
+    throw error
+  }
+}
+
+/**
+ * Bulk starts deliberation for all Regular/Rank & File PEs ready for deliberation.
+ * Finds all PEs in under-review status with all evaluators and HR ratings complete.
+ *
+ * @param {string} userId - User ID of the HR/Admin starting deliberation
+ * @returns {Promise<Object>} Object with count of PEs updated and list of updated PE IDs
+ */
+export const bulkStartDeliberation = async (userId) => {
+  try {
+    // Find all Regular/Rank & File PEs in under-review status
+    // Include PEs with undefined/null classification (treat as Regular/Rank & File - default)
+    const pendingPEs = await PerformanceEvaluation.find({
+      status: 'under-review',
+      $or: [
+        { classification: { $in: ['Regular', 'Rank & File'] } },
+        { classification: { $exists: false } },
+        { classification: null }
+      ]
+    })
+
+    if (pendingPEs.length === 0) {
+      return { count: 0, updatedIds: [] }
+    }
+
+    const updatedIds = []
+    let count = 0
+
+    for (const pe of pendingPEs) {
+      try {
+        // Validate all assigned evaluators have submitted ratings
+        const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
+        const allEvaluatorsSubmitted = (() => {
+          if (evaluatorCount === 1) {
+            return pe.supervisorRatedAt != null
+          } else if (evaluatorCount === 2) {
+            return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
+          } else if (evaluatorCount === 3) {
+            return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
+          }
+          return false
+        })()
+
+        if (!allEvaluatorsSubmitted) {
+          continue
+        }
+
+        // Validate HR has rated adherenceCRR
+        if (!pe.scores?.adherenceCRR?.hr && !pe.hrReviewedAt) {
+          continue
+        }
+
+        // Transition to deliberation
+        pe.status = 'deliberation'
+        pe.deliberationStartedAt = new Date()
+        pe.deliberationStartedBy = userId
+        await pe.save()
+
+        updatedIds.push(pe._id)
+        count++
+
+        // Send notifications for this PE
+        const employee = await User.findById(pe.employeeId)
+        const evaluatorIds = getAssignedEvaluatorIds(pe)
+        const evaluators = await User.find({ _id: { $in: evaluatorIds } })
+        const employeeName = getUserDisplayName(employee, 'Employee')
+        const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+
+        const notificationRecipients = []
+        if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
+        evaluators.forEach(evaluator => notificationRecipients.push({ user: evaluator, type: 'evaluator' }))
+
+        // Send emails to employee and evaluators
+        for (const recipient of notificationRecipients) {
+          if (recipient.user?.email) {
+            sendEmail({
+              to: recipient.user.email,
+              subject: '[PE] Management Deliberation Started',
+              html: buildSimpleEmailHtml({
+                title: 'Management Deliberation Started',
+                message: `Management deliberation has started for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. You will be notified when the deliberation is confirmed.`,
+                buttonLink: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+              }),
+            }).catch(err =>
+              logger.error(`PE bulk deliberation start email error for ${recipient.type}: ${err.message}`)
+            )
+          }
+        }
+
+        // Send in-app notifications to employee and evaluators
+        for (const recipient of notificationRecipients) {
+          await createNotificationSafe({
+            userId: recipient.user._id,
+            type: 'pe_deliberation_started',
+            title: 'Management Deliberation Started',
+            message: `Management deliberation has started for ${employeeName}'s ${evaluationTypeLabel} evaluation.`,
+            link: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+            eventKey: buildNotificationEventKey('pe_deliberation_started', pe._id),
+          }).catch(err =>
+            logger.error(`PE bulk deliberation start in-app notification error for ${recipient.type}: ${err.message}`)
+          )
+        }
+      } catch (error) {
+        logger.error(`Failed to start deliberation for PE ${pe._id}: ${error.message}`)
+        // Continue with next PE
+      }
+    }
+
+    logger.info(`Bulk deliberation started for ${count} PEs by user ${userId}`)
+    return { count, updatedIds }
+  } catch (error) {
+    logger.error(`bulkStartDeliberation error: ${error.message}`)
+    throw error
+  }
+}
+
+/**
+ * Marks a deliberation-stage discussion as done.
+ * Only HR/Admin or assigned evaluators can mark it done.
+ *
+ * @param {string} peId - PE ID
+ * @param {string} doneBy - User ID marking the discussion as done
+ * @returns {Promise<Object>} Updated PE document
+ */
+export const markDeliberationDiscussionDone = async (peId, doneBy) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(doneBy)) {
+      throw Object.assign(new Error('Invalid doneBy user ID'), { status: 400 })
+    }
+
+    const pe = await PerformanceEvaluation.findById(peId)
+      .populate('employeeId', 'personalInfo email contactInfo')
+      .populate('evaluator1Id', 'personalInfo email contactInfo')
+      .populate('evaluator2Id', 'personalInfo email contactInfo')
+      .populate('evaluator3Id', 'personalInfo email contactInfo')
+      .lean(false)
+
+    if (!pe) {
+      throw Object.assign(new Error('Performance evaluation not found'), { status: 404 })
+    }
+
+    // Validate status is deliberation
+    if (pe.status !== 'deliberation') {
+      throw Object.assign(
+        new Error('Deliberation discussion can only be marked done during deliberation status'),
+        { status: 409 }
+      )
+    }
+
+    // Validate discussion has been requested
+    if (!pe.deliberationDiscussionRequestedAt) {
+      throw Object.assign(
+        new Error('Deliberation discussion must be requested before it can be marked done'),
+        { status: 409 }
+      )
+    }
+
+    // Validate discussion hasn't already been marked done
+    if (pe.deliberationDiscussionDoneAt) {
+      throw Object.assign(
+        new Error('Deliberation discussion has already been marked done'),
+        { status: 409 }
+      )
+    }
+
+    // Fetch the user who is marking discussion done to validate assignment/role
+    const doneByUser = await User.findById(doneBy)
+      .select('_id role positionTitle roles')
+      .lean()
+
+    if (!doneByUser) {
+      throw Object.assign(new Error('User not found'), { status: 400 })
+    }
+
+    const isHrAdmin = hasAdminOrHrRole(doneByUser)
+    const evaluator1Id = pe.evaluator1Id?._id ?? pe.evaluator1Id
+    const evaluator2Id = pe.evaluator2Id?._id ?? pe.evaluator2Id
+    const evaluator3Id = pe.evaluator3Id?._id ?? pe.evaluator3Id
+    const isEvaluator1 = evaluator1Id && String(evaluator1Id) === String(doneBy)
+    const isEvaluator2 = evaluator2Id && String(evaluator2Id) === String(doneBy)
+    const isEvaluator3 = evaluator3Id && String(evaluator3Id) === String(doneBy)
+    const isAssignedEvaluator = isEvaluator1 || isEvaluator2 || isEvaluator3
+
+    if (!isHrAdmin && !isAssignedEvaluator) {
+      throw Object.assign(
+        new Error('Only HR Admin or assigned evaluators can mark deliberation discussion done'),
+        { status: 403 }
+      )
+    }
+
+    // Mark discussion as done and transition to acknowledged status
+    pe.deliberationDiscussionDoneAt = new Date()
+    pe.deliberationDiscussionDoneBy = doneBy
+    pe.status = 'acknowledged'
+    await pe.save()
+
+    // Notify employee that deliberation discussion is complete
+    const employeeName = getUserDisplayName(pe.employeeId, 'Employee')
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+
+    if (pe.employeeId) {
+      notifyUsersWithEmail({
+        users: [pe.employeeId],
+        notificationType: 'pe_deliberation_discussion_done',
+        title: 'Deliberation discussion complete',
+        message: `Your deliberation discussion for your ${evaluationTypeLabel} performance evaluation has been completed. Please acknowledge your evaluation.`,
+        link: '/employee/performance',
+        eventKeyPrefix: buildNotificationEventKey('pe_deliberation_discussion_done', pe._id, `employee_${pe.employeeId}`),
+        emailSubject: 'Your deliberation discussion is complete',
+        emailHtml: () => buildSimpleEmailHtml({
+          title: 'Deliberation Discussion Complete',
+          message: `Hi ${employeeName},<br/><br/>Your deliberation discussion for your ${evaluationTypeLabel} performance evaluation has been completed. Please log in to acknowledge your evaluation.`,
+          buttonLabel: 'View Evaluation',
+          buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+        }),
+      }).catch(err => logger.error(`PE deliberation discussion done notification error: ${err.message}`))
+    }
+
+    logger.info(`Deliberation discussion marked done for PE ${peId} by user ${doneBy}`)
+    return pe
+  } catch (error) {
+    logger.error(`markDeliberationDiscussionDone error: ${error.message}`)
+    throw error
+  }
+}
+
 export const confirmDeliberation = async (
   peId,
   userId,
@@ -2221,15 +2730,6 @@ export const confirmDeliberation = async (
       )
     }
 
-    if (pe.status === 'acknowledged') {
-      pe.deliberationStartedAt = pe.deliberationStartedAt || new Date()
-      if (deliberationScore == null) {
-        pe.status = 'deliberation'
-        await pe.save()
-        return pe
-      }
-    }
-
     if (pe.status !== 'deliberation') {
       throw Object.assign(
         new Error('Deliberation is not open for this PE'),
@@ -2255,77 +2755,87 @@ export const confirmDeliberation = async (
       pe.deliberationRemarks = deliberationRemarks
     }
 
-    // PART 3: Status transition logic
-    // If score changed (Override case), keep status at 'deliberation' until employee acknowledges
-    // If score unchanged (Agree case), transition directly to 'completed'
-    if (scoreChanged) {
-      // Override case: keep status at 'deliberation' for employee acknowledgment
-      pe.status = 'deliberation'
-    } else {
-      // Agree case: transition directly to 'completed'
-      pe.status = 'completed'
-      pe.completedAt = new Date()
-    }
+    // Status transition: stay in deliberation for employee to acknowledge
+    // (Only Regular employees go through deliberation)
+    pe.status = 'deliberation'
 
     await pe.save()
 
-    // PART 2: Send notifications to employee and evaluator 1
+    // PART 2: Send notifications based on score change
     const employee = await User.findById(pe.employeeId)
     const evaluator1Id = pe.evaluator1Id?._id ?? pe.evaluator1Id
     const evaluator1 = evaluator1Id ? await User.findById(evaluator1Id) : null
+    const evaluator2Id = pe.evaluator2Id?._id ?? pe.evaluator2Id
+    const evaluator2 = evaluator2Id ? await User.findById(evaluator2Id) : null
+    const evaluator3Id = pe.evaluator3Id?._id ?? pe.evaluator3Id
+    const evaluator3 = evaluator3Id ? await User.findById(evaluator3Id) : null
     const employeeName = getUserDisplayName(employee, 'Employee')
 
-    const notificationRecipients = []
-    if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
-    if (evaluator1) notificationRecipients.push({ user: evaluator1, type: 'evaluator1' })
+    if (scoreChanged) {
+      // When score changes: notify all evaluators only (NOT employee)
+      const evaluators = [evaluator1, evaluator2, evaluator3].filter(Boolean)
+      const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
 
-    // Different messages for Agree vs Override cases
-    const emailSubject = scoreChanged
-      ? '[PE] Management deliberation - New score set'
-      : '[PE] Your performance evaluation is complete'
-    const emailTitle = scoreChanged
-      ? 'New Score Set After Management Deliberation'
-      : 'Your Performance Evaluation is Complete'
-    const emailMessage = scoreChanged
-      ? `A new score of ${numericScore} (${computeGrade(numericScore)}) has been set based on management deliberation. Please review and acknowledge your results.`
-      : `Your performance evaluation is now complete with a score of ${numericScore} (${computeGrade(numericScore)}).`
-
-    const notificationTitle = scoreChanged
-      ? 'New Score Set After Management Deliberation'
-      : 'Your Performance Evaluation is Complete'
-    const notificationMessage = scoreChanged
-      ? `A new score of ${numericScore} has been set based on management deliberation. Please review and acknowledge your results.`
-      : 'Your performance evaluation is now complete.'
-
-    // Send emails to both employee and evaluator 1
-    for (const recipient of notificationRecipients) {
-      if (recipient.user?.email) {
-        sendEmail({
-          to: recipient.user.email,
-          subject: emailSubject,
-          html: buildSimpleEmailHtml({
-            title: emailTitle,
-            message: emailMessage,
-            buttonLink: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+      if (evaluators.length > 0) {
+        notifyUsersWithEmail({
+          users: evaluators,
+          notificationType: 'pe_deliberation_score_changed',
+          title: 'Deliberation score changed',
+          message: `The evaluation score for ${employeeName}'s ${evaluationTypeLabel} performance evaluation has been revised during deliberation from ${previousTotalScore} to ${numericScore}.`,
+          link: '/admin/performance',
+          eventKeyPrefix: buildNotificationEventKey('pe_deliberation_score_changed', pe._id),
+          emailSubject: 'Deliberation score revised',
+          emailHtml: () => buildSimpleEmailHtml({
+            title: 'Deliberation Score Revised',
+            message: `The evaluation score for ${employeeName}'s ${evaluationTypeLabel} performance evaluation has been revised during deliberation from ${previousTotalScore} to ${numericScore} (${computeGrade(numericScore)}).`,
+            buttonLabel: 'Open Performance Module',
+            buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
           }),
+        }).catch(err => logger.error(`PE deliberation score change notification error: ${err.message}`))
+      }
+    } else {
+      // When score doesn't change: notify employee and evaluator 1 (existing behavior)
+      const notificationRecipients = []
+      if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
+      if (evaluator1) notificationRecipients.push({ user: evaluator1, type: 'evaluator1' })
+
+      const emailSubject = '[PE] Management deliberation confirmed'
+      const emailTitle = 'Management Deliberation Confirmed'
+      const emailMessage = `Your performance evaluation score of ${numericScore} (${computeGrade(numericScore)}) has been confirmed after management deliberation. Please review and acknowledge your results.`
+
+      const notificationTitle = 'Management Deliberation Confirmed'
+      const notificationMessage = `The evaluation score for ${employeeName} has been confirmed during deliberation.`
+
+      // Send emails to both employee and evaluator 1
+      for (const recipient of notificationRecipients) {
+        if (recipient.user?.email) {
+          sendEmail({
+            to: recipient.user.email,
+            subject: emailSubject,
+            html: buildSimpleEmailHtml({
+              title: emailTitle,
+              message: emailMessage,
+              buttonLink: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+            }),
+          }).catch(err =>
+            logger.error(`PE deliberation notification email error for ${recipient.type}: ${err.message}`)
+          )
+        }
+      }
+
+      // Send in-app notifications to both employee and evaluator 1
+      for (const recipient of notificationRecipients) {
+        await createNotificationSafe({
+          userId: recipient.user._id,
+          type: 'pe_deliberation_confirmed',
+          title: notificationTitle,
+          message: notificationMessage,
+          link: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+          eventKey: buildNotificationEventKey('pe_deliberation_confirmed', pe._id),
         }).catch(err =>
-          logger.error(`PE deliberation notification email error for ${recipient.type}: ${err.message}`)
+          logger.error(`PE deliberation in-app notification error for ${recipient.type}: ${err.message}`)
         )
       }
-    }
-
-    // Send in-app notifications to both employee and evaluator 1
-    for (const recipient of notificationRecipients) {
-      await createNotificationSafe({
-        userId: recipient.user._id,
-        type: scoreChanged ? 'pe_deliberation_override' : 'pe_completed',
-        title: scoreChanged ? 'Evaluation score revised' : 'Evaluation completed',
-        message: scoreChanged ? `The final evaluation score for ${employeeName} has been revised during deliberation.` : notificationMessage,
-        link: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
-        eventKey: buildNotificationEventKey(scoreChanged ? 'pe_deliberation_override' : 'pe_completed', pe._id),
-      }).catch(err =>
-        logger.error(`PE deliberation in-app notification error for ${recipient.type}: ${err.message}`)
-      )
     }
 
     return pe
@@ -2344,7 +2854,7 @@ export const confirmDeliberation = async (
  * @param {string} userId - User ID of the employee acknowledging
  * @returns {Promise<Object>} Updated PE document
  */
-export const acknowledgeDeliberation = async (peId, userId) => {
+export const acknowledgeDeliberation = async (peId, userId, acknowledgmentComment = null) => {
   try {
     const pe = await PerformanceEvaluation.findById(peId)
     if (!pe) {
@@ -2357,9 +2867,9 @@ export const acknowledgeDeliberation = async (peId, userId) => {
       throw Object.assign(new Error('Only the employee can acknowledge deliberation'), { status: 403 })
     }
 
-    // Verify status is 'deliberation' and deliberationScore is set
-    if (pe.status !== 'deliberation') {
-      throw Object.assign(new Error('Deliberation is not open for acknowledgment'), { status: 409 })
+    // Verify status is 'acknowledged' (discussion already marked done)
+    if (pe.status !== 'acknowledged') {
+      throw Object.assign(new Error('Deliberation discussion must be marked done before acknowledgment'), { status: 409 })
     }
 
     if (pe.deliberationScore == null) {
@@ -2371,10 +2881,30 @@ export const acknowledgeDeliberation = async (peId, userId) => {
       throw Object.assign(new Error('Deliberation already acknowledged'), { status: 409 })
     }
 
+    // Verify mandatory discussion gate: discussion must be requested AND marked done
+    if (!pe.deliberationDiscussionRequestedAt) {
+      throw Object.assign(
+        new Error('Deliberation discussion must be requested before acknowledgment'),
+        { status: 409 }
+      )
+    }
+
+    if (!pe.deliberationDiscussionDoneAt) {
+      throw Object.assign(
+        new Error('Deliberation discussion must be completed before acknowledgment'),
+        { status: 409 }
+      )
+    }
+
     // Set acknowledgment timestamp and transition to completed
     pe.deliberationAcknowledgedAt = new Date()
     pe.status = 'completed'
     pe.completedAt = new Date()
+
+    // Store employee acknowledgment comment if provided
+    if (acknowledgmentComment) {
+      pe.acknowledgmentComment = acknowledgmentComment
+    }
 
     await pe.save()
 
@@ -2557,119 +3087,305 @@ export const getDeliberationEvaluations = async (query = {}) => {
   }
 }
 
-export const acknowledgePE = async (peId, userId) => {
+export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) => {
   try {
     const pe = await PerformanceEvaluation.findById(peId)
     if (!pe)
       throw Object.assign(
         new Error('PE not found'), { status: 404 }
       )
-    
+
     // Reject non-employee with 403
     if (getRefId(pe.employeeId) !== String(userId))
       throw Object.assign(
-        new Error('Only the assigned employee may acknowledge this evaluation'), 
+        new Error('Only the assigned employee may acknowledge this evaluation'),
         { status: 403 }
       )
-    
-    // Reject if already acknowledged/deliberation/completed with 409
-    if (['acknowledged', 'deliberation', 'completed'].includes(pe.status)) {
-      throw Object.assign(
-        new Error('PE has already been acknowledged'),
-        { status: 409 }
-      )
-    }
-    
-    // Reject if status ≠ under-review with 409
-    if (pe.status !== 'under-review') {
-      throw Object.assign(
-        new Error(`PE must be in under-review status before acknowledging. Current status: ${pe.status}`),
-        { status: 409 }
-      )
-    }
 
-    // Require HR to rate adherenceCRR before allowing acknowledgement
-    if (pe.scores?.adherenceCRR?.hr == null) {
-      throw Object.assign(
-        new Error('Adherence to Employee Handbook / CR&R must be rated by HR before acknowledging this evaluation'),
-        { status: 400 }
-      )
-    }
+    // Branch by classification
+    // Treat 'Rank & File' as equivalent to 'Regular' for deliberation flow
+    const isRegular = pe.classification === 'Regular' || pe.classification === 'Rank & File'
 
-    if (pe.discussionRequestedAt && !pe.discussionDoneAt) {
-      throw Object.assign(
-        new Error('Discussion must be completed before acknowledging this evaluation'),
-        { status: 409 }
-      )
-    }
+    if (isRegular) {
+      // Regular employees: acknowledge after deliberation
+      // Reject if already acknowledged/completed with 409
+      if (['acknowledged', 'completed'].includes(pe.status)) {
+        throw Object.assign(
+          new Error('PE has already been acknowledged'),
+          { status: 409 }
+        )
+      }
 
-    // If discussion was never requested (skipped), auto-set discussionDoneAt
-    // so downstream logic (PDF, frontend messages) treats it as completed
-    if (!pe.discussionRequestedAt && !pe.discussionDoneAt) {
-      pe.discussionDoneAt = new Date()
-      pe.discussionDoneBy = userId
-    }
+      // Require status === 'deliberation' and deliberationConfirmedAt set
+      if (pe.status !== 'deliberation') {
+        throw Object.assign(
+          new Error(`PE must be in deliberation status before acknowledging. Current status: ${pe.status}`),
+          { status: 409 }
+        )
+      }
 
-    // Set acknowledgedAt, acknowledgedBy
-    pe.acknowledgedAt = new Date()
-    pe.acknowledgedBy = userId
-    
-    // Auto-advance to deliberation and set deliberationStartedAt
-    pe.status = 'deliberation'
-    pe.deliberationStartedAt = new Date()
-    
-    // Single atomic save
-    await pe.save()
+      if (pe.deliberationConfirmedAt == null) {
+        throw Object.assign(
+          new Error('Deliberation must be confirmed before acknowledgment'),
+          { status: 409 }
+        )
+      }
 
-    // Non-blocking threshold enforcement on acknowledged PE
-    try {
-      const factors = [
-        'kpi1', 'teamKpi',
-        'qualityOfWork', 'accuracy', 'customerSatisfaction',
-        'mvvEmbrace', 'adherenceCRR', 'humanRelations'
-      ]
+      // Set acknowledgment timestamp and transition to completed
+      pe.acknowledgedAt = new Date()
+      pe.acknowledgedBy = userId
+      pe.status = 'completed'
+      pe.completedAt = new Date()
 
-      const totalScore = factors.reduce((sum, factor) => {
-        return sum + (Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0))
-      }, 0)
+      // Store employee acknowledgment comment if provided
+      if (acknowledgmentComment) {
+        pe.acknowledgmentComment = acknowledgmentComment
+      }
 
-      const thresholdResult = deriveThresholdResult(
-        totalScore,
-        pe.classification,
-        pe.evaluationType
-      )
-
-      pe.totalScore = totalScore
-      pe.overallRating = computeGrade(totalScore)
-      pe.meetsStandard = thresholdResult.passed
-      pe.disposition = thresholdResult.disposition
       await pe.save()
 
-      // Keep onboarding side-effects consistent with manual disposition updates.
-      if (thresholdResult.disposition === 'fail') {
-        try {
-          await triggerPIP(pe.employeeId, peId)
-          logger.info(`PIP triggered via acknowledged PE ${peId}`)
-        } catch (pipErr) {
-          logger.error(`Failed to trigger PIP from acknowledgePE: ${pipErr.message}`)
+      // Threshold enforcement using deliberationScore (always set by this point)
+      try {
+        const thresholdResult = deriveThresholdResult(
+          pe.deliberationScore,
+          pe.classification,
+          pe.evaluationType
+        )
+
+        pe.totalScore = pe.deliberationScore
+        pe.overallRating = computeGrade(pe.deliberationScore)
+        pe.meetsStandard = thresholdResult.passed
+        pe.disposition = thresholdResult.disposition
+        await pe.save()
+
+        // Keep onboarding side-effects consistent with manual disposition updates.
+        if (thresholdResult.disposition === 'fail') {
+          try {
+            await triggerPIP(pe.employeeId, peId)
+            logger.info(`PIP triggered via acknowledged PE ${peId}`)
+          } catch (pipErr) {
+            logger.error(`Failed to trigger PIP from acknowledgePE: ${pipErr.message}`)
+          }
         }
+
+        if (thresholdResult.disposition === 'regularize') {
+          try {
+            await triggerRegularization(pe.employeeId, peId)
+            logger.info(`Regularization triggered via acknowledged PE ${peId}`)
+          } catch (regErr) {
+            logger.error(`Failed to trigger regularization from acknowledgePE: ${regErr.message}`)
+          }
+        }
+
+        sendFailDispositionNotifications(pe)
+      } catch (thresholdErr) {
+        logger.error(`PE threshold enforcement failed for ${peId}: ${thresholdErr.message}`)
+      }
+    } else {
+      // Non-Regular employees: unchanged flow (acknowledge before deliberation)
+      // Reject if already deliberation/completed with 409
+      if (['deliberation', 'completed'].includes(pe.status)) {
+        throw Object.assign(
+          new Error('PE has already been acknowledged'),
+          { status: 409 }
+        )
       }
 
-      if (thresholdResult.disposition === 'regularize') {
+      // If already in acknowledged status, transition to completed
+      if (pe.status === 'acknowledged') {
+        pe.status = 'completed'
+        pe.completedAt = new Date()
+        await pe.save()
+
+        // Non-blocking threshold enforcement
         try {
-          await triggerRegularization(pe.employeeId, peId, userId)
-          logger.info(`Regularization triggered via acknowledged PE ${peId}`)
-        } catch (regErr) {
-          logger.error(`Failed to trigger regularization from acknowledgePE: ${regErr.message}`)
+          const factors = [
+            'kpi1', 'teamKpi',
+            'qualityOfWork', 'accuracy', 'customerSatisfaction',
+            'mvvEmbrace', 'adherenceCRR', 'humanRelations'
+          ]
+
+          const totalScore = factors.reduce((sum, factor) => {
+            return sum + (Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0))
+          }, 0)
+
+          const thresholdResult = deriveThresholdResult(
+            totalScore,
+            pe.classification,
+            pe.evaluationType
+          )
+
+          if (thresholdResult && thresholdResult.disposition) {
+            pe.disposition = thresholdResult.disposition
+            await pe.save()
+          }
+        } catch (thresholdErr) {
+          logger.error(`PE threshold enforcement failed for ${peId}: ${thresholdErr.message}`)
         }
+
+        // Send notifications to evaluators and admin/HR
+        const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+        const employeeName = getUserDisplayName(employee, 'Employee')
+        const admins = await getAdminRecipients(pe)
+
+        if (admins.length > 0) {
+          notifyUsersWithEmail({
+            users: admins,
+            notificationType: 'pe_completed',
+            title: 'Performance Evaluation Completed',
+            message: `${employeeName} has completed their ${getEvaluationTypeLabel(pe.evaluationType)} performance evaluation.`,
+            link: '/admin/performance',
+            eventKeyPrefix: buildNotificationEventKey('pe_completed', pe._id),
+            emailSubject: '[PE] Performance Evaluation Completed',
+            emailHtml: () => buildSimpleEmailHtml({
+              title: 'Performance Evaluation Completed',
+              message: `${employeeName} has completed their performance evaluation. The final disposition is ${pe.disposition || 'pending'}.`,
+              buttonLabel: 'View Evaluation',
+              buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+            }),
+          }).catch(err => logger.error(`PE completion notification error: ${err.message}`))
+        }
+
+        logger.info(`PE ${peId} completed by user ${userId}`)
+        return pe
       }
 
-      sendFailDispositionNotifications(pe)
-    } catch (thresholdErr) {
-      logger.error(
-        `PE threshold enforcement failed for ${peId}: ${thresholdErr.message}`
-      )
-      // Non-blocking: do not fail acknowledgement if threshold calc fails
+      // Reject if status ≠ under-review with 409
+      if (pe.status !== 'under-review') {
+        throw Object.assign(
+          new Error(`PE must be in under-review status before acknowledging. Current status: ${pe.status}`),
+          { status: 409 }
+        )
+      }
+
+      // Require HR to rate adherenceCRR before allowing acknowledgement
+      if (pe.scores?.adherenceCRR?.hr == null) {
+        throw Object.assign(
+          new Error('Adherence to Employee Handbook / CR&R must be rated by HR before acknowledging this evaluation'),
+          { status: 400 }
+        )
+      }
+
+      if (pe.discussionRequestedAt && !pe.discussionDoneAt) {
+        throw Object.assign(
+          new Error('Discussion must be completed before acknowledging this evaluation'),
+          { status: 409 }
+        )
+      }
+
+      // If discussion was never requested (skipped), auto-set discussionDoneAt
+      // so downstream logic (PDF, frontend messages) treats it as completed
+      if (!pe.discussionRequestedAt && !pe.discussionDoneAt) {
+        pe.discussionDoneAt = new Date()
+        pe.discussionDoneBy = userId
+      }
+
+      // Set acknowledgedAt, acknowledgedBy and transition to acknowledged status
+      // Non-Regular employees go through acknowledged status before completion
+      pe.acknowledgedAt = new Date()
+      pe.acknowledgedBy = userId
+      pe.status = 'acknowledged'
+
+      // Store employee acknowledgment comment if provided
+      if (acknowledgmentComment) {
+        pe.acknowledgmentComment = acknowledgmentComment
+      }
+
+      // Single atomic save
+      await pe.save()
+
+      // Non-blocking threshold enforcement on acknowledged PE
+      try {
+        const factors = [
+          'kpi1', 'teamKpi',
+          'qualityOfWork', 'accuracy', 'customerSatisfaction',
+          'mvvEmbrace', 'adherenceCRR', 'humanRelations'
+        ]
+
+        const totalScore = factors.reduce((sum, factor) => {
+          return sum + (Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0))
+        }, 0)
+
+        const thresholdResult = deriveThresholdResult(
+          totalScore,
+          pe.classification,
+          pe.evaluationType
+        )
+
+        pe.totalScore = totalScore
+        pe.overallRating = computeGrade(totalScore)
+        pe.meetsStandard = thresholdResult.passed
+        pe.disposition = thresholdResult.disposition
+        await pe.save()
+
+        // Keep onboarding side-effects consistent with manual disposition updates.
+        if (thresholdResult.disposition === 'fail') {
+          try {
+            await triggerPIP(pe.employeeId, peId)
+            logger.info(`PIP triggered via acknowledged PE ${peId}`)
+
+            // Notify employee about PIP trigger
+            const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+            const employeeName = getUserDisplayName(employee, 'Employee')
+            if (employee?.email) {
+              notifyUsersWithEmail({
+                users: [employee],
+                notificationType: 'pe_pip_triggered',
+                title: 'Performance Improvement Plan Initiated',
+                message: `Based on your performance evaluation, a Performance Improvement Plan (PIP) has been initiated for you.`,
+                link: '/employee/performance',
+                eventKeyPrefix: buildNotificationEventKey('pe_pip_triggered', pe._id, `employee_${pe.employeeId}`),
+                emailSubject: '[PE] Performance Improvement Plan Initiated',
+                emailHtml: () => buildSimpleEmailHtml({
+                  title: 'Performance Improvement Plan Initiated',
+                  message: `Hi ${employeeName},<br/><br/>Based on your performance evaluation results, a Performance Improvement Plan (PIP) has been initiated for you. Please contact HR for more details.`,
+                  buttonLabel: 'View My Performance',
+                  buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+                }),
+              }).catch(err => logger.error(`PE PIP trigger notification error: ${err.message}`))
+            }
+          } catch (pipErr) {
+            logger.error(`Failed to trigger PIP from acknowledgePE: ${pipErr.message}`)
+          }
+        }
+
+        if (thresholdResult.disposition === 'regularize') {
+          try {
+            await triggerRegularization(pe.employeeId, peId, userId)
+            logger.info(`Regularization triggered via acknowledged PE ${peId}`)
+
+            // Notify employee about regularization trigger
+            const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+            const employeeName = getUserDisplayName(employee, 'Employee')
+            if (employee?.email) {
+              notifyUsersWithEmail({
+                users: [employee],
+                notificationType: 'pe_regularization_triggered',
+                title: 'Congratulations - Regularization Process Initiated',
+                message: `Based on your performance evaluation, your regularization process has been initiated.`,
+                link: '/employee/performance',
+                eventKeyPrefix: buildNotificationEventKey('pe_regularization_triggered', pe._id, `employee_${pe.employeeId}`),
+                emailSubject: '[PE] Regularization Process Initiated',
+                emailHtml: () => buildSimpleEmailHtml({
+                  title: 'Congratulations - Regularization Process Initiated',
+                  message: `Hi ${employeeName},<br/><br/>Based on your performance evaluation results, your regularization process has been initiated. Please contact HR for more details.`,
+                  buttonLabel: 'View My Performance',
+                  buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+                }),
+              }).catch(err => logger.error(`PE regularization trigger notification error: ${err.message}`))
+            }
+          } catch (regErr) {
+            logger.error(`Failed to trigger regularization from acknowledgePE: ${regErr.message}`)
+          }
+        }
+
+        sendFailDispositionNotifications(pe)
+      } catch (thresholdErr) {
+        logger.error(
+          `PE threshold enforcement failed for ${peId}: ${thresholdErr.message}`
+        )
+        // Non-blocking: do not fail acknowledgement if threshold calc fails
+      }
     }
 
     // Non-blocking email to evaluators and admin/HR recipients on acknowledgement
@@ -3040,6 +3756,15 @@ export const markDiscussionDone = async (peId, doneBy) => {
     pe.discussionDoneAt = now
     pe.discussionDoneBy = doneBy
     pe.scoresLockedAt = now
+
+    // For Non-Regular employees, auto-transition to acknowledged status when discussion is done
+    const isRegular = pe.classification === 'Regular' || pe.classification === 'Rank & File'
+    if (!isRegular && pe.status === 'under-review') {
+      pe.status = 'acknowledged'
+      pe.acknowledgedAt = now
+      pe.acknowledgedBy = doneBy
+    }
+
     await pe.save()
 
     const employeeRecipients = [pe.employeeId].filter(Boolean)

@@ -10,6 +10,10 @@ import {
   agreeEvaluator3RatingController,
   requestDiscussionController,
   requestDeliberationDiscussionController,
+  startDeliberationController,
+  bulkStartDeliberationController,
+  countEligibleForBulkDeliberationController,
+  markDeliberationDiscussionDoneController,
   confirmDeliberationController,
   acknowledgeDeliberationController,
   deliberationListController,
@@ -159,6 +163,33 @@ router.patch(
   '/:id/deliberation/request-discussion',
   verifyToken,
   requestDeliberationDiscussionController
+)
+
+router.post(
+  '/:id/start-deliberation',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  startDeliberationController
+)
+
+router.post(
+  '/bulk-start-deliberation',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  bulkStartDeliberationController
+)
+
+router.get(
+  '/bulk-deliberation-count',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  countEligibleForBulkDeliberationController
+)
+
+router.patch(
+  '/:id/deliberation/discussion-done',
+  verifyToken,
+  markDeliberationDiscussionDoneController
 )
 
 router.patch(
