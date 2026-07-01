@@ -724,6 +724,9 @@ export const exportPEPdfController =
         id, req.user.id, req.user.role
       )
 
+      // Don't apply employee filtering for PDF export - deliberationScore should be visible in PDF
+      // The PDF needs to show the final score including deliberation override
+
       const PDFDocument = (await import('pdfkit')).default
       const doc = new PDFDocument({
         margin: 45,

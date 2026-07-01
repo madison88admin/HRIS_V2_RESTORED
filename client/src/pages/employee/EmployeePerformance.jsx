@@ -1214,7 +1214,8 @@ export default function EmployeePerformance() {
     && (isAssignedEvaluator
       ? ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged'].includes(selectedStatus)
       : (['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt)) ||
-        (selectedStatus === 'completed' && selectedPE?.deliberationAcknowledgedAt));
+        (selectedStatus === 'completed' && selectedPE?.deliberationAcknowledgedAt) ||
+        (selectedStatus === 'deliberation' && selectedPE?.deliberationScore != null));
 
   // Supervisor rating editor: shows when supervisor-rating, OR under-review + editing mode (not locked)
   const showSupervisorEditor = selectedIsEvaluator1 && (
@@ -1624,7 +1625,7 @@ export default function EmployeePerformance() {
                           </button>
                           {(
                             (status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && ape?.classification !== 'Regular' && ape?.classification !== 'Rank & File')
-                            || (status === 'deliberation' && ape?.deliberationConfirmedAt != null)
+                            || (status === 'deliberation' && ape?.deliberationScore != null)
                             || ['completed', 'acknowledged'].includes(status)
                           ) && (
                             <button
@@ -1720,7 +1721,7 @@ export default function EmployeePerformance() {
                       </button>
                       {(
                         (pe.status === 'under-review' && pe?.scores?.adherenceCRR?.hr != null && pe?.classification !== 'Regular' && pe?.classification !== 'Rank & File')
-                        || (pe.status === 'deliberation' && pe?.deliberationConfirmedAt != null)
+                        || (pe.status === 'deliberation' && pe?.deliberationScore != null)
                         || ['completed', 'acknowledged'].includes(pe.status)
                       ) && (
                         <button

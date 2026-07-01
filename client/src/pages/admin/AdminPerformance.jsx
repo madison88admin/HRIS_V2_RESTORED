@@ -4431,6 +4431,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
                         const evaluator2Score = selectedPE?.evaluator2Scores?.[key];
                         const evaluator3Score = selectedPE?.evaluator3Scores?.[key];
+                        const displayEvaluator2Score = evaluator2Score != null ? evaluator2Score : supervisorScore;
+                        const displayEvaluator3Score = evaluator3Score != null ? evaluator3Score : (evaluator2Score != null ? evaluator2Score : supervisorScore);
+                        const isEvaluator2Inherited = evaluator2Score == null;
+                        const isEvaluator3Inherited = evaluator3Score == null;
                         const leftLabel = 'Employee Rating';
                         const rightLabel = 'Supervisor Rating';
                         const leftCommentLabel = 'Employee Comment';
@@ -4611,17 +4615,18 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                 <div>
                                   <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                     Evaluator 3
+                                    {isEvaluator3Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                   </div>
-                                  {evaluator3Score !== null && evaluator3Score !== undefined && evaluator3Score !== '' ? (
+                                  {displayEvaluator3Score !== null && displayEvaluator3Score !== undefined && displayEvaluator3Score !== '' ? (
                                     <div>
-                                      <div className="text-[24px] font-bold text-orange-700 mb-1">
-                                        {evaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
+                                      <div className={`text-[24px] font-bold mb-1 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-orange-700'}`}>
+                                        {displayEvaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
                                       </div>
                                       {evaluator3Option ? (
                                         <div>
                                           <div className="flex items-center gap-1.5 mb-2">
                                             <span
-                                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator3Inherited ? 'opacity-50' : ''}`}
                                               style={{
                                                 background: evaluator3GradeCfg.bg,
                                                 color: evaluator3GradeCfg.text,
@@ -4631,7 +4636,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                               {evaluator3Option.grade}
                                             </span>
                                           </div>
-                                          <p className="text-[11px] text-gray-700 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
+                                          <p className={`text-[11px] bg-orange-50 border border-orange-200 rounded px-2 py-1.5 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                             {evaluator3Option.text}
                                           </p>
                                           {selectedPE?.evaluator3FactorComments?.[key] ? (

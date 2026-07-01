@@ -1467,6 +1467,36 @@ export const submitSupervisorRating = async (
       await pe.save()
       logger.info(`HR-only review saved for PE ${peId} by ${userId}`)
 
+      // Notify evaluators that HR has completed their review
+      const evaluatorIds = getAssignedEvaluatorIds(pe)
+      if (evaluatorIds.length > 0) {
+        const evaluators = await User.find({ _id: { $in: evaluatorIds } })
+          .select('personalInfo email contactInfo role')
+          .lean()
+
+        if (evaluators.length > 0) {
+          const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+          const employeeName = getUserDisplayName(employee, 'Employee')
+          const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+
+          notifyUsersWithEmail({
+            users: evaluators,
+            notificationType: 'pe_hr_review_complete',
+            title: 'HR review complete',
+            message: `HR has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+            link: '/admin/performance',
+            eventKeyPrefix: buildNotificationEventKey('pe_hr_review_complete', pe._id),
+            emailSubject: 'HR review complete',
+            emailHtml: () => buildSimpleEmailHtml({
+              title: 'HR Review Complete',
+              message: `HR has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. The evaluation is now ready for acknowledgment.`,
+              buttonLabel: 'Open Performance Module',
+              buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+            }),
+          }).catch(err => logger.error(`PE HR review complete notification error: ${err.message}`))
+        }
+      }
+
       // Notify employee that evaluation is ready for acknowledgment (if transitioning to under-review)
       if (pe.status === 'under-review') {
         await notifyUnderReview(pe)
@@ -1798,6 +1828,31 @@ export const submitEvaluator2Rating = async (
           }),
         }).catch(err => logger.error(`PE evaluator2 completed employee notif error: ${err.message}`))
       }
+
+      // Notify Evaluator 1 that Evaluator 2 has completed
+      if (pe.evaluator1Id) {
+        const evaluator1 = await User.findById(pe.evaluator1Id)
+          .select('personalInfo email contactInfo role')
+          .lean()
+
+        if (evaluator1?.email) {
+          notifyUsersWithEmail({
+            users: [evaluator1],
+            notificationType: 'pe_evaluator2_completed_evaluator1',
+            title: 'Evaluator 2 review complete',
+            message: `Evaluator 2 has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+            link: '/admin/performance',
+            eventKeyPrefix: buildNotificationEventKey('pe_evaluator2_completed_evaluator1', pe._id, `evaluator1_${pe.evaluator1Id}`),
+            emailSubject: 'Evaluator 2 has completed their review',
+            emailHtml: () => buildSimpleEmailHtml({
+              title: 'Evaluator 2 Review Complete',
+              message: `Hi ${getUserDisplayName(evaluator1, 'Evaluator')},<br/><br/>Evaluator 2 has completed the review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+              buttonLabel: 'Open Performance Module',
+              buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+            }),
+          }).catch(err => logger.error(`PE evaluator2 completed evaluator1 notif error: ${err.message}`))
+        }
+      }
     } else if (pe.status === 'under-review') {
       await notifyUnderReview(pe)
     }
@@ -1903,6 +1958,41 @@ export const submitEvaluator3Rating = async (
     // Notify previous evaluators of score changes (Task 10.2)
     // =========================================================================
     await notifyEvaluatorOverride(pe, userId, evaluator3Scores, previousScores)
+
+    // Notify Evaluator 1 and Evaluator 2 that Evaluator 3 has completed
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+    const employee = await User.findById(pe.employeeId)
+      .select('personalInfo email contactInfo role')
+      .lean()
+    const employeeName = getUserDisplayName(employee, 'Employee')
+
+    const previousEvaluators = []
+    if (pe.evaluator1Id) previousEvaluators.push(pe.evaluator1Id)
+    if (pe.evaluator2Id) previousEvaluators.push(pe.evaluator2Id)
+
+    if (previousEvaluators.length > 0) {
+      const evaluatorUsers = await User.find({ _id: { $in: previousEvaluators } })
+        .select('personalInfo email contactInfo role')
+        .lean()
+
+      if (evaluatorUsers.length > 0) {
+        notifyUsersWithEmail({
+          users: evaluatorUsers,
+          notificationType: 'pe_evaluator3_completed',
+          title: 'Evaluator 3 review complete',
+          message: `Evaluator 3 has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+          link: '/admin/performance',
+          eventKeyPrefix: buildNotificationEventKey('pe_evaluator3_completed', pe._id),
+          emailSubject: 'Evaluator 3 has completed their review',
+          emailHtml: () => buildSimpleEmailHtml({
+            title: 'Evaluator 3 Review Complete',
+            message: `Evaluator 3 has completed the review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. The evaluation is now ready for HR review.`,
+            buttonLabel: 'Open Performance Module',
+            buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+          }),
+        }).catch(err => logger.error(`PE evaluator3 completed evaluators notif error: ${err.message}`))
+      }
+    }
 
     // Notify employee that evaluation is ready for acknowledgment (only if actually under-review)
     if (pe.status === 'under-review') {
@@ -2560,6 +2650,28 @@ export const markDeliberationDiscussionDone = async (peId, doneBy) => {
     pe.status = 'acknowledged'
     await pe.save()
 
+    // Notify employee that deliberation discussion is complete
+    const employeeName = getUserDisplayName(pe.employeeId, 'Employee')
+    const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+
+    if (pe.employeeId) {
+      notifyUsersWithEmail({
+        users: [pe.employeeId],
+        notificationType: 'pe_deliberation_discussion_done',
+        title: 'Deliberation discussion complete',
+        message: `Your deliberation discussion for your ${evaluationTypeLabel} performance evaluation has been completed. Please acknowledge your evaluation.`,
+        link: '/employee/performance',
+        eventKeyPrefix: buildNotificationEventKey('pe_deliberation_discussion_done', pe._id, `employee_${pe.employeeId}`),
+        emailSubject: 'Your deliberation discussion is complete',
+        emailHtml: () => buildSimpleEmailHtml({
+          title: 'Deliberation Discussion Complete',
+          message: `Hi ${employeeName},<br/><br/>Your deliberation discussion for your ${evaluationTypeLabel} performance evaluation has been completed. Please log in to acknowledge your evaluation.`,
+          buttonLabel: 'View Evaluation',
+          buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+        }),
+      }).catch(err => logger.error(`PE deliberation discussion done notification error: ${err.message}`))
+    }
+
     logger.info(`Deliberation discussion marked done for PE ${peId} by user ${doneBy}`)
     return pe
   } catch (error) {
@@ -2649,57 +2761,81 @@ export const confirmDeliberation = async (
 
     await pe.save()
 
-    // PART 2: Send notifications to employee and evaluator 1
+    // PART 2: Send notifications based on score change
     const employee = await User.findById(pe.employeeId)
     const evaluator1Id = pe.evaluator1Id?._id ?? pe.evaluator1Id
     const evaluator1 = evaluator1Id ? await User.findById(evaluator1Id) : null
+    const evaluator2Id = pe.evaluator2Id?._id ?? pe.evaluator2Id
+    const evaluator2 = evaluator2Id ? await User.findById(evaluator2Id) : null
+    const evaluator3Id = pe.evaluator3Id?._id ?? pe.evaluator3Id
+    const evaluator3 = evaluator3Id ? await User.findById(evaluator3Id) : null
     const employeeName = getUserDisplayName(employee, 'Employee')
 
-    const notificationRecipients = []
-    if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
-    if (evaluator1) notificationRecipients.push({ user: evaluator1, type: 'evaluator1' })
+    if (scoreChanged) {
+      // When score changes: notify all evaluators only (NOT employee)
+      const evaluators = [evaluator1, evaluator2, evaluator3].filter(Boolean)
+      const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
 
-    // Unified notification for deliberation confirmation (collapsed override/agree distinction)
-    const emailSubject = '[PE] Management deliberation confirmed'
-    const emailTitle = 'Management Deliberation Confirmed'
-    const emailMessage = scoreChanged
-      ? `A new score of ${numericScore} (${computeGrade(numericScore)}) has been set based on management deliberation. Please review and acknowledge your results.`
-      : `Your performance evaluation score of ${numericScore} (${computeGrade(numericScore)}) has been confirmed after management deliberation. Please review and acknowledge your results.`
-
-    const notificationTitle = 'Management Deliberation Confirmed'
-    const notificationMessage = scoreChanged
-      ? `The final evaluation score for ${employeeName} has been revised during deliberation.`
-      : `The evaluation score for ${employeeName} has been confirmed during deliberation.`
-
-    // Send emails to both employee and evaluator 1
-    for (const recipient of notificationRecipients) {
-      if (recipient.user?.email) {
-        sendEmail({
-          to: recipient.user.email,
-          subject: emailSubject,
-          html: buildSimpleEmailHtml({
-            title: emailTitle,
-            message: emailMessage,
-            buttonLink: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+      if (evaluators.length > 0) {
+        notifyUsersWithEmail({
+          users: evaluators,
+          notificationType: 'pe_deliberation_score_changed',
+          title: 'Deliberation score changed',
+          message: `The evaluation score for ${employeeName}'s ${evaluationTypeLabel} performance evaluation has been revised during deliberation from ${previousTotalScore} to ${numericScore}.`,
+          link: '/admin/performance',
+          eventKeyPrefix: buildNotificationEventKey('pe_deliberation_score_changed', pe._id),
+          emailSubject: 'Deliberation score revised',
+          emailHtml: () => buildSimpleEmailHtml({
+            title: 'Deliberation Score Revised',
+            message: `The evaluation score for ${employeeName}'s ${evaluationTypeLabel} performance evaluation has been revised during deliberation from ${previousTotalScore} to ${numericScore} (${computeGrade(numericScore)}).`,
+            buttonLabel: 'Open Performance Module',
+            buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
           }),
+        }).catch(err => logger.error(`PE deliberation score change notification error: ${err.message}`))
+      }
+    } else {
+      // When score doesn't change: notify employee and evaluator 1 (existing behavior)
+      const notificationRecipients = []
+      if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
+      if (evaluator1) notificationRecipients.push({ user: evaluator1, type: 'evaluator1' })
+
+      const emailSubject = '[PE] Management deliberation confirmed'
+      const emailTitle = 'Management Deliberation Confirmed'
+      const emailMessage = `Your performance evaluation score of ${numericScore} (${computeGrade(numericScore)}) has been confirmed after management deliberation. Please review and acknowledge your results.`
+
+      const notificationTitle = 'Management Deliberation Confirmed'
+      const notificationMessage = `The evaluation score for ${employeeName} has been confirmed during deliberation.`
+
+      // Send emails to both employee and evaluator 1
+      for (const recipient of notificationRecipients) {
+        if (recipient.user?.email) {
+          sendEmail({
+            to: recipient.user.email,
+            subject: emailSubject,
+            html: buildSimpleEmailHtml({
+              title: emailTitle,
+              message: emailMessage,
+              buttonLink: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+            }),
+          }).catch(err =>
+            logger.error(`PE deliberation notification email error for ${recipient.type}: ${err.message}`)
+          )
+        }
+      }
+
+      // Send in-app notifications to both employee and evaluator 1
+      for (const recipient of notificationRecipients) {
+        await createNotificationSafe({
+          userId: recipient.user._id,
+          type: 'pe_deliberation_confirmed',
+          title: notificationTitle,
+          message: notificationMessage,
+          link: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
+          eventKey: buildNotificationEventKey('pe_deliberation_confirmed', pe._id),
         }).catch(err =>
-          logger.error(`PE deliberation notification email error for ${recipient.type}: ${err.message}`)
+          logger.error(`PE deliberation in-app notification error for ${recipient.type}: ${err.message}`)
         )
       }
-    }
-
-    // Send in-app notifications to both employee and evaluator 1
-    for (const recipient of notificationRecipients) {
-      await createNotificationSafe({
-        userId: recipient.user._id,
-        type: 'pe_deliberation_confirmed',
-        title: notificationTitle,
-        message: notificationMessage,
-        link: recipient.type === 'employee' ? '/employee/performance' : '/admin/performance',
-        eventKey: buildNotificationEventKey('pe_deliberation_confirmed', pe._id),
-      }).catch(err =>
-        logger.error(`PE deliberation in-app notification error for ${recipient.type}: ${err.message}`)
-      )
     }
 
     return pe
@@ -3187,6 +3323,27 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
           try {
             await triggerPIP(pe.employeeId, peId)
             logger.info(`PIP triggered via acknowledged PE ${peId}`)
+
+            // Notify employee about PIP trigger
+            const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+            const employeeName = getUserDisplayName(employee, 'Employee')
+            if (employee?.email) {
+              notifyUsersWithEmail({
+                users: [employee],
+                notificationType: 'pe_pip_triggered',
+                title: 'Performance Improvement Plan Initiated',
+                message: `Based on your performance evaluation, a Performance Improvement Plan (PIP) has been initiated for you.`,
+                link: '/employee/performance',
+                eventKeyPrefix: buildNotificationEventKey('pe_pip_triggered', pe._id, `employee_${pe.employeeId}`),
+                emailSubject: '[PE] Performance Improvement Plan Initiated',
+                emailHtml: () => buildSimpleEmailHtml({
+                  title: 'Performance Improvement Plan Initiated',
+                  message: `Hi ${employeeName},<br/><br/>Based on your performance evaluation results, a Performance Improvement Plan (PIP) has been initiated for you. Please contact HR for more details.`,
+                  buttonLabel: 'View My Performance',
+                  buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+                }),
+              }).catch(err => logger.error(`PE PIP trigger notification error: ${err.message}`))
+            }
           } catch (pipErr) {
             logger.error(`Failed to trigger PIP from acknowledgePE: ${pipErr.message}`)
           }
@@ -3196,6 +3353,27 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
           try {
             await triggerRegularization(pe.employeeId, peId, userId)
             logger.info(`Regularization triggered via acknowledged PE ${peId}`)
+
+            // Notify employee about regularization trigger
+            const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+            const employeeName = getUserDisplayName(employee, 'Employee')
+            if (employee?.email) {
+              notifyUsersWithEmail({
+                users: [employee],
+                notificationType: 'pe_regularization_triggered',
+                title: 'Congratulations - Regularization Process Initiated',
+                message: `Based on your performance evaluation, your regularization process has been initiated.`,
+                link: '/employee/performance',
+                eventKeyPrefix: buildNotificationEventKey('pe_regularization_triggered', pe._id, `employee_${pe.employeeId}`),
+                emailSubject: '[PE] Regularization Process Initiated',
+                emailHtml: () => buildSimpleEmailHtml({
+                  title: 'Congratulations - Regularization Process Initiated',
+                  message: `Hi ${employeeName},<br/><br/>Based on your performance evaluation results, your regularization process has been initiated. Please contact HR for more details.`,
+                  buttonLabel: 'View My Performance',
+                  buttonLink: `${process.env.FRONTEND_URL}/employee/performance`,
+                }),
+              }).catch(err => logger.error(`PE regularization trigger notification error: ${err.message}`))
+            }
           } catch (regErr) {
             logger.error(`Failed to trigger regularization from acknowledgePE: ${regErr.message}`)
           }
