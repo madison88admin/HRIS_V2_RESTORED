@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import compression from 'compression';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -108,6 +109,29 @@ connectDB()
 
 // Middleware
 app.use(helmet());
+app.use(compression({
+  filter: (req, res) => {
+    if (req.headers['x-no-compression']) {
+      return false;
+    }
+    return compression.filter(req, res);
+  },
+  level: 6,
+  threshold: 1024,
+}));
+
+// Static asset caching
+app.use((req, res, next) => {
+  // Don't cache index.html - it needs to be fresh for new deployments
+  if (req.path === '/' || req.path === '/index.html') {
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+  }
+  // Cache static assets with long max-age
+  else if (req.path.match(/\.(css|js|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$/)) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+  next();
+});
 
 // CORS configuration - allow multiple localhost ports during development
 const allowedOrigins = process.env.NODE_ENV === 'production'
