@@ -1,8 +1,8 @@
 # Madison 88 HRIS/ATS - Validation Status and Gaps Analysis
 
-**Date:** May 14, 2026
+**Date:** July 2, 2026
 **Version:** v3.5.2 (Current Monolith) → v4.0.0 (Split Target)
-**Note:** Updated to reflect Apr 13-16 implementations (PE restructure, applicant enhancements, employment migration) + Apr 17 auth fixes + Apr 22-23 surveys/notifications + Apr 27-29 privacy, resources, auth, and compliance workflow updates + May 1-14 bulk import, performance evaluation enhancements, onboarding survey gates, admin UI improvements, and infrastructure hardening.
+**Note:** Updated to reflect Apr 13-16 implementations (PE restructure, applicant enhancements, employment migration) + Apr 17 auth fixes + Apr 22-23 surveys/notifications + Apr 27-29 privacy, resources, auth, and compliance workflow updates + May 1-14 bulk import, performance evaluation enhancements, onboarding survey gates, admin UI improvements, and infrastructure hardening + June-July 2026 multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications, authentication enhancements.
 **Architecture:** See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for P1-P4 split readiness gates and module ownership.
 
 ---
@@ -106,6 +106,15 @@ From `HRIS_V2_SECURE_SPLIT_HANDOFF.md`:
 | PE rejection email | FIXED | In-app notification now emitted via `sendFailDispositionNotifications()` in `performance.service.js` — 20/20 signal coverage | No |
 | PE under-review discussion flow | FIXED | Supervisor rating transitions to `under-review`, discussion can be scheduled, and completion must occur before acknowledgment | No |
 | PE remarks gate | FIXED | HR remarks required before employee acknowledgment | No |
+| **Multi-Evaluator System (June 2026)** | FIXED | 3-tier evaluator workflow with hierarchical score override | No |
+| **Evaluator count validation (June 2026)** | FIXED | Evaluator count configured during PE creation (1-3 evaluators) | No |
+| **Sequential slot filling (June 2026)** | FIXED | Sequential slot filling enforced for multi-evaluator assignments | No |
+| **Override comment validation (June 2026)** | FIXED | Higher-tier evaluators require mandatory 10+ char comments for overrides | No |
+| **Deliberation phase (June 2026)** | FIXED | HR deliberation with agree/override options before acknowledgment | No |
+| **Discussion request timing (June 2026)** | FIXED | Employee can request discussion only after HR sets deliberationScore | No |
+| **Acknowledgment comment (June 2026)** | FIXED | Employee acknowledgment comment is required | No |
+| **Threshold auto-calculation (June 2026)** | FIXED | Threshold automatically calculated on acknowledgment with PIP/regularization auto-trigger | No |
+| **New classifications (June 2026)** | FIXED | Fixed Term and Intern classifications added with appropriate PE criteria | No |
 
 ### Resources Module
 
@@ -145,6 +154,19 @@ From `HRIS_V2_SECURE_SPLIT_HANDOFF.md`:
 | Status tracking | FIXED | Working | No |
 | Requests employee status filter | FIXED | Terminated/inactive request handling addressed | No |
 | Approver status filter | FIXED | Approval path status validation covered | No |
+
+### Evaluators Module (NEW - June 2026)
+
+| Item | Status | Details | Blocker |
+|------|--------|---------|---------|
+| Slot-based assignment system | FIXED | Sequential slot filling enforced | No |
+| Evaluator pool management | FIXED | Add/remove employees from evaluator pool | No |
+| Evaluator count validation | FIXED | 1-3 evaluators during PE creation | No |
+| Sequential slot filling | FIXED | Slot 2 requires Slot 1, Slot 3 requires Slot 2 | No |
+| Inactive evaluator validation | FIXED | PE creation blocked with inactive evaluators | No |
+| Self-assignment prevention | FIXED | Cannot assign self as evaluator | No |
+| Duplicate assignment prevention | FIXED | Cannot assign same evaluator to same slot for same PE | No |
+| Stale assignment detection | FIXED | Flagged when evaluator becomes inactive after assignment | No |
 
 ### Offboarding Module
 
@@ -215,6 +237,13 @@ Status: WORKING
 14. User model as source of truth
 15. PE under-review discussion scheduling and completion
 16. HR remarks before acknowledgment
+17. **NEW (June 2026):** Evaluator count validation (1-3 evaluators)
+18. **NEW (June 2026):** Sequential slot filling enforcement
+19. **NEW (June 2026):** Override comment validation (10+ char minimum)
+20. **NEW (June 2026):** Deliberation phase gate
+21. **NEW (June 2026):** Discussion request timing gate
+22. **NEW (June 2026):** Acknowledgment comment validation
+23. **NEW (June 2026):** Threshold auto-calculation gate
 
 ### Remaining medium-priority items
 
@@ -246,11 +275,14 @@ All referenced notification types now exist in the notification enum, including:
 - `announcement_posted`
 - `new_inquiry`
 - `training_expiry_warning`
+- **NEW (June 2026):** Multi-evaluator notifications (evaluator2_assigned, evaluator3_assigned, evaluator_override)
+- **NEW (June 2026):** Deliberation notifications (deliberation_confirmed, discussion_requested, deliberation_discussion_done)
 
 ### Coverage summary
 
 - In-app notification coverage for current core flows is complete.
 - All email and notification backlog items are now implemented.
+- **NEW (June 2026):** Multi-evaluator and deliberation notification signals added (23/23 total coverage).
 
 ---
 
@@ -591,9 +623,12 @@ This section provides an execution-oriented flow per module for operational walk
 ### Performance module
 1. PE creation validates employee status, classification, period, overlap, and annual uniqueness.
 2. Employee self-rating and supervisor rating update PE progression.
-3. Admin acknowledgement syncs related onboarding checklist step.
-4. Disposition handling triggers fail/next/regularize branches.
-5. Fail path emits rejection notifications and triggers PIP workflow.
+3. **NEW (June 2026):** Multi-evaluator workflow with 3-tier rating and hierarchical override.
+4. **NEW (June 2026):** Deliberation phase with HR agree/override options.
+5. **NEW (June 2026):** Threshold auto-calculation on acknowledgment with PIP/regularization auto-trigger.
+6. Admin acknowledgement syncs related onboarding checklist step.
+7. Disposition handling triggers fail/next/regularize branches.
+8. Fail path emits rejection notifications and triggers PIP workflow.
 
 ### Training module
 1. Admin assigns training record to active employee.
@@ -670,4 +705,5 @@ This file reflects the current validated state of the system as of April 8, 2026
 
 | Date | Version | Changes |
 |------|---------|---------|
+| July 2, 2026 | v3.5.2 | Added multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications (Fixed Term, Intern), authentication enhancements (forgot password, Outlook alias); updated validation gates to 23 total; updated notification coverage to 23/23; added Evaluators module validation matrix |
 | April 29, 2026 | v3.5.2 | Code audit alignment: added pending resources download endpoint, privacy API route discrepancies, and onboardingSurveys module structure to medium-priority gaps; implemented all 3 gaps with backward compatibility; updated production readiness to 100%

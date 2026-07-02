@@ -1,6 +1,6 @@
 ﻿# Known Issues
 
-**Status Date:** April 29, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 22-23 Surveys/Notifications + Apr 27-29 Privacy/Resources/Auth/Compliance Updates)
+**Status Date:** July 2, 2026 (Apr 13-16 Implementations + Apr 17 Auth Fixes + Apr 22-23 Surveys/Notifications + Apr 27-29 Privacy/Resources/Auth/Compliance Updates + June-July 2026 Multi-Evaluator PE System, Deliberation Phase, Threshold Enforcement, New Classifications, Authentication Enhancements)
 **Audited Against:** Actual source code in client/ and server/
 
 ---
@@ -10,6 +10,45 @@
 - Open known issues: `0`
 - Critical known issues: `0`
 - Blocking known issues: `0`
+
+---
+
+## June-July 2026 Implementations — Status Verified
+
+### Multi-Evaluator PE System (June 18-20)
+- **Status:** ✅ STABLE
+- **Backend:** `server/src/modules/evaluators/` with controller, service, routes; performance module updated with multi-evaluator logic
+- **Frontend:** `Evaluator2RatingPanel.jsx`, `Evaluator3RatingPanel.jsx`, `DeliberationSection.jsx`, `ScoreComparisonTable.jsx`, `EvaluatorDropdown.jsx`, `AdminEvaluatorAssignments.jsx`
+- **Integration:** 3-tier evaluator workflow with hierarchical score override; sequential slot filling enforcement; automated reminder cron job
+- **Known patterns:** Evaluator count validation (1-3), sequential slot filling, override comment validation (10+ char minimum), deliberation phase gate
+
+### Threshold Enforcement & PDF Improvements (June 30)
+- **Status:** ✅ STABLE
+- **Features:** Automatic threshold calculation on PE acknowledgment; PIP auto-trigger for fail; regularization auto-trigger for regularize; updated scoring thresholds (S grade >=100, A+ 95-99)
+- **PDF Enhancements:** Employee acknowledgment comment displayed; signature layout based on evaluatorCount; discussion attendees includes Evaluator 2/3
+- **Known pattern:** Threshold auto-calculated on acknowledgment with disposition auto-triggered
+
+### New Classifications (June 3, 22)
+- **Status:** ✅ STABLE
+- **Features:** Fixed Term classification added; Intern classification added; User promotion system for admin/hr roles; isFormerEmployee flag for promoted users
+- **Integration:** PE criteria updated for Fixed Term and Intern classifications
+- **Known pattern:** Classification enum extended in user.model.js with corresponding PE criteria updates
+
+### Authentication Enhancements (June 4, 18)
+- **Status:** ✅ STABLE
+- **Features:** Forgot password flow with email-based reset; Outlook alias support for company email login; Email normalization helper
+- **Integration:** Login.jsx, ForgotPassword.jsx, auth.service.js updated
+- **Known pattern:** Token-based password reset with email validation
+
+### PE Enhancements (June 1-5, 29, July 1)
+- **Status:** ✅ STABLE
+- **Features:** PE urgency tracking in dashboard; PE creation tracking and summary; Admin notification scoping; Missing evaluator/employee notifications; Score calculation fixes; Deliberation display issues fix
+- **Known pattern:** Dashboard metrics for overdue and due-soon PEs; admin notification scoping to relevant admins only
+
+### Infrastructure & Security (June 1, 9)
+- **Status:** ✅ STABLE
+- **Features:** WebSocket polyfill for Supabase real-time; Phone decryption error handling; Date parsing enhancements; CORS origin validation; Inactivity timeout protection; Bulk import race condition fixes
+- **Known pattern:** useInactivityTimer.js for auto-logout; enhanced error handling for phone field decryption
 
 ---
 

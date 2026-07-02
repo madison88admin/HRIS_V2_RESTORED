@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.5.2 (Monolith) | **Last Updated:** May 14, 2026
+**Version:** v3.5.2 (Monolith) | **Last Updated:** July 2, 2026
 **Status:** ✅ 100% Production-Ready (Current) | 📋 Split Architecture Planned (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
@@ -64,7 +64,78 @@ All critical data flow validations implemented and verified:
 
 ## Recent Implementation Updates
 
-### May 1-14, 2026 (Latest)
+### June - July 2026 (Latest)
+
+#### Multi-Evaluator PE System (June 18-20)
+- **New Backend Module:** `server/src/modules/evaluators/` — dedicated evaluator management with controller, routes, service
+- **New Frontend Components:**
+  - `Evaluator2RatingPanel.jsx` — Evaluator 2 rating UI with override support
+  - `Evaluator3RatingPanel.jsx` — Evaluator 3 rating UI with override support
+  - `DeliberationSection.jsx` — HR deliberation panel for score review and override
+  - `ScoreComparisonTable.jsx` — Side-by-side score comparison across evaluators
+  - `EvaluatorDropdown.jsx` — Evaluator selection dropdown with filtering
+- **New Statuses:** evaluator2-review, evaluator3-review, deliberation
+- **Schema Changes:** evaluator1Id, evaluator2Id, evaluator3Id, evaluatorCount, evaluator2Scores, evaluator3Scores, deliberationScore, deliberationConfirmedAt
+- **Override Logic:** Higher-tier evaluators can override lower-tier scores with mandatory 10+ char comments
+- **Automated Reminders:** `performanceReminderJob.js` cron job for evaluator2/3 reminders
+- **Files Changed:** performance.service.js, performance.model.js, performance.controller.js, performance.middleware.js, evaluators/*, multiple UI components
+
+#### Evaluator Assignments Module (June 25)
+- **New Admin Page:** `AdminEvaluatorAssignments.jsx` — slot-based evaluator assignment management
+- **Slot-Based System:** Slot 1, Slot 2, Slot 3 with sequential filling enforcement
+- **Evaluator Pool Management:** Add/remove employees from evaluator pool with automatic assignment cleanup
+- **Validation:** Prevent PE creation with inactive/stale evaluators; enforce sequential slot filling
+- **Dashboard Stats:** Real-time metrics for assignment completion, stale assignments, completion rates
+- **Files Changed:** evaluator.service.js, evaluator.controller.js, evaluator.routes.js, AdminPerformance.jsx, AdminLayout.jsx
+
+#### Threshold Enforcement & PDF Improvements (June 30)
+- **Automatic Threshold Calculation:** Triggered on PE acknowledgment
+- **Disposition Logic:**
+  - Pass → Next PE scheduled (or regularization if 5th-month)
+  - Fail → PIP automatically triggered
+  - Regularize → Employee regularized automatically
+- **Updated Scoring Thresholds:**
+  - S grade: >=100 (exact 100 points, was >=98)
+  - A+ grade: 95-99 points (was 95-97)
+- **PDF Enhancements:**
+  - Employee acknowledgment comment displayed in PDF
+  - Signature layout based on evaluatorCount
+  - Discussion attendees includes Evaluator 2/3
+  - Section A maintains 3-cell layout
+- **Files Changed:** performance.service.js, performance.controller.js, performanceEvaluation.model.js, PDF generation
+
+#### New Classifications (June 3, 22)
+- **Fixed Term Classification:** Added to user.model.js enum; PE criteria updated for Fixed Term employees (1st-5th month evaluations)
+- **Intern Classification:** Added to user.model.js enum; Contractual evaluation types extended to include all 5 monthly evaluations
+- **User Promotion System:** System for elevating employees to admin/hr roles
+- **isFormerEmployee Flag:** Added to track promoted users
+- **Files Changed:** user.model.js, peCriteria.js, admins.service.js, employees.service.js, migrate-legacy-employees.js
+
+#### Authentication Enhancements (June 4, 18)
+- **Forgot Password Flow:** Email-based password reset with token-based validation
+- **Outlook Alias Support:** Company email login now supports Outlook aliases
+- **Email Normalization Helper:** Helper function for email standardization
+- **Files Changed:** Login.jsx, ForgotPassword.jsx, auth.service.js, admins.controller.js, user.model.js
+
+#### PE Enhancements (June 1-5, 29, July 1)
+- **PE Urgency Tracking:** Dashboard metrics for overdue and due-soon PEs
+- **PE Creation Tracking:** Summary of PE creation counts in Admin Dashboard
+- **Admin Notification Scoping:** PE notifications scoped to relevant admins only
+- **Missing Evaluator/Employee Notifications:** Notifications for missing evaluator assignments
+- **Score Calculation Fixes:** Fixed admin table score calculation using evaluatorCount-based logic
+- **Deliberation Display Issues:** Fixed canViewScore logic, PDF download button visibility, admin render error
+- **Files Changed:** AdminPerformance.jsx, EmployeePerformance.jsx, performance.service.js, notification.service.js
+
+#### Infrastructure & Security (June 1, 9)
+- **WebSocket Support:** Polyfill for Supabase real-time features
+- **Phone Decryption Error Handling:** Improved error handling for phone field decryption
+- **Date Parsing Enhancements:** Enhanced date format support
+- **CORS Origin Validation:** Improved origin validation for Netlify
+- **Inactivity Timeout Protection:** Auto-logout on inactivity with useInactivityTimer.js
+- **Bulk Import Race Condition Fixes:** Fixed race conditions in bulk import processing
+- **Files Changed:** supabase.js, formatDate.js, employees.service.js, bulk-import.controller.js, useInactivityTimer.js, InactivityWarningModal.jsx
+
+### May 1-14, 2026 (Previous)
 
 #### Bulk Import Module (Apr 30 - May 1)
 - **New Admin Page:** `AdminBulkImport.jsx` — XLSX/CSV file upload and employee record import
@@ -339,13 +410,14 @@ npx vitest run src/tests/integration/onboarding.test.js
 
 | Module | Backend | Frontend | Notes |
 |--------|---------|----------|-------|
-| auth | ✅ Complete | ✅ Complete | JWT + JTI blacklist, Supabase Auth |
+| auth | ✅ Complete | ✅ Complete | JWT + JTI blacklist, Supabase Auth, forgot password, Outlook alias |
 | applications | ✅ Complete | ✅ Complete | Stage transitions, pre-employment gate, hire automation |
 | jobs | ✅ Complete | ✅ Complete | CRUD + slot management + auto-close |
 | interviews | ✅ Complete | ✅ Complete | Scheduling, stage gates, email notifications, timezone picker |
 | preEmployment | ✅ Complete | ✅ Complete | Item approval, override guard, applicant upload UI |
 | employees | ✅ Complete | ✅ Complete | Profile updates, status management |
-| performance | ✅ Complete | ✅ Complete | PE workflow, acknowledgement, threshold enforcement, PIP/regularization |
+| performance | ✅ Complete | ✅ Complete | PE workflow, multi-evaluator, deliberation, threshold enforcement, PIP/regularization |
+| evaluators | ✅ Complete | ✅ Complete | Slot-based assignments, pool management (NEW - June 2026) |
 | training | ✅ Complete | ✅ Complete | CRUD + expiry cron + employee-facing email notifications |
 | onboarding | ✅ Complete | ✅ Complete | Checklist gates, phase logic, PE/survey integration, 32-item template |
 | onboardingSurveys | ✅ Complete | ✅ Complete | Survey CRUD, assignment, reminders; syncs to checklist; email + in-app notifications (Apr 22-23) |
@@ -357,7 +429,7 @@ npx vitest run src/tests/integration/onboarding.test.js
 | reports | ✅ Complete | ✅ Complete | Filtering, exports (CSV/PDF), Chart.js |
 | logs | ✅ Complete | ✅ Complete | Activity audit + export |
 | upload | ✅ Complete | ✅ Complete | Multer + Supabase Storage |
-| admins | ✅ Complete | ✅ Complete | Admin account management |
+| admins | ✅ Complete | ✅ Complete | Admin account management, user promotion system |
 | settings | ✅ Complete | ✅ Complete | Singleton settings model, authenticated GET, admin PATCH |
 
 ---
@@ -456,6 +528,7 @@ npx vitest run src/tests/integration/onboarding.test.js
 - `/admin/pre-employment` → `AdminPreEmployment.jsx`
 - `/admin/logs` → `AdminActivityLogs.jsx`
 - `/admin/onboarding-surveys` → `AdminOnboardingSurveys.jsx`
+- `/admin/evaluator-assignments` → `AdminEvaluatorAssignments.jsx` ✅ (NEW - June 2026)
 - `/admin/settings` → `AdminSettings.jsx`
 
 ---
@@ -466,7 +539,7 @@ npx vitest run src/tests/integration/onboarding.test.js
 - Jobs, Applicants, Pre-Employment, ATS Pipeline, Interviews
 
 **Workforce section:**
-- Employees, Onboarding, Training, Performance, Onboarding Surveys, Active PIPs, Regularization
+- Employees, Onboarding, Training, Performance, Onboarding Surveys, Evaluator Assignments, Active PIPs, Regularization
 
 **Admin section:**
 - Admin List, Requests, Inquiries, Offboarding, Activity Logs, Announcements, Reports, Settings

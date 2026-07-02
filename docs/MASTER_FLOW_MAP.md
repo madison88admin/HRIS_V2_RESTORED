@@ -1,8 +1,8 @@
 # Madison 88 HRIS/ATS — Master Flow Map
-**Date:** April 29, 2026 (Current Monolith) | **Version:** v3.5.2 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
-**Last Audited:** May 14, 2026 against actual source code in client/ and server/
+**Date:** July 2, 2026 (Current Monolith) | **Version:** v3.5.2 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
+**Last Audited:** July 2, 2026 against actual source code in client/ and server/
 **Note:** This document describes the current integrated monolith flows. See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for target P1-P4 microservices architecture.
-**Context:** Includes workflow and system-flow updates from April 27-29, 2026: compliance backend split and admin/UI consistency, privacy policy consent gating, admin privacy policy history, resources page unification, and signup/auth persistence changes.
+**Context:** Includes workflow and system-flow updates from April 27-29, 2026: compliance backend split and admin/UI consistency, privacy policy consent gating, admin privacy policy history, resources page unification, and signup/auth persistence changes. Includes June-July 2026 updates: multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications (Fixed Term, Intern), authentication enhancements (forgot password, Outlook alias), and infrastructure improvements.
 
 ---
 
@@ -233,6 +233,76 @@ PHASE 3: PERFORMANCE EVALUATION & EMPLOYMENT CLASSIFICATION
       └─ Result: Employment classification finalized
       
       ↓ Gate: ✅ Classification, ✅ Active status, ✅ Fiscal year, ✅ Period overlap
+      ↓
+
+
+PHASE 3.5: MULTI-EVALUATOR PERFORMANCE EVALUATION (June 18-20, 2026)
+═════════════════════════════════════════════════════════════════════════════
+
+  [11.5] MULTI-EVALUATOR WORKFLOW
+      ├─ Evaluator Count: 1-3 evaluators (configurable during PE creation)
+      ├─ Workflow:
+      │  ├─ Self-rating → Evaluator 1 Rating → (Optional) Evaluator 2 Rating → (Optional) Evaluator 3 Rating
+      │  ├─ Higher-tier evaluators can override lower-tier scores with mandatory 10+ char comments
+      │  ├─ Score calculation uses hierarchical fallback (E3 → E2 → E1)
+      │  └─ Status flow: self-rating → evaluator1-rating → evaluator2-review → evaluator3-review → under-review
+      │
+      ├─ New Statuses:
+      │  ├─ evaluator2-review: Evaluator 2 reviewing
+      │  ├─ evaluator3-review: Evaluator 3 reviewing
+      │  └─ deliberation: Management review phase
+      │
+      ├─ Evaluator Assignments:
+      │  ├─ Slot-based system (Slot 1, Slot 2, Slot 3)
+      │  ├─ Sequential filling required (Slot 1 before Slot 2, etc.)
+      │  ├─ Inactive evaluators blocked from assignment
+      │  └─ Admin UI: AdminEvaluatorAssignments.jsx
+      │
+      └─ Gates ✅:
+         ├─ No duplicate evaluator assignments
+         ├─ Evaluator position must be Supervisor/Manager/Admin
+         ├─ Sequential slot filling enforced
+         ├─ Inactive evaluator validation
+         └─ 10+ char comments required for score overrides
+
+  [11.6] DELIBERATION PHASE (June 18-20, 2026)
+      ├─ Trigger: After all evaluators complete, HR/Admin enters deliberation
+      ├─ Workflow:
+      │  ├─ HR/Admin can agree (no change) or override score (set deliberationScore)
+      │  ├─ Employee can request discussion if deliberationScore set
+      │  ├─ HR marks deliberation discussion done
+      │  ├─ Employee acknowledges with required comment
+      │  └─ Status moves to acknowledged
+      │
+      ├─ Visibility Rules:
+      │  ├─ Employee can view scores when deliberationScore != null
+      │  ├─ PDF download enabled when deliberationScore != null
+      │  └─ Section A shows 2-column layout (Self | Deliberation Score)
+      │
+      └─ Gates:
+         ├─ Discussion request only shows after HR confirms (deliberationScore set)
+         ├─ Acknowledgment comment is required
+         └─ filterPEForEmployee preserves deliberationScore for employee view
+
+  [11.7] THRESHOLD ENFORCEMENT (June 30, 2026)
+      ├─ Automatic threshold calculation on PE acknowledgment
+      ├─ Disposition Logic:
+      │  ├─ Pass → Next PE scheduled (or regularization if 5th-month)
+      │  ├─ Fail → PIP automatically triggered
+      │  └─ Regularize → Employee regularized automatically
+      │
+      ├─ Updated Scoring Thresholds:
+      │  ├─ S grade: >=100 (exact 100 points, was >=98)
+      │  ├─ A+ grade: 95-99 points (was 95-97)
+      │  └─ Other grades unchanged
+      │
+      └─ PDF Enhancements:
+         ├─ Employee acknowledgment comment displayed
+         ├─ Signature layout based on evaluatorCount
+         ├─ Discussion attendees includes Evaluator 2/3
+         └─ Section A maintains 3-cell layout
+
+      ↓ Gate: ✅ Multi-evaluator validation, ✅ Deliberation confirmation, ✅ Threshold enforcement
       ↓
 
 
@@ -584,6 +654,18 @@ Applied → Screening → Interview → Offer → Pre-Employment → Hired → O
       ❌ FAIL      ❌ FAIL         ❌ FAIL → PIP
 ```
 
+**Multi-Evaluator Workflow (NEW - June 2026):**
+```
+Self-Rating → Evaluator 1 → [Optional] Evaluator 2 → [Optional] Evaluator 3 → Under-Review → Deliberation → Acknowledged
+   ✅              ✅                 ✅                     ✅                      ✅              ✅              ✅
+```
+
+**Deliberation Phase (NEW - June 2026):**
+```
+All Evaluators Complete → HR Deliberation (Agree/Override) → [Optional] Employee Discussion Request → HR Discussion Done → Employee Acknowledgment
+           ✅                         ✅                              ✅                              ✅                          ✅
+```
+
 **Gates:**
 - Classification must match PE type
 - No duplicate active PE same type
@@ -592,6 +674,13 @@ Applied → Screening → Interview → Offer → Pre-Employment → Hired → O
 - No multiple annual PEs same fiscal year (✅ FIXED)
 - Supervisor rating now transitions the PE into `under-review` until discussion scheduling and completion are done
 - HR remarks must be saved before employee acknowledgment can complete the PE
+- **NEW:** Evaluator count configured during PE creation (1-3 evaluators)
+- **NEW:** Sequential slot filling enforced for multi-evaluator assignments
+- **NEW:** Higher-tier evaluators can override with mandatory 10+ char comments
+- **NEW:** Deliberation phase required before acknowledgment (HR confirms or overrides)
+- **NEW:** Employee can request discussion only after HR sets deliberationScore
+- **NEW:** Acknowledgment comment is required
+- **NEW:** Threshold auto-calculated on acknowledgment (PIP/regularization auto-triggered)
 
 ---
 
@@ -657,6 +746,19 @@ Initiated → Steps Complete → Status Computed → Terminated
 | Employee active check | performance.service.js | createPerformance() | ✅ Check | ✅ FIXED | No |
 | Fiscal year unique (annual) | performance.service.js | createPerformance() | ✅ Check | ✅ FIXED | No |
 | Period overlap check | performance.service.js | createPerformance() | ✅ Check | ✅ FIXED | No |
+| **MULTI-EVALUATOR (NEW)** |
+| Evaluator count validation | performance.service.js | createPerformance() | ✅ Check | ✅ WORKS | No |
+| Duplicate evaluator assignments | evaluators.service.js | assignEvaluator() | ✅ Check | ✅ WORKS | No |
+| Sequential slot filling | evaluators.service.js | assignEvaluator() | ✅ Check | ✅ WORKS | No |
+| Inactive evaluator validation | evaluators.service.js | assignEvaluator() | ✅ Check | ✅ WORKS | No |
+| Evaluator position check | evaluators.service.js | assignEvaluator() | ✅ Check | ✅ WORKS | No |
+| **DELIBERATION (NEW)** |
+| Deliberation score set | performance.service.js | confirmDeliberation() | ✅ Check | ✅ WORKS | No |
+| Discussion request timing | performance.service.js | requestDiscussion() | ✅ Check | ✅ WORKS | No |
+| Acknowledgment comment required | performance.service.js | acknowledgePE() | ✅ Check | ✅ WORKS | No |
+| **THRESHOLD ENFORCEMENT (NEW)** |
+| Auto PIP trigger | performance.service.js | acknowledgePE() | ✅ Check | ✅ WORKS | No |
+| Auto regularization trigger | performance.service.js | acknowledgePE() | ✅ Check | ✅ WORKS | No |
 | **TRAINING** |
 | Active employee | training.service.js | createTraining() | ✅ Check | ✅ WORKS | No |
 | Not terminated | training.service.js | createTraining() | ✅ Check | ✅ WORKS | No |
@@ -705,6 +807,16 @@ Initiated → Steps Complete → Status Computed → Terminated
 | PE due soon (T-3) | cron 7AM | Employee | In-app | pe_id_T-3 | ✅ |
 | PE rejected | updatePE() | Employee | In-app | pe_id_rejected | ✅ |
 | PE disposition updated | updateDisposition() | Employee + Supervisor | Email + In-app | pe_id_disposition | ✅ |
+| **MULTI-EVALUATOR (NEW)** |
+| Evaluator 2 assigned | evaluators.service.js | Evaluator 2 | In-app | pe_id_eval2_assigned | ✅ |
+| Evaluator 3 assigned | evaluators.service.js | Evaluator 3 | In-app | pe_id_eval3_assigned | ✅ |
+| Evaluator 2 reminder | cron 7AM | Evaluator 2 | In-app | pe_id_eval2_reminder | ✅ |
+| Evaluator 3 reminder | cron 7AM | Evaluator 3 | In-app | pe_id_eval3_reminder | ✅ |
+| Evaluator override | ratePE() | Lower-tier evaluator | In-app | pe_id_override | ✅ |
+| **DELIBERATION (NEW)** |
+| Deliberation confirmed | confirmDeliberation() | Employee + Admin | In-app | pe_id_deliberation_confirmed | ✅ |
+| Discussion requested | requestDiscussion() | Admin/HR | In-app | pe_id_discussion_requested | ✅ |
+| Deliberation discussion done | performance.service.js | Employee + Admin | In-app | pe_id_delib_discussion_done | ✅ |
 | **PIP WORKFLOWS** |
 | PIP triggered | triggerPIP()/PE fail branch | Employee + Admin | In-app | pip_id_triggered | ✅ |
 | PIP resolved | resolvePIP() | Employee + Admin | In-app | pip_id_outcome | ✅ |

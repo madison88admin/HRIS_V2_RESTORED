@@ -2,9 +2,9 @@
 
 Canonical reference for the applicant-to-employee hire flow. All stages, gates, and automation are documented here.
 
-**Last Audited:** May 14, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement + Apr 28-29 privacy/consent review + May 1-14 bulk import and performance evaluation enhancements)
+**Last Audited:** July 2, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement + Apr 28-29 privacy/consent review + May 1-14 bulk import and performance evaluation enhancements + June-July 2026 new classifications, authentication enhancements)
 
-**Note:** Includes April 28-29 review of privacy policy consent enforcement, signup auth persistence, and resources page layout updates.
+**Note:** Includes April 28-29 review of privacy policy consent enforcement, signup auth persistence, and resources page layout updates. Includes June-July 2026 updates: Fixed Term and Intern classifications, forgot password flow, Outlook alias login support.
 **Architecture Note:** Currently in monolith. Target split: Jobs, applications, interviews, pre-employment → P4 (hris-ta); hire saga implemented in P4 during extraction. User activation → P1. (See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
@@ -149,6 +149,15 @@ npx vitest run --reporter=verbose src/modules/applications/__tests__/
 
 - Supervisor rating now transitions probationary PE records into `under-review` before the discussion is scheduled and marked complete.
 - HR remarks are required before employee acknowledgment, so regularization only resolves after the discussion flow finishes.
+- **NEW (June 2026):** Multi-evaluator PE system with 3-tier workflow and deliberation phase.
+- **NEW (June 2026):** Threshold enforcement with auto PIP/regularization triggers on acknowledgment.
+- **NEW (June 2026):** New classifications (Fixed Term, Intern) with appropriate PE criteria.
+
+### June-July 2026 updates
+
+- **New Classifications:** Fixed Term and Intern classifications added to user.model.js enum; PE criteria updated accordingly.
+- **Authentication Enhancements:** Forgot password flow with email-based reset; Outlook alias support for company email login.
+- **Bulk Import Improvements:** Race condition fixes in bulk import processing.
 
 ---
 
@@ -169,4 +178,4 @@ npx vitest run --reporter=verbose src/modules/applications/__tests__/
 
 ---
 
-*Last updated: April 29, 2026 — Audited against actual source code*
+*Last updated: July 2, 2026 — Audited against actual source code*

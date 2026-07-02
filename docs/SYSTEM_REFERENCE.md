@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS - System Reference
 
-**Last Updated:** May 14, 2026
+**Last Updated:** July 2, 2026
 **Version:** v3.5.2 (Monolith) → v4.0.0 (Split Architecture Target)
 **Status:** Production-ready (current monolith) | Split roadmap in progress
 **Architecture:** Currently one integrated system. Target: P1-P4 microservices split (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
@@ -66,6 +66,15 @@
 - **Backend Notification Triggers:** Fire-and-forget email + in-app notifications across all major modules (admins, applications, employees, jobs, offboarding, performance) with improved error logging.
 - **Performance Evaluation:** Previous evaluation checks, duplicate active PE prevention per type, reminder tracking enhancements.
 
+### New Implementations (June - July 2026)
+
+- **Multi-Evaluator PE System (June 18-20):** 3-tier evaluator workflow with hierarchical score override; Deliberation phase for management review; Evaluator Assignments module (new backend module); New statuses: evaluator2-review, evaluator3-review, deliberation; Schema changes: evaluator1Id, evaluator2Id, evaluator3Id, evaluatorCount; Automated reminder cron job: performanceReminderJob.js.
+- **Threshold Enforcement & PDF Improvements (June 30):** Automatic threshold calculation on PE acknowledgment; PIP auto-trigger for fail disposition; Regularization auto-trigger for regularize disposition; S grade threshold: >=100 (was >=98); A+ range: 95-99 (was 95-97); PDF signature layout based on evaluatorCount; Employee acknowledgment comment in PDF.
+- **New Classifications (June 3, 22):** Fixed Term employment classification; Intern classification support; User promotion system for admin/hr roles; isFormerEmployee flag for promoted users.
+- **Authentication Enhancements (June 4, 18):** Forgot password flow with email-based reset; Outlook alias support for company email login; Email normalization helper.
+- **PE Enhancements (June 1-5, 29, July 1):** PE urgency tracking in dashboard; PE creation tracking and summary; Admin notification scoping for PE; Missing evaluator/employee notifications; Score calculation fixes; Deliberation display issues fix.
+- **Infrastructure & Security (June 1, 9):** WebSocket polyfill for Supabase real-time; Phone decryption error handling; Date parsing enhancements; CORS origin validation; Inactivity timeout protection; Bulk import race condition fixes.
+
 ---
 
 ## Section 2: Canonical Workflows
@@ -104,6 +113,13 @@ Key enforcements:
 - Classification and threshold enforcement (Probationary vs Regular)
 - Supervisor rating transitions the PE into `under-review` until discussion scheduling and completion are done
 - HR remarks are required before employee acknowledgment
+- **NEW (June 2026):** Evaluator count validation (1-3 evaluators)
+- **NEW (June 2026):** Sequential slot filling enforced for multi-evaluator assignments
+- **NEW (June 2026):** Higher-tier evaluators can override with mandatory 10+ char comments
+- **NEW (June 2026):** Deliberation phase required before acknowledgment (HR confirms or overrides)
+- **NEW (June 2026):** Employee can request discussion only after HR sets deliberationScore
+- **NEW (June 2026):** Acknowledgment comment is required
+- **NEW (June 2026):** Threshold auto-calculated on acknowledgment (PIP/regularization auto-triggered)
 
 ### Requests pipeline
 
@@ -130,8 +146,10 @@ Confirmed working (20/20):
 - `request_approved`, `request_denied`
 - `preemployment_approved`, `preemployment_reviewed`
 - `pe_rejected` ✅ now emitted in `sendFailDispositionNotifications()`
+- **NEW (June 2026):** Multi-evaluator notifications (evaluator2_assigned, evaluator3_assigned, evaluator_override)
+- **NEW (June 2026):** Deliberation notifications (deliberation_confirmed, discussion_requested, deliberation_discussion_done)
 
-Still missing: none — notification signal coverage is now **20/20**
+Still missing: none — notification signal coverage is now **20/20 + 3 new = 23/23**
 
 ---
 
@@ -147,7 +165,7 @@ Still missing: none — notification signal coverage is now **20/20**
 
 ### Completed
 
-- Core HRIS/ATS modules (all 19 modules)
+- Core HRIS/ATS modules (all 20 modules - including new evaluators module)
 - Cross-module notification signals
 - Validation hardening for PE, requests, and hire-slot handling
 - Training expiry email (employee + admin, 30/14/7 day intervals)
@@ -157,6 +175,12 @@ Still missing: none — notification signal coverage is now **20/20**
 - Reports hiring velocity endpoint and trend metrics
 - Job lifecycle hardening: closingDate, slotsFilled sync, capacity auto-close, and public full-slot filtering
 - Admin dashboard pending-actions urgency tiers and two-phase refresh flow
+- **NEW (June 2026):** Multi-evaluator PE system with 3-tier workflow
+- **NEW (June 2026):** Evaluator Assignments module (new backend module)
+- **NEW (June 2026):** Deliberation phase for management review
+- **NEW (June 2026):** Threshold enforcement with auto PIP/regularization triggers
+- **NEW (June 2026):** New classifications (Fixed Term, Intern)
+- **NEW (June 2026):** Forgot password flow and Outlook alias login support
 
 ### Remaining backlog (non-blocking)
 
@@ -217,11 +241,12 @@ This timeline is based on full repository history from the first commit (`cd98ac
 
 ### Coverage note
 
-- Historical audit scope now spans day-1 to current (`170` total commits in repository history).
+- Historical audit scope now spans day-1 to current (`200+` total commits in repository history).
+- June-July 2026: Multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications, authentication enhancements added.
 
 ---
 
 ## Version Notes
 
-This file reflects the current production state of the Madison 88 HRIS/ATS system as of April 2026.
+This file reflects the current production state of the Madison 88 HRIS/ATS system as of July 2026.
 

@@ -2,7 +2,7 @@
 
 Canonical reference for post-hire employee onboarding, performance evaluations, and employment progression.
 
-**Last Audited:** May 14, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure + Apr 28-29 privacy/consent review + May 1-14 bulk import/PE enhancements/onboarding survey gates)
+**Last Audited:** July 2, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure + Apr 28-29 privacy/consent review + May 1-14 bulk import/PE enhancements/onboarding survey gates + June-July 2026 multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications)
 **Architecture Note:** Currently in monolith. Target split: Onboarding remains in monolith until P1-P4 stable + Gate 7 review (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
@@ -109,12 +109,20 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 
 **PE Workflow:**
 1. Created (auto by cron or manually by admin)
-2. Employee submits self-rating (includes KPI factors: `kpi1`, `kpi2`, `teamKpi`)
-3. Supervisor submits rating with required comments (`supervisorFactorComments` field mandatory)
-4. PE enters `under-review` and admin schedules the discussion meeting
-5. Discussion is marked done, HR remarks are saved, and disposition is prepared
-6. Employee acknowledges the evaluation
-7. On acknowledgement: checklist item auto-marked, next PE scheduled or outcome triggered
+2. Evaluator count configured (1-3 evaluators)
+3. Employee submits self-rating (includes KPI factors: `kpi1`, `kpi2`, `teamKpi`)
+4. Evaluator 1 submits rating with required comments (`supervisorFactorComments` field mandatory)
+5. [Optional] Evaluator 2 submits rating with override comments (if evaluatorCount >= 2)
+6. [Optional] Evaluator 3 submits rating with override comments (if evaluatorCount >= 3)
+7. PE enters `under-review` and admin schedules the discussion meeting
+8. Discussion is marked done, HR remarks are saved, and disposition is prepared
+9. **NEW (June 2026):** HR deliberation — HR may agree (no change) or override score (set deliberationScore)
+10. **NEW (June 2026):** If override: Employee can request discussion
+11. **NEW (June 2026):** HR marks deliberation discussion done
+12. **NEW (June 2026):** Employee acknowledges with required comment
+13. **NEW (June 2026):** Threshold auto-calculated on acknowledgment
+14. **NEW (June 2026):** Disposition auto-triggered (PIP/regularization)
+15. On acknowledgement: checklist item auto-marked, next PE scheduled or outcome triggered
 
 **PE Enhancements (May 8-13, 2026):**
 - **CR&R Factor (Conduct & Responsibility):** Now HR-only factor; supervisor score/comment hidden for this factor
@@ -132,6 +140,13 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 - No overlapping PE periods
 - Discussion scheduling only allowed while PE is `under-review`
 - HR remarks must be present before employee acknowledgment
+- **NEW (June 2026):** Evaluator count validation (1-3 evaluators)
+- **NEW (June 2026):** Sequential slot filling enforced for multi-evaluator assignments
+- **NEW (June 2026):** Higher-tier evaluators can override with mandatory 10+ char comments
+- **NEW (June 2026):** Deliberation phase required before acknowledgment (HR confirms or overrides)
+- **NEW (June 2026):** Employee can request discussion only after HR sets deliberationScore
+- **NEW (June 2026):** Acknowledgment comment is required
+- **NEW (June 2026):** Threshold auto-calculated on acknowledgment (PIP/regularization auto-triggered)
 
 ---
 
@@ -218,6 +233,9 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 | PIP triggered automatically on PE fail | ✅ Backend | `user.pip.active = true`, notifications sent |
 | Regularization automatic on 5th-month PE pass | ✅ Backend | `user.employmentStatus = 'regular'`, NOPA issued |
 | Phase transitions logged as activity | ✅ Backend | All transitions in admin activity log |
+| **NEW (June 2026):** Multi-evaluator validation | ✅ Backend | Evaluator count, sequential slot filling, override comments enforced |
+| **NEW (June 2026):** Deliberation phase required | ✅ Backend | HR must confirm or override before acknowledgment |
+| **NEW (June 2026):** Threshold enforcement | ✅ Backend | PIP/regularization auto-triggered on acknowledgment |
 
 ---
 
@@ -251,4 +269,4 @@ Managed by `onboardingPEScheduler.js` (cron: daily at 7AM) and `performance.serv
 
 ---
 
-*Last updated: April 29, 2026 — Audited against actual source code*
+*Last updated: July 2, 2026 — Audited against actual source code*

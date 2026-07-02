@@ -66,14 +66,17 @@ Before starting, ensure:
 |---|---|---|
 | 1 | Log in as HR and go to Performance | PE list page loads |
 | 2 | Click Create PE | Create form opens |
-| 3 | Select the evaluatee employee, evaluation type (1st Month), and set the evaluator to the evaluator employee | Form filled without validation errors |
-| 4 | Set a period start date on or after the employee's hire date | No error shown |
-| 5 | Submit | PE created, status = Self-Rating |
-| 6 | Check evaluatee's email | Email received: Performance Evaluation Created |
-| 7 | Check evaluator's email | Email received: Performance Evaluation Assignment — Action Required |
-| 8 | Check Super-Admin notification bell | No notification |
-| 9 | Check Admin notification bell | No notification |
-| 10 | Check HR notification bell | No notification |
+| 3 | Select the evaluatee employee, evaluation type (1st Month), and set the evaluator count (1-3 evaluators) | Form filled without validation errors |
+| 4 | Set Evaluator 1 to the evaluator employee | Evaluator 1 assigned |
+| 5 | [Optional] Set Evaluator 2 if evaluator count >= 2 | Evaluator 2 assigned |
+| 6 | [Optional] Set Evaluator 3 if evaluator count >= 3 | Evaluator 3 assigned |
+| 7 | Set a period start date on or after the employee's hire date | No error shown |
+| 8 | Submit | PE created, status = Self-Rating |
+| 9 | Check evaluatee's email | Email received: Performance Evaluation Created |
+| 10 | Check evaluator's email | Email received: Performance Evaluation Assignment — Action Required |
+| 11 | Check Super-Admin notification bell | No notification |
+| 12 | Check Admin notification bell | No notification |
+| 13 | Check HR notification bell | No notification |
 
 ---
 
@@ -228,7 +231,116 @@ Before starting, ensure:
 
 ---
 
-## Phase 14 — Role Access Final Check
+## Phase 14 — Evaluator 2 Rating (Optional)
+
+**Who:** Evaluator 2 (if evaluator count >= 2)
+
+| Step | What to do | Expected output |
+|---|---|---|
+| 1 | Log in as Evaluator 2 and go to My Performance | Assigned Evaluations section shows the PE with status Evaluator 2-Review |
+| 2 | Click View on the PE | PE detail opens with Evaluator 2 rating panel |
+| 3 | Observe the factor list | All factors show radio options with Evaluator 1's scores shown as reference |
+| 4 | Select a score for each factor | Radio buttons work; scores appear in card headers |
+| 5 | Add a comment for each required factor (minimum 10 characters) | Comments accepted |
+| 6 | [Optional] Override Evaluator 1's scores with mandatory 10+ char comments | Override comments required for score changes |
+| 7 | Click Submit Rating | Success toast; PE status changes to Evaluator 3-Review (if evaluator count >= 3) or Under-Review |
+| 8 | Check evaluatee's email | Email received: Evaluator 2 Completed Rating |
+| 9 | Check HR creator's notification bell | In-app: Evaluator 2 Rating Submitted |
+
+---
+
+## Phase 15 — Evaluator 3 Rating (Optional)
+
+**Who:** Evaluator 3 (if evaluator count >= 3)
+
+| Step | What to do | Expected output |
+|---|---|---|
+| 1 | Log in as Evaluator 3 and go to My Performance | Assigned Evaluations section shows the PE with status Evaluator 3-Review |
+| 2 | Click View on the PE | PE detail opens with Evaluator 3 rating panel |
+| 3 | Observe the factor list | All factors show radio options with Evaluator 1 and Evaluator 2's scores shown as reference |
+| 4 | Select a score for each factor | Radio buttons work; scores appear in card headers |
+| 5 | Add a comment for each required factor (minimum 10 characters) | Comments accepted |
+| 6 | [Optional] Override Evaluator 1/2's scores with mandatory 10+ char comments | Override comments required for score changes |
+| 7 | Click Submit Rating | Success toast; PE status changes to Under-Review |
+| 8 | Check evaluatee's email | Email received: Evaluator 3 Completed Rating |
+| 9 | Check HR creator's notification bell | In-app: Evaluator 3 Rating Submitted |
+
+---
+
+## Phase 16 — HR Deliberation
+
+**Who:** HR
+
+| Step | What to do | Expected output |
+|---|---|---|
+| 1 | Log in as HR and open the PE from Performance list | PE detail shows Deliberation panel |
+| 2 | Review the final scores from all evaluators | Score comparison table visible |
+| 3 | Choose to Agree (no change) or Override score | Deliberation panel options |
+| 4 | If Override: Set deliberationScore and add mandatory comment | deliberationScore set with comment |
+| 5 | Click Confirm Deliberation | Success toast; PE status changes to Deliberation |
+| 6 | Check evaluatee's email | Email received: HR Deliberation Completed |
+| 7 | Check evaluatee's notification bell | In-app: HR Deliberation Completed |
+
+---
+
+## Phase 17 — Employee Requests Discussion (Optional)
+
+**Who:** Evaluatee employee
+
+| Step | What to do | Expected output |
+|---|---|---|
+| 1 | Log in and go to My Performance | PE shows Deliberation status |
+| 2 | Click View on the PE | PE detail opens with deliberation score visible |
+| 3 | Observe the Request Deliberation Discussion button | Button only visible if deliberationScore != null |
+| 4 | Click Request Deliberation Discussion | Discussion request modal appears |
+| 5 | Add reason for discussion and submit | Success toast; discussionRequestedAt set |
+| 6 | Check HR creator's notification bell | In-app: Discussion Requested |
+
+---
+
+## Phase 18 — HR Marks Deliberation Discussion Done
+
+**Who:** HR
+
+| Step | What to do | Expected output |
+|---|---|---|
+| 1 | Open the PE and click Mark Discussion Done | Success toast; discussionDiscussionDoneAt set |
+| 2 | Check evaluatee's email | Email received: Deliberation Discussion Complete |
+| 3 | Check evaluatee's notification bell | In-app: Discussion Complete — please acknowledge |
+
+---
+
+## Phase 19 — Employee Acknowledges Deliberation
+
+**Who:** Evaluatee employee
+
+| Step | What to do | Expected output |
+|---|---|---|
+| 1 | Click the Acknowledge button on the PE | Acknowledgment modal appears |
+| 2 | Add required acknowledgment comment | Comment field is required |
+| 3 | Submit | Toast: Acknowledged. PE status changes to Acknowledged. |
+| 4 | Check HR creator's email | Email received: Performance Evaluation Acknowledged |
+| 5 | Check Super-Admin's email | Email received: Performance Evaluation Acknowledged |
+| 6 | Check HR creator's notification bell | In-app: PE Acknowledged |
+| 7 | Check Super-Admin's notification bell | In-app: PE Acknowledged |
+
+---
+
+## Phase 20 — Threshold Enforcement & Auto-Disposition
+
+**Who:** System (automatic)
+
+| Step | What to do | Expected output |
+|---|---|---|
+| 1 | Observe the PE after acknowledgment | Threshold automatically calculated |
+| 2 | If score < threshold: PIP auto-triggered | PIP created with active status |
+| 3 | If 5th-month PE and score >= threshold: Regularization auto-triggered | Employee classification changed to Regular |
+| 4 | Check employee's notification bell | In-app: PIP Triggered or Regularized |
+| 5 | Check HR creator's notification bell | In-app: PIP Triggered or Regularized |
+
+---
+
+## Phase 21 — Role Access Final Check
 
 | Step | Who | What to do | Expected output |
 |---|---|---|---|
@@ -249,11 +361,14 @@ Before starting, ensure:
 |---|---|
 | Bulk Import | 2 employees imported successfully |
 | Authentication | All 5 roles log in after reset |
-| PE Creation | Correct emails sent to evaluatee and evaluator only |
+| PE Creation | Correct emails sent to evaluatee and evaluator only; evaluator count configured (1-3) |
 | Self-Rating | All factors rateable except HR-only; submission succeeds |
 | Supervisor Rating | All 7 factors rateable; CR&R locked; narratives saved; submission succeeds |
+| **Multi-Evaluator (NEW)** | Evaluator 2/3 rating panels visible; override comments required; sequential status transitions work |
+| **Deliberation (NEW)** | HR can agree or override; deliberationScore set; employee can request discussion only after HR confirms |
+| **Threshold Enforcement (NEW)** | PIP auto-triggered on fail; regularization auto-triggered on 5th-month pass |
 | Notifications | Only HR creator + Super-Admin get admin-facing emails and in-app; Admin gets nothing |
 | CR&R | HR rates from admin view; warning shown before HR rates, gone after |
 | Discussion | Scheduled and completed; employee and evaluator receive emails |
-| Acknowledgement | Status = Acknowledged; HR creator + Super-Admin notified; Admin excluded |
-| PDF | Logo correct, Productivity max = 40, c/HR badge on CR&R, section subtitles visible, acknowledgement date is actual date, footer has employee name |
+| Acknowledgement | Status = Acknowledged; acknowledgment comment required; HR creator + Super-Admin notified; Admin excluded |
+| PDF | Logo correct, Productivity max = 40, c/HR badge on CR&R, section subtitles visible, acknowledgement date is actual date, footer has employee name, signature layout based on evaluator count |
