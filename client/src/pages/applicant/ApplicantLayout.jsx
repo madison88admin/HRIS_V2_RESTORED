@@ -74,7 +74,7 @@ export default function ApplicantLayout() {
       >
         {/* Sidebar Header */}
         <div className="flex items-center justify-between h-16 px-6 border-b border-slate-700">
-          <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-10 w-auto" />
+          <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-10 w-auto" loading="eager" />
           <button
             onClick={() => setIsSidebarOpen(false)}
             className="md:hidden text-slate-300 hover:text-white"

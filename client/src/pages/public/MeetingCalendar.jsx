@@ -273,6 +273,8 @@ export default function MeetingCalendar() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <input
               type="email"
+              id="candidate-email"
+              name="candidateEmail"
               value={candidateEmail}
               onChange={(e) => setCandidateEmail(e.target.value)}
               placeholder="Application email"
@@ -280,6 +282,8 @@ export default function MeetingCalendar() {
             />
             <input
               type="text"
+              id="receiver-name"
+              name="receiverName"
               value={receiverName}
               onChange={(e) => setReceiverName(e.target.value)}
               placeholder="Your full name"

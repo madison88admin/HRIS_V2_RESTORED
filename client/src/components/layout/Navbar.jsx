@@ -26,7 +26,7 @@ export default function Navbar() {
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
           <Link to="/" className="flex items-center">
-            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-[50px]" />
+            <img src="/thumbnail_White Logo.png" alt="Madison 88" className="h-[50px]" loading="eager" />
           </Link>
 
           {/* Desktop Navigation */}

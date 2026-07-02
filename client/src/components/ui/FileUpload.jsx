@@ -25,6 +25,7 @@ export default function FileUpload({
   error,
 }) {
   const inputRef = useRef(null);
+  const inputId = `file-upload-${name || 'default'}`;
 
   const handleClick = () => {
     if (status === 'idle' || status === 'error') inputRef.current?.click();
@@ -80,6 +81,7 @@ export default function FileUpload({
       <input
         ref={inputRef}
         type="file"
+        id={inputId}
         name={name}
         accept={accept}
         onChange={handleChange}

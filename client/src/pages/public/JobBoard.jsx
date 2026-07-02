@@ -129,12 +129,16 @@ export default function JobBoard() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <input
               type="text"
+              id="jobboard-search"
+              name="jobboardSearch"
               placeholder="Search by title or keywords..."
               value={filters.search}
               onChange={handleSearchChange}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-accent"
             />
             <select
+              id="jobboard-department"
+              name="jobboardDepartment"
               value={filters.department}
               onChange={handleDepartmentChange}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-accent"

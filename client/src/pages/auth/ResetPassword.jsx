@@ -86,7 +86,7 @@ export default function ResetPassword() {
       <div className="font-sans min-h-screen bg-[radial-gradient(circle_at_top_right,_#d2e4ff_0%,_#faf9fc_45%,_#eeedf1_100%)] px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
         <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[32rem] flex-col items-center justify-center text-center">
           <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/70 p-2 shadow-[0_12px_30px_rgba(26,58,92,0.10)] backdrop-blur">
-            <img src="/darklogo.png" alt="Madison 88" className="h-full w-full object-contain" />
+            <img src="/darklogo.png" alt="Madison 88" className="h-full w-full object-contain" loading="eager" />
           </div>
           <div className="w-full rounded-[28px] border border-white/70 bg-white/95 p-6 shadow-[0_30px_80px_rgba(26,58,92,0.12)] backdrop-blur sm:p-8">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900">Password Reset Successful</h2>
@@ -102,7 +102,7 @@ export default function ResetPassword() {
       <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[32rem] flex-col items-center justify-center">
         <header className="mb-10 flex flex-col items-center text-center">
           <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/70 p-2 shadow-[0_12px_30px_rgba(26,58,92,0.10)] backdrop-blur">
-            <img src="/darklogo.png" alt="Madison 88" className="h-full w-full object-contain" />
+            <img src="/darklogo.png" alt="Madison 88" className="h-full w-full object-contain" loading="eager" />
           </div>
           <h1 className="text-3xl font-black tracking-tight text-brand-primary sm:text-4xl">Madison 88</h1>
           <p className="mt-2 text-[0.72rem] font-semibold uppercase tracking-[0.32em] text-slate-500">

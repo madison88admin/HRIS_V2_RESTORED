@@ -209,11 +209,13 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
 
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="apply-fullname">
               Full Name
             </label>
             <input
               type="text"
+              id="apply-fullname"
+              name="fullName"
               placeholder="e.g., John Doe"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -244,11 +246,13 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="apply-phone">
               Phone Number — Optional
             </label>
             <input
               type="tel"
+              id="apply-phone"
+              name="phone"
               placeholder="+63 123 456 7890"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
@@ -258,11 +262,13 @@ const ApplyModal = ({ isOpen, onClose, job, onSuccess, alreadyApplied = false })
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="apply-resume">
               Resume (PDF, max 5MB) — Optional
             </label>
             <input
               type="file"
+              id="apply-resume"
+              name="resume"
               accept=".pdf"
               onChange={handleFileChange}
               disabled={isSubmitting}
