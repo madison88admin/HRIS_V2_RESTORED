@@ -44,7 +44,7 @@ vi.mock('../../modules/offboarding/offboarding.model.js', () => ({
 
 // ── Imports ───────────────────────────────────────────────────────────────────
 
-import { submitSupervisorRating, acknowledgePE } from '../../modules/performance/performance.service.js'
+import { scheduleDiscussion, submitSupervisorRating, acknowledgePE } from '../../modules/performance/performance.service.js'
 import PerformanceEvaluation from '../../modules/performance/performanceEvaluation.model.js'
 import User from '../../modules/auth/user.model.js'
 import { sendEmail } from '../../../utils/email.js'
@@ -58,6 +58,8 @@ const fakeCreatorId   = '64b000000000000000000003'  // HR who created the PE
 const fakeSuperAdminId = '64b000000000000000000004' // super-admin
 const fakeAdminId      = '64b000000000000000000005' // regular admin (should NOT receive)
 const fakeOtherHrId   = '64b000000000000000000006' // other HR (should NOT receive)
+const fakeEvaluator2Id = '64b000000000000000000007'
+const fakeEvaluator3Id = '64b000000000000000000008'
 const fakePeId        = '64b000000000000000000010'
 
 const makeEmployee = () => ({
@@ -67,6 +69,14 @@ const makeEmployee = () => ({
 const makeEvaluator = () => ({
   _id: fakeEvaluatorId, email: 'supervisor@test.com', role: 'employee',
   personalInfo: { givenName: 'Bob', lastName: 'Smith' }, contactInfo: {},
+})
+const makeEvaluator2 = () => ({
+  _id: fakeEvaluator2Id, email: 'evaluator2@test.com', role: 'employee',
+  personalInfo: { givenName: 'Eval2', lastName: 'User' }, contactInfo: {},
+})
+const makeEvaluator3 = () => ({
+  _id: fakeEvaluator3Id, email: 'evaluator3@test.com', role: 'employee',
+  personalInfo: { givenName: 'Eval3', lastName: 'User' }, contactInfo: {},
 })
 const makeCreator = () => ({
   _id: fakeCreatorId, email: 'hr@test.com', role: 'hr',
@@ -294,6 +304,85 @@ describe('Admin Notification Scoping', () => {
           && c[0]?.type === 'pe_under_review'
       )
       expect(adminNotifCalls).toHaveLength(0)
+    })
+  })
+
+  describe('scheduleDiscussion — assigned evaluator notifications', () => {
+    const makePEForScheduleDiscussion = (overrides = {}) => ({
+      _id: fakePeId,
+      employeeId: fakeEmployeeId,
+      evaluator1Id: fakeEvaluatorId,
+      evaluator2Id: fakeEvaluator2Id,
+      evaluator3Id: fakeEvaluator3Id,
+      createdBy: fakeCreatorId,
+      evaluationType: '1st-month',
+      status: 'under-review',
+      classification: 'Probationary',
+      scores: {
+        adherenceCRR: { hr: 10 },
+        kpi1: { supervisor: 10 }, teamKpi: { supervisor: 10 }, qualityOfWork: { supervisor: 10 },
+        accuracy: { supervisor: 10 }, customerSatisfaction: { supervisor: 10 }, mvvEmbrace: { supervisor: 10 },
+        humanRelations: { supervisor: 10 },
+      },
+      discussionScheduledAt: null,
+      discussionScheduledBy: null,
+      discussionLocation: '',
+      discussionNotes: '',
+      save: vi.fn().mockResolvedValue(true),
+      populate: vi.fn().mockImplementation(function () { return Promise.resolve(this) }),
+      ...overrides,
+    })
+
+    it('notifies employee and all assigned evaluators when discussion is scheduled', async () => {
+      const pe = makePEForScheduleDiscussion()
+      PerformanceEvaluation.findById.mockImplementation(() => {
+        const record = {
+          ...pe,
+          save: pe.save,
+          populate: vi.fn().mockReturnThis(),
+          lean: vi.fn().mockReturnThis(),
+          toObject: vi.fn().mockReturnValue({ ...pe }),
+        }
+        return record
+      })
+
+      User.find.mockImplementation((query) => {
+        if (query?.role === 'super-admin') {
+          return { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([makeSuperAdmin()]) }
+        }
+        if (query?._id?.$in) {
+          return {
+            select: vi.fn().mockReturnThis(),
+            lean: vi.fn().mockResolvedValue([makeEvaluator(), makeEvaluator2(), makeEvaluator3()]),
+          }
+        }
+        return { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([]) }
+      })
+
+      User.findById.mockImplementation((id) => {
+        const map = {
+          [fakeEmployeeId]: makeEmployee(),
+          [fakeEvaluatorId]: makeEvaluator(),
+          [fakeEvaluator2Id]: makeEvaluator2(),
+          [fakeEvaluator3Id]: makeEvaluator3(),
+          [fakeCreatorId]: makeCreator(),
+          [fakeSuperAdminId]: makeSuperAdmin(),
+        }
+        return { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(map[String(id)] ?? null) }
+      })
+
+      await scheduleDiscussion(fakePeId, '2026-07-01T10:00:00Z', 'Room 101', 'Review discussion', fakeCreatorId)
+      await new Promise((resolve) => setTimeout(resolve, 500))
+
+      const personalNotifUserIds = createNotificationSafe.mock.calls
+        .filter((call) => call[0]?.type === 'pe_discussion_scheduled')
+        .map((call) => String(call[0]?.userId))
+
+      expect(personalNotifUserIds).toContain(String(fakeEmployeeId))
+      expect(personalNotifUserIds).toContain(String(fakeEvaluatorId))
+      expect(personalNotifUserIds).toContain(String(fakeEvaluator2Id))
+      expect(personalNotifUserIds).toContain(String(fakeEvaluator3Id))
+      expect(personalNotifUserIds.length).toBeGreaterThanOrEqual(4)
     })
   })
 })

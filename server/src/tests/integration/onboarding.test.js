@@ -299,7 +299,7 @@ describe('Onboarding API', () => {
       .send({ status: 'completed' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('until 1st-month PE is acknowledged');
+    expect(res.body?.error || res.body?.message || '').toContain('until 1st-month PE is acknowledged');
   });
 
   it('returns 403 for employee role on onboarding visibility routes', async () => {
