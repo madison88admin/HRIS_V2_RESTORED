@@ -154,11 +154,12 @@ export default function ContactUs() {
             <form onSubmit={handleSubmit} className="flex flex-col gap-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
+                  <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600" htmlFor="contact-name">
                     Full Name *
                   </label>
                   <input
                     type="text"
+                    id="contact-name"
                     name="name"
                     value={form.name}
                     onChange={handleChange}
@@ -169,11 +170,12 @@ export default function ContactUs() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
+                  <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600" htmlFor="contact-email">
                     Email Address *
                   </label>
                   <input
                     type="email"
+                    id="contact-email"
                     name="email"
                     value={form.email}
                     onChange={handleChange}
@@ -185,11 +187,12 @@ export default function ContactUs() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
+                <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600" htmlFor="contact-subject">
                   Subject *
                 </label>
                 <input
                   type="text"
+                  id="contact-subject"
                   name="subject"
                   value={form.subject}
                   onChange={handleChange}
@@ -200,10 +203,11 @@ export default function ContactUs() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600">
+                <label className="text-xs font-semibold tracking-[0.08em] uppercase text-gray-600" htmlFor="contact-message">
                   Message *
                 </label>
                 <textarea
+                  id="contact-message"
                   name="message"
                   value={form.message}
                   onChange={handleChange}

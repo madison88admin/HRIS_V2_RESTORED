@@ -72,6 +72,7 @@ export default function Home() {
               alt="Winter Beanie"
               className="w-full h-full object-cover rounded-lg"
               style={{ boxShadow: '-14px -14px 0 0 #223b5b' }}
+              loading="lazy"
             />
           </div>
 

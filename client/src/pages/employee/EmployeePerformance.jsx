@@ -1171,6 +1171,7 @@ export default function EmployeePerformance() {
     ? ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged', 'deliberation'].includes(selectedStatus)
     : (['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt)) ||
       (selectedStatus === 'deliberation' && selectedPE?.deliberationScore != null) ||
+      (selectedStatus === 'acknowledged' && selectedPE?.deliberationScore != null) ||
       (selectedStatus === 'completed' && selectedPE?.deliberationAcknowledgedAt);
 
   // Evaluator sees a different pending message than the employee
@@ -2282,7 +2283,7 @@ export default function EmployeePerformance() {
             ) : null}
 
             {/* ── Deliberation Discussion Request (for employee at deliberation status) ── */}
-            {selectedStatus === 'deliberation' && !selectedIsEvaluator && !selectedPE?.deliberationAcknowledgedAt && !selectedPE?.deliberationDiscussionRequestedAt ? (
+            {selectedStatus === 'deliberation' && !selectedIsEvaluator && !selectedPE?.deliberationAcknowledgedAt && !selectedPE?.deliberationDiscussionRequestedAt && selectedPE?.deliberationScore != null ? (
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-4">
@@ -2418,7 +2419,7 @@ export default function EmployeePerformance() {
                           const evaluator3Gc = evaluator3Option ? (GRADE_COLORS[evaluator3Option.grade] || GRADE_COLORS_8[evaluator3Option.grade]) : null;
 
                           // New 3-column layout for all viewers in deliberation/completed status
-                          const useNewLayout = (selectedStatus === 'deliberation' || selectedStatus === 'completed');
+                          const useNewLayout = (selectedStatus === 'deliberation' || selectedStatus === 'completed' || selectedStatus === 'acknowledged');
 
                           return (
                             <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -3022,7 +3023,7 @@ export default function EmployeePerformance() {
                   variant="primary"
                   onClick={handleConfirmAcknowledgment}
                   isLoading={submitting}
-                  isDisabled={submitting}
+                  isDisabled={submitting || !acknowledgmentComment.trim()}
                 >
                   Yes, Acknowledge
                 </Button>
@@ -3054,7 +3055,7 @@ export default function EmployeePerformance() {
               </div>
               <div className="mt-4">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Your Comments (Optional)
+                  Your Comments <span className="text-red-500">*</span>
                 </label>
                 <p className="text-xs text-gray-500 mb-2">
                   Please share your thoughts about the scoring and overall evaluation process.
@@ -3096,7 +3097,7 @@ export default function EmployeePerformance() {
                   variant="primary"
                   onClick={handleAcknowledgeDeliberation}
                   isLoading={submitting}
-                  isDisabled={submitting}
+                  isDisabled={submitting || !acknowledgmentComment.trim()}
                 >
                   Yes, Acknowledge
                 </Button>
@@ -3122,7 +3123,7 @@ export default function EmployeePerformance() {
               </div>
               <div className="mt-4">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Your Comments (Optional)
+                  Your Comments <span className="text-red-500">*</span>
                 </label>
                 <p className="text-xs text-gray-500 mb-2">
                   Please share your thoughts about the scoring and overall evaluation process.

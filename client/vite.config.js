@@ -15,6 +15,18 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'charts': ['chart.js', 'react-chartjs-2'],
+          'forms': ['react-hook-form'],
+          'ui': ['lucide-react'],
+        },
+      },
+    },
+    assetsInlineLimit: 4096,
   },
   test: {
     environment: 'jsdom',

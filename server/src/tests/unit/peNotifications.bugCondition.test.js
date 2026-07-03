@@ -34,7 +34,7 @@ vi.mock('../../modules/auth/user.model.js', () => {
     default: {
       findById: vi.fn(),
       findOne: vi.fn().mockImplementation(() => chainable(null)),
-      find: vi.fn(),
+      find: vi.fn().mockImplementation(() => chainable([])),
     },
   }
 })
@@ -196,7 +196,12 @@ describe('PE Notification Bug Condition Exploration Tests', () => {
         lean: vi.fn().mockResolvedValue(makeFakeEmployee()),
       }))
 
-      // User.findById used for evaluator lookup in the new notification block
+      // User.find is used for evaluator lookup in the new notification block
+      User.find.mockImplementation(() => ({
+        select: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue([makeFakeEvaluator()]),
+      }))
+
       User.findById.mockImplementation(() => ({
         select: vi.fn().mockReturnThis(),
         lean: vi.fn().mockResolvedValue(makeFakeEvaluator()),

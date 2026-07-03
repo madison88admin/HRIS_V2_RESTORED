@@ -157,7 +157,7 @@ export default function Careers() {
       <section className="px-3 pt-3 sm:px-4 sm:pt-4">
         <div className="relative overflow-hidden rounded-[14px] bg-brand-primary text-white shadow-[0_18px_50px_rgba(11,45,74,0.18)]">
           <div className="absolute inset-0">
-            <img src={heroImage} alt="Madison 88 careers" className="h-full w-full object-cover opacity-25" />
+            <img src={heroImage} alt="Madison 88 careers" className="h-full w-full object-cover opacity-25" loading="eager" />
             <div className="absolute inset-0 bg-gradient-to-r from-brand-primary to-brand-primary/80" />
           </div>
 

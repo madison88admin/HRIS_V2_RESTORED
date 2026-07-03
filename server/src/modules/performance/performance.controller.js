@@ -1712,7 +1712,7 @@ export const exportPEPdfController =
            .text('Discussion not yet completed.', MARGIN + 10, y + 36, { width: CONTENT_W - 20 })
       }
 
-      y += ackBoxHeight + 6
+      y += ackBoxHeight + 6;
 
       // ══ DELIBERATION SECTION (if scores differ) ════════════════
       if (scoreDisplay.showBoth) {

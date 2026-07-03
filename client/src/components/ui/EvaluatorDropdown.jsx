@@ -32,7 +32,7 @@ export default function EvaluatorDropdown({
   const formatEvaluatorLabel = (evaluator) => {
     const fullName = EMPLOYEE_FIELDS.fullName(evaluator) || 'Unknown';
     const position = evaluator.positionTitle || 'N/A';
-    return `${fullName} - ${position}`;
+    return `${fullName} — ${position}`;
   };
 
   // Show search input when list > 50 items
@@ -97,10 +97,13 @@ export default function EvaluatorDropdown({
               <div className="border-b border-gray-200 p-2">
                 <input
                   type="text"
+                  id="evaluator-search"
+                  name="evaluatorSearch"
                   placeholder="Search by name or department..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full h-8 px-2 text-sm border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-brand-accent"
+                  autoComplete="off"
                   autoFocus
                 />
               </div>

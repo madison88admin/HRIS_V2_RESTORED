@@ -180,7 +180,7 @@ export default function Login() {
       <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[32rem] flex-col items-center justify-center">
         <header className="mb-10 flex flex-col items-center text-center">
           <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/70 p-2 shadow-[0_12px_30px_rgba(26,58,92,0.10)] backdrop-blur">
-            <img src="/darklogo.png" alt="Madison 88" className="h-full w-full object-contain" />
+            <img src="/darklogo.png" alt="Madison 88" className="h-full w-full object-contain" loading="eager" />
           </div>
           <h1 className="text-3xl font-black tracking-tight text-brand-primary sm:text-4xl">Madison 88</h1>
           <p className="mt-2 text-[0.72rem] font-semibold uppercase tracking-[0.32em] text-slate-500">
@@ -269,6 +269,8 @@ export default function Login() {
             <label className="flex cursor-pointer items-center gap-3 px-1 text-sm text-slate-500">
               <input
                 type="checkbox"
+                id="remember-me"
+                name="rememberMe"
                 className="h-4 w-4 rounded border-slate-300 text-brand-accent focus:ring-brand-accent"
               />
               <span>Keep me logged in for 30 days</span>

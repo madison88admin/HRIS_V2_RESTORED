@@ -62,7 +62,7 @@ describe('EvaluatorDropdown', () => {
         />
       );
 
-      expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
+      expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
     });
 
     it('should display error message when provided', () => {
@@ -93,7 +93,7 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
+        expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
       });
     });
 
@@ -110,13 +110,13 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
+        expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
       });
 
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(screen.queryByText('Juan Dela Cruz — Manager — Operations')).not.toBeInTheDocument();
+        expect(screen.queryByText('Juan Dela Cruz — Manager')).not.toBeInTheDocument();
       });
     });
 
@@ -136,14 +136,14 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
+        expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
       });
 
       const outside = screen.getByTestId('outside');
       fireEvent.mouseDown(outside);
 
       await waitFor(() => {
-        expect(screen.queryByText('Juan Dela Cruz — Manager — Operations')).not.toBeInTheDocument();
+        expect(screen.queryByText('Juan Dela Cruz — Manager')).not.toBeInTheDocument();
       });
     });
   });
@@ -162,9 +162,9 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
-        expect(screen.getByText('Maria Santos — Supervisor — Sales')).toBeInTheDocument();
-        expect(screen.getByText('Pedro Reyes — Senior Manager — Finance')).toBeInTheDocument();
+        expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
+        expect(screen.getByText('Maria Santos — Supervisor')).toBeInTheDocument();
+        expect(screen.getByText('Pedro Reyes — Senior Manager')).toBeInTheDocument();
       });
     });
 
@@ -392,8 +392,8 @@ describe('EvaluatorDropdown', () => {
       await userEvent.type(searchInput, 'Juan');
 
       await waitFor(() => {
-        expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
-        expect(screen.queryByText('Evaluator 1 — Manager — Operations')).not.toBeInTheDocument();
+        expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
+        expect(screen.queryByText('Evaluator 1 — Manager')).not.toBeInTheDocument();
       });
     });
 
@@ -420,8 +420,8 @@ describe('EvaluatorDropdown', () => {
       await userEvent.type(searchInput, 'Finance');
 
       await waitFor(() => {
-        expect(screen.getByText('Evaluator 0 — Manager — Finance')).toBeInTheDocument();
-        expect(screen.queryByText('Evaluator 1 — Manager — Operations')).not.toBeInTheDocument();
+        expect(screen.getByText('Evaluator 0 — Manager')).toBeInTheDocument();
+        expect(screen.queryByText('Evaluator 1 — Manager')).not.toBeInTheDocument();
       });
     });
 
@@ -554,8 +554,8 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(screen.getByText('Juan — N/A — N/A')).toBeInTheDocument();
-        expect(screen.getByText('Unknown — Manager — N/A')).toBeInTheDocument();
+        expect(screen.getByText('Juan — N/A')).toBeInTheDocument();
+        expect(screen.getByText('Unknown — Manager')).toBeInTheDocument();
       });
     });
 
@@ -587,7 +587,7 @@ describe('EvaluatorDropdown', () => {
         />
       );
 
-      expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
+      expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
 
       const newEvaluators = [
         ...mockEvaluators,
@@ -607,12 +607,12 @@ describe('EvaluatorDropdown', () => {
         />
       );
 
-      expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
+      expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
     });
   });
 
   describe('Display Format', () => {
-    it('should display evaluator info in correct order: Full Name — Position Title — Department', async () => {
+    it('should display evaluator info in correct order: Full Name — Position Title', async () => {
       render(
         <EvaluatorDropdown
           value="1"
@@ -621,7 +621,7 @@ describe('EvaluatorDropdown', () => {
         />
       );
 
-      expect(screen.getByText('Juan Dela Cruz — Manager — Operations')).toBeInTheDocument();
+      expect(screen.getByText('Juan Dela Cruz — Manager')).toBeInTheDocument();
     });
 
     it('should use em-dash separator consistently', async () => {
@@ -637,7 +637,7 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        const text = screen.getByText('Maria Santos — Supervisor — Sales').textContent;
+        const text = screen.getByText('Maria Santos — Supervisor').textContent;
         expect(text).toMatch(/—/); // em-dash
       });
     });

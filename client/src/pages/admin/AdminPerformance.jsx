@@ -2235,7 +2235,7 @@ export default function AdminPerformance() {
         return (
           <div className="flex items-center gap-3">
             {emp.avatarUrl ? (
-              <img src={emp.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+              <img src={emp.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" loading="lazy" />
             ) : (
               <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold flex-shrink-0 ${getAvatarToneClass(displayName)}`}>
                 {initials}

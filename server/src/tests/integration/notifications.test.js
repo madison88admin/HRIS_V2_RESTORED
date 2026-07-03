@@ -153,4 +153,18 @@ describe('Notifications API', () => {
     const unread = await Notification.countDocuments({ userId: employee._id, isRead: false });
     expect(unread).toBe(0);
   });
+
+  it('allows creation of supervisor rating reminder notifications', async () => {
+    const notification = await Notification.create({
+      userId: employee._id,
+      type: 'supervisor_rating_reminder',
+      title: 'Supervisor Rating Reminder',
+      message: 'Please complete the supervisor rating for your evaluation.',
+      link: '/admin/performance',
+      eventKey: `supervisor-rating-reminder-${RUN_ID}`,
+    });
+
+    expect(notification).toBeDefined();
+    expect(notification.type).toBe('supervisor_rating_reminder');
+  });
 });

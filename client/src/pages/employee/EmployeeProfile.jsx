@@ -1339,6 +1339,7 @@ export default function EmployeeProfile() {
               src={employee?.profilePicUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.name || 'user'}`}
               alt="Profile"
               className="w-32 h-32 rounded-full border-4 border-gray-200 object-cover"
+              loading="lazy"
             />
             <label className="mt-4 px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary cursor-pointer">
               {isUploadingProfilePic ? 'Uploading...' : 'Change Picture'}

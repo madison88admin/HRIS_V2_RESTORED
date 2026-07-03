@@ -563,7 +563,7 @@ export default function Employees() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {emp.avatarUrl ? (
-                          <img src={emp.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+                          <img src={emp.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" loading="lazy" />
                         ) : (
                           <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center text-[11px] font-semibold text-blue-700 flex-shrink-0">
                             {initials}
@@ -639,7 +639,7 @@ export default function Employees() {
                 {/* Avatar */}
                 <div className="w-16 h-16 rounded-full overflow-hidden border-4 border-white/20 mb-2">
                   {selectedEmployee.profilePicUrl ? (
-                    <img src={selectedEmployee.profilePicUrl} alt={getEmployeeName(selectedEmployee)} className="w-full h-full object-cover" />
+                    <img src={selectedEmployee.profilePicUrl} alt={getEmployeeName(selectedEmployee)} className="w-full h-full object-cover" loading="lazy" />
                   ) : (
                     <div className="w-full h-full bg-brand-highlight flex items-center justify-center text-white text-2xl font-bold">
                       {(selectedEmployee.personalInfo?.firstName || 'E').charAt(0).toUpperCase()}

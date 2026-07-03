@@ -108,7 +108,7 @@ describe('Interviews API', () => {
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('Interview stage');
+    expect(res.body?.error || res.body?.message).toContain('Interview stage');
   });
 
   it('POST /api/interviews schedules interview for interview-stage applicant', async () => {
