@@ -605,8 +605,10 @@ export const updateEvaluator2Controller =
         return res.status(400).json({ error: 'Evaluator 2 must be different from other assigned evaluators' })
       }
 
-      // Update Evaluator 2
+      // Update Evaluator 2 and recalculate evaluatorCount
       pe.evaluator2Id = evaluator2Id
+      const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
+      pe.evaluatorCount = assignedEvaluators.length
       await pe.save()
 
       logActivity(
@@ -1650,6 +1652,9 @@ export const exportPEPdfController =
       // ── Employee Comment (if present) ─────────────────────────
       if (pe?.acknowledgmentComment) {
         drawSectionBESection('Employee Comment', '', pe?.acknowledgmentComment || '—')
+      } else if (pe?.employeeComment) {
+        // Fallback to employeeComment from self-rating if no acknowledgment comment
+        drawSectionBESection('Employee Comment', '', pe?.employeeComment || '—')
       }
 
       y += 8

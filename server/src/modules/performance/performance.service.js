@@ -869,7 +869,11 @@ export const createPerformanceEvaluation = async (data) => {
     }
 
     const employee = await User.findOne({
-      _id: employeeId, role: 'employee'
+      _id: employeeId,
+      $or: [
+        { role: 'employee' },
+        { isFormerEmployee: true }
+      ]
     }).select(
       'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment evaluatorAssignment employmentInfo.directSupervisor'
     ).lean()
@@ -879,9 +883,9 @@ export const createPerformanceEvaluation = async (data) => {
         new Error('Employee not found'), { status: 404 }
       )
 
-    if (!employee.isActive || employee.terminatedAt) {
+    if (employee.terminatedAt) {
       throw Object.assign(
-        new Error('Cannot create Performance Evaluation for an inactive or terminated employee'),
+        new Error('Cannot create Performance Evaluation for a terminated employee'),
         { status: 400 }
       )
     }
