@@ -95,7 +95,7 @@ COMPLIANCE WITH APPLICABLE LAWS
 
 Madison 88 is committed to compliance with all applicable data protection laws in the Philippines (Data Privacy Act of 2012), the United States (various federal and state laws including the Colorado Privacy Act), and Indonesia (Personal Data Protection Law No. 27 of 2022). Our policies and procedures are designed to ensure that your personal data is processed in accordance with these frameworks.
 
-For questions or to exercise your rights regarding your personal data, please contact our Privacy Officer at privacy@madison88.com.`;
+For questions or to exercise your rights regarding your personal data, please contact our IT Security at it.d@madison88.com.`;
 
 /**
  * Get the current active privacy policy

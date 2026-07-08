@@ -1,5 +1,6 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { Button, FactorScoreOverrideForm, Modal } from './index';
+import { AlertTriangle } from 'lucide-react';
 import {
   PE_CRITERIA,
   SECTION_GROUPS,
@@ -12,16 +13,53 @@ import {
 import { getResolvedFactorScore } from '../../utils/peScoreUtils';
 import api from '../../lib/api';
 
-export default function Evaluator2RatingPanel({
-  pe,
-  onUpdate,
-  onError,
-  onSuccess,
-}) {
+const Evaluator2RatingPanel = forwardRef((props, ref) => {
+  const {
+    pe,
+    onUpdate,
+    onError,
+    onSuccess,
+    onDirtyChange,
+    onActionTaken,
+    onAutoSaveStatusChange,
+    onRequestOverrideConfirm,
+    onRequestAgreeConfirm,
+  } = props;
+
   const [isEditMode, setIsEditMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitConfirm, setSubmitConfirm] = useState(null);
   const [pendingData, setPendingData] = useState(null);
+
+  const formRef = useRef(null); // Ref to access FactorScoreOverrideForm's immediateSave
+
+  // Forward auto-save status changes from FactorScoreOverrideForm to parent
+  const handleAutoSaveStatusChange = useCallback((status, timestamp) => {
+    onAutoSaveStatusChange?.(status, timestamp);
+  }, [onAutoSaveStatusChange]);
+
+  // Mark form as dirty on mount to require action before closing
+  useEffect(() => {
+    onDirtyChange?.(true);
+  }, [onDirtyChange]);
+
+  // Expose flushDraft function to parent for flush-on-close
+  useImperativeHandle(ref, () => ({
+    flushDraft: async () => {
+      if (isEditMode && formRef.current?.immediateSave) {
+        return await formRef.current.immediateSave();
+      }
+      return false; // No flush needed (not in edit mode)
+    },
+    submitOverride: () => {
+      if (isEditMode && formRef.current?.submit) {
+        formRef.current.submit();
+      }
+    },
+    submitAgree: () => {
+      handleAgree();
+    },
+  }), [isEditMode]);
 
   const evaluator1Scores = useMemo(() => {
     return SCORING_FACTOR_KEYS.reduce((acc, key) => {
@@ -43,11 +81,35 @@ export default function Evaluator2RatingPanel({
       });
 
       const updated = response.data?.data || {};
+      
+      console.log('[Evaluator2RatingPanel] API response before draft clearing:', {
+        peId: updated._id,
+        draftEvaluator2SavedAt: updated.draftEvaluator2SavedAt,
+        evaluator2RatedAt: updated.evaluator2RatedAt,
+      });
+      
+      // Ensure draft fields are explicitly cleared after final submission
+      // This prevents restore toast from firing if modal is re-entered before full refetch
+      if (updated) {
+        updated.draftEvaluator2SavedAt = null;
+        updated.draftEvaluator2Scores = {};
+        updated.draftEvaluator2Comments = {};
+        updated.draftEvaluator2OverallComment = '';
+      }
+      
+      console.log('[Evaluator2RatingPanel] After client-side draft clearing:', {
+        peId: updated._id,
+        draftEvaluator2SavedAt: updated.draftEvaluator2SavedAt,
+        evaluator2RatedAt: updated.evaluator2RatedAt,
+      });
+      
       onUpdate?.(updated);
       onSuccess?.('Evaluator 2 override submitted. Status transitioned.');
       setIsEditMode(false);
       setSubmitConfirm(null);
       setPendingData(null);
+      onDirtyChange?.(false);
+      onActionTaken?.();
     } catch (err) {
       const message = err.response?.data?.error || err.response?.data?.message || 'Failed to submit override';
       onError?.(message);
@@ -59,7 +121,40 @@ export default function Evaluator2RatingPanel({
   const handleCancel = () => {
     setIsEditMode(false);
     setPendingData(null);
+    onDirtyChange?.(false);
+    // Option A: Cancel does NOT delete the draft - it just closes the form
   };
+
+  const handleEnterEditMode = useCallback(() => {
+    // Check for existing draft and restore it
+    const draftSavedAt = pe?.draftEvaluator2SavedAt;
+    const finalRatedAt = pe?.evaluator2RatedAt;
+
+    // Debug logging
+    console.log('[Evaluator2RatingPanel] handleEnterEditMode:', {
+      peId: pe?._id,
+      draftSavedAt,
+      finalRatedAt,
+      draftEvaluator2SavedAtValue: pe?.draftEvaluator2SavedAt,
+      evaluator2RatedAtValue: pe?.evaluator2RatedAt,
+      shouldRestore: draftSavedAt && (!finalRatedAt || new Date(draftSavedAt) > new Date(finalRatedAt)),
+    });
+
+    let initialDraftData = null;
+    if (draftSavedAt && (!finalRatedAt || new Date(draftSavedAt) > new Date(finalRatedAt))) {
+      // Draft is newer or no final submission exists - restore it
+      initialDraftData = {
+        scores: pe?.draftEvaluator2Scores || {},
+        comments: pe?.draftEvaluator2Comments || {},
+        overallComment: pe?.draftEvaluator2OverallComment || '',
+      };
+      console.log('[Evaluator2RatingPanel] Restoring draft:', initialDraftData);
+      onSuccess?.('Draft restored — not yet submitted.');
+    }
+
+    setPendingData(initialDraftData);
+    setIsEditMode(true);
+  }, [pe, onSuccess]);
 
   const handleAgree = async () => {
     try {
@@ -68,6 +163,8 @@ export default function Evaluator2RatingPanel({
       const updated = response.data?.data || {};
       onUpdate?.(updated);
       onSuccess?.('Agreed with Evaluator 1 scores. Status transitioned.');
+      onDirtyChange?.(false);
+      onActionTaken?.();
     } catch (err) {
       const message = err.response?.data?.error || err.response?.data?.message || 'Failed to agree with scores';
       onError?.(message);
@@ -103,17 +200,17 @@ export default function Evaluator2RatingPanel({
     const referenceScore = evaluator1Scores[key] ?? 0;
     const selectedOption = factor.options?.find((option) => Number(option.score) === Number(referenceScore));
     const gradeColor = selectedOption ? (GRADE_COLORS[selectedOption.grade] || GRADE_COLORS_8[selectedOption.grade]) : null;
+    const isHrOnly = factor.hrOnly;
 
     return (
       <div key={key} className="border border-gray-200 rounded-lg overflow-hidden bg-white">
-        <div className="grid grid-cols-[1fr_auto] gap-4 items-start px-4 py-3">
+        <div className="grid grid-cols-[1fr_auto] gap-4 items-center px-4 py-3">
           <div>
             <p className="text-[13px] font-semibold text-brand-primary">{factor.label}</p>
-            <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
           </div>
           <div className="text-right">
             <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
-              Evaluator 1
+              {isHrOnly ? 'HR' : 'Evaluator 1'}
             </div>
             <div className="flex items-center justify-end gap-2">
               {selectedOption ? (
@@ -130,14 +227,6 @@ export default function Evaluator2RatingPanel({
             </div>
           </div>
         </div>
-
-        {pe?.supervisorFactorComments?.[key] ? (
-          <div className="border-t border-gray-100 px-4 py-2 bg-gray-50">
-            <p className="text-[11px] text-gray-600">
-              <span className="font-semibold">Evaluator 1 Comment:</span> {pe.supervisorFactorComments[key]}
-            </p>
-          </div>
-        ) : null}
       </div>
     );
   };
@@ -153,30 +242,24 @@ export default function Evaluator2RatingPanel({
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-4">
+    <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-5 shadow-md space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h4 className="text-[15px] font-semibold text-brand-primary">
-            Section A - Evaluator 2 Review
-          </h4>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Review Evaluator 1 scores and override only when needed.
-          </p>
-        </div>
-        {!isEditMode ? (
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={handleAgree} isLoading={submitting}>
-              Agree with Scores
-            </Button>
-            <Button size="sm" variant="primary" onClick={() => setIsEditMode(true)}>
-              Override Scores
-            </Button>
+        <div className="flex items-center gap-3">
+          <AlertTriangle className="text-amber-600 flex-shrink-0" size={20} />
+          <div>
+            <h4 className="text-[15px] font-semibold text-amber-900">
+              Action Required: Review and Agree/Override Scores
+            </h4>
+            <p className="text-[12px] text-amber-700 mt-1">
+              You must either agree with these scores or override them to proceed. This action is required before the evaluation can move forward.
+            </p>
           </div>
-        ) : null}
+        </div>
       </div>
 
       {isEditMode ? (
         <FactorScoreOverrideForm
+          ref={formRef}
           pe={pe}
           priorScores={evaluator1Scores}
           priorLabel="Evaluator 1"
@@ -187,20 +270,42 @@ export default function Evaluator2RatingPanel({
           submitLabel="Submit Override"
           cancelLabel="Cancel"
           showOverallComment={true}
+          onDirtyChange={onDirtyChange}
+          initialDraftData={pendingData}
+          onAutoSave={(toast) => onError?.(toast.message)}
+          formType="evaluator2-rating"
+          peId={pe._id}
+          onAutoSaveStatusChange={handleAutoSaveStatusChange}
         />
       ) : (
         <>
-          <div className="space-y-4">
+          {/* 3-column layout */}
+          <div className="grid grid-cols-3 gap-4">
             {SECTION_GROUPS.map(renderGroup)}
           </div>
 
-          <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-2">
-            <p className="text-[13px] text-blue-900">
-              <span className="font-semibold">Evaluator 1 Total:</span> {evaluator1Total}
-            </p>
+          <div className="mt-6 space-y-4">
+            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-2">
+              <p className="text-[13px] text-blue-900">
+                <span className="font-semibold">Evaluator 1 Total:</span> {evaluator1Total}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <Button size="sm" variant="secondary" onClick={() => onRequestAgreeConfirm?.()} isLoading={submitting}>
+                Agree with Scores
+              </Button>
+              <Button size="sm" variant="primary" onClick={() => onRequestOverrideConfirm?.()}>
+                Override Scores
+              </Button>
+            </div>
           </div>
         </>
       )}
     </div>
   );
-}
+});
+
+Evaluator2RatingPanel.displayName = 'Evaluator2RatingPanel';
+
+export default Evaluator2RatingPanel;

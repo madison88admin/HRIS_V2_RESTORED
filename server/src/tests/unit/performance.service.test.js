@@ -1,4 +1,4 @@
-import { computeScoreWithFallback, resolveNextStatus, assertValidTransition } from './performance.service.js'
+import { computeScoreWithFallback, resolveNextStatus, assertValidTransition, getAllowedDraftStatuses } from '../../modules/performance/performance.service.js'
 import { describe, it, expect } from 'vitest'
 
 describe('resolveNextStatus', () => {
@@ -170,6 +170,21 @@ describe('resolveNextStatus', () => {
   it('should return null for invalid evaluator count', () => {
     expect(resolveNextStatus('draft', 0, 'Regular')).toBe(null)
     expect(resolveNextStatus('draft', 4, 'Regular')).toBe(null)
+  })
+})
+
+describe('getAllowedDraftStatuses', () => {
+  it('should allow supervisor-rating drafts to save during HR review and later review stages', () => {
+    expect(getAllowedDraftStatuses('supervisor-rating')).toEqual(['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'])
+  })
+
+  it('should keep evaluator draft statuses scoped to their review phases', () => {
+    expect(getAllowedDraftStatuses('evaluator2-rating')).toEqual(['evaluator2-review'])
+    expect(getAllowedDraftStatuses('evaluator3-rating')).toEqual(['evaluator3-review'])
+  })
+
+  it('should allow deliberation drafts to save while the evaluation is in deliberation', () => {
+    expect(getAllowedDraftStatuses('deliberation')).toEqual(['deliberation'])
   })
 })
 

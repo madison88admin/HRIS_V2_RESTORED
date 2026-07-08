@@ -27,6 +27,7 @@
   filterPEForEmployee,
   sendReminder,
   peNeedsCreate,
+  saveDraft,
 } from './performance.service.js'
 
 import path from 'path'
@@ -155,11 +156,11 @@ export const evaluator2RatingController =
   async (req, res, next) => {
     try {
       const { id } = req.params
-      const { scores, comments } = req.body
+      const { scores, comments, overallComment } = req.body
       const userId = req.user.id
 
       const pe = await submitEvaluator2Rating(
-        id, scores, comments, userId
+        id, scores, comments, overallComment, userId
       )
 
       logActivity(
@@ -184,11 +185,11 @@ export const evaluator3RatingController =
   async (req, res, next) => {
     try {
       const { id } = req.params
-      const { scores, comments } = req.body
+      const { scores, comments, overallComment } = req.body
       const userId = req.user.id
 
       const pe = await submitEvaluator3Rating(
-        id, scores, comments, userId
+        id, scores, comments, overallComment, userId
       )
 
       logActivity(
@@ -464,7 +465,12 @@ export const acknowledgePEController =
       const { id } = req.params
       const userId = req.user.id
       const { acknowledgmentComment } = req.body
+      
+      console.log(`[acknowledgePEController] Received acknowledgmentComment: "${acknowledgmentComment}"`)
+      
       const pe = await acknowledgePE(id, userId, acknowledgmentComment)
+
+      console.log(`[acknowledgePEController] After save, pe.acknowledgmentComment: "${pe?.acknowledgmentComment}"`)
 
       logActivity(
         req,
@@ -725,6 +731,9 @@ export const exportPEPdfController =
       const pe = await getPerformanceEvaluationById(
         id, req.user.id, req.user.role
       )
+
+      // Debug: Log acknowledgmentComment
+      console.log(`[PDF Export] PE ID: ${id}, acknowledgmentComment: "${pe?.acknowledgmentComment}"`)
 
       // Don't apply employee filtering for PDF export - deliberationScore should be visible in PDF
       // The PDF needs to show the final score including deliberation override
@@ -1637,9 +1646,12 @@ export const exportPEPdfController =
       commentRow('Embrace of MVV (Mission, Vision, Values)', getSelfComment('mvvEmbrace'), getManagerComment('mvvEmbrace'), { sub: true })
       commentRow('Human Relations & General Conduct', getSelfComment('humanRelations'), getManagerComment('humanRelations'), { sub: true })
       commentRow('Adherence to Employee Handbook / CR&R', '-', getManagerComment('adherenceCRR'), { sub: true, hrBadge: true })
-
-      // Add Overall Comment row under Appendix A (Team Member / Manager)
-      commentRow('Overall Comment', pe?.employeeComment || '-', pe?.overallComment || '-', { dark: true, bold: true })
+      commentRow(
+        'Overall Comment',
+        pe?.employeeComment || '—',
+        pe?.overallComment || '—',
+        { sub: true },
+      )
 
       y += 8
 
@@ -1649,12 +1661,17 @@ export const exportPEPdfController =
       drawSectionBESection('SECTION D — Areas for Improvement', 'during the period including the impact of such to his work/Department/Company, (For C to E ratings)', pe?.mistakes || '—')
       drawSectionBESection('SECTION E — Plan Moving Forward', 'established for the next performance period either in terms of performance and/or behaviour.', pe?.corrections || '—')
 
+      let sectionCode = 70 // 'F'
+      if (pe?.evaluator2OverallComment) {
+        drawSectionBESection(`SECTION ${String.fromCharCode(sectionCode++)} — Evaluator 2 Overall Comment`, '', pe?.evaluator2OverallComment)
+      }
+      if (pe?.evaluator3OverallComment) {
+        drawSectionBESection(`SECTION ${String.fromCharCode(sectionCode++)} — Evaluator 3 Overall Comment`, '', pe?.evaluator3OverallComment)
+      }
+
       // ── Employee Comment (if present) ─────────────────────────
-      if (pe?.acknowledgmentComment) {
-        drawSectionBESection('Employee Comment', '', pe?.acknowledgmentComment || '—')
-      } else if (pe?.employeeComment) {
-        // Fallback to employeeComment from self-rating if no acknowledgment comment
-        drawSectionBESection('Employee Comment', '', pe?.employeeComment || '—')
+      if (pe?.acknowledgmentComment && pe.acknowledgmentComment.trim()) {
+        drawSectionBESection('Acknowledge Your Evaluation? — Your Comments', '', pe.acknowledgmentComment)
       }
 
       y += 8
@@ -1920,6 +1937,33 @@ export const remindPEController =
         `remindPEController error: ${error.message} | evaluationId=${req.params?.id} | target=${req.body?.target} | status=${error?.status || 500} | stack=${error?.stack || 'n/a'}`
       )
       next(error)
+    }
+  }
+
+export const saveDraftController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { formType, data } = req.body
+      const userId = req.user.id
+
+      if (!formType || !data) {
+        return res.status(400).json({ error: 'formType and data are required' })
+      }
+
+      const result = await saveDraft(id, formType, data, userId)
+
+      // Handle warning case (status changed)
+      if (result.warning) {
+        return res.status(200).json({ success: true, warning: result.warning })
+      }
+
+      res.status(200).json({ success: true })
+    } catch (err) {
+      logger.error(
+        `saveDraftController failed: ${err.message} | evaluationId=${req.params?.id} | formType=${req.body?.formType} | status=${err?.status || 400}`
+      )
+      res.status(err.status || 400).json({ error: err.message || 'Failed to save draft' })
     }
   }
 

@@ -27,7 +27,8 @@ const styles = {
   'evaluator2-review':  'bg-teal-50 text-teal-700 border-teal-200',
   'evaluator3-review':  'bg-orange-50 text-orange-700 border-orange-200',
   'under-review':       'bg-amber-50 text-amber-700 border-amber-200',
-  acknowledged:         'bg-purple-50 text-purple-700 border-purple-200',
+  acknowledged:         'bg-green-50 text-green-700 border-green-200',
+  'pending-acknowledgment': 'bg-green-50 text-green-700 border-green-200',
   deliberation:         'bg-amber-100 text-amber-700 border-amber-300',
   // PE dispositions
   fail:             'bg-danger-bg text-danger-text border-danger-border',
@@ -92,6 +93,7 @@ const labels = {
   'evaluator3-review': 'Evaluator 3 Review',
   'under-review':   'Under Review',
   acknowledged:     'Acknowledged',
+  'pending-acknowledgment': 'Pending Acknowledgment',
   deliberation:     'Deliberation',
   fail:             'Fail',
   'next-pe':        'Proceed to Next PE',

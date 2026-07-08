@@ -93,6 +93,11 @@ export default function NotificationBell({ notifications: propNotifications, unr
         if (targetLink.startsWith('/admin') && !targetLink.startsWith('/employee')) targetLink = '/employee/notifications';
       }
 
+      // For admin users, ensure sessionMode is cleared when navigating to admin routes
+      if (isAdminPath && isAdminUser) {
+        sessionStorage.removeItem('sessionMode');
+      }
+
       navigate(targetLink);
     } catch {
       setIsOpen(false);

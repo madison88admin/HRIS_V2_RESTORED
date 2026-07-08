@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
@@ -10,7 +10,9 @@ import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { buildPESteps } from '../../utils/buildPESteps';
 import { formatDateTime } from '../../utils/formatDate';
-import { Download, Users, Star, Heart, BookOpen, ChevronRight, Bell } from 'lucide-react';
+import { debounce } from '../../utils/debounce';
+import { shouldRestoreDraft } from '../../utils/peDraftUtils';
+import { Download, Users, Star, Heart, BookOpen, ChevronRight, Bell, CheckCircle, AlertCircle } from 'lucide-react';
 import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, GRADE_COLORS, GRADE_COLORS_8 } from '../../constants/peCriteria';
 import { getResolvedTotalScore, getOriginalResolvedTotalScore, getResolvedFactorScore, getResolvedFactorComment } from '../../utils/peScoreUtils';
 
@@ -605,6 +607,10 @@ export default function EmployeePerformance() {
   const [acknowledgmentComment, setAcknowledgmentComment] = useState('');
   const [selfRatingConfirm, setSelfRatingConfirm] = useState(null);
   const [supervisorRatingConfirm, setSupervisorRatingConfirm] = useState(null);
+  const [evaluator2OverrideConfirm, setEvaluator2OverrideConfirm] = useState(null);
+  const [evaluator2AgreeConfirm, setEvaluator2AgreeConfirm] = useState(null);
+  const [evaluator3OverrideConfirm, setEvaluator3OverrideConfirm] = useState(null);
+  const [evaluator3AgreeConfirm, setEvaluator3AgreeConfirm] = useState(null);
   const adminRoles = ['admin','super-admin','hr'];
   const sessionMode = sessionStorage.getItem('sessionMode');
   const isInEmployeeMode = sessionMode === 'employee';
@@ -668,15 +674,44 @@ export default function EmployeePerformance() {
       scores[key] = pe?.scores?.[key]?.supervisor ?? '';
       comments[key] = pe?.supervisorFactorComments?.[key] ?? '';
     });
-    setSupervisorScores(scores);
-    setSupervisorComments(comments);
-    setSupervisorSections({
+
+    const sections = {
       strengths: pe?.strengths || '',
       progress: pe?.progress || '',
       mistakes: pe?.mistakes || '',
       corrections: pe?.corrections || '',
       overallComment: pe?.overallComment || '',
+    };
+
+    // Only restore drafts while the evaluation is still in the active form stage
+    // AND if the supervisor hasn't already rated
+    const shouldRestore = !pe?.supervisorRatedAt && shouldRestoreDraft({
+      pe,
+      formType: 'supervisor-rating',
+      draftSavedAt: pe?.draftSupervisorSavedAt,
+      finalSavedAt: pe?.supervisorRatedAt,
     });
+
+    if (shouldRestore) {
+      // Restore from draft
+      setSupervisorScores(pe.draftSupervisorScores || scores);
+      setSupervisorComments(pe.draftSupervisorFactorComments || comments);
+      setSupervisorSections(pe.draftSupervisorSections || sections);
+      setToast({
+        message: `Restored unsaved draft from ${formatDateTime(pe?.draftSupervisorSavedAt)} — not yet submitted`,
+        type: 'info'
+      });
+    } else {
+      // Initialize with existing data
+      setSupervisorScores(scores);
+      setSupervisorComments(comments);
+      setSupervisorSections(sections);
+    }
+
+    setIsFormDirty(false);
+    setHasUserInput(false);
+    setAutoSaveStatus('idle');
+    setLastAutoSaveAt(null);
   };
 
   // ── init score/comment state from all FACTOR_KEYS ──
@@ -689,9 +724,39 @@ export default function EmployeePerformance() {
         comments[key] = '';
       }
     });
-    setSelfScores(scores);
-    setSelfComments(comments);
-    setComment('');
+
+    // Only restore drafts while the evaluation is still in the active self-rating stage
+    const shouldRestore = shouldRestoreDraft({
+      pe,
+      formType: 'self-rating',
+      draftSavedAt: pe?.draftSelfSavedAt,
+      finalSavedAt: pe?.selfRatedAt,
+    });
+
+    if (shouldRestore) {
+      // Restore from draft - ensure all keys are present
+      const draftScores = { ...scores };
+      if (pe.draftSelfScores) {
+        Object.assign(draftScores, pe.draftSelfScores);
+      }
+      setSelfScores(draftScores);
+      setSelfComments(pe.draftSelfComments || comments);
+      setComment(pe.draftSelfOverallComment || '');
+      setToast({
+        message: `Restored unsaved draft from ${formatDateTime(pe?.draftSelfSavedAt)} — not yet submitted`,
+        type: 'info'
+      });
+    } else {
+      // Initialize with empty state
+      setSelfScores(scores);
+      setSelfComments(comments);
+      setComment('');
+    }
+
+    setIsFormDirty(false);
+    setHasUserInput(false);
+    setAutoSaveStatus('idle');
+    setLastAutoSaveAt(null);
   };
 
   useEffect(() => {
@@ -741,6 +806,73 @@ export default function EmployeePerformance() {
 
   const [fetchingDetail, setFetchingDetail] = useState(false);
   const [confirmCloseDetail, setConfirmCloseDetail] = useState(false);
+  const [isFormDirty, setIsFormDirty] = useState(false);
+  const [evaluatorActionTaken, setEvaluatorActionTaken] = useState(false);
+
+  // Auto-save state for draft functionality
+  const [hasUserInput, setHasUserInput] = useState(false);
+  const [lastAutoSaveAt, setLastAutoSaveAt] = useState(null);
+  const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const isSavingRef = useRef(false); // Guard against concurrent save requests
+  const evaluator2Ref = useRef(null);
+  const evaluator3Ref = useRef(null);
+
+  // Create debounced save function ONCE using useRef
+  const debouncedSaveRef = useRef(
+    debounce(async (peId, formType, data) => {
+      if (isSavingRef.current) return; // Skip if save already in progress
+      isSavingRef.current = true;
+      setAutoSaveStatus('saving');
+      try {
+        console.log('Draft save request:', { peId, formType, data });
+        const res = await api.patch(`/performance/${peId}/draft`, { formType, data });
+        if (res.data?.warning) {
+          setToast({ message: res.data.warning, type: 'warning' });
+          setAutoSaveStatus('error');
+        } else {
+          setAutoSaveStatus('saved');
+          setLastAutoSaveAt(new Date());
+        }
+      } catch (err) {
+        console.error('Draft save error:', err.response?.data);
+        setAutoSaveStatus('error');
+      } finally {
+        isSavingRef.current = false;
+      }
+    }, 2000)
+  );
+
+  // Immediate (non-debounced) save function for flush-on-close
+  const immediateSave = useCallback(async (formType, data) => {
+    if (!selectedPE?._id) return false;
+    if (isSavingRef.current) return false; // Skip if save already in progress
+    isSavingRef.current = true;
+    setAutoSaveStatus('saving');
+    try {
+      const res = await api.patch(`/performance/${selectedPE._id}/draft`, { formType, data });
+      if (res.data?.warning) {
+        setToast({ message: res.data.warning, type: 'warning' });
+        setAutoSaveStatus('error');
+        return false;
+      } else {
+        setAutoSaveStatus('saved');
+        setLastAutoSaveAt(new Date());
+        return true;
+      }
+    } catch (err) {
+      console.error('Immediate save error:', err.response?.data);
+      setAutoSaveStatus('error');
+      return false;
+    } finally {
+      isSavingRef.current = false;
+    }
+  }, [selectedPE?._id]);
+
+  // Trigger auto-save by calling the stable debounced function
+  const triggerAutoSave = useCallback((formType, data) => {
+    if (!selectedPE?._id) return;
+    debouncedSaveRef.current(selectedPE._id, formType, data);
+  }, [selectedPE?._id]);
 
   // Pause inactivity timer and warn on refresh when eval modal is open
   useEffect(() => {
@@ -772,33 +904,87 @@ export default function EmployeePerformance() {
 
   useBeforeUnload(showDetailModal);
 
-  // Intercept detail modal close — confirm if user has unsaved input
-  const handleDetailCloseRequest = () => {
-    const activeStatuses = ['self-rating', 'supervisor-rating', 'under-review'];
+  // Intercept detail modal close — confirm if user has unsaved input or evaluator hasn't acted
+  const handleDetailCloseRequest = async () => {
+    const activeStatuses = ['self-rating', 'supervisor-rating', 'under-review', 'evaluator2-review', 'evaluator3-review'];
     if (!activeStatuses.includes(selectedPE?.status)) {
       setShowDetailModal(false);
       setEditingSupervisorRating(false);
       return;
     }
 
-    const hasSelfInput = Object.values(selfScores).some((v) => v !== '' && v != null)
-      || Object.values(selfComments).some((v) => String(v || '').trim() !== '');
-    const hasSupervisorInput = Object.values(supervisorScores).some((v) => v !== '' && v != null)
-      || Object.values(supervisorComments).some((v) => String(v || '').trim() !== '')
-      || Object.values(supervisorSections).some((v) => String(v || '').trim() !== '');
+    // For self-rating and supervisor-rating, flush pending save before closing
+    if (selectedPE?.status === 'self-rating' || selectedPE?.status === 'supervisor-rating') {
+      // Cancel pending debounce timer
+      if (debouncedSaveRef.current?.cancel) {
+        debouncedSaveRef.current.cancel();
+      }
 
-    if (hasSelfInput || hasSupervisorInput) {
-      setConfirmCloseDetail(true);
-    } else {
-      setShowDetailModal(false);
-      setEditingSupervisorRating(false);
+      // If there are unsaved changes, flush immediately before closing
+      if (isFormDirty) {
+        let formType, data;
+        if (selectedPE?.status === 'self-rating') {
+          formType = 'self-rating';
+          data = { scores: selfScores, comments: selfComments, overallComment: comment };
+        } else {
+          formType = 'supervisor-rating';
+          data = { scores: supervisorScores, factorComments: supervisorComments, sections: supervisorSections };
+        }
+
+        // Show saving state if this might take time
+        const savingTimeout = setTimeout(() => {
+          if (autoSaveStatus !== 'saved') {
+            setAutoSaveStatus('saving');
+          }
+        }, 300);
+
+        // Save immediately (not debounced)
+        const success = await immediateSave(formType, data);
+        clearTimeout(savingTimeout);
+
+        if (!success) {
+          // Immediate save failed - show warning and still close
+          setToast({ message: 'Closed without saving your last changes.', type: 'warning' });
+        } else {
+          // Immediate save succeeded - show success message
+          setToast({ message: 'Draft saved — you can continue later.', type: 'info' });
+        }
+      } else if (autoSaveStatus === 'saved' && lastAutoSaveAt) {
+        // No new changes, but previous save exists
+        setToast({ message: 'Draft saved — you can continue later.', type: 'info' });
+      }
+      // If not dirty and no saved state, close silently
+    } else if (selectedPE?.status === 'evaluator2-review') {
+      // Flush Evaluator 2 draft before closing
+      if (evaluator2Ref.current?.flushDraft) {
+        const success = await evaluator2Ref.current.flushDraft();
+        if (success === true) {
+          // Auto-save succeeded
+          setToast({ message: 'Draft saved — you can continue later.', type: 'info' });
+        }
+        // If success is false (not in edit mode or save failed), close silently
+      }
+    } else if (selectedPE?.status === 'evaluator3-review') {
+      // Flush Evaluator 3 draft before closing
+      if (evaluator3Ref.current?.flushDraft) {
+        const success = await evaluator3Ref.current.flushDraft();
+        if (success === true) {
+          // Auto-save succeeded
+          setToast({ message: 'Draft saved — you can continue later.', type: 'info' });
+        }
+        // If success is false (not in edit mode or save failed), close silently
+      }
     }
+
+    setShowDetailModal(false);
+    setEditingSupervisorRating(false);
   };
 
   const handleOpenDetail = async (pe) => {
     setSelectedPE(null);
     setFetchingDetail(true);
     setShowDetailModal(true);
+    setEvaluatorActionTaken(false); // Reset action taken state
     try {
       const res = await api.get(`/performance/${pe._id}`);
       const full = res.data?.data ?? res.data ?? pe;
@@ -808,6 +994,11 @@ export default function EmployeePerformance() {
       }
       if (isEvaluatorForOtherEmployee(full)) {
         initSupervisorState(full);
+      }
+      // Reset auto-save state for Evaluator 2/3
+      if (full.status === 'evaluator2-review' || full.status === 'evaluator3-review') {
+        setAutoSaveStatus('idle');
+        setLastAutoSaveAt(null);
       }
     } catch (err) {
       setToast({ message: err.response?.data?.error || 'Failed to load evaluation details', type: 'error' });
@@ -825,6 +1016,13 @@ export default function EmployeePerformance() {
   const handleSubmitSelfRating = async () => {
     try {
       setSubmitting(true);
+      
+      // Cancel any pending auto-save
+      if (debouncedSaveRef.current?.cancel) {
+        debouncedSaveRef.current.cancel();
+      }
+      setAutoSaveStatus('idle');
+      
       const rateableFactors = FACTOR_KEYS.filter(
         (f) => !PE_CRITERIA[f].supervisorOnly && !PE_CRITERIA[f].hrOnly && !PE_CRITERIA[f].futureOnly
       );
@@ -840,12 +1038,24 @@ export default function EmployeePerformance() {
         setSubmitting(false);
         return;
       }
-      // Overall comment is optional, no validation needed
-      await api.patch(`/performance/${selectedPE._id}/self-rating`, {
+      if (!comment || comment.trim() === '') {
+        setToast({ message: 'Comment required for Section E — Your Overall Comment', type: 'error' });
+        setSubmitting(false);
+        return;
+      }
+      const submitRes = await api.patch(`/performance/${selectedPE._id}/self-rating`, {
         scores: selfScores,
         employeeComment: comment,
         factorComments: selfComments,
       });
+      
+      if (!submitRes.data?.success) {
+        setToast({ message: submitRes.data?.error || 'Submission failed', type: 'error' });
+        setSubmitting(false);
+        return;
+      }
+      
+      setIsFormDirty(false);
 
       // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
       try {
@@ -864,7 +1074,8 @@ export default function EmployeePerformance() {
       setSelfRatingConfirm(null);
     } catch (err) {
       // Only fires if the PATCH itself failed
-      setToast({ message: err.response?.data?.error || 'Failed to submit self-rating', type: 'error' });
+      const errorMsg = err.response?.data?.error || err.response?.data?.message || err.message || 'Failed to submit self-rating';
+      setToast({ message: errorMsg, type: 'error' });
     } finally {
       setSubmitting(false);
     }
@@ -882,6 +1093,13 @@ export default function EmployeePerformance() {
   const handleSubmitSupervisorRating = async () => {
     try {
       setSubmitting(true);
+      
+      // Cancel any pending auto-save
+      if (debouncedSaveRef.current?.cancel) {
+        debouncedSaveRef.current.cancel();
+      }
+      setAutoSaveStatus('idle');
+      
       const missingComment = FACTOR_KEYS.find((key) => {
         if (!canEditSupervisorFactor(key)) return false;
         return !supervisorComments[key] || supervisorComments[key].trim() === '';
@@ -905,6 +1123,7 @@ export default function EmployeePerformance() {
         sections: supervisorSections,
         supervisorFactorComments: supervisorComments,
       });
+      setIsFormDirty(false);
 
       // Re-fetch the PE to get the latest status
       try {
@@ -935,6 +1154,62 @@ export default function EmployeePerformance() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleEvaluator2Override = () => {
+    setEvaluator2OverrideConfirm({
+      title: 'Confirm Score Override',
+      message: 'Are you sure you want to override the Evaluator 1 scores? This will replace their ratings with your submission.',
+      onConfirm: () => {
+        setEvaluator2OverrideConfirm(null);
+        if (evaluator2Ref.current?.submitOverride) {
+          evaluator2Ref.current.submitOverride();
+        }
+      },
+      onCancel: () => setEvaluator2OverrideConfirm(null),
+    });
+  };
+
+  const handleEvaluator2Agree = () => {
+    setEvaluator2AgreeConfirm({
+      title: 'Confirm Agreement with Scores',
+      message: 'Are you sure you want to agree with the Evaluator 1 scores? This will proceed to the next evaluation stage.',
+      onConfirm: () => {
+        setEvaluator2AgreeConfirm(null);
+        if (evaluator2Ref.current?.submitAgree) {
+          evaluator2Ref.current.submitAgree();
+        }
+      },
+      onCancel: () => setEvaluator2AgreeConfirm(null),
+    });
+  };
+
+  const handleEvaluator3Override = () => {
+    setEvaluator3OverrideConfirm({
+      title: 'Confirm Score Override',
+      message: 'Are you sure you want to override the Evaluator 1 & 2 scores? This will replace their ratings with your submission.',
+      onConfirm: () => {
+        setEvaluator3OverrideConfirm(null);
+        if (evaluator3Ref.current?.submitOverride) {
+          evaluator3Ref.current.submitOverride();
+        }
+      },
+      onCancel: () => setEvaluator3OverrideConfirm(null),
+    });
+  };
+
+  const handleEvaluator3Agree = () => {
+    setEvaluator3AgreeConfirm({
+      title: 'Confirm Agreement with Scores',
+      message: 'Are you sure you want to agree with the Evaluator 1 & 2 scores? This will proceed to the next evaluation stage.',
+      onConfirm: () => {
+        setEvaluator3AgreeConfirm(null);
+        if (evaluator3Ref.current?.submitAgree) {
+          evaluator3Ref.current.submitAgree();
+        }
+      },
+      onCancel: () => setEvaluator3AgreeConfirm(null),
+    });
   };
 
   const handleRemindEmployee = async (pe) => {
@@ -972,7 +1247,9 @@ export default function EmployeePerformance() {
   const handleAcknowledge = async () => {
     try {
       setSubmitting(true);
-      await api.patch(`/performance/${selectedPE._id}/acknowledge`);
+      await api.patch(`/performance/${selectedPE._id}/acknowledge`, {
+        acknowledgmentComment
+      });
 
       // Refresh data (in try/catch separately so submission success isn't affected by refresh failure)
       try {
@@ -1164,21 +1441,23 @@ export default function EmployeePerformance() {
   const selectedStatus = selectedPE?.status;
   const hasHRRemarks = Boolean(String(selectedPE?.remarks ?? '').trim());
   const scoresLocked = ['completed', 'acknowledged'].includes(selectedStatus);
+  const isRegular = selectedPE?.evaluationType === '1st-half' || selectedPE?.evaluationType === '2nd-half';
 
   // Evaluator always sees scores once they've submitted (evaluator2-review, evaluator3-review, under-review, completed, acknowledged)
   // Employee sees scores only after discussion is done, OR when deliberationScore is set (override case), OR after deliberation acknowledgment
+  // Non-regular employees can see scores when under-review and HR has rated adherenceCRR
   const scoresVisible = isAssignedEvaluator
     ? ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged', 'deliberation'].includes(selectedStatus)
     : (['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt)) ||
       (selectedStatus === 'deliberation' && selectedPE?.deliberationScore != null) ||
       (selectedStatus === 'acknowledged' && selectedPE?.deliberationScore != null) ||
-      (selectedStatus === 'completed' && selectedPE?.deliberationAcknowledgedAt);
+      (selectedStatus === 'completed' && selectedPE?.deliberationAcknowledgedAt) ||
+      (selectedStatus === 'under-review' && !isRegular && selectedPE?.scores?.adherenceCRR?.hr != null);
 
   // Evaluator sees a different pending message than the employee
   // Exclude deliberation-acknowledged PEs (they don't need discussionDoneAt)
-  // Exclude Regular/Rank & File employees during under-review (they use deliberation flow, not old discussion flow)
+  // Exclude Regular employees (1st-half or 2nd-half evaluation types) during under-review (they use deliberation flow, not old discussion flow)
   // For Non-Regular: only show discussion pending message if discussion was requested, otherwise let Acknowledge button show
-  const isRegular = selectedPE?.classification === 'Regular' || selectedPE?.classification === 'Rank & File';
   const discussionPendingMessage = !isAssignedEvaluator && !selectedPE?.deliberationAcknowledgedAt && !isRegular && selectedPE?.scores?.adherenceCRR?.hr != null && (
     (selectedStatus === 'under-review' && selectedPE?.discussionRequestedAt) ||
     (selectedStatus === 'completed' && !selectedPE?.discussionDoneAt)
@@ -1211,12 +1490,14 @@ export default function EmployeePerformance() {
     : new Date().toLocaleDateString('en-PH');
 
   // Evaluator can always view scores they submitted; employee needs discussionDoneAt OR deliberationAcknowledgedAt
+  // Non-regular employees can view scores during under-review when HR has rated adherenceCRR
   const canViewScore = Boolean(selectedPE)
     && (isAssignedEvaluator
       ? ['evaluator2-review', 'evaluator3-review', 'under-review', 'completed', 'acknowledged'].includes(selectedStatus)
       : (['completed', 'acknowledged'].includes(selectedStatus) && Boolean(selectedPE?.discussionDoneAt)) ||
         (selectedStatus === 'completed' && selectedPE?.deliberationAcknowledgedAt) ||
-        (selectedStatus === 'deliberation' && selectedPE?.deliberationScore != null));
+        (selectedStatus === 'deliberation' && selectedPE?.deliberationScore != null) ||
+        (selectedStatus === 'under-review' && !isRegular && selectedPE?.scores?.adherenceCRR?.hr != null));
 
   // Supervisor rating editor: shows when supervisor-rating, OR under-review + editing mode (not locked)
   const showSupervisorEditor = selectedIsEvaluator1 && (
@@ -1511,19 +1792,7 @@ export default function EmployeePerformance() {
                         {/* Status badges + status message */}
                         <div className="col-span-2 flex flex-col gap-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
-                              status === 'self-rating' ? 'bg-yellow-100 text-yellow-800' :
-                              status === 'supervisor-rating' ? 'bg-yellow-100 text-yellow-800' :
-                              status === 'evaluator2-review' ? 'bg-yellow-100 text-yellow-800' :
-                              status === 'evaluator3-review' ? 'bg-yellow-100 text-yellow-800' :
-                              status === 'under-review' ? 'bg-blue-100 text-blue-800' :
-                              status === 'deliberation' ? 'bg-orange-100 text-orange-800' :
-                              status === 'completed' ? 'bg-green-100 text-green-800' :
-                              status === 'acknowledged' ? 'bg-purple-100 text-purple-800' :
-                              'bg-gray-100 text-gray-800'
-                            }`}>
-                              {status}
-                            </span>
+                            <StatusBadge status={status} size="sm" />
                             {isOverdue && (
                               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
                                 Overdue
@@ -1537,31 +1806,31 @@ export default function EmployeePerformance() {
                             <div className="text-xs text-gray-600">Waiting for supervisor rating</div>
                           )}
                           {status === 'evaluator2-review' && (
-                            <div className="text-xs text-blue-700">Waiting for Evaluator 2</div>
+                            <div className="text-xs text-gray-600">Waiting for Evaluator 2</div>
                           )}
                           {status === 'evaluator3-review' && (
-                            <div className="text-xs text-blue-700">Waiting for Evaluator 3</div>
+                            <div className="text-xs text-gray-600">Waiting for Evaluator 3</div>
                           )}
                           {status === 'under-review' && ape?.scores?.adherenceCRR?.hr == null && (
-                            <div className="text-xs text-amber-700">Waiting for HR rating</div>
+                            <div className="text-xs text-gray-600">Waiting for HR rating</div>
                           )}
-                          {status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && (ape?.classification === 'Regular' || ape?.classification === 'Rank & File') && (
-                            <div className="text-xs text-blue-700">Waiting for Management Deliberation</div>
+                          {status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && (ape?.evaluationType === '1st-half' || ape?.evaluationType === '2nd-half') && (
+                            <div className="text-xs text-gray-600">Waiting for Management Deliberation</div>
                           )}
-                          {status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && !(ape?.classification === 'Regular' || ape?.classification === 'Rank & File') && !ape?.discussionDoneAt && (
-                            <div className="text-xs text-amber-700">Waiting for discussion</div>
+                          {status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && !(ape?.evaluationType === '1st-half' || ape?.evaluationType === '2nd-half') && !ape?.discussionDoneAt && (
+                            <div className="text-xs text-gray-600">Waiting for discussion</div>
                           )}
                           {status === 'deliberation' && !ape?.deliberationDiscussionRequestedAt && (
-                            <div className="text-xs text-blue-700">Waiting for employee to request discussion</div>
+                            <div className="text-xs text-gray-600">Waiting for employee to request discussion</div>
                           )}
                           {status === 'deliberation' && ape?.deliberationDiscussionRequestedAt && !ape?.deliberationDiscussionDoneAt && (
-                            <div className="text-xs text-amber-700">Waiting for discussion completion</div>
+                            <div className="text-xs text-gray-600">Waiting for discussion completion</div>
                           )}
-                          {status === 'acknowledged' && !ape?.deliberationAcknowledgedAt && (ape?.classification === 'Regular' || ape?.classification === 'Rank & File') && (
-                            <div className="text-xs text-green-700">Waiting for employee acknowledgment</div>
+                          {status === 'acknowledged' && !ape?.deliberationAcknowledgedAt && (ape?.evaluationType === '1st-half' || ape?.evaluationType === '2nd-half') && (
+                            <div className="text-xs text-gray-600">Waiting for employee acknowledgment</div>
                           )}
-                          {status === 'acknowledged' && !(ape?.classification === 'Regular' || ape?.classification === 'Rank & File') && !ape?.acknowledgedAt && (
-                            <div className="text-xs text-green-700">Waiting for employee acknowledgment</div>
+                          {status === 'acknowledged' && !(ape?.evaluationType === '1st-half' || ape?.evaluationType === '2nd-half') && !ape?.acknowledgedAt && (
+                            <div className="text-xs text-gray-600">Waiting for employee acknowledgment</div>
                           )}
                           {status === 'completed' && (
                             <div className="text-xs text-green-600">Completed</div>
@@ -1625,7 +1894,7 @@ export default function EmployeePerformance() {
                             View
                           </button>
                           {(
-                            (status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && ape?.classification !== 'Regular' && ape?.classification !== 'Rank & File')
+                            (status === 'under-review' && ape?.scores?.adherenceCRR?.hr != null && !(ape?.evaluationType === '1st-half' || ape?.evaluationType === '2nd-half'))
                             || (status === 'deliberation' && ape?.deliberationScore != null)
                             || ['completed', 'acknowledged'].includes(status)
                           ) && (
@@ -1721,7 +1990,7 @@ export default function EmployeePerformance() {
                         {pe.status === 'self-rating' ? 'Rate' : pe.status === 'completed' ? 'Review' : 'View'}
                       </button>
                       {(
-                        (pe.status === 'under-review' && pe?.scores?.adherenceCRR?.hr != null && pe?.classification !== 'Regular' && pe?.classification !== 'Rank & File')
+                        (pe.status === 'under-review' && pe?.scores?.adherenceCRR?.hr != null && !(pe?.evaluationType === '1st-half' || pe?.evaluationType === '2nd-half'))
                         || (pe.status === 'deliberation' && pe?.deliberationScore != null)
                         || ['completed', 'acknowledged'].includes(pe.status)
                       ) && (
@@ -1749,6 +2018,30 @@ export default function EmployeePerformance() {
         title={`Performance Evaluation — ${selectedPE?.evaluationType?.replace(/-/g, ' ') || ''}`}
         size="2xl"
         closeOnBackdropClick={false}
+        headerRight={
+          (selectedPE?.status === 'self-rating' || selectedPE?.status === 'supervisor-rating' || selectedPE?.status === 'evaluator2-review' || selectedPE?.status === 'evaluator3-review') ? (
+            <>
+              {autoSaveStatus === 'saving' && (
+                <div className="flex items-center gap-2 text-sm text-gray-500">
+                  <LoadingSpinner size="sm" />
+                  <span>Saving...</span>
+                </div>
+              )}
+              {autoSaveStatus === 'saved' && lastAutoSaveAt && (
+                <div className="flex items-center gap-2 text-sm text-green-600">
+                  <CheckCircle size={16} />
+                  <span>Saved {formatDateTime(lastAutoSaveAt)}</span>
+                </div>
+              )}
+              {autoSaveStatus === 'error' && (
+                <div className="flex items-center gap-2 text-sm text-red-500">
+                  <AlertCircle size={16} />
+                  <span>Save failed</span>
+                </div>
+              )}
+            </>
+          ) : null
+        }
       >
         {fetchingDetail ? (
           <div className="flex items-center justify-center py-16">
@@ -1775,6 +2068,12 @@ export default function EmployeePerformance() {
                   <div className="mt-1"><StatusBadge status={selectedPE.status} /></div>
                   {selectedPE.status === 'supervisor-rating' && !selectedIsEvaluator && (
                     <p className="mt-1 text-[12px] text-gray-500">Your supervisor is completing their rating</p>
+                  )}
+                  {selectedPE.status === 'acknowledged' && !selectedPE?.acknowledgedAt && !isRegular && !selectedIsEvaluator && (
+                    <p className="mt-1 text-[12px] text-gray-500">Waiting for your acknowledgment</p>
+                  )}
+                  {selectedPE.status === 'acknowledged' && !selectedPE?.deliberationAcknowledgedAt && isRegular && !selectedIsEvaluator && (
+                    <p className="mt-1 text-[12px] text-gray-500">Waiting for your acknowledgment</p>
                   )}
                   {selectedPE.status === 'under-review' && null}
                 </div>
@@ -1810,6 +2109,7 @@ export default function EmployeePerformance() {
               </div>
             ) : selectedIsEvaluator2 && selectedPE.status === 'evaluator2-review' ? (
               <Evaluator2RatingPanel
+                ref={evaluator2Ref}
                 pe={selectedPE}
                 onUpdate={(updated) => {
                   setSelectedPE(updated);
@@ -1830,9 +2130,18 @@ export default function EmployeePerformance() {
                     .then((r) => setAssignedPes(r.data?.data ?? []))
                     .catch(() => {});
                 }}
+                onDirtyChange={setIsFormDirty}
+                onActionTaken={() => setEvaluatorActionTaken(true)}
+                onAutoSaveStatusChange={(status, timestamp) => {
+                  setAutoSaveStatus(status);
+                  setLastAutoSaveAt(timestamp);
+                }}
+                onRequestOverrideConfirm={handleEvaluator2Override}
+                onRequestAgreeConfirm={handleEvaluator2Agree}
               />
             ) : selectedIsEvaluator3 && selectedPE.status === 'evaluator3-review' ? (
               <Evaluator3RatingPanel
+                ref={evaluator3Ref}
                 pe={selectedPE}
                 onUpdate={(updated) => {
                   setSelectedPE(updated);
@@ -1853,19 +2162,13 @@ export default function EmployeePerformance() {
                     .then((r) => setAssignedPes(r.data?.data ?? []))
                     .catch(() => {});
                 }}
+                onDirtyChange={setIsFormDirty}
+                onActionTaken={() => setEvaluatorActionTaken(true)}
+                onAutoSaveStatusChange={(status, timestamp) => {
+                  setAutoSaveStatus(status);
+                  setLastAutoSaveAt(timestamp);
+                }}
               />
-            ) : selectedIsEvaluator1 && selectedPE.status === 'under-review' && !editingSupervisorRating ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
-                <p className="text-[13px] text-amber-800">
-                  Your rating has been submitted. You can still adjust your scores if needed before the discussion is scheduled.
-                </p>
-                <button
-                  onClick={() => { initSupervisorState(selectedPE); setEditingSupervisorRating(true); }}
-                  className="flex-shrink-0 h-[30px] px-3 border border-amber-300 rounded-md text-[12px] font-medium text-amber-800 bg-white hover:bg-amber-50"
-                >
-                  Edit Rating
-                </button>
-              </div>
             ) : selectedIsEvaluator && ['under-review', 'completed', 'acknowledged'].includes(selectedPE.status) ? (
               <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3">
                 <p className="text-[13px] text-green-800">
@@ -1922,8 +2225,20 @@ export default function EmployeePerformance() {
                           evaluator3Score={selectedPE?.scores?.[fk]?.evaluator3}
                           hrScore={selectedPE?.scores?.[fk]?.hr ?? selectedPE?.scores?.[fk]?.hr}
                           comment={supervisorComments[fk]}
-                          onScoreChange={(val) => setSupervisorScores((s) => ({ ...s, [fk]: val }))}
-                          onCommentChange={(val) => setSupervisorComments((s) => ({ ...s, [fk]: val }))}
+                          onScoreChange={(val) => {
+                            const updatedScores = { ...supervisorScores, [fk]: val };
+                            setSupervisorScores(updatedScores);
+                            setIsFormDirty(true);
+                            setHasUserInput(true);
+                            triggerAutoSave('supervisor-rating', { scores: updatedScores, factorComments: supervisorComments, sections: supervisorSections });
+                          }}
+                          onCommentChange={(val) => {
+                            const updatedComments = { ...supervisorComments, [fk]: val };
+                            setSupervisorComments(updatedComments);
+                            setIsFormDirty(true);
+                            setHasUserInput(true);
+                            triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: updatedComments, sections: supervisorSections });
+                          }}
                           editable={canEditSupervisorFactor(fk)}
                         />
                       ))}
@@ -1933,58 +2248,113 @@ export default function EmployeePerformance() {
 
                 <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-4">
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section B — Strengths & Superior Performance</p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section B — Strengths & Superior Performance <span className="text-red-500">*</span></p>
                     <textarea
                       value={supervisorSections.strengths}
-                      onChange={(e) => setSupervisorSections((prev) => ({ ...prev, strengths: e.target.value }))}
+                      onChange={(e) => {
+                        const updatedSections = { ...supervisorSections, strengths: e.target.value };
+                        setSupervisorSections(updatedSections);
+                        setIsFormDirty(true);
+                        setHasUserInput(true);
+                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                      }}
                       placeholder="Describe strengths and superior performance..."
                       rows={3}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
+                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.strengths?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                     />
+                    {!supervisorSections.strengths?.trim() ? (
+                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                        <span>⚠</span> Comment is required
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section C — Progress Achieved</p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section C — Progress Achieved <span className="text-red-500">*</span></p>
                     <textarea
                       value={supervisorSections.progress}
-                      onChange={(e) => setSupervisorSections((prev) => ({ ...prev, progress: e.target.value }))}
+                      onChange={(e) => {
+                        const updatedSections = { ...supervisorSections, progress: e.target.value };
+                        setSupervisorSections(updatedSections);
+                        setIsFormDirty(true);
+                        setHasUserInput(true);
+                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                      }}
                       placeholder="Describe progress achieved..."
                       rows={3}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
+                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.progress?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                     />
+                    {!supervisorSections.progress?.trim() ? (
+                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                        <span>⚠</span> Comment is required
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section D — Mistakes / Inefficiencies</p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section D — Mistakes / Inefficiencies <span className="text-red-500">*</span></p>
                     <textarea
                       value={supervisorSections.mistakes}
-                      onChange={(e) => setSupervisorSections((prev) => ({ ...prev, mistakes: e.target.value }))}
+                      onChange={(e) => {
+                        const updatedSections = { ...supervisorSections, mistakes: e.target.value };
+                        setSupervisorSections(updatedSections);
+                        setIsFormDirty(true);
+                        setHasUserInput(true);
+                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                      }}
                       placeholder="Describe mistakes and inefficiencies..."
                       rows={3}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
+                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.mistakes?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                     />
+                    {!supervisorSections.mistakes?.trim() ? (
+                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                        <span>⚠</span> Comment is required
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Corrections / Goals</p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Corrections / Goals <span className="text-red-500">*</span></p>
                     <textarea
                       value={supervisorSections.corrections}
-                      onChange={(e) => setSupervisorSections((prev) => ({ ...prev, corrections: e.target.value }))}
+                      onChange={(e) => {
+                        const updatedSections = { ...supervisorSections, corrections: e.target.value };
+                        setSupervisorSections(updatedSections);
+                        setIsFormDirty(true);
+                        setHasUserInput(true);
+                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                      }}
                       placeholder="Describe corrections and goals for next period..."
                       rows={3}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
+                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.corrections?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                     />
+                    {!supervisorSections.corrections?.trim() ? (
+                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                        <span>⚠</span> Comment is required
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Supervisor Notes <span className="text-[11px] font-normal text-gray-500">(Optional)</span></p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Direct Supervisor's Notes <span className="text-red-500">*</span></p>
                     <textarea
                       value={supervisorSections.overallComment}
-                      onChange={(e) => setSupervisorSections((prev) => ({ ...prev, overallComment: e.target.value }))}
-                      placeholder="Optional summary or development guidance for the employee…"
+                      onChange={(e) => {
+                        const updatedSections = { ...supervisorSections, overallComment: e.target.value };
+                        setSupervisorSections(updatedSections);
+                        setIsFormDirty(true);
+                        setHasUserInput(true);
+                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                      }}
+                      placeholder="Overall performance summary and career development guidance for the employee..."
                       rows={4}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
+                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.overallComment?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                     />
+                    {!supervisorSections.overallComment?.trim() ? (
+                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                        <span>⚠</span> Comment is required
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -2038,8 +2408,20 @@ export default function EmployeePerformance() {
                           factor={PE_CRITERIA[fk]}
                           selfScore={selfScores[fk]}
                           selfComment={selfComments[fk]}
-                          onScoreChange={(val) => setSelfScores((s) => ({ ...s, [fk]: val }))}
-                          onCommentChange={(val) => setSelfComments((s) => ({ ...s, [fk]: val }))}
+                          onScoreChange={(val) => {
+                            const updatedScores = { ...selfScores, [fk]: val };
+                            setSelfScores(updatedScores);
+                            setIsFormDirty(true);
+                            setHasUserInput(true);
+                            triggerAutoSave('self-rating', { scores: updatedScores, comments: selfComments, overallComment: comment });
+                          }}
+                          onCommentChange={(val) => {
+                            const updatedComments = { ...selfComments, [fk]: val };
+                            setSelfComments(updatedComments);
+                            setIsFormDirty(true);
+                            setHasUserInput(true);
+                            triggerAutoSave('self-rating', { scores: selfScores, comments: updatedComments, overallComment: comment });
+                          }}
                           palette={GROUP_PALETTE[group.color]}
                         />
                       ))}
@@ -2087,14 +2469,24 @@ export default function EmployeePerformance() {
 
                 {/* ── Section E — Overall comment ── */}
                 <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-                  <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Your Overall Comment <span className="text-[11px] font-normal text-gray-500">(Optional)</span></p>
+                  <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Your Overall Comment <span className="text-red-500">*</span></p>
                   <textarea
                     value={comment}
-                    onChange={(e) => setComment(e.target.value)}
+                    onChange={(e) => {
+                      setComment(e.target.value);
+                      setIsFormDirty(true);
+                      setHasUserInput(true);
+                      triggerAutoSave('self-rating', { scores: selfScores, comments: selfComments, overallComment: e.target.value });
+                    }}
                     placeholder="Share your thoughts about your overall performance during this period…"
                     rows={5}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent focus:border-brand-accent"
+                    className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${comment?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                   />
+                  {!comment?.trim() ? (
+                    <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                      <span>⚠</span> Comment is required
+                    </p>
+                  ) : null}
                 </div>
 
                 {/* ── Actions ── */}
@@ -2111,24 +2503,6 @@ export default function EmployeePerformance() {
                 </div>
               </div>
             ) : null}
-
-            {/* ── Waiting for Evaluator 2 banner ── */}
-            {selectedStatus === 'evaluator2-review' && (
-              <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
-                <p className="text-[13px] text-blue-800 leading-relaxed">
-                  Waiting for Evaluator 2 to complete their review.
-                </p>
-              </div>
-            )}
-
-            {/* ── Waiting for Evaluator 3 banner ── */}
-            {selectedStatus === 'evaluator3-review' && (
-              <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
-                <p className="text-[13px] text-blue-800 leading-relaxed">
-                  Waiting for Evaluator 3 to complete their review.
-                </p>
-              </div>
-            )}
 
             {/* ── Waiting for HR banner (for under-review status) ── */}
             {selectedStatus === 'under-review' && selectedPE?.scores?.adherenceCRR?.hr == null && !selectedIsEvaluator && (
@@ -2149,10 +2523,10 @@ export default function EmployeePerformance() {
             )}
 
             {/* ── Waiting for discussion banner (Non-Regular) ── */}
-            {selectedStatus === 'under-review' && selectedPE?.scores?.adherenceCRR?.hr != null && !isRegular && !selectedPE?.discussionDoneAt && !selectedIsEvaluator && (
-              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
-                <p className="text-[13px] text-amber-800 leading-relaxed">
-                  All evaluator ratings submitted. You may request a discussion or acknowledge your evaluation to proceed.
+            {selectedStatus === 'under-review' && selectedPE?.scores?.adherenceCRR?.hr != null && !isRegular && !selectedPE?.discussionRequestedAt && !selectedIsEvaluator && (
+              <div className="p-4 bg-green-50 border border-green-200 rounded-xl">
+                <p className="text-[13px] text-green-800 leading-relaxed">
+                  All evaluator and HR ratings have been completed. You may now request a discussion meeting with your evaluator first, or acknowledge your evaluation to proceed.
                 </p>
               </div>
             )}
@@ -2208,18 +2582,9 @@ export default function EmployeePerformance() {
               </div>
             ) : null}
 
-            {/* ── Non-Regular: Under review ready for acknowledgment or discussion request ── */}
-            {selectedStatus === 'under-review' && !selectedIsEvaluator && !isRegular && selectedPE?.scores?.adherenceCRR?.hr != null && !selectedPE?.discussionRequestedAt ? (
-              <div className="p-4 bg-green-50 border border-green-200 rounded-xl">
-                <p className="text-[13px] text-green-800 leading-relaxed">
-                  All evaluator and HR ratings have been completed. You may now acknowledge your evaluation or request a discussion meeting with your evaluator.
-                </p>
-              </div>
-            ) : null}
-
             {/* ── Discussion Request & Acknowledgment Controls (under-review status) ── */}
             {/* Only for Non-Regular employees - Regular employees use deliberation flow instead */}
-            {selectedStatus === 'under-review' && !selectedIsEvaluator && selectedPE?.classification !== 'Regular' && selectedPE?.classification !== 'Rank & File' ? (
+            {selectedStatus === 'under-review' && !selectedIsEvaluator && !(selectedPE?.evaluationType === '1st-half' || selectedPE?.evaluationType === '2nd-half') ? (
               <div className="space-y-4">
                 {/* Discussion Requested Status & Button */}
                 <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
@@ -2373,7 +2738,7 @@ export default function EmployeePerformance() {
             ) : null}
 
             {/* ══════════════════════════════════════════════════════════
-                READ-ONLY SCORES VIEW (completed / acknowledged)
+                READ-ONLY SCORES VIEW (completed / acknowledged / under-review)
             ══════════════════════════════════════════════════════════ */}
             {scoresVisible ? (
               <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -2418,8 +2783,8 @@ export default function EmployeePerformance() {
                           const evaluator2Gc = evaluator2Option ? (GRADE_COLORS[evaluator2Option.grade] || GRADE_COLORS_8[evaluator2Option.grade]) : null;
                           const evaluator3Gc = evaluator3Option ? (GRADE_COLORS[evaluator3Option.grade] || GRADE_COLORS_8[evaluator3Option.grade]) : null;
 
-                          // New 3-column layout for all viewers in deliberation/completed status
-                          const useNewLayout = (selectedStatus === 'deliberation' || selectedStatus === 'completed' || selectedStatus === 'acknowledged');
+                          // New 2-column layout for all viewers in deliberation/completed/acknowledged/under-review status
+                          const useNewLayout = (selectedStatus === 'deliberation' || selectedStatus === 'completed' || selectedStatus === 'acknowledged' || selectedStatus === 'under-review');
 
                           return (
                             <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -2478,7 +2843,7 @@ export default function EmployeePerformance() {
                                                   <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
                                                     Employee Comment
                                                   </div>
-                                                  <p className="text-[11px] text-blue-800 italic">"{selectedPE.factorComments[key]}"</p>
+                                                  <p className="text-[11px] text-blue-800 italic break-all leading-relaxed">"{selectedPE.factorComments[key]}"</p>
                                                 </div>
                                               )}
                                             </>
@@ -2490,10 +2855,10 @@ export default function EmployeePerformance() {
                                     </div>
                                   )}
 
-                                  {/* Column 2: Deliberation Score */}
+                                  {/* Column 2: Final Score / Deliberation Score */}
                                   <div>
                                     <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                      Deliberation Score
+                                      {isRegular ? 'Deliberation Score' : 'Final Score'}
                                     </p>
                                     {(() => {
                                       const deliberationScore = selectedPE?.deliberationScores?.[key];
@@ -2527,7 +2892,7 @@ export default function EmployeePerformance() {
                                                   <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
                                                     {selectedPE?.deliberationComments?.[key] ? 'HR Comment' : 'Evaluator Comment'}
                                                   </div>
-                                                  <p className="text-[11px] text-orange-800 italic">"{displayComment}"</p>
+                                                  <p className="text-[11px] text-orange-800 italic break-all leading-relaxed">"{displayComment}"</p>
                                                 </div>
                                               )}
                                             </>
@@ -2573,7 +2938,7 @@ export default function EmployeePerformance() {
                                                 <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
                                                   Employee Comment
                                                 </div>
-                                                <p className="text-[11px] text-blue-800 italic">"{selectedPE.factorComments[key]}"</p>
+                                                <p className="text-[11px] text-blue-800 italic break-all leading-relaxed">"{selectedPE.factorComments[key]}"</p>
                                               </div>
                                             )}
                                           </>
@@ -2612,7 +2977,7 @@ export default function EmployeePerformance() {
                                               <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
                                                 Supervisor Comment
                                               </div>
-                                              <p className="text-[11px] text-emerald-800 italic">"{selectedPE.supervisorFactorComments[key]}"</p>
+                                              <p className="text-[11px] text-emerald-800 italic break-all leading-relaxed">"{selectedPE.supervisorFactorComments[key]}"</p>
                                             </div>
                                           )}
                                         </>
@@ -2652,7 +3017,7 @@ export default function EmployeePerformance() {
                                                 <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-700 mb-1">
                                                   Evaluator 2 Comment
                                                 </div>
-                                                <p className="text-[11px] text-teal-800 italic">"{selectedPE.evaluator2FactorComments[key]}"</p>
+                                                <p className="text-[11px] text-teal-800 italic break-all leading-relaxed">"{selectedPE.evaluator2FactorComments[key]}"</p>
                                               </div>
                                             )}
                                           </>
@@ -2693,7 +3058,7 @@ export default function EmployeePerformance() {
                                                 <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
                                                   Evaluator 3 Comment
                                                 </div>
-                                                <p className="text-[11px] text-orange-800 italic">"{selectedPE.evaluator3FactorComments[key]}"</p>
+                                                <p className="text-[11px] text-orange-800 italic break-all leading-relaxed">"{selectedPE.evaluator3FactorComments[key]}"</p>
                                               </div>
                                             )}
                                           </>
@@ -2736,10 +3101,10 @@ export default function EmployeePerformance() {
                       {selectedEquivalentRank}
                     </div>
                   </div>
-                  <div className={`p-3 rounded-xl border text-center ${selectedPE.meetsStandard ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
-                    <p className={`text-[10px] font-semibold uppercase mb-1 ${selectedPE.meetsStandard ? 'text-green-700' : 'text-red-700'}`}>Standard</p>
-                    <p className={`text-[18px] font-bold ${selectedPE.meetsStandard ? 'text-green-900' : 'text-red-900'}`}>
-                      {selectedPE.meetsStandard ? 'PASS' : 'FAIL'}
+                  <div className={`p-3 rounded-xl border text-center ${selectedPE.meetsStandard == null ? 'bg-gray-50 border-gray-200' : selectedPE.meetsStandard ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                    <p className={`text-[10px] font-semibold uppercase mb-1 ${selectedPE.meetsStandard == null ? 'text-gray-700' : selectedPE.meetsStandard ? 'text-green-700' : 'text-red-700'}`}>Standard</p>
+                    <p className={`text-[18px] font-bold ${selectedPE.meetsStandard == null ? 'text-gray-900' : selectedPE.meetsStandard ? 'text-green-900' : 'text-red-900'}`}>
+                      {selectedPE.meetsStandard == null ? '—' : (selectedPE.meetsStandard ? 'PASS' : 'FAIL')}
                     </p>
                   </div>
                 </div>
@@ -2765,15 +3130,27 @@ export default function EmployeePerformance() {
                     </div>
                   ) : null
                 )}
+
+                {/* Section F — Overall Comment (Direct Supervisor's Notes) */}
                 {selectedPE.overallComment ? (
                   <div>
                     <p className="text-[13px] font-bold text-brand-primary mb-1.5">Section F — Overall Comment</p>
-                      <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.overallComment}</p>
+                    <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.overallComment}</p>
                   </div>
                 ) : null}
+
+                {/* Section G — Employee Overall Comment */}
+                {selectedPE.employeeComment ? (
+                  <div>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Section G — Employee Overall Comment</p>
+                    <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.employeeComment}</p>
+                  </div>
+                ) : null}
+
+                {/* Section H — Acknowledge Your Evaluation? — Your Comments */}
                 {selectedPE.acknowledgmentComment ? (
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Employee Comment</p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Section H — Acknowledge Your Evaluation? — Your Comments</p>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.acknowledgmentComment}</p>
                   </div>
                 ) : null}
@@ -2795,7 +3172,7 @@ export default function EmployeePerformance() {
 
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      {/* Confirm close detail modal when unsaved input exists */}
+      {/* Confirm close detail modal when unsaved input exists or evaluator hasn't acted */}
       <ConfirmDialog
         isOpen={confirmCloseDetail}
         onClose={() => setConfirmCloseDetail(false)}
@@ -2804,13 +3181,73 @@ export default function EmployeePerformance() {
           setShowDetailModal(false);
           setEditingSupervisorRating(false);
         }}
-        title="Discard unsaved changes?"
-        message="You have unsaved scores or comments. Closing now will lose all your input."
-        confirmLabel="Discard & close"
-        cancelLabel="Keep editing"
+        title={evaluatorActionTaken ? "Discard unsaved changes?" : "Close without completing review?"}
+        message={evaluatorActionTaken ? "You have unsaved scores or comments. Closing now will lose all your input." : "You have not completed your review. Are you sure you want to close?"}
+        confirmLabel={evaluatorActionTaken ? "Discard & close" : "Yes, close"}
+        cancelLabel={evaluatorActionTaken ? "Keep editing" : "Cancel"}
         variant="danger"
         tone="warning"
       />
+
+      {/* Evaluator 2 Override Confirm */}
+      {evaluator2OverrideConfirm ? (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setEvaluator2OverrideConfirm(null)}
+          onConfirm={evaluator2OverrideConfirm.onConfirm}
+          title={evaluator2OverrideConfirm.title}
+          message={evaluator2OverrideConfirm.message}
+          confirmLabel="Proceed"
+          cancelLabel="Cancel"
+          variant="primary"
+          tone="warning"
+        />
+      ) : null}
+
+      {/* Evaluator 2 Agree Confirm */}
+      {evaluator2AgreeConfirm ? (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setEvaluator2AgreeConfirm(null)}
+          onConfirm={evaluator2AgreeConfirm.onConfirm}
+          title={evaluator2AgreeConfirm.title}
+          message={evaluator2AgreeConfirm.message}
+          confirmLabel="Agree"
+          cancelLabel="Cancel"
+          variant="primary"
+          tone="info"
+        />
+      ) : null}
+
+      {/* Evaluator 3 Override Confirm */}
+      {evaluator3OverrideConfirm ? (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setEvaluator3OverrideConfirm(null)}
+          onConfirm={evaluator3OverrideConfirm.onConfirm}
+          title={evaluator3OverrideConfirm.title}
+          message={evaluator3OverrideConfirm.message}
+          confirmLabel="Proceed"
+          cancelLabel="Cancel"
+          variant="primary"
+          tone="warning"
+        />
+      ) : null}
+
+      {/* Evaluator 3 Agree Confirm */}
+      {evaluator3AgreeConfirm ? (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setEvaluator3AgreeConfirm(null)}
+          onConfirm={evaluator3AgreeConfirm.onConfirm}
+          title={evaluator3AgreeConfirm.title}
+          message={evaluator3AgreeConfirm.message}
+          confirmLabel="Agree"
+          cancelLabel="Cancel"
+          variant="primary"
+          tone="info"
+        />
+      ) : null}
 
       {/* Reminder confirm modal */}
       {reminderConfirm ? (() => {
