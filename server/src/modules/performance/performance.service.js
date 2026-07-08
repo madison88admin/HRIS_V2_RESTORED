@@ -869,7 +869,11 @@ export const createPerformanceEvaluation = async (data) => {
     }
 
     const employee = await User.findOne({
-      _id: employeeId, role: 'employee'
+      _id: employeeId,
+      $or: [
+        { role: 'employee' },
+        { isFormerEmployee: true }
+      ]
     }).select(
       'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment evaluatorAssignment employmentInfo.directSupervisor'
     ).lean()
@@ -879,9 +883,9 @@ export const createPerformanceEvaluation = async (data) => {
         new Error('Employee not found'), { status: 404 }
       )
 
-    if (!employee.isActive || employee.terminatedAt) {
+    if (employee.terminatedAt) {
       throw Object.assign(
-        new Error('Cannot create Performance Evaluation for an inactive or terminated employee'),
+        new Error('Cannot create Performance Evaluation for a terminated employee'),
         { status: 400 }
       )
     }
@@ -1263,6 +1267,13 @@ export const submitSelfRating = async (
     pe.factorComments = factorComments ?? {}
     pe.selfRatedAt = new Date()
     pe.status = 'supervisor-rating'
+
+    // Clear draft fields after successful submission
+    pe.draftSelfScores = {}
+    pe.draftSelfComments = {}
+    pe.draftSelfOverallComment = ''
+    pe.draftSelfSavedAt = null
+
     await pe.save()
 
     // Fetch employee data for notifications (outside try block so it's available for all notification paths)
@@ -1415,6 +1426,20 @@ export const submitSupervisorRating = async (
       )
     }
 
+    // Validate mandatory sections B-E (Strengths, Progress, Mistakes, Corrections/Goals) for assigned evaluators
+    if (isAssignedEvaluator || isSubmittingEvaluatorScores) {
+      const mandatorySections = ['strengths', 'progress', 'mistakes', 'corrections']
+      const missingSection = mandatorySections.find(
+        (section) => !String(sections?.[section] ?? '').trim()
+      )
+      if (missingSection) {
+        throw Object.assign(
+          new Error(`Section ${missingSection} is required`),
+          { status: 400 }
+        )
+      }
+    }
+
     // Validate HR-only factors can only be submitted by HR users outside the evaluator role
     if (supervisorScores['adherenceCRR'] !== undefined && !canRateHROnly) {
       throw Object.assign(
@@ -1539,6 +1564,12 @@ export const submitSupervisorRating = async (
     pe.overallComment = sections.overallComment ?? ''
     pe.supervisorFactorComments = supervisorFactorComments ?? {}
     pe.supervisorRatedAt = new Date()
+
+    // Clear draft fields after successful submission
+    pe.draftSupervisorScores = {}
+    pe.draftSupervisorFactorComments = {}
+    pe.draftSupervisorSections = {}
+    pe.draftSupervisorSavedAt = null
 
     const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
     if (evaluatorCount === 1) {
@@ -1675,7 +1706,7 @@ export const submitSupervisorRating = async (
 }
 
 export const submitEvaluator2Rating = async (
-  peId, evaluator2Scores, evaluator2FactorComments, userId
+  peId, evaluator2Scores, evaluator2FactorComments, evaluator2OverallComment, userId
 ) => {
   return withOptimisticRetry(async () => {
     const pe = await PerformanceEvaluation.findById(peId)
@@ -1708,7 +1739,7 @@ export const submitEvaluator2Rating = async (
         const comment = evaluator2FactorComments?.[key]
         if (!comment || comment.trim().length < 10) {
           throw Object.assign(
-            new Error(`Comment required (min 10 chars) for changed factor: ${key}`),
+            new Error(`Comment required (minimum 10 characters) to apply changes for factor: ${key}`),
             { status: 400 }
           )
         }
@@ -1743,8 +1774,15 @@ export const submitEvaluator2Rating = async (
     }
 
     pe.evaluator2FactorComments = evaluator2FactorComments ?? {}
+    pe.evaluator2OverallComment = evaluator2OverallComment || ''
     pe.evaluator2RatedAt = new Date()
     pe.evaluator2RatedBy = userId
+
+    // Clear draft fields after successful submission
+    pe.draftEvaluator2Scores = {}
+    pe.draftEvaluator2Comments = {}
+    pe.draftEvaluator2OverallComment = ''
+    pe.draftEvaluator2SavedAt = null
 
     // =========================================================================
     // Status transition using resolveNextStatus
@@ -1862,7 +1900,7 @@ export const submitEvaluator2Rating = async (
 }
 
 export const submitEvaluator3Rating = async (
-  peId, evaluator3Scores, evaluator3FactorComments, userId
+  peId, evaluator3Scores, evaluator3FactorComments, evaluator3OverallComment, userId
 ) => {
   return withOptimisticRetry(async () => {
     const pe = await PerformanceEvaluation.findById(peId)
@@ -1904,7 +1942,7 @@ export const submitEvaluator3Rating = async (
           const comment = evaluator3FactorComments?.[key]?.trim()
           if (!comment || comment.length < 10) {
             throw Object.assign(
-              new Error(`Comment required (min 10 chars) for changed factor: ${key}`),
+              new Error(`Comment required (minimum 10 characters) to apply changes for factor: ${key}`),
               { status: 400 }
             )
           }
@@ -1929,12 +1967,19 @@ export const submitEvaluator3Rating = async (
     })
 
     pe.evaluator3FactorComments = evaluator3FactorComments ?? {}
+    pe.evaluator3OverallComment = evaluator3OverallComment || ''
     pe.evaluator3RatedAt = new Date()
     pe.evaluator3RatedBy = userId
 
+    // Clear draft fields after successful submission
+    pe.draftEvaluator3Scores = {}
+    pe.draftEvaluator3Comments = {}
+    pe.draftEvaluator3OverallComment = ''
+    pe.draftEvaluator3SavedAt = null
+
     // Compute total score with fallback chain: evaluator3 → evaluator2 → evaluator1 supervisor
     const total = computeScoreWithFallback(pe.evaluator3Scores, pe.scores, pe.evaluator2Scores)
-    
+
     // Validate score is in valid range [0, 110]
     if (total < 0 || total > 110) {
       throw Object.assign(
@@ -2071,12 +2116,13 @@ export const agreeEvaluator2Rating = async (peId, userId) => {
         .lean()
 
       if (evaluator3) {
+        const isAdminOrHR = ['admin', 'super-admin', 'hr'].includes(evaluator3.role);
         notifyUsersWithEmail({
           users: [evaluator3],
           notificationType: 'pe_evaluator3_review',
           title: 'Performance Evaluation Ready for Your Review',
           message: `Evaluator 2 has agreed with the supervisor rating for ${employeeName}'s ${evaluationTypeLabel} evaluation. Please complete your review.`,
-          link: '/employee/performance',
+          link: isAdminOrHR ? '/admin/performance' : '/employee/performance',
           eventKeyPrefix: buildNotificationEventKey('pe_evaluator3_review', pe._id, `evaluator3_${pe.evaluator3Id}`),
           emailSubject: 'Action required: Evaluator 2 has submitted — your deliberation is needed',
           emailHtml: () => buildSimpleEmailHtml({
@@ -3195,6 +3241,12 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
       if (pe.status === 'acknowledged') {
         pe.status = 'completed'
         pe.completedAt = new Date()
+        
+        // Store employee acknowledgment comment if provided
+        if (acknowledgmentComment) {
+          pe.acknowledgmentComment = acknowledgmentComment
+        }
+        
         await pe.save()
 
         // Non-blocking threshold enforcement
@@ -3758,11 +3810,11 @@ export const markDiscussionDone = async (peId, doneBy) => {
     pe.scoresLockedAt = now
 
     // For Non-Regular employees, auto-transition to acknowledged status when discussion is done
+    // Note: acknowledgedAt is NOT set here - it should only be set when employee actually acknowledges
     const isRegular = pe.classification === 'Regular' || pe.classification === 'Rank & File'
     if (!isRegular && pe.status === 'under-review') {
       pe.status = 'acknowledged'
-      pe.acknowledgedAt = now
-      pe.acknowledgedBy = doneBy
+      // Do NOT set acknowledgedAt here - employee must click acknowledge button
     }
 
     await pe.save()
@@ -3825,7 +3877,7 @@ export const listPerformanceEvaluations = async (
           'underReviewAt discussionScheduledAt discussionScheduledBy discussionLocation discussionNotes ' +
           'discussionDoneAt discussionDoneBy scoresLockedAt selfRatedAt supervisorRatedAt acknowledgedAt acknowledgedBy ' +
           'deliberationScore deliberationScores deliberationComments deliberationRemarks deliberationAcknowledgedAt ' +
-          'deliberationConfirmedAt deliberationConfirmedBy'
+          'deliberationConfirmedAt deliberationConfirmedBy meetsStandard classification'
         )
         .populate('employeeId',
           'personalInfo.fullName personalInfo.givenName personalInfo.firstName ' +
@@ -4410,6 +4462,235 @@ export const getAssignedEvaluations = async (userId) => {
     logger.error(`getAssignedEvaluations error: ${error.message}`)
     throw error
   }
+}
+
+/**
+ * Save draft for Self Rating or Supervisor Rating
+ * Skips all mandatory field validations - only validates basic types
+ * Known Phase 1 limitation: Only detects status changes, not same-status content changes from another actor
+ */
+export const getAllowedDraftStatuses = (formType) => {
+  switch (formType) {
+    case 'self-rating':
+      return ['self-rating']
+    case 'supervisor-rating':
+      return ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review']
+    case 'evaluator2-rating':
+      return ['evaluator2-review']
+    case 'evaluator3-rating':
+      return ['evaluator3-review']
+    case 'deliberation':
+      return ['deliberation']
+    default:
+      return []
+  }
+}
+
+export const saveDraft = async (peId, formType, data, userId) => {
+  return withOptimisticRetry(async () => {
+    const pe = await PerformanceEvaluation.findById(peId)
+    if (!pe) throw Object.assign(new Error('PE not found'), { status: 404 })
+
+    logger.info(`saveDraft called: PE ID ${peId}, formType "${formType}", PE status "${pe.status}"`)
+
+    // Concurrency check: verify PE status matches one of the allowed draft-save statuses
+    const allowedStatuses = getAllowedDraftStatuses(formType)
+    if (!allowedStatuses.length) {
+      logger.error(`Invalid form type received: "${formType}". PE status: "${pe.status}". PE ID: ${peId}`)
+      throw Object.assign(new Error('Invalid form type'), { status: 400 })
+    }
+    if (!allowedStatuses.includes(pe.status)) {
+      // Return success with warning instead of error (non-blocking)
+      return {
+        success: true,
+        warning: `Draft not saved — evaluation status has changed. Please refresh.`
+      }
+    }
+
+    // Basic type validation only - skip all mandatory field validations
+    if (formType === 'self-rating') {
+      if (data.scores) {
+        Object.keys(data.scores).forEach(key => {
+          const val = data.scores[key]
+          // Accept numbers or string numbers, convert strings to numbers
+          if (val !== null && val !== undefined) {
+            if (typeof val === 'string') {
+              const num = Number(val)
+              if (Number.isNaN(num)) {
+                throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+              }
+              data.scores[key] = num // Convert string to number
+            } else if (typeof val !== 'number') {
+              throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+            }
+          }
+        })
+      }
+      if (data.comments) {
+        Object.keys(data.comments).forEach(key => {
+          const val = data.comments[key]
+          if (val !== undefined && typeof val !== 'string') {
+            throw Object.assign(new Error(`Invalid comment type for ${key}`), { status: 400 })
+          }
+        })
+      }
+      if (data.overallComment !== undefined && typeof data.overallComment !== 'string') {
+        throw Object.assign(new Error('Invalid overall comment type'), { status: 400 })
+      }
+
+      // Save draft fields
+      pe.draftSelfScores = data.scores || {}
+      pe.draftSelfComments = data.comments || {}
+      pe.draftSelfOverallComment = data.overallComment || ''
+      pe.draftSelfSavedAt = new Date()
+    } else if (formType === 'supervisor-rating') {
+      if (data.scores) {
+        Object.keys(data.scores).forEach(key => {
+          const val = data.scores[key]
+          // Accept numbers or string numbers, convert strings to numbers
+          if (val !== null && val !== undefined) {
+            if (typeof val === 'string') {
+              const num = Number(val)
+              if (Number.isNaN(num)) {
+                throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+              }
+              data.scores[key] = num // Convert string to number
+            } else if (typeof val !== 'number') {
+              throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+            }
+          }
+        })
+      }
+      if (data.factorComments) {
+        Object.keys(data.factorComments).forEach(key => {
+          const val = data.factorComments[key]
+          if (val !== undefined && typeof val !== 'string') {
+            throw Object.assign(new Error(`Invalid comment type for ${key}`), { status: 400 })
+          }
+        })
+      }
+      if (data.sections) {
+        Object.keys(data.sections).forEach(key => {
+          const val = data.sections[key]
+          if (val !== undefined && typeof val !== 'string') {
+            throw Object.assign(new Error(`Invalid section type for ${key}`), { status: 400 })
+          }
+        })
+      }
+
+      // Save draft fields
+      pe.draftSupervisorScores = data.scores || {}
+      pe.draftSupervisorFactorComments = data.factorComments || {}
+      pe.draftSupervisorSections = data.sections || {}
+      pe.draftSupervisorSavedAt = new Date()
+    } else if (formType === 'evaluator2-rating') {
+      if (data.scores) {
+        Object.keys(data.scores).forEach(key => {
+          const val = data.scores[key]
+          // Accept numbers or string numbers, convert strings to numbers
+          if (val !== null && val !== undefined) {
+            if (typeof val === 'string') {
+              const num = Number(val)
+              if (Number.isNaN(num)) {
+                throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+              }
+              data.scores[key] = num // Convert string to number
+            } else if (typeof val !== 'number') {
+              throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+            }
+          }
+        })
+      }
+      if (data.comments) {
+        Object.keys(data.comments).forEach(key => {
+          const val = data.comments[key]
+          if (val !== undefined && typeof val !== 'string') {
+            throw Object.assign(new Error(`Invalid comment type for ${key}`), { status: 400 })
+          }
+        })
+      }
+      if (data.overallComment !== undefined && typeof data.overallComment !== 'string') {
+        throw Object.assign(new Error('Invalid overall comment type'), { status: 400 })
+      }
+
+      // Save draft fields
+      pe.draftEvaluator2Scores = data.scores || {}
+      pe.draftEvaluator2Comments = data.comments || {}
+      pe.draftEvaluator2OverallComment = data.overallComment || ''
+      pe.draftEvaluator2SavedAt = new Date()
+    } else if (formType === 'evaluator3-rating') {
+      if (data.scores) {
+        Object.keys(data.scores).forEach(key => {
+          const val = data.scores[key]
+          // Accept numbers or string numbers, convert strings to numbers
+          if (val !== null && val !== undefined) {
+            if (typeof val === 'string') {
+              const num = Number(val)
+              if (Number.isNaN(num)) {
+                throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+              }
+              data.scores[key] = num // Convert string to number
+            } else if (typeof val !== 'number') {
+              throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+            }
+          }
+        })
+      }
+      if (data.comments) {
+        Object.keys(data.comments).forEach(key => {
+          const val = data.comments[key]
+          if (val !== undefined && typeof val !== 'string') {
+            throw Object.assign(new Error(`Invalid comment type for ${key}`), { status: 400 })
+          }
+        })
+      }
+      if (data.overallComment !== undefined && typeof data.overallComment !== 'string') {
+        throw Object.assign(new Error('Invalid overall comment type'), { status: 400 })
+      }
+
+      // Save draft fields
+      pe.draftEvaluator3Scores = data.scores || {}
+      pe.draftEvaluator3Comments = data.comments || {}
+      pe.draftEvaluator3OverallComment = data.overallComment || ''
+      pe.draftEvaluator3SavedAt = new Date()
+    } else if (formType === 'deliberation') {
+      if (data.scores) {
+        Object.keys(data.scores).forEach(key => {
+          const val = data.scores[key]
+          if (val !== null && val !== undefined) {
+            if (typeof val === 'string') {
+              const num = Number(val)
+              if (Number.isNaN(num)) {
+                throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+              }
+              data.scores[key] = num
+            } else if (typeof val !== 'number') {
+              throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
+            }
+          }
+        })
+      }
+      if (data.comments) {
+        Object.keys(data.comments).forEach(key => {
+          const val = data.comments[key]
+          if (val !== undefined && typeof val !== 'string') {
+            throw Object.assign(new Error(`Invalid comment type for ${key}`), { status: 400 })
+          }
+        })
+      }
+      if (data.overallComment !== undefined && typeof data.overallComment !== 'string') {
+        throw Object.assign(new Error('Invalid overall comment type'), { status: 400 })
+      }
+
+      pe.draftDeliberationScores = data.scores || {}
+      pe.draftDeliberationComments = data.comments || {}
+      pe.draftDeliberationOverallComment = data.overallComment || ''
+      pe.draftDeliberationSavedAt = new Date()
+    }
+
+    await pe.save()
+    return { success: true }
+  })
 }
 
 /**

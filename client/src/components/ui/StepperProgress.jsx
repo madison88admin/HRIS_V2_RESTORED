@@ -68,8 +68,8 @@ export default function StepperProgress({ steps = [], orientation = 'horizontal'
             const isLast = idx === steps.length - 1;
             return (
               <React.Fragment key={step.key}>
-                <div className="flex flex-col items-center flex-shrink-0 w-8">
-                  <span className={`text-[11px] leading-tight text-center whitespace-nowrap ${cfg.label}`} style={{ marginLeft: '-50%', marginRight: '-50%' }}>
+                <div className="flex flex-col items-center flex-shrink-0 min-w-[60px] max-w-[80px]">
+                  <span className={`text-[11px] leading-tight text-center ${cfg.label}`}>
                     {step.label}
                   </span>
                 </div>

@@ -1,16 +1,19 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useImperativeHandle, forwardRef } from 'react';
 import { Button, FactorScoreOverrideForm, Modal } from './index';
 import { SCORING_FACTOR_KEYS, HR_RATEABLE_KEYS } from '../../constants/peCriteria';
 import { getResolvedFactorScore, getResolvedTotalScore } from '../../utils/peScoreUtils';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
 
-export default function DeliberationPanel({
-  pe,
-  onUpdate,
-  onError,
-  onSuccess,
-}) {
+const DeliberationPanel = forwardRef((props, ref) => {
+  const {
+    pe,
+    onUpdate,
+    onError,
+    onSuccess,
+    onDirtyChange,
+    onAutoSaveStatusChange,
+  } = props;
   const { user } = useAuthStore();
   const [isOverrideMode, setIsOverrideMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -18,6 +21,7 @@ export default function DeliberationPanel({
   const [overrideConfirm, setOverrideConfirm] = useState(null);
   const [submitOverrideConfirm, setSubmitOverrideConfirm] = useState(null);
   const [pendingOverrideData, setPendingOverrideData] = useState(null);
+  const formRef = useRef(null);
 
   // HR/Admin role check - same pattern as AdminPerformance.jsx
   const isHRAdmin = ['super-admin', 'admin', 'hr'].includes(user?.role);
@@ -31,6 +35,21 @@ export default function DeliberationPanel({
   }, [pe]);
 
   const currentResolvedScore = getResolvedTotalScore(pe);
+
+  const initialDraftData = useMemo(() => ({
+    scores: pe?.draftDeliberationScores || {},
+    comments: pe?.draftDeliberationComments || {},
+    overallComment: pe?.draftDeliberationOverallComment || '',
+  }), [pe?.draftDeliberationScores, pe?.draftDeliberationComments, pe?.draftDeliberationOverallComment]);
+
+  useImperativeHandle(ref, () => ({
+    flushDraft: async () => {
+      if (isOverrideMode && formRef.current?.immediateSave) {
+        return await formRef.current.immediateSave();
+      }
+      return false;
+    },
+  }), [isOverrideMode]);
 
   const handleAgree = async () => {
     try {
@@ -77,6 +96,7 @@ export default function DeliberationPanel({
   const handleCancel = () => {
     setIsOverrideMode(false);
     setPendingOverrideData(null);
+    onDirtyChange?.(false);
   };
 
   // Hide panel if deliberationScore is already set (HR has already acted)
@@ -110,6 +130,7 @@ export default function DeliberationPanel({
 
       {isOverrideMode ? (
         <FactorScoreOverrideForm
+          ref={formRef}
           pe={pe}
           priorScores={resolvedScores}
           priorLabel="Current Resolved Score"
@@ -120,6 +141,12 @@ export default function DeliberationPanel({
           submitLabel="Submit Override"
           cancelLabel="Cancel"
           showOverallComment={true}
+          onDirtyChange={onDirtyChange}
+          initialDraftData={initialDraftData}
+          onAutoSave={(toast) => onError?.(toast.message)}
+          formType="deliberation"
+          peId={pe._id}
+          onAutoSaveStatusChange={onAutoSaveStatusChange}
         />
       ) : (
         <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-2">
@@ -206,4 +233,8 @@ export default function DeliberationPanel({
     )}
   </>
   );
-}
+});
+
+DeliberationPanel.displayName = 'DeliberationPanel';
+
+export default DeliberationPanel;

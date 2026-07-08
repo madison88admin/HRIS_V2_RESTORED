@@ -38,6 +38,9 @@ export const useAuthStore = create((set, get) => ({
   isLoading: false,
   error: null,
   authReady: false,
+  isRefreshing: false,
+  lastRefresh: null,
+  refreshFailureCount: 0,
 
   setUser: (user, token) => {
     set({ user: normalizeAuthUser(user), token, error: null });
@@ -59,8 +62,8 @@ export const useAuthStore = create((set, get) => ({
       localStorage.setItem('hris_token', token);
       localStorage.setItem('hris_user', JSON.stringify(userToStore));
 
-      // Update store
-      set({ user: userToStore, token, error: null });
+      // Update store with lastRefresh set to avoid immediate re-fetch
+      set({ user: userToStore, token, error: null, lastRefresh: Date.now(), refreshFailureCount: 0 });
 
       // Return the data so caller can use role/status
       return response.data;
@@ -75,7 +78,7 @@ export const useAuthStore = create((set, get) => ({
     sessionStorage.removeItem('sessionMode');
     localStorage.removeItem('hris_token');
     localStorage.removeItem('hris_user');
-    set({ user: null, token: null, error: null });
+    set({ user: null, token: null, error: null, lastRefresh: null, refreshFailureCount: 0 });
   },
 
   // Initialize auth state from localStorage on app load (runs only once)
@@ -117,6 +120,49 @@ export const useAuthStore = create((set, get) => ({
         localStorage.removeItem('hris_token');
         localStorage.removeItem('hris_user');
       }
+    }
+  },
+
+  refreshUser: async () => {
+    const { isRefreshing, lastRefresh, refreshFailureCount } = get();
+    
+    // Throttle: don't refresh if already refreshing or refreshed within 5 minutes
+    if (isRefreshing) return;
+    if (lastRefresh && Date.now() - lastRefresh < 5 * 60 * 1000) return;
+    
+    // Give up after 3 consecutive failures
+    if (refreshFailureCount >= 3) return;
+    
+    try {
+      set({ isRefreshing: true });
+      const response = await api.get('/auth/me');
+      const payload = response?.data ?? {};
+      const userPayload = payload.user ?? payload;
+      const userToStore = normalizeAuthUser(userPayload);
+      
+      if (userToStore) {
+        localStorage.setItem('hris_user', JSON.stringify(userToStore));
+        set({ user: userToStore, error: null, lastRefresh: Date.now(), refreshFailureCount: 0 });
+        return userToStore;
+      }
+
+      throw new Error('No authenticated user returned');
+    } catch (error) {
+      const status = error.response?.status;
+      const message = error.response?.data?.error || error.message || 'Failed to refresh user';
+      
+      // On 401/403, clear auth state and force logout
+      if (status === 401 || status === 403) {
+        get().logout();
+        // Don't set error after logout to avoid stale message on login screen
+        throw error;
+      }
+      
+      // On other errors, increment failure count and retry
+      set({ error: message, refreshFailureCount: refreshFailureCount + 1 });
+      throw error;
+    } finally {
+      set({ isRefreshing: false });
     }
   },
 }));

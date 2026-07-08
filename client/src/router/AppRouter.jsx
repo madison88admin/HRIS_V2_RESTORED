@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import PrivacyGate from '../pages/admin/PrivacyGate';
@@ -82,16 +82,37 @@ const PendingApproval = lazy(() => import('../pages/auth/PendingApproval'));
 
 // Protect routes by auth + role.
 const PrivateRoute = ({ children, roles }) => {
-  const { user, authReady } = useAuthStore();
+  const { user, authReady, isRefreshing, lastRefresh, refreshUser, refreshFailureCount } = useAuthStore();
 
-  if (!authReady) return null;
+  // Synchronously check if refresh is needed - more aggressive for direct links
+  const needsRefresh = authReady && user && (
+    !user.role ||
+    !lastRefresh ||
+    Date.now() - lastRefresh > 5 * 60 * 1000
+  );
 
-  if (!user)
-    return <Navigate to="/login" replace />;
+  // Trigger refresh in useLayoutEffect (fires before paint, synchronously after render)
+  useLayoutEffect(() => {
+    if (needsRefresh && !isRefreshing && refreshFailureCount < 3) {
+      refreshUser().catch(() => {});
+    }
+  }, [needsRefresh, isRefreshing, refreshUser, refreshFailureCount]);
 
-  if (!user.role)
+  // All hooks called unconditionally before any returns
+  if (!authReady) return <LoadingFallback />;
+  if (refreshFailureCount >= 3) return <Navigate to="/login" replace />;
+  if (needsRefresh) return <LoadingFallback />;
+  if (!user) return <Navigate to="/login" replace />;
+
+  // If user exists but has no role, force refresh before redirecting to pending
+  if (!user.role) {
+    if (!isRefreshing && refreshFailureCount < 3) {
+      refreshUser().catch(() => {});
+      return <LoadingFallback />;
+    }
     return <Navigate to="/pending" replace />;
-
+  }
+  
   if (user.role === 'applicant' &&
       !roles?.includes('applicant'))
     return <Navigate
@@ -153,6 +174,15 @@ const PublicOnlyRoute = ({ children }) => {
 };
 
 export default function AppRouter() {
+  const { syncTokenFromStorage } = useAuthStore();
+
+  // Clear sessionMode on initial load to prevent stale state from email links
+  // Also sync token from localStorage to ensure auth state is properly initialized
+  React.useEffect(() => {
+    sessionStorage.removeItem('sessionMode');
+    syncTokenFromStorage();
+  }, [syncTokenFromStorage]);
+
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>

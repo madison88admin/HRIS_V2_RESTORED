@@ -30,6 +30,7 @@ import {
   peNeedsCreateController,
   assignedPEController,
   updateEvaluator2Controller,
+  saveDraftController,
 } from './performance.controller.js'
 import {
   requireEvaluatorAccess,
@@ -110,6 +111,12 @@ router.patch(
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
   updateRemarksController
+)
+
+router.patch(
+  '/:id/draft',
+  verifyToken,
+  saveDraftController
 )
 
 router.patch(

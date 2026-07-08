@@ -111,7 +111,53 @@ describe('Performance PDF export integration', () => {
     const data = await pdfParse(res.body)
     const txt = (data && data.text) ? data.text : ''
 
-    expect(txt).toContain('Discussion Completed')
-    expect(txt).toContain('Not yet completed')
+    expect(txt).not.toContain('Discussion Completed')
+    expect(txt).toContain('Discussion not yet completed.')
+  })
+
+  it('GET /:id/export includes overall comments from evaluator 2 and evaluator 3', async () => {
+    const admin = await createUser({ email: makeEmail('admin2'), role: 'admin', classification: 'Regular' })
+    const evaluator = await createUser({ email: makeEmail('evaluator2'), role: 'hr', classification: 'Regular' })
+    const employee = await createUser({ email: makeEmail('employee2'), role: 'employee', classification: 'Probationary' })
+
+    const periodFrom = new Date()
+    const periodTo = new Date()
+    periodFrom.setDate(periodFrom.getDate() - 30)
+
+    const createRes = await request(app)
+      .post('/api/performance')
+      .set('Authorization', makeToken(admin))
+      .send({
+        employeeId: employee._id.toString(),
+        evaluatorId: evaluator._id.toString(),
+        evaluationType: '1st-month',
+        periodFrom,
+        periodTo,
+      })
+
+    expect(createRes.status).toBe(201)
+    const peId = createRes.body.data._id
+
+    await PerformanceEvaluation.findByIdAndUpdate(peId, {
+      overallComment: 'Manager overall comment for export',
+      evaluator2OverallComment: 'Evaluator 2 overall comment for export',
+      evaluator3OverallComment: 'Evaluator 3 overall comment for export',
+    })
+
+    const res = await request(app)
+      .get(`/api/performance/${peId}/export`)
+      .set('Authorization', makeToken(admin))
+
+    expect(res.status).toBe(200)
+    expect(res.body).toBeTruthy()
+    const data = await pdfParse(res.body)
+    const txt = (data && data.text) ? data.text.replace(/\s+/g, ' ') : ''
+
+    expect(txt).toContain('Overall Comment')
+    expect(txt).toMatch(/Manager\s*overall\s*comment\s*for\s*export/i)
+    expect(txt).toContain('SECTION F — Evaluator 2 Overall Comment')
+    expect(txt).toContain('SECTION G — Evaluator 3 Overall Comment')
+    expect(txt).toContain('Evaluator 2 overall comment for export')
+    expect(txt).toContain('Evaluator 3 overall comment for export')
   })
 })

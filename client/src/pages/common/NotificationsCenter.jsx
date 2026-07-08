@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Check } from 'lucide-react';
 import api from '../../lib/api';
 import { Button, Card, LoadingSpinner, PageHeader } from '../../components/ui';
 import { useAuthStore } from '../../store/authStore';
@@ -145,6 +146,12 @@ export default function NotificationsCenter() {
         if (targetLink === '/admin/notifications') targetLink = '/employee/notifications';
         if (targetLink.startsWith('/admin') && !targetLink.startsWith('/employee')) targetLink = '/employee/notifications';
       }
+
+      // For admin users, ensure sessionMode is cleared when navigating to admin routes
+      if (isAdminPath && isAdminUser) {
+        sessionStorage.removeItem('sessionMode');
+      }
+
       navigate(targetLink);
     }
   };

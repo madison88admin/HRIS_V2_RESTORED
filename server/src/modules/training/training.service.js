@@ -23,7 +23,7 @@ const notifyTrainingExpiry = (
       'Training Certificate Expiring Soon',
       `${courseName} expires on ${expiryDate.toLocaleDateString('en-PH')}`,
       '/employee/training',
-      'training_expiry_warning'
+      `training_expiry_warning_${employeeId}_${courseName.replace(/\s+/g, '_')}_${expiryDate.toISOString().slice(0, 10)}`
     ).catch(err =>
       logger.error(
         `Training expiry notification error: ${err.message}`

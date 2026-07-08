@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { Button } from './index';
 import {
   PE_CRITERIA,
@@ -8,24 +8,110 @@ import {
   GRADE_COLORS,
   GRADE_COLORS_8,
 } from '../../constants/peCriteria';
+import { debounce } from '../../utils/debounce';
+import api from '../../lib/api';
 
-export default function FactorScoreOverrideForm({
-  pe,
-  priorScores, // Object with factor keys as keys and scores as values
-  priorLabel = 'Prior Evaluator',
-  priorSecondaryScores = null, // Optional: secondary prior scores (e.g., Evaluator 1 for Evaluator 3)
-  priorSecondaryLabel = null, // Optional: label for secondary prior scores
-  readOnlyKeys = [], // Keys that should be read-only (e.g., HR-only factors)
-  viewerIsHR = false, // Whether the current viewer is HR/Admin - determines if HR-only factors are editable
-  onSubmit,
-  onCancel,
-  submitLabel = 'Submit Override',
-  cancelLabel = 'Cancel',
-  showOverallComment = true, // Whether to show overall comment field
-}) {
-  const [scores, setScores] = useState(priorScores || {});
-  const [comments, setComments] = useState({});
-  const [overallComment, setOverallComment] = useState('');
+const FactorScoreOverrideForm = forwardRef((props, ref) => {
+  const {
+    pe,
+    priorScores,
+    priorLabel = 'Prior Evaluator',
+    priorSecondaryScores = null,
+    priorSecondaryLabel = null,
+    readOnlyKeys = [],
+    viewerIsHR = false,
+    onSubmit,
+    onCancel,
+    submitLabel = 'Submit Override',
+    cancelLabel = 'Cancel',
+    showOverallComment = true,
+    onDirtyChange,
+    onAutoSave,
+    formType,
+    peId,
+    initialDraftData,
+    onAutoSaveStatusChange, // Callback to notify parent of auto-save status changes
+  } = props;
+  const [scores, setScores] = useState(initialDraftData?.scores || priorScores || {});
+  const [comments, setComments] = useState(initialDraftData?.comments || {});
+  const [overallComment, setOverallComment] = useState(initialDraftData?.overallComment || '');
+
+  // Auto-save state for draft functionality (gated behind onAutoSave, formType, peId)
+  const [hasUserInput, setHasUserInput] = useState(false);
+  const [lastAutoSaveAt, setLastAutoSaveAt] = useState(null);
+  const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const isSavingRef = useRef(false);
+
+  // Notify parent of auto-save status changes
+  useEffect(() => {
+    onAutoSaveStatusChange?.(autoSaveStatus, lastAutoSaveAt);
+  }, [autoSaveStatus, lastAutoSaveAt, onAutoSaveStatusChange]);
+
+  // Create debounced save function ONCE using useRef (only if auto-save is enabled)
+  const debouncedSaveRef = useRef(
+    onAutoSave && formType && peId ? debounce(async (peId, formType, data) => {
+      if (!formType) {
+        console.error('Debounce called with undefined formType');
+        return;
+      }
+      if (isSavingRef.current) return; // Skip if save already in progress
+      isSavingRef.current = true;
+      setAutoSaveStatus('saving');
+      try {
+        const res = await api.patch(`/performance/${peId}/draft`, { formType, data });
+        if (res.data?.warning) {
+          onAutoSave?.({ message: res.data.warning, type: 'warning' });
+          setAutoSaveStatus('error');
+        } else {
+          setAutoSaveStatus('saved');
+          setLastAutoSaveAt(new Date());
+        }
+      } catch (err) {
+        console.error('Draft save error:', err.response?.data);
+        setAutoSaveStatus('error');
+      } finally {
+        isSavingRef.current = false;
+      }
+    }, 2000) : null
+  );
+
+  // Immediate (non-debounced) save function for flush-on-close
+  const immediateSave = useCallback(async () => {
+    if (!onAutoSave || !formType || !peId) return false;
+    if (isSavingRef.current) return false; // Skip if save already in progress
+    isSavingRef.current = true;
+    setAutoSaveStatus('saving');
+    try {
+      const res = await api.patch(`/performance/${peId}/draft`, { formType, data: { scores, comments, overallComment } });
+      if (res.data?.warning) {
+        onAutoSave?.({ message: res.data.warning, type: 'warning' });
+        setAutoSaveStatus('error');
+        return false;
+      } else {
+        setAutoSaveStatus('saved');
+        setLastAutoSaveAt(new Date());
+        return true;
+      }
+    } catch (err) {
+      console.error('Immediate save error:', err.response?.data);
+      setAutoSaveStatus('error');
+      return false;
+    } finally {
+      isSavingRef.current = false;
+    }
+  }, [onAutoSave, formType, peId, scores, comments, overallComment]);
+
+  // Trigger auto-save by calling the stable debounced function
+  const triggerAutoSave = useCallback(() => {
+    if (!onAutoSave || !formType || !peId || !debouncedSaveRef.current) return;
+    console.log('FactorScoreOverrideForm triggerAutoSave:', { formType, peId, hasAutoSave: !!onAutoSave });
+    debouncedSaveRef.current(peId, formType, { scores, comments, overallComment });
+  }, [onAutoSave, formType, peId, scores, comments, overallComment]);
+
+  // Expose immediateSave to parent for flush-on-close
+  useImperativeHandle(ref, () => ({
+    immediateSave,
+  }), [immediateSave]);
 
   const changedFactors = useMemo(() => {
     const changed = new Set();
@@ -44,11 +130,15 @@ export default function FactorScoreOverrideForm({
     changedFactors.forEach((key) => {
       const comment = comments?.[key]?.trim() || '';
       if (comment.length < 10) {
-        errors[key] = 'Comment required (min 10 chars) for changed factors';
+        errors[key] = 'Comment required (minimum 10 characters) to apply changes.';
       }
     });
+    // Overall comment is required for Evaluator 2/3
+    if (showOverallComment && (!overallComment || overallComment.trim().length < 10)) {
+      errors.overallComment = 'Overall comment required (minimum 10 characters) to explain the override.';
+    }
     return errors;
-  }, [changedFactors, comments]);
+  }, [changedFactors, comments, overallComment, showOverallComment]);
 
   const hasValidationErrors = Object.keys(validationErrors).length > 0;
 
@@ -70,17 +160,25 @@ export default function FactorScoreOverrideForm({
     // HR users can edit all factors, including HR-only factors
     // Non-HR users can only edit evaluator-rateable factors
     if (!viewerIsHR && !EVALUATOR_RATEABLE_KEYS.includes(key)) return;
-    setScores((prev) => ({
-      ...prev,
-      [key]: Number(value),
-    }));
+    const updatedScores = { ...scores, [key]: Number(value) };
+    setScores(updatedScores);
+    onDirtyChange?.(true);
+    // Trigger auto-save if enabled
+    if (onAutoSave && formType && peId) {
+      setHasUserInput(true);
+      triggerAutoSave();
+    }
   };
 
   const handleCommentChange = (key, value) => {
-    setComments((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
+    const updatedComments = { ...comments, [key]: value };
+    setComments(updatedComments);
+    onDirtyChange?.(true);
+    // Trigger auto-save if enabled
+    if (onAutoSave && formType && peId) {
+      setHasUserInput(true);
+      triggerAutoSave();
+    }
   };
 
   const handleSubmit = () => {
@@ -103,12 +201,14 @@ export default function FactorScoreOverrideForm({
       totalScore: currentTotal,
       priorTotal,
     });
+    onDirtyChange?.(false);
   };
 
   const handleCancel = () => {
     setScores(priorScores || {});
     setComments({});
     setOverallComment('');
+    onDirtyChange?.(false);
     onCancel?.();
   };
 
@@ -281,16 +381,31 @@ export default function FactorScoreOverrideForm({
 
       {showOverallComment ? (
         <div className="space-y-2">
-          <label className="text-[12px] font-semibold text-gray-700">
-            Overall Comment (Optional)
+          <label className="block text-[12px] font-semibold text-gray-600 uppercase tracking-wider">
+            Overall Comment <span className="text-red-500">*</span>
           </label>
           <textarea
             value={overallComment}
-            onChange={(event) => setOverallComment(event.target.value)}
-            placeholder="Provide overall remarks about this override (optional)"
-            className="w-full px-3 py-2 text-[12px] border border-gray-200 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            onChange={(event) => {
+              setOverallComment(event.target.value);
+              onDirtyChange?.(true);
+              // Trigger auto-save if enabled
+              if (onAutoSave && formType && peId) {
+                setHasUserInput(true);
+                triggerAutoSave();
+              }
+            }}
+            placeholder="Explain the reason for this override..."
+            className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 transition-colors ${
+              validationErrors.overallComment
+                ? 'border-red-300 bg-red-50 focus:border-red-400 focus:ring-red-300'
+                : 'border-gray-200 bg-white focus:ring-brand-accent'
+            }`}
             rows={3}
           />
+          {validationErrors.overallComment && (
+            <p className="text-[11px] text-red-600">{validationErrors.overallComment}</p>
+          )}
         </div>
       ) : null}
 
@@ -323,4 +438,8 @@ export default function FactorScoreOverrideForm({
       </div>
     </div>
   );
-}
+});
+
+FactorScoreOverrideForm.displayName = 'FactorScoreOverrideForm';
+
+export default FactorScoreOverrideForm;
