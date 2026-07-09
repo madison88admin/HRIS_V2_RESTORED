@@ -1458,8 +1458,7 @@ export default function EmployeePerformance() {
   // Exclude Regular employees (1st-half or 2nd-half evaluation types) during under-review (they use deliberation flow, not old discussion flow)
   // For Non-Regular: only show discussion pending message if discussion was requested, otherwise let Acknowledge button show
   const discussionPendingMessage = !isAssignedEvaluator && !selectedPE?.deliberationAcknowledgedAt && !isRegular && selectedPE?.scores?.adherenceCRR?.hr != null && (
-    (selectedStatus === 'under-review' && selectedPE?.discussionRequestedAt) ||
-    (selectedStatus === 'completed' && !selectedPE?.discussionDoneAt)
+    (selectedStatus === 'under-review' && selectedPE?.discussionRequestedAt)
   );
 
   const discussionBlocksAcknowledge =
@@ -2191,11 +2190,11 @@ export default function EmployeePerformance() {
             ) : selectedIsEvaluator && ['under-review', 'completed', 'acknowledged'].includes(selectedPE.status) ? (
               <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3">
                 <p className="text-[13px] text-green-800">
-                  {selectedPE.status === 'acknowledged' || selectedPE?.deliberationAcknowledgedAt
+                  {selectedPE.status === 'acknowledged' || selectedPE.status === 'completed' || selectedPE?.deliberationAcknowledgedAt
                     ? '✅ Evaluation acknowledged by employee.'
                     : selectedPE?.discussionRequestedAt && !selectedPE?.discussionDoneAt
                     ? 'Discussion requested - awaiting scheduling/completion'
-                    : selectedPE?.discussionDoneAt
+                    : selectedPE?.discussionDoneAt && selectedPE.status === 'under-review'
                     ? 'Your discussion has been completed — you can now acknowledge your results'
                     : selectedPE?.scores?.adherenceCRR?.hr == null
                     ? '✅ All evaluator ratings submitted. Waiting for HR to complete their review before this evaluation can proceed.'

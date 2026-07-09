@@ -238,9 +238,7 @@ const getAttentionMessage = (status, pe = null) => {
     }
   }
   if (status === 'completed') {
-    const isAcknowledged = pe?.acknowledgedAt || pe?.deliberationAcknowledgedAt;
-    if (isAcknowledged) return null; // Already acknowledged, no waiting message needed
-    return { text: 'Waiting for employee acknowledgment', color: 'text-gray-600' };
+    return null; // Completed status means all steps including acknowledgement are done
   }
   return null;
 };
@@ -3511,7 +3509,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             ) : null}
 
 
-            {selectedPEStatus === 'completed' && !selectedPE.acknowledgedAt && !selectedPE.deliberationAcknowledgedAt ? (
+            {(selectedPEStatus === 'acknowledged' || (selectedPEStatus === 'under-review' && selectedPE.discussionDoneAt)) && !selectedPE.acknowledgedAt && !selectedPE.deliberationAcknowledgedAt ? (
               <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 flex items-center justify-between gap-3">
                 <p className="text-[13px] text-green-800">
                   ✅ Discussion complete. Waiting for employee acknowledgment.
