@@ -4373,25 +4373,25 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     ) : null}
                     {selectedPE.evaluator2OverallComment ? (
                       <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section G — Evaluator 2 Overall Comment</h4>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Evaluator 2 Overall Comment</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.evaluator2OverallComment}</p>
                       </div>
                     ) : null}
                     {selectedPE.evaluator3OverallComment ? (
                       <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section H — Evaluator 3 Overall Comment</h4>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Evaluator 3 Overall Comment</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.evaluator3OverallComment}</p>
                       </div>
                     ) : null}
                     {selectedPE.employeeComment ? (
                       <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section I — Employee's Overall Comment</h4>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Employee's Overall Comment</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.employeeComment}</p>
                       </div>
                     ) : null}
                     {selectedPE.acknowledgmentComment ? (
                       <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section J — Acknowledge Your Evaluation? — Your Comments</h4>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Acknowledge Comment</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.acknowledgmentComment}</p>
                       </div>
                     ) : null}

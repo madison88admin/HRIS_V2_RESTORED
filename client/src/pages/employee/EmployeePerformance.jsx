@@ -3136,11 +3136,35 @@ export default function EmployeePerformance() {
                   </div>
                 ) : null}
 
-                {/* Section G — Employee Overall Comment */}
+                {/* Evaluator 2 Overall Comment */}
+                {selectedPE.evaluator2OverallComment ? (
+                  <div>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Evaluator 2 Overall Comment</p>
+                    <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.evaluator2OverallComment}</p>
+                  </div>
+                ) : null}
+
+                {/* Evaluator 3 Overall Comment */}
+                {selectedPE.evaluator3OverallComment ? (
+                  <div>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Evaluator 3 Overall Comment</p>
+                    <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.evaluator3OverallComment}</p>
+                  </div>
+                ) : null}
+
+                {/* Employee's Overall Comment */}
                 {selectedPE.employeeComment ? (
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Section G — Employee Overall Comment</p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Employee's Overall Comment</p>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.employeeComment}</p>
+                  </div>
+                ) : null}
+
+                {/* Acknowledge Comment */}
+                {selectedPE.acknowledgmentComment ? (
+                  <div>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Acknowledge Comment</p>
+                    <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.acknowledgmentComment}</p>
                   </div>
                 ) : null}
 
