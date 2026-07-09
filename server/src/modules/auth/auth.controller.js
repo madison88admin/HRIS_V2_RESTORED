@@ -87,7 +87,21 @@ export const getProfileController = async (req, res, next) => {
   try {
     const userId = req.user.id; // From JWT middleware
     const profile = await getProfile(userId);
-    res.status(200).json(profile);
+    
+    // Return in same format as login endpoint for consistency (id instead of _id)
+    res.status(200).json({
+      id: profile._id,
+      email: profile.email,
+      role: profile.role,
+      isFormerEmployee: profile.isFormerEmployee || false,
+      isVerified: profile.isVerified,
+      isActive: profile.isActive,
+      status: profile.status,
+      personalInfo: {
+        firstName: profile.personalInfo?.firstName || profile.personalInfo?.givenName || '',
+        lastName: profile.personalInfo?.lastName || '',
+      },
+    });
   } catch (error) {
     next(error);
   }

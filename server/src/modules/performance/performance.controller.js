@@ -466,11 +466,7 @@ export const acknowledgePEController =
       const userId = req.user.id
       const { acknowledgmentComment } = req.body
       
-      console.log(`[acknowledgePEController] Received acknowledgmentComment: "${acknowledgmentComment}"`)
-      
       const pe = await acknowledgePE(id, userId, acknowledgmentComment)
-
-      console.log(`[acknowledgePEController] After save, pe.acknowledgmentComment: "${pe?.acknowledgmentComment}"`)
 
       logActivity(
         req,
@@ -732,9 +728,6 @@ export const exportPEPdfController =
         id, req.user.id, req.user.role
       )
 
-      // Debug: Log acknowledgmentComment
-      console.log(`[PDF Export] PE ID: ${id}, acknowledgmentComment: "${pe?.acknowledgmentComment}"`)
-
       // Don't apply employee filtering for PDF export - deliberationScore should be visible in PDF
       // The PDF needs to show the final score including deliberation override
 
@@ -822,25 +815,59 @@ export const exportPEPdfController =
 
       evaluatorName = evaluatorName || '—'
 
-      const formatPdfDate = (date) => {
-        if (date == null) return ''
-        let value = date
-        if (value && typeof value === 'object' && !(value instanceof Date)) {
-          value = value.$date ?? value.$numberLong ?? value
-          if (value && typeof value === 'object') value = value.$numberLong ?? null
+      const formatPdfDate = (dateInput) => {
+        try {
+          if (!dateInput) {
+            return ''
+          }
+          
+          // If it's already a Date object, use it directly
+          let dateObj = dateInput instanceof Date ? dateInput : null
+          
+          // If it's a string, parse it
+          if (!dateObj && typeof dateInput === 'string') {
+            dateObj = new Date(dateInput)
+          }
+          
+          // If it's a number (timestamp), convert it
+          if (!dateObj && typeof dateInput === 'number') {
+            dateObj = new Date(dateInput)
+          }
+          
+          // If it's an object with $date property (MongoDB format)
+          if (!dateObj && typeof dateInput === 'object') {
+            if (dateInput.$date) {
+              dateObj = new Date(dateInput.$date)
+            }
+          }
+          
+          // Last attempt: try to coerce it
+          if (!dateObj) {
+            dateObj = new Date(dateInput)
+          }
+          
+          // Check if the date is valid
+          if (!dateObj || isNaN(dateObj.getTime())) {
+            return ''
+          }
+          
+          // Format the date
+          const formatter = new Intl.DateTimeFormat('en-US', {
+            timeZone: process.env.TZ || 'Asia/Manila',
+            day: '2-digit',
+            month: 'short',
+            year: '2-digit',
+          })
+          
+          const parts = formatter.formatToParts(dateObj).reduce((acc, part) => {
+            if (part.type !== 'literal') acc[part.type] = part.value
+            return acc
+          }, {})
+          
+          return `${parts.day}-${parts.month}-${parts.year}`
+        } catch (error) {
+          return ''
         }
-        const d = value instanceof Date ? value : new Date(value)
-        if (Number.isNaN(d.getTime())) return ''
-        const parts = new Intl.DateTimeFormat('en-US', {
-          timeZone: process.env.TZ || 'Asia/Manila',
-          day: '2-digit',
-          month: 'short',
-          year: '2-digit',
-        }).formatToParts(d).reduce((acc, part) => {
-          if (part.type !== 'literal') acc[part.type] = part.value
-          return acc
-        }, {})
-        return `${parts.day}-${parts.month}-${parts.year}`
       }
 
       const fmt = d => formatPdfDate(d) || '—'
@@ -1686,7 +1713,7 @@ export const exportPEPdfController =
       }
 
       // ── Acknowledgement box ────────────────────────────────────
-      const ackHasDiscussion = !!pe?.discussionDoneAt
+      const ackHasDiscussion = !!pe?.discussionDoneAt || !!pe?.deliberationDiscussionDoneAt
       const ackBoxHeight = ackHasDiscussion ? 60 : 48
       doc.rect(MARGIN, y, CONTENT_W, ackBoxHeight).fillAndStroke('#fffef5', '#d4c5a0')
 
@@ -1696,7 +1723,25 @@ export const exportPEPdfController =
 
       // First line — "I hereby certify..."
       const ackPrefix = 'I hereby certify that this performance evaluation has been discussed with me on '
-      const ackDateLabel = pe?.acknowledgedAt ? formatPdfDate(pe.acknowledgedAt) : '______________________'
+      const discussionDate = pe?.discussionDoneAt || pe?.deliberationDiscussionDoneAt
+      
+      // Format the date
+      let ackDateLabel = '______________________'
+      if (discussionDate) {
+        try {
+          const dateObj = discussionDate instanceof Date ? discussionDate : new Date(discussionDate)
+          if (!isNaN(dateObj.getTime())) {
+            // Format as DD-MMM-YY (e.g., 09-Jul-26)
+            const day = String(dateObj.getDate()).padStart(2, '0')
+            const month = dateObj.toLocaleString('en-US', { month: 'short' })
+            const year = String(dateObj.getFullYear()).slice(-2)
+            ackDateLabel = `${day}-${month}-${year}`
+          }
+        } catch (err) {
+          // If date formatting fails, use blank line
+        }
+      }
+      
       doc.font('Helvetica').fontSize(8.5).fillColor(TEXT)
          .text(`${ackPrefix}${ackDateLabel}.`, MARGIN + 10, y + 21, { width: CONTENT_W - 20 })
 
@@ -1712,20 +1757,12 @@ export const exportPEPdfController =
 
       // Second line — discussion attendees
       if (ackHasDiscussion) {
-        const discussionEvaluator = pe?.discussionDoneBy || pe?.evaluator1Id
-        const evaluatorCount = pe?.evaluatorCount || 1
-        let attendeesText = `${getPersonNameAndPosition(pe?.employeeId, empName)} (Employee) and ${getPersonNameAndPosition(discussionEvaluator, evaluatorName)} (Evaluator 1)`
-        
-        if (evaluatorCount >= 2 && pe?.evaluator2Id) {
-          attendeesText += `, ${getPersonNameAndPosition(pe.evaluator2Id, 'Evaluator 2')} (Evaluator 2)`
-        }
-        if (evaluatorCount >= 3 && pe?.evaluator3Id) {
-          attendeesText += `, ${getPersonNameAndPosition(pe.evaluator3Id, 'Evaluator 3')} (Evaluator 3)`
-        }
+        const discussionEvaluator = pe?.discussionDoneBy || pe?.deliberationDiscussionDoneBy || pe?.evaluator1Id
+        const attendeesText = `${getPersonNameAndPosition(pe?.employeeId, empName)} (Employee) and ${getPersonNameAndPosition(discussionEvaluator, evaluatorName)} (Evaluator 1)`
         
         doc.font('Helvetica').fontSize(8.5).fillColor(TEXT)
            .text(
-             `Discussion completed on ${formatPdfDate(pe.discussionDoneAt)}, attended by ` +
+             `Discussion completed on ${ackDateLabel}, attended by ` +
              `${attendeesText}.`,
              MARGIN + 10, y + 36, { width: CONTENT_W - 20 }
            )

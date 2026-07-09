@@ -112,6 +112,11 @@ const PrivateRoute = ({ children, roles }) => {
     }
     return <Navigate to="/pending" replace />;
   }
+
+  // If employee is not verified (pending approval), redirect to pending page
+  if (user.role === 'employee' && user.isVerified === false) {
+    return <Navigate to="/pending" replace />;
+  }
   
   if (user.role === 'applicant' &&
       !roles?.includes('applicant'))
@@ -176,10 +181,12 @@ const PublicOnlyRoute = ({ children }) => {
 export default function AppRouter() {
   const { syncTokenFromStorage } = useAuthStore();
 
-  // Clear sessionMode on initial load to prevent stale state from email links
-  // Also sync token from localStorage to ensure auth state is properly initialized
+  // Only clear sessionMode from email links with reset tokens, not on normal refreshes
   React.useEffect(() => {
-    sessionStorage.removeItem('sessionMode');
+    const hasResetToken = window.location.search.includes('token=');
+    if (hasResetToken) {
+      sessionStorage.removeItem('sessionMode');
+    }
     syncTokenFromStorage();
   }, [syncTokenFromStorage]);
 

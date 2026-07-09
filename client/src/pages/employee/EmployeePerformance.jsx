@@ -824,7 +824,6 @@ export default function EmployeePerformance() {
       isSavingRef.current = true;
       setAutoSaveStatus('saving');
       try {
-        console.log('Draft save request:', { peId, formType, data });
         const res = await api.patch(`/performance/${peId}/draft`, { formType, data });
         if (res.data?.warning) {
           setToast({ message: res.data.warning, type: 'warning' });
@@ -834,7 +833,6 @@ export default function EmployeePerformance() {
           setLastAutoSaveAt(new Date());
         }
       } catch (err) {
-        console.error('Draft save error:', err.response?.data);
         setAutoSaveStatus('error');
       } finally {
         isSavingRef.current = false;
@@ -860,7 +858,6 @@ export default function EmployeePerformance() {
         return true;
       }
     } catch (err) {
-      console.error('Immediate save error:', err.response?.data);
       setAutoSaveStatus('error');
       return false;
     } finally {

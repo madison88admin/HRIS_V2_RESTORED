@@ -51,7 +51,6 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
   const debouncedSaveRef = useRef(
     onAutoSave && formType && peId ? debounce(async (peId, formType, data) => {
       if (!formType) {
-        console.error('Debounce called with undefined formType');
         return;
       }
       if (isSavingRef.current) return; // Skip if save already in progress
@@ -67,7 +66,6 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
           setLastAutoSaveAt(new Date());
         }
       } catch (err) {
-        console.error('Draft save error:', err.response?.data);
         setAutoSaveStatus('error');
       } finally {
         isSavingRef.current = false;
@@ -93,7 +91,6 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
         return true;
       }
     } catch (err) {
-      console.error('Immediate save error:', err.response?.data);
       setAutoSaveStatus('error');
       return false;
     } finally {
@@ -104,7 +101,6 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
   // Trigger auto-save by calling the stable debounced function
   const triggerAutoSave = useCallback(() => {
     if (!onAutoSave || !formType || !peId || !debouncedSaveRef.current) return;
-    console.log('FactorScoreOverrideForm triggerAutoSave:', { formType, peId, hasAutoSave: !!onAutoSave });
     debouncedSaveRef.current(peId, formType, { scores, comments, overallComment });
   }, [onAutoSave, formType, peId, scores, comments, overallComment]);
 

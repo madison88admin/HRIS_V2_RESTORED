@@ -2455,15 +2455,13 @@ export const startDeliberation = async (peId, userId) => {
  */
 export const countEligibleForBulkDeliberation = async () => {
   try {
-    // Find all Regular/Rank & File PEs in under-review status
-    // Include PEs with undefined/null classification (treat as Regular/Rank & File - default)
+    // Find all Regular PEs with 1st-half or 2nd-half evaluation type in under-review status
+    // "under-review" status = PE is waiting for management deliberation
+    // (all evaluators and HR have submitted ratings)
     const pendingPEs = await PerformanceEvaluation.find({
-      status: 'under-review',
-      $or: [
-        { classification: { $in: ['Regular', 'Rank & File'] } },
-        { classification: { $exists: false } },
-        { classification: null }
-      ]
+      status: 'under-review',  // PE must be in under-review status (waiting for management deliberation)
+      classification: { $in: ['Regular', 'Rank & File'] },  // Only Regular classification
+      evaluationType: { $in: ['1st-half', '2nd-half'] },   // Only 1st-half or 2nd-half evaluations
     })
 
     let count = 0
@@ -2482,12 +2480,14 @@ export const countEligibleForBulkDeliberation = async () => {
         return false
       })()
 
+      // Skip if not all evaluators have submitted
       if (!allEvaluatorsSubmitted) {
         continue
       }
 
-      // Validate HR has rated adherenceCRR
-      if (!pe.scores?.adherenceCRR?.hr && !pe.hrReviewedAt) {
+      // Validate HR has BOTH submitted adherenceCRR score AND reviewed the PE
+      // Both conditions are required - this is the "waiting for management deliberation" state
+      if (!pe.scores?.adherenceCRR?.hr || !pe.hrReviewedAt) {
         continue
       }
 
@@ -2510,15 +2510,13 @@ export const countEligibleForBulkDeliberation = async () => {
  */
 export const bulkStartDeliberation = async (userId) => {
   try {
-    // Find all Regular/Rank & File PEs in under-review status
-    // Include PEs with undefined/null classification (treat as Regular/Rank & File - default)
+    // Find all Regular PEs with 1st-half or 2nd-half evaluation type in under-review status
+    // "under-review" status = PE is waiting for management deliberation
+    // (all evaluators and HR have submitted ratings)
     const pendingPEs = await PerformanceEvaluation.find({
-      status: 'under-review',
-      $or: [
-        { classification: { $in: ['Regular', 'Rank & File'] } },
-        { classification: { $exists: false } },
-        { classification: null }
-      ]
+      status: 'under-review',  // PE must be in under-review status (waiting for management deliberation)
+      classification: { $in: ['Regular', 'Rank & File'] },  // Only Regular classification
+      evaluationType: { $in: ['1st-half', '2nd-half'] },   // Only 1st-half or 2nd-half evaluations
     })
 
     if (pendingPEs.length === 0) {
@@ -2543,12 +2541,14 @@ export const bulkStartDeliberation = async (userId) => {
           return false
         })()
 
+        // Skip if not all evaluators have submitted
         if (!allEvaluatorsSubmitted) {
           continue
         }
 
-        // Validate HR has rated adherenceCRR
-        if (!pe.scores?.adherenceCRR?.hr && !pe.hrReviewedAt) {
+        // Validate HR has BOTH submitted adherenceCRR score AND reviewed the PE
+        // Both conditions are required - this is the "waiting for management deliberation" state
+        if (!pe.scores?.adherenceCRR?.hr || !pe.hrReviewedAt) {
           continue
         }
 
@@ -4237,6 +4237,9 @@ export const getPerformanceEvaluationById = async (
           'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('discussionDoneBy',
+          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
+      )
+      .populate('deliberationDiscussionDoneBy',
           'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .lean()

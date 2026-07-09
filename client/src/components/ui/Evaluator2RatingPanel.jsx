@@ -82,12 +82,6 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
 
       const updated = response.data?.data || {};
       
-      console.log('[Evaluator2RatingPanel] API response before draft clearing:', {
-        peId: updated._id,
-        draftEvaluator2SavedAt: updated.draftEvaluator2SavedAt,
-        evaluator2RatedAt: updated.evaluator2RatedAt,
-      });
-      
       // Ensure draft fields are explicitly cleared after final submission
       // This prevents restore toast from firing if modal is re-entered before full refetch
       if (updated) {
@@ -96,12 +90,6 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
         updated.draftEvaluator2Comments = {};
         updated.draftEvaluator2OverallComment = '';
       }
-      
-      console.log('[Evaluator2RatingPanel] After client-side draft clearing:', {
-        peId: updated._id,
-        draftEvaluator2SavedAt: updated.draftEvaluator2SavedAt,
-        evaluator2RatedAt: updated.evaluator2RatedAt,
-      });
       
       onUpdate?.(updated);
       onSuccess?.('Evaluator 2 override submitted. Status transitioned.');
@@ -130,16 +118,6 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
     const draftSavedAt = pe?.draftEvaluator2SavedAt;
     const finalRatedAt = pe?.evaluator2RatedAt;
 
-    // Debug logging
-    console.log('[Evaluator2RatingPanel] handleEnterEditMode:', {
-      peId: pe?._id,
-      draftSavedAt,
-      finalRatedAt,
-      draftEvaluator2SavedAtValue: pe?.draftEvaluator2SavedAt,
-      evaluator2RatedAtValue: pe?.evaluator2RatedAt,
-      shouldRestore: draftSavedAt && (!finalRatedAt || new Date(draftSavedAt) > new Date(finalRatedAt)),
-    });
-
     let initialDraftData = null;
     if (draftSavedAt && (!finalRatedAt || new Date(draftSavedAt) > new Date(finalRatedAt))) {
       // Draft is newer or no final submission exists - restore it
@@ -148,7 +126,6 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
         comments: pe?.draftEvaluator2Comments || {},
         overallComment: pe?.draftEvaluator2OverallComment || '',
       };
-      console.log('[Evaluator2RatingPanel] Restoring draft:', initialDraftData);
       onSuccess?.('Draft restored — not yet submitted.');
     }
 
