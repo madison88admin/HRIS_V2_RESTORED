@@ -3894,23 +3894,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 {!crrEditOnly && !isHRSummaryView ? (
                   <>
                     <div>
-                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">Section B — Strengths & Superior Performance</h4>
-                      <textarea
-                        value={sections.strengths}
-                        onChange={(e) => {
-                          const updatedSections = { ...sections, strengths: e.target.value };
-                          setSections(updatedSections);
-                          setIsFormDirty(true);
-                          setHasUserInput(true);
-                          triggerAutoSave('supervisor-rating', { scores: scoreForm, factorComments: supervisorComments, sections: updatedSections });
-                        }}
-                        placeholder="Describe strengths and superior performance..."
-                        className="w-full h-[120px] px-3 py-2 border border-gray-200 rounded-md text-[14px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
-                      />
-                    </div>
-
-                    <div>
-                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">Section C — Progress Achieved</h4>
+                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">SECTION B — Progress Achieved</h4>
                       <textarea
                         value={sections.progress}
                         onChange={(e) => {
@@ -3926,7 +3910,23 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     </div>
 
                     <div>
-                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">Section D — Mistakes/Inefficiencies</h4>
+                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">SECTION C — Job Strengths and Superior Performance</h4>
+                      <textarea
+                        value={sections.strengths}
+                        onChange={(e) => {
+                          const updatedSections = { ...sections, strengths: e.target.value };
+                          setSections(updatedSections);
+                          setIsFormDirty(true);
+                          setHasUserInput(true);
+                          triggerAutoSave('supervisor-rating', { scores: scoreForm, factorComments: supervisorComments, sections: updatedSections });
+                        }}
+                        placeholder="Describe job strengths and superior performance..."
+                        className="w-full h-[120px] px-3 py-2 border border-gray-200 rounded-md text-[14px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
+                      />
+                    </div>
+
+                    <div>
+                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">SECTION D — Areas for Improvement</h4>
                       <textarea
                         value={sections.mistakes}
                         onChange={(e) => {
@@ -3936,13 +3936,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           setHasUserInput(true);
                           triggerAutoSave('supervisor-rating', { scores: scoreForm, factorComments: supervisorComments, sections: updatedSections });
                         }}
-                        placeholder="Describe mistakes and inefficiencies..."
+                        placeholder="Describe areas for improvement..."
                         className="w-full h-[120px] px-3 py-2 border border-gray-200 rounded-md text-[14px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
                       />
                     </div>
 
                     <div>
-                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">Section E — Corrections/Goals</h4>
+                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">SECTION E — Plan Moving Forward</h4>
                       <textarea
                         value={sections.corrections}
                         onChange={(e) => {
@@ -3958,7 +3958,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     </div>
 
                     <div>
-                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">Section F — Overall Comment</h4>
+                      <h4 className="text-[15px] font-semibold text-brand-primary mb-3">Supervisor Overall Comment</h4>
                       <textarea
                         value={sections.overallComment}
                         onChange={(e) => {
@@ -4341,36 +4341,31 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
                 {selectedPE.strengths || selectedPE.progress || selectedPE.mistakes || selectedPE.corrections || selectedPE.overallComment ? (
                   <div className="space-y-4">
-                    {selectedPE.strengths ? (
-                      <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section B — Strengths & Superior Performance</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.strengths}</p>
-                      </div>
-                    ) : null}
                     {selectedPE.progress ? (
                       <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section C — Progress Achieved</h4>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION B — Progress Achieved</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.progress}</p>
+                      </div>
+                    ) : null}
+                    {selectedPE.strengths ? (
+                      <div>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION C — Job Strengths and Superior Performance</h4>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.strengths}</p>
                       </div>
                     ) : null}
                     {selectedPE.mistakes ? (
                       <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section D — Mistakes/Inefficiencies</h4>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION D — Areas for Improvement</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.mistakes}</p>
-                      </div>
-                    ) : null}
-                    {selectedPE.corrections ? (
-                      <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section E — Corrections/Goals</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.corrections}</p>
                       </div>
                     ) : null}
                     {selectedPE.overallComment ? (
                       <div>
-                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Section F — Overall Comment</h4>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Supervisor Overall Comment</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.overallComment}</p>
                       </div>
                     ) : null}
+
                     {selectedPE.evaluator2OverallComment ? (
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Evaluator 2 Overall Comment</h4>

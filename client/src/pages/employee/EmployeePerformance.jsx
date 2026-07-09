@@ -2464,9 +2464,9 @@ export default function EmployeePerformance() {
                   </div>
                 </div>
 
-                {/* ── Section E — Overall comment ── */}
+                {/* ── Employee Overall comment ── */}
                 <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-                  <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Your Overall Comment <span className="text-red-500">*</span></p>
+                  <p className="text-[13px] font-bold text-brand-primary mb-2">Overall Comment <span className="text-red-500">*</span></p>
                   <textarea
                     value={comment}
                     onChange={(e) => {
@@ -3115,10 +3115,10 @@ export default function EmployeePerformance() {
 
                 {/* Sections B–E */}
                 {[
-                  { key: 'strengths', label: 'Section B — Strengths & Superior Performance' },
-                  { key: 'progress',  label: 'Section C — Progress Achieved' },
-                  { key: 'mistakes',  label: 'Section D — Mistakes / Inefficiencies' },
-                  { key: 'corrections', label: 'Section E — Corrections / Goals' },
+                  { key: 'progress', label: 'SECTION B — Progress Achieved' },
+                  { key: 'strengths', label: 'SECTION C — Job Strengths and Superior Performance' },
+                  { key: 'mistakes',  label: 'SECTION D — Areas for Improvement' },
+                  { key: 'corrections', label: 'SECTION E — Plan Moving Forward' },
                 ].map(({ key, label }) =>
                   selectedPE[key] ? (
                     <div key={key}>
@@ -3128,10 +3128,10 @@ export default function EmployeePerformance() {
                   ) : null
                 )}
 
-                {/* Section F — Overall Comment (Direct Supervisor's Notes) */}
+                {/* Overall Comment */}
                 {selectedPE.overallComment ? (
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Section F — Overall Comment</p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Supervisor Overall Comment</p>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.overallComment}</p>
                   </div>
                 ) : null}
@@ -3164,14 +3164,6 @@ export default function EmployeePerformance() {
                 {selectedPE.acknowledgmentComment ? (
                   <div>
                     <p className="text-[13px] font-bold text-brand-primary mb-1.5">Acknowledge Comment</p>
-                    <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.acknowledgmentComment}</p>
-                  </div>
-                ) : null}
-
-                {/* Section H — Acknowledge Your Evaluation? — Your Comments */}
-                {selectedPE.acknowledgmentComment ? (
-                  <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-1.5">Section H — Acknowledge Your Evaluation? — Your Comments</p>
                     <p className="text-[13px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{selectedPE.acknowledgmentComment}</p>
                   </div>
                 ) : null}

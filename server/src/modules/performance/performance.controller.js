@@ -1674,7 +1674,7 @@ export const exportPEPdfController =
       commentRow('Human Relations & General Conduct', getSelfComment('humanRelations'), getManagerComment('humanRelations'), { sub: true })
       commentRow('Adherence to Employee Handbook / CR&R', '-', getManagerComment('adherenceCRR'), { sub: true, hrBadge: true })
       commentRow(
-        'Overall Comment',
+        'Supervisor Overall Comment',
         pe?.employeeComment || '—',
         pe?.overallComment || '—',
         { sub: true },
@@ -1690,15 +1690,15 @@ export const exportPEPdfController =
 
       let sectionCode = 70 // 'F'
       if (pe?.evaluator2OverallComment) {
-        drawSectionBESection(`SECTION ${String.fromCharCode(sectionCode++)} — Evaluator 2 Overall Comment`, '', pe?.evaluator2OverallComment)
+        drawSectionBESection(`Evaluator 2 Overall Comment`, '', pe?.evaluator2OverallComment)
       }
       if (pe?.evaluator3OverallComment) {
-        drawSectionBESection(`SECTION ${String.fromCharCode(sectionCode++)} — Evaluator 3 Overall Comment`, '', pe?.evaluator3OverallComment)
+        drawSectionBESection(`Evaluator 3 Overall Comment`, '', pe?.evaluator3OverallComment)
       }
 
       // ── Employee Comment (if present) ─────────────────────────
       if (pe?.acknowledgmentComment && pe.acknowledgmentComment.trim()) {
-        drawSectionBESection('Acknowledge Your Evaluation? — Your Comments', '', pe.acknowledgmentComment)
+        drawSectionBESection('Acknowledge Comment', '', pe.acknowledgmentComment)
       }
 
       y += 8
