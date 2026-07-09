@@ -49,6 +49,9 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
       }
       return false; // No flush needed (not in edit mode)
     },
+    enterEditMode: () => {
+      handleEnterEditMode();
+    },
   }), [isEditMode]);
 
   const evaluator1Scores = useMemo(() => {

@@ -1159,8 +1159,9 @@ export default function EmployeePerformance() {
       message: 'Are you sure you want to override the Evaluator 1 scores? This will replace their ratings with your submission.',
       onConfirm: () => {
         setEvaluator2OverrideConfirm(null);
-        if (evaluator2Ref.current?.submitOverride) {
-          evaluator2Ref.current.submitOverride();
+        // First enter edit mode, then submit
+        if (evaluator2Ref.current?.enterEditMode) {
+          evaluator2Ref.current.enterEditMode();
         }
       },
       onCancel: () => setEvaluator2OverrideConfirm(null),
@@ -1187,8 +1188,9 @@ export default function EmployeePerformance() {
       message: 'Are you sure you want to override the Evaluator 1 & 2 scores? This will replace their ratings with your submission.',
       onConfirm: () => {
         setEvaluator3OverrideConfirm(null);
-        if (evaluator3Ref.current?.submitOverride) {
-          evaluator3Ref.current.submitOverride();
+        // First enter edit mode, then submit
+        if (evaluator3Ref.current?.enterEditMode) {
+          evaluator3Ref.current.enterEditMode();
         }
       },
       onCancel: () => setEvaluator3OverrideConfirm(null),

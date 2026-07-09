@@ -52,6 +52,9 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
       }
       return false; // No flush needed (not in edit mode)
     },
+    enterEditMode: () => {
+      handleEnterEditMode();
+    },
     submitOverride: () => {
       if (isEditMode && formRef.current?.submit) {
         formRef.current.submit();
