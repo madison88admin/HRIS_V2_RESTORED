@@ -2075,6 +2075,26 @@ export default function EmployeePerformance() {
                   {selectedPE.status === 'under-review' && null}
                 </div>
               </div>
+
+              {/* ── Acknowledgement & Discussion Info ── */}
+              {(selectedPE.acknowledgedAt || selectedPE.discussionDoneAt) && (
+                <div className="rounded-lg border border-purple-200 bg-purple-50 p-4 space-y-1 text-[13px] text-purple-800">
+                  {selectedPE.acknowledgedAt && (
+                    <p><strong>Acknowledged on:</strong> {formatDateTime(selectedPE.acknowledgedAt)}</p>
+                  )}
+                  {selectedPE.discussionDoneAt && (
+                    <>
+                      <p><strong>Discussion held:</strong> {formatDateTime(selectedPE.discussionDoneAt)}</p>
+                      <p><strong>Location:</strong> {selectedPE.discussionLocation || '—'}</p>
+                    </>
+                  )}
+                  {selectedPE.deliberationDiscussionDoneAt && (
+                    <>
+                      <p><strong>Deliberation Discussion held:</strong> {formatDateTime(selectedPE.deliberationDiscussionDoneAt)}</p>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* ══════════════════════════════════════════════════════════
@@ -2245,29 +2265,7 @@ export default function EmployeePerformance() {
 
                 <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-4">
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section B — Strengths & Superior Performance <span className="text-red-500">*</span></p>
-                    <textarea
-                      value={supervisorSections.strengths}
-                      onChange={(e) => {
-                        const updatedSections = { ...supervisorSections, strengths: e.target.value };
-                        setSupervisorSections(updatedSections);
-                        setIsFormDirty(true);
-                        setHasUserInput(true);
-                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
-                      }}
-                      placeholder="Describe strengths and superior performance..."
-                      rows={3}
-                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.strengths?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
-                    />
-                    {!supervisorSections.strengths?.trim() ? (
-                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
-                        <span>⚠</span> Comment is required
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section C — Progress Achieved <span className="text-red-500">*</span></p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section B — Progress Achieved <span className="text-red-500">*</span></p>
                     <textarea
                       value={supervisorSections.progress}
                       onChange={(e) => {
@@ -2289,7 +2287,29 @@ export default function EmployeePerformance() {
                   </div>
 
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section D — Mistakes / Inefficiencies <span className="text-red-500">*</span></p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section C — Job Strengths and Superior Performance <span className="text-red-500">*</span></p>
+                    <textarea
+                      value={supervisorSections.strengths}
+                      onChange={(e) => {
+                        const updatedSections = { ...supervisorSections, strengths: e.target.value };
+                        setSupervisorSections(updatedSections);
+                        setIsFormDirty(true);
+                        setHasUserInput(true);
+                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                      }}
+                      placeholder="Describe job strengths and superior performance..."
+                      rows={3}
+                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.strengths?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
+                    />
+                    {!supervisorSections.strengths?.trim() ? (
+                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                        <span>⚠</span> Comment is required
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section D — Areas for Improvement <span className="text-red-500">*</span></p>
                     <textarea
                       value={supervisorSections.mistakes}
                       onChange={(e) => {
@@ -2299,7 +2319,7 @@ export default function EmployeePerformance() {
                         setHasUserInput(true);
                         triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
                       }}
-                      placeholder="Describe mistakes and inefficiencies..."
+                      placeholder="Describe areas for improvement..."
                       rows={3}
                       className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.mistakes?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                     />
@@ -2311,7 +2331,7 @@ export default function EmployeePerformance() {
                   </div>
 
                   <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Corrections / Goals <span className="text-red-500">*</span></p>
+                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Plan Moving Forward <span className="text-red-500">*</span></p>
                     <textarea
                       value={supervisorSections.corrections}
                       onChange={(e) => {
@@ -2321,7 +2341,7 @@ export default function EmployeePerformance() {
                         setHasUserInput(true);
                         triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
                       }}
-                      placeholder="Describe corrections and goals for next period..."
+                      placeholder="Describe plan for moving forward..."
                       rows={3}
                       className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.corrections?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                     />
@@ -3172,11 +3192,22 @@ export default function EmployeePerformance() {
 
             {/* Acknowledged banner */}
             {selectedPE.status === 'acknowledged' && (
-              <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl">
+              <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl space-y-1">
                 <p className="text-[13px] text-purple-800">
                   <strong>Acknowledged on:</strong>{' '}
-                  {new Date(selectedPE.acknowledgedAt).toLocaleDateString('en-PH')}
+                  {formatDateTime(selectedPE.acknowledgedAt)}
                 </p>
+                {selectedPE.discussionDoneAt && (
+                  <>
+                    <p className="text-[13px] text-purple-800">
+                      <strong>Discussion held:</strong>{' '}
+                      {formatDateTime(selectedPE.discussionDoneAt)}
+                    </p>
+                    <p className="text-[13px] text-purple-800">
+                      <strong>Location:</strong> {selectedPE.discussionLocation || '—'}
+                    </p>
+                  </>
+                )}
               </div>
             )}
           </div>

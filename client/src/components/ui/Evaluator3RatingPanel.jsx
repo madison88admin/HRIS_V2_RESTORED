@@ -11,6 +11,7 @@ import {
   HR_RATEABLE_KEYS,
 } from '../../constants/peCriteria';
 import { getResolvedFactorScore, getActiveEvaluatorForFactor } from '../../utils/peScoreUtils';
+import { formatDateTime } from '../../utils/formatDate';
 import api from '../../lib/api';
 
 const Evaluator3RatingPanel = forwardRef((props, ref) => {
@@ -244,14 +245,35 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
   }
 
   return (
-    <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-5 shadow-md space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <AlertTriangle className="text-amber-600 flex-shrink-0" size={20} />
-          <div>
-            <h4 className="text-[15px] font-semibold text-amber-900">
-              Action Required: Review and Agree/Override Scores
-            </h4>
+    <div className="space-y-4">
+      {/* ── Acknowledgement & Discussion Info ── */}
+      {(pe?.acknowledgedAt || pe?.discussionDoneAt) && (
+        <div className="rounded-lg border border-purple-200 bg-purple-50 p-4 space-y-1 text-[13px] text-purple-800">
+          {pe?.acknowledgedAt && (
+            <p><strong>Acknowledged on:</strong> {formatDateTime(pe.acknowledgedAt)}</p>
+          )}
+          {pe?.discussionDoneAt && (
+            <>
+              <p><strong>Discussion held:</strong> {formatDateTime(pe.discussionDoneAt)}</p>
+              <p><strong>Location:</strong> {pe.discussionLocation || '—'}</p>
+            </>
+          )}
+          {pe?.deliberationDiscussionDoneAt && (
+            <>
+              <p><strong>Deliberation Discussion held:</strong> {formatDateTime(pe.deliberationDiscussionDoneAt)}</p>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-5 shadow-md space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="text-amber-600 flex-shrink-0" size={20} />
+            <div>
+              <h4 className="text-[15px] font-semibold text-amber-900">
+                Action Required: Review and Agree/Override Scores
+              </h4>
             <p className="text-[12px] text-amber-700 mt-1">
               You must either agree with these scores or override them to proceed. This action is required before the evaluation can move forward.
             </p>
@@ -308,7 +330,8 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
             </div>
           </div>
         </>
-      )}
+        )}
+      </div>
     </div>
   );
 });

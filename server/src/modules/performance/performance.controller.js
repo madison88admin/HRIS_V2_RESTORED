@@ -335,6 +335,19 @@ export const countEligibleForBulkDeliberationController =
   async (req, res, next) => {
     try {
       const result = await countEligibleForBulkDeliberation()
+      
+      // If blocked, return error with detailed message
+      if (result.blocked) {
+        return res.status(400).json({ 
+          success: false, 
+          error: result.reason,
+          details: {
+            notReadyCount: result.notReadyCount,
+            notReadyStatuses: result.notReadyStatuses,
+          }
+        })
+      }
+      
       res.status(200).json({ success: true, data: result })
     } catch (error) {
       next(error)

@@ -2455,46 +2455,61 @@ export const startDeliberation = async (peId, userId) => {
  */
 export const countEligibleForBulkDeliberation = async () => {
   try {
-    // Find all Regular PEs with 1st-half or 2nd-half evaluation type in under-review status
-    // "under-review" status = PE is waiting for management deliberation
-    // (all evaluators and HR have submitted ratings)
-    const pendingPEs = await PerformanceEvaluation.find({
-      status: 'under-review',  // PE must be in under-review status (waiting for management deliberation)
-      classification: { $in: ['Regular', 'Rank & File'] },  // Only Regular classification
-      evaluationType: { $in: ['1st-half', '2nd-half'] },   // Only 1st-half or 2nd-half evaluations
+    // FIRST: Find ALL active 1st-half/2nd-half Regular PEs (any status except completed/acknowledged/deliberation)
+    const allActivePEs = await PerformanceEvaluation.find({
+      status: { $nin: ['deliberation', 'acknowledged', 'completed'] },
+      classification: { $in: ['Regular', 'Rank & File'] },
+      evaluationType: { $in: ['1st-half', '2nd-half'] },
     })
 
-    let count = 0
-
-    for (const pe of pendingPEs) {
-      // Validate all assigned evaluators have submitted ratings
-      const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
-      const allEvaluatorsSubmitted = (() => {
-        if (evaluatorCount === 1) {
-          return pe.supervisorRatedAt != null
-        } else if (evaluatorCount === 2) {
-          return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
-        } else if (evaluatorCount === 3) {
-          return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
-        }
-        return false
-      })()
-
-      // Skip if not all evaluators have submitted
-      if (!allEvaluatorsSubmitted) {
-        continue
+    // SECOND: Check if ALL active PEs are in under-review status
+    const notUnderReviewPEs = allActivePEs.filter(pe => pe.status !== 'under-review')
+    
+    if (notUnderReviewPEs.length > 0) {
+      // Some PEs are NOT in under-review (still in supervisor-rating, evaluator-review, etc.)
+      return { 
+        count: 0, 
+        blocked: true,
+        reason: `Cannot start bulk deliberation. ${notUnderReviewPEs.length} PE(s) are still in progress (not in under-review status). All 1st-half/2nd-half Regular PEs must reach under-review status first.`,
+        notReadyCount: notUnderReviewPEs.length,
       }
-
-      // Validate HR has BOTH submitted adherenceCRR score AND reviewed the PE
-      // Both conditions are required - this is the "waiting for management deliberation" state
-      if (!pe.scores?.adherenceCRR?.hr || !pe.hrReviewedAt) {
-        continue
-      }
-
-      count++
     }
 
-    return { count }
+    // THIRD: Now check which under-review PEs are actually ready (all ratings + HR review complete)
+    const notWaitingPEs = allActivePEs.filter(pe => {
+      const evaluatorCount = Number(pe.evaluatorCount) || 1
+      
+      // Check all evaluators submitted
+      let allEvaluatorsSubmitted = false
+      if (evaluatorCount === 1) {
+        allEvaluatorsSubmitted = pe.supervisorRatedAt != null
+      } else if (evaluatorCount === 2) {
+        allEvaluatorsSubmitted = pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
+      } else if (evaluatorCount === 3) {
+        allEvaluatorsSubmitted = pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
+      }
+      
+      // Check HR reviewed
+      const hrComplete = (pe.scores?.adherenceCRR?.hr !== null && pe.scores?.adherenceCRR?.hr !== undefined) && pe.hrReviewedAt
+      
+      // If not all submitted or HR not complete, it's not ready for deliberation
+      return !allEvaluatorsSubmitted || !hrComplete
+    })
+    
+    if (notWaitingPEs.length > 0) {
+      // Some PEs are under-review but NOT fully ready (missing ratings or HR review)
+      return { 
+        count: 0, 
+        blocked: true,
+        reason: `Cannot start bulk deliberation. ${notWaitingPEs.length} PE(s) in under-review are not fully rated. All evaluators and HR must complete their ratings.`,
+        notReadyCount: notWaitingPEs.length,
+      }
+    }
+
+    // All PEs are under-review AND all ratings/HR review are complete
+    const count = allActivePEs.length
+
+    return { count, blocked: false }
   } catch (error) {
     logger.error(`countEligibleForBulkDeliberation error: ${error.message}`)
     throw error
@@ -2510,14 +2525,50 @@ export const countEligibleForBulkDeliberation = async () => {
  */
 export const bulkStartDeliberation = async (userId) => {
   try {
-    // Find all Regular PEs with 1st-half or 2nd-half evaluation type in under-review status
-    // "under-review" status = PE is waiting for management deliberation
-    // (all evaluators and HR have submitted ratings)
-    const pendingPEs = await PerformanceEvaluation.find({
-      status: 'under-review',  // PE must be in under-review status (waiting for management deliberation)
-      classification: { $in: ['Regular', 'Rank & File'] },  // Only Regular classification
-      evaluationType: { $in: ['1st-half', '2nd-half'] },   // Only 1st-half or 2nd-half evaluations
+    // FIRST: Find ALL active 1st-half/2nd-half Regular PEs
+    const allActivePEs = await PerformanceEvaluation.find({
+      status: { $nin: ['deliberation', 'acknowledged', 'completed'] },
+      classification: { $in: ['Regular', 'Rank & File'] },
+      evaluationType: { $in: ['1st-half', '2nd-half'] },
     })
+
+    // SECOND: Check if ALL active PEs are in under-review status
+    const notUnderReviewPEs = allActivePEs.filter(pe => pe.status !== 'under-review')
+    
+    if (notUnderReviewPEs.length > 0) {
+      throw Object.assign(
+        new Error(`Cannot start bulk deliberation. ${notUnderReviewPEs.length} PE(s) are still in progress. All 1st-half/2nd-half Regular PEs must be in under-review status.`),
+        { status: 400 }
+      )
+    }
+
+    // THIRD: Check which under-review PEs are actually ready (all ratings + HR review complete)
+    const notWaitingPEs = allActivePEs.filter(pe => {
+      const evaluatorCount = Number(pe.evaluatorCount) || 1
+      
+      let allEvaluatorsSubmitted = false
+      if (evaluatorCount === 1) {
+        allEvaluatorsSubmitted = pe.supervisorRatedAt != null
+      } else if (evaluatorCount === 2) {
+        allEvaluatorsSubmitted = pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
+      } else if (evaluatorCount === 3) {
+        allEvaluatorsSubmitted = pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
+      }
+      
+      const hrComplete = (pe.scores?.adherenceCRR?.hr !== null && pe.scores?.adherenceCRR?.hr !== undefined) && pe.hrReviewedAt
+      
+      return !allEvaluatorsSubmitted || !hrComplete
+    })
+    
+    if (notWaitingPEs.length > 0) {
+      throw Object.assign(
+        new Error(`Cannot start bulk deliberation. ${notWaitingPEs.length} PE(s) are not fully rated. All evaluators and HR must complete ratings.`),
+        { status: 400 }
+      )
+    }
+
+    // All PEs are ready - proceed
+    const pendingPEs = allActivePEs
 
     if (pendingPEs.length === 0) {
       return { count: 0, updatedIds: [] }
@@ -2528,30 +2579,6 @@ export const bulkStartDeliberation = async (userId) => {
 
     for (const pe of pendingPEs) {
       try {
-        // Validate all assigned evaluators have submitted ratings
-        const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
-        const allEvaluatorsSubmitted = (() => {
-          if (evaluatorCount === 1) {
-            return pe.supervisorRatedAt != null
-          } else if (evaluatorCount === 2) {
-            return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
-          } else if (evaluatorCount === 3) {
-            return pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
-          }
-          return false
-        })()
-
-        // Skip if not all evaluators have submitted
-        if (!allEvaluatorsSubmitted) {
-          continue
-        }
-
-        // Validate HR has BOTH submitted adherenceCRR score AND reviewed the PE
-        // Both conditions are required - this is the "waiting for management deliberation" state
-        if (!pe.scores?.adherenceCRR?.hr || !pe.hrReviewedAt) {
-          continue
-        }
-
         // Transition to deliberation
         pe.status = 'deliberation'
         pe.deliberationStartedAt = new Date()

@@ -1205,8 +1205,9 @@ export default function AdminPerformance() {
       setEligiblePECount(result.count);
       setConfirmBulkDeliberation(true);
     } catch (err) {
+      const errMsg = err?.response?.data?.error || err?.response?.data?.message || 'Failed to check eligible PEs for deliberation';
       setToast({
-        message: 'Failed to check eligible PEs for deliberation',
+        message: errMsg,
         type: 'error',
       });
     }
@@ -4357,6 +4358,12 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION D — Areas for Improvement</h4>
                         <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.mistakes}</p>
+                      </div>
+                    ) : null}
+                    {selectedPE.corrections ? (
+                      <div>
+                        <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION E — Plan Moving Forward</h4>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.corrections}</p>
                       </div>
                     ) : null}
                     {selectedPE.overallComment ? (
