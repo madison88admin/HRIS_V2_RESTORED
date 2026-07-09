@@ -1674,7 +1674,7 @@ export const exportPEPdfController =
       commentRow('Human Relations & General Conduct', getSelfComment('humanRelations'), getManagerComment('humanRelations'), { sub: true })
       commentRow('Adherence to Employee Handbook / CR&R', '-', getManagerComment('adherenceCRR'), { sub: true, hrBadge: true })
       commentRow(
-        'Supervisor Overall Comment',
+        'Overall Comment',
         pe?.employeeComment || '—',
         pe?.overallComment || '—',
         { sub: true },

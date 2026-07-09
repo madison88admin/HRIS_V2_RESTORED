@@ -153,7 +153,7 @@ describe('Performance PDF export integration', () => {
     const data = await pdfParse(res.body)
     const txt = (data && data.text) ? data.text.replace(/\s+/g, ' ') : ''
 
-    expect(txt).toContain('Supervisor Overall Comment')
+    expect(txt).toContain('Overall Comment')
     expect(txt).toMatch(/Manager\s*overall\s*comment\s*for\s*export/i)
     expect(txt).toContain('Evaluator 2 Overall Comment')
     expect(txt).toContain('Evaluator 3 Overall Comment')
