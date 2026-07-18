@@ -2488,7 +2488,7 @@ export default function AdminPerformance() {
               const name = p.employeeId?.personalInfo?.givenName
                 ? `${p.employeeId.personalInfo.givenName} ${p.employeeId.personalInfo.lastName || ''}`.trim()
                 : p.employeeId?.email || 'Employee';
-              const message = getAttentionMessage(status, p).toLowerCase();
+              const message = getAttentionMessage(status, p).text.toLowerCase();
               return `${name} · ${typeLabel} · ${message}`;
             })()
             : 'Review the evaluations below, complete required steps, and send reminders as needed.'}
@@ -2539,7 +2539,7 @@ export default function AdminPerformance() {
               const name = p.employeeId?.personalInfo?.givenName
                 ? `${p.employeeId.personalInfo.givenName} ${p.employeeId.personalInfo.lastName || ''}`.trim()
                 : p.employeeId?.email || 'Employee';
-              const message = getAttentionMessage(status, p).toLowerCase();
+              const message = getAttentionMessage(status, p).text.toLowerCase();
               return `${name} · ${typeLabel} · ${message}`;
             })()
             : 'Review the evaluations below, complete required steps, and send reminders as needed.'}
