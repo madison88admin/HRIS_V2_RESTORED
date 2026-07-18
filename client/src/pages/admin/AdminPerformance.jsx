@@ -49,8 +49,8 @@ const getEmployeeDisplayName = (employee) => {
   const placeholderNames = ['hr', 'admin', 'super admin', 'super-admin', 'system administrator', 'protected'];
   const normalizedFullName = typeof employee?.personalInfo?.fullName === 'string' ? employee.personalInfo.fullName.trim() : '';
   const positionTitle = typeof employee?.positionTitle === 'string' ? employee.positionTitle.trim() : '';
-  if (fullName) return fullName;
   if (normalizedFullName && !placeholderNames.includes(normalizedFullName.toLowerCase())) return normalizedFullName;
+  if (fullName) return fullName;
   if (positionTitle && !placeholderNames.includes(positionTitle.toLowerCase())) return positionTitle;
   return employee?.name || employee?.email || '—';
 };
