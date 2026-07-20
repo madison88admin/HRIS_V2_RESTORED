@@ -555,7 +555,7 @@ const renderSupervisorSummaryRow = (selectedPE, key) => {
             <p className="text-[14px] font-semibold text-white">{factor.label}</p>
             <p className="text-[11px] text-blue-200 mt-0.5">{factor.description}</p>
           </div>
-          <span className="text-[11px] text-gray-600 bg-white/20 px-2 py-0.5 rounded-full font-medium flex-shrink-0">
+          <span className="text-[11px] text-white bg-white/20 px-2 py-0.5 rounded-full font-medium flex-shrink-0">
             Max {factor.max} pts
           </span>
         </div>
