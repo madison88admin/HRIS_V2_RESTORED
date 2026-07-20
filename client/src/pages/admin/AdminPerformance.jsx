@@ -49,8 +49,8 @@ const getEmployeeDisplayName = (employee) => {
   const placeholderNames = ['hr', 'admin', 'super admin', 'super-admin', 'system administrator', 'protected'];
   const normalizedFullName = typeof employee?.personalInfo?.fullName === 'string' ? employee.personalInfo.fullName.trim() : '';
   const positionTitle = typeof employee?.positionTitle === 'string' ? employee.positionTitle.trim() : '';
-  if (fullName) return fullName;
   if (normalizedFullName && !placeholderNames.includes(normalizedFullName.toLowerCase())) return normalizedFullName;
+  if (fullName) return fullName;
   if (positionTitle && !placeholderNames.includes(positionTitle.toLowerCase())) return positionTitle;
   return employee?.name || employee?.email || '—';
 };
@@ -2488,7 +2488,7 @@ export default function AdminPerformance() {
               const name = p.employeeId?.personalInfo?.givenName
                 ? `${p.employeeId.personalInfo.givenName} ${p.employeeId.personalInfo.lastName || ''}`.trim()
                 : p.employeeId?.email || 'Employee';
-              const message = getAttentionMessage(status, p).toLowerCase();
+              const message = getAttentionMessage(status, p).text.toLowerCase();
               return `${name} · ${typeLabel} · ${message}`;
             })()
             : 'Review the evaluations below, complete required steps, and send reminders as needed.'}
@@ -2539,7 +2539,7 @@ export default function AdminPerformance() {
               const name = p.employeeId?.personalInfo?.givenName
                 ? `${p.employeeId.personalInfo.givenName} ${p.employeeId.personalInfo.lastName || ''}`.trim()
                 : p.employeeId?.email || 'Employee';
-              const message = getAttentionMessage(status, p).toLowerCase();
+              const message = getAttentionMessage(status, p).text.toLowerCase();
               return `${name} · ${typeLabel} · ${message}`;
             })()
             : 'Review the evaluations below, complete required steps, and send reminders as needed.'}
