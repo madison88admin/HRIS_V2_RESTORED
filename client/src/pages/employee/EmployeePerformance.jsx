@@ -537,6 +537,71 @@ function SupervisorFactorCard({ factorKey, factor, selfScore, score, evaluator1S
   );
 }
 
+/** Summary row for supervisor rating preview - shows detailed employee self-rating with comments */
+const renderSupervisorSummaryRow = (selectedPE, key) => {
+  const factor = PE_CRITERIA[key];
+  if (!factor) return null;
+
+  const selfScore = selectedPE?.scores?.[key]?.self ?? null;
+  const selfComment = selectedPE?.factorComments?.[key] ?? '';
+  const selectedOption = factor.options?.find((option) => Number(option.score) === Number(selfScore));
+  const gradeColor = selectedOption ? (GRADE_COLORS[selectedOption.grade] || GRADE_COLORS_8[selectedOption.grade]) : null;
+
+  return (
+    <div key={key} className="border border-gray-200 rounded-lg overflow-hidden bg-white">
+      <div className="bg-brand-primary px-4 py-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[14px] font-semibold text-white">{factor.label}</p>
+            <p className="text-[11px] text-blue-200 mt-0.5">{factor.description}</p>
+          </div>
+          <span className="text-[11px] text-gray-600 bg-white/20 px-2 py-0.5 rounded-full font-medium flex-shrink-0">
+            Max {factor.max} pts
+          </span>
+        </div>
+      </div>
+
+      <div className="p-3 bg-gray-50">
+        <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+          Employee Self-Rating
+        </div>
+        {selfScore != null ? (
+          <>
+            <div className="text-[24px] font-bold text-brand-primary mb-1">
+              {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
+            </div>
+            {selectedOption && (
+              <>
+                <div className="flex items-center gap-1.5 mb-2">
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                    style={{ background: gradeColor?.bg, color: gradeColor?.text, borderColor: gradeColor?.border }}
+                  >
+                    {selectedOption.grade}
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-700 bg-blue-50 border border-blue-200 rounded px-2 py-1.5">
+                  {selectedOption.text}
+                </p>
+                {selfComment && (
+                  <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                      Employee Comment
+                    </div>
+                    <p className="text-[11px] text-blue-800 italic break-all leading-relaxed">"{selfComment}"</p>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <p className="text-[12px] text-gray-500">—</p>
+        )}
+      </div>
+    </div>
+  );
+};
+
 /** Group section wrapper — coloured header + subtotal bar */
 function SectionGroup({ group, children, subtotalCurrent, subtotalMax }) {
   const pal = GROUP_PALETTE[group.color];
@@ -598,6 +663,7 @@ export default function EmployeePerformance() {
   const [needsCreateData, setNeedsCreateData] = useState(null);
   const [adminMetrics, setAdminMetrics] = useState(null);
   const [editingSupervisorRating, setEditingSupervisorRating] = useState(false);
+  const [showSupervisorRatingForm, setShowSupervisorRatingForm] = useState(false);
   const [requestingDiscussion, setRequestingDiscussion] = useState(false);
   const [discussionConfirm, setDiscussionConfirm] = useState(null);
   const [deliberationDiscussionConfirm, setDeliberationDiscussionConfirm] = useState(null);
@@ -982,6 +1048,7 @@ export default function EmployeePerformance() {
     setFetchingDetail(true);
     setShowDetailModal(true);
     setEvaluatorActionTaken(false); // Reset action taken state
+    setShowSupervisorRatingForm(false); // Reset supervisor rating form state
     try {
       const res = await api.get(`/performance/${pe._id}`);
       const full = res.data?.data ?? res.data ?? pe;
@@ -1420,7 +1487,7 @@ export default function EmployeePerformance() {
       const res = await api.get(`/performance/${peId}/export`, { responseType: 'blob' });
       const evaluation = pes.find((item) => item._id === peId) || selectedPE;
       const emp = evaluation?.employeeId || {};
-      const nameSource = emp?.personalInfo?.givenName || emp?.personalInfo?.firstName || emp?.firstName || emp?.name || 'Employee';
+      const nameSource = emp?.personalInfo?.firstName || emp?.personalInfo?.fullName || emp?.firstName || emp?.name || 'Employee';
       const cleanName = nameSource.replace(/\s+/g, '_');
       const cleanType = evaluation?.evaluationType?.replace(/-/g, '_') || 'Evaluation';
       const filename = `PE_${cleanName}_${cleanType}_${new Date().getFullYear()}.pdf`;
@@ -2203,190 +2270,237 @@ export default function EmployeePerformance() {
               </div>
             ) : showSupervisorEditor ? (
               <div className="space-y-4">
-                <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-[13px] text-amber-800">
-                  Rate the applicable supervisor factors below and add comments for each selected score.
-                </div>
+                {!showSupervisorRatingForm ? (
+                  <>
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-[13px] text-blue-800">
+                      Review the employee's self-rating and comments below, then rate each factor.
+                    </div>
 
-                <p className="text-[14px] font-bold text-brand-primary px-1">{sectionALabel}</p>
+                    <p className="text-[14px] font-bold text-brand-primary px-1">Section A — Supervisor Rating Preview</p>
 
-                {/* ── Grouped sections ── */}
-                {SECTION_GROUPS.map((group) => {
-                  const groupFactorKeys = group.factors;
-                  const subtotal = groupFactorKeys.reduce((s, fk) => {
-                    const factor = PE_CRITERIA[fk];
-                    if (!factor || factor.futureOnly) return s;
-                    const value = Number(supervisorScores[fk]) || Number(selectedPE?.scores?.[fk]?.supervisor) || 0;
-                    return s + value;
-                  }, 0);
-                  const maxForGroup = groupFactorKeys.reduce((s, fk) => {
-                    const factor = PE_CRITERIA[fk];
-                    if (!factor || factor.futureOnly) return s;
-                    return s + (factor.max || 0);
-                  }, 0);
+                    {/* ── Summary view with employee comments ── */}
+                    <div className="space-y-4">
+                      {SECTION_GROUPS.map((group) => {
+                        const groupFactorKeys = group.factors;
+                        if (!groupFactorKeys.length) return null;
 
-                  return (
-                    <SectionGroup
-                      key={group.id}
-                      group={group}
-                      subtotalCurrent={subtotal}
-                      subtotalMax={maxForGroup}
-                    >
-                      {groupFactorKeys.map((fk) => (
-                        <SupervisorFactorCard
-                          key={fk}
-                          factorKey={fk}
-                          factor={PE_CRITERIA[fk]}
-                          selfScore={selectedPE?.scores?.[fk]?.self ?? selectedPE?.scores?.[fk]?.self}
-                          score={supervisorScores[fk]}
-                          evaluator1Score={selectedPE?.scores?.[fk]?.supervisor}
-                          evaluator2Score={selectedPE?.scores?.[fk]?.evaluator2}
-                          evaluator3Score={selectedPE?.scores?.[fk]?.evaluator3}
-                          hrScore={selectedPE?.scores?.[fk]?.hr ?? selectedPE?.scores?.[fk]?.hr}
-                          comment={supervisorComments[fk]}
-                          onScoreChange={(val) => {
-                            const updatedScores = { ...supervisorScores, [fk]: val };
-                            setSupervisorScores(updatedScores);
+                        // A2 (Quality) and A3 (Core Values) use 3 columns, A1 (Productivity) uses 2 columns
+                        const isThreeColumnGroup = group.id === 'quality' || group.id === 'coreValues';
+
+                        return (
+                          <div key={group.id} className="rounded-xl border border-gray-200 overflow-hidden">
+                            <div className={`bg-gradient-to-r ${GROUP_PALETTE[group.color].header} px-4 py-3`}>
+                              <p className="text-[13px] font-bold text-white">{group.label}</p>
+                              <p className="text-[11px] text-white/70">{group.subtitle}</p>
+                            </div>
+                            <div className={`grid gap-3 p-3 bg-gray-50 ${isThreeColumnGroup ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                              {groupFactorKeys.map((fk) => renderSupervisorSummaryRow(selectedPE, fk))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex justify-end">
+                      <Button onClick={() => setShowSupervisorRatingForm(true)}>
+                        Begin Rating
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-[13px] text-amber-800">
+                      Rate the applicable supervisor factors below and add comments for each selected score.
+                    </div>
+
+                    <p className="text-[14px] font-bold text-brand-primary px-1">{sectionALabel}</p>
+
+                    {/* ── Grouped sections ── */}
+                    {SECTION_GROUPS.map((group) => {
+                      const groupFactorKeys = group.factors;
+                      const subtotal = groupFactorKeys.reduce((s, fk) => {
+                        const factor = PE_CRITERIA[fk];
+                        if (!factor || factor.futureOnly) return s;
+                        const value = Number(supervisorScores[fk]) || Number(selectedPE?.scores?.[fk]?.supervisor) || 0;
+                        return s + value;
+                      }, 0);
+                      const maxForGroup = groupFactorKeys.reduce((s, fk) => {
+                        const factor = PE_CRITERIA[fk];
+                        if (!factor || factor.futureOnly) return s;
+                        return s + (factor.max || 0);
+                      }, 0);
+
+                      return (
+                        <SectionGroup
+                          key={group.id}
+                          group={group}
+                          subtotalCurrent={subtotal}
+                          subtotalMax={maxForGroup}
+                        >
+                          {groupFactorKeys.map((fk) => (
+                            <SupervisorFactorCard
+                              key={fk}
+                              factorKey={fk}
+                              factor={PE_CRITERIA[fk]}
+                              selfScore={selectedPE?.scores?.[fk]?.self ?? selectedPE?.scores?.[fk]?.self}
+                              score={supervisorScores[fk]}
+                              evaluator1Score={selectedPE?.scores?.[fk]?.supervisor}
+                              evaluator2Score={selectedPE?.scores?.[fk]?.evaluator2}
+                              evaluator3Score={selectedPE?.scores?.[fk]?.evaluator3}
+                              hrScore={selectedPE?.scores?.[fk]?.hr ?? selectedPE?.scores?.[fk]?.hr}
+                              comment={supervisorComments[fk]}
+                              onScoreChange={(val) => {
+                                const updatedScores = { ...supervisorScores, [fk]: val };
+                                setSupervisorScores(updatedScores);
+                                setIsFormDirty(true);
+                                setHasUserInput(true);
+                                triggerAutoSave('supervisor-rating', { scores: updatedScores, factorComments: supervisorComments, sections: supervisorSections });
+                              }}
+                              onCommentChange={(val) => {
+                                const updatedComments = { ...supervisorComments, [fk]: val };
+                                setSupervisorComments(updatedComments);
+                                setIsFormDirty(true);
+                                setHasUserInput(true);
+                                triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: updatedComments, sections: supervisorSections });
+                              }}
+                              editable={canEditSupervisorFactor(fk)}
+                            />
+                          ))}
+                        </SectionGroup>
+                      );
+                    })}
+
+                    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-4">
+                      <div>
+                        <p className="text-[13px] font-bold text-brand-primary mb-2">Section B — Progress Achieved <span className="text-red-500">*</span></p>
+                        <textarea
+                          value={supervisorSections.progress}
+                          onChange={(e) => {
+                            const updatedSections = { ...supervisorSections, progress: e.target.value };
+                            setSupervisorSections(updatedSections);
                             setIsFormDirty(true);
                             setHasUserInput(true);
-                            triggerAutoSave('supervisor-rating', { scores: updatedScores, factorComments: supervisorComments, sections: supervisorSections });
+                            triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
                           }}
-                          onCommentChange={(val) => {
-                            const updatedComments = { ...supervisorComments, [fk]: val };
-                            setSupervisorComments(updatedComments);
-                            setIsFormDirty(true);
-                            setHasUserInput(true);
-                            triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: updatedComments, sections: supervisorSections });
-                          }}
-                          editable={canEditSupervisorFactor(fk)}
+                          placeholder="Describe progress achieved..."
+                          rows={3}
+                          className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.progress?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
                         />
-                      ))}
-                    </SectionGroup>
-                  );
-                })}
+                        {!supervisorSections.progress?.trim() ? (
+                          <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                            <span>⚠</span> Comment is required
+                          </p>
+                        ) : null}
+                      </div>
 
-                <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-4">
-                  <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section B — Progress Achieved <span className="text-red-500">*</span></p>
-                    <textarea
-                      value={supervisorSections.progress}
-                      onChange={(e) => {
-                        const updatedSections = { ...supervisorSections, progress: e.target.value };
-                        setSupervisorSections(updatedSections);
-                        setIsFormDirty(true);
-                        setHasUserInput(true);
-                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
-                      }}
-                      placeholder="Describe progress achieved..."
-                      rows={3}
-                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.progress?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
-                    />
-                    {!supervisorSections.progress?.trim() ? (
-                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
-                        <span>⚠</span> Comment is required
-                      </p>
-                    ) : null}
-                  </div>
+                      <div>
+                        <p className="text-[13px] font-bold text-brand-primary mb-2">Section C — Job Strengths and Superior Performance <span className="text-red-500">*</span></p>
+                        <textarea
+                          value={supervisorSections.strengths}
+                          onChange={(e) => {
+                            const updatedSections = { ...supervisorSections, strengths: e.target.value };
+                            setSupervisorSections(updatedSections);
+                            setIsFormDirty(true);
+                            setHasUserInput(true);
+                            triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                          }}
+                          placeholder="Describe job strengths and superior performance..."
+                          rows={3}
+                          className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.strengths?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
+                        />
+                        {!supervisorSections.strengths?.trim() ? (
+                          <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                            <span>⚠</span> Comment is required
+                          </p>
+                        ) : null}
+                      </div>
 
-                  <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section C — Job Strengths and Superior Performance <span className="text-red-500">*</span></p>
-                    <textarea
-                      value={supervisorSections.strengths}
-                      onChange={(e) => {
-                        const updatedSections = { ...supervisorSections, strengths: e.target.value };
-                        setSupervisorSections(updatedSections);
-                        setIsFormDirty(true);
-                        setHasUserInput(true);
-                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
-                      }}
-                      placeholder="Describe job strengths and superior performance..."
-                      rows={3}
-                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.strengths?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
-                    />
-                    {!supervisorSections.strengths?.trim() ? (
-                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
-                        <span>⚠</span> Comment is required
-                      </p>
-                    ) : null}
-                  </div>
+                      <div>
+                        <p className="text-[13px] font-bold text-brand-primary mb-2">Section D — Areas for Improvement <span className="text-red-500">*</span></p>
+                        <textarea
+                          value={supervisorSections.mistakes}
+                          onChange={(e) => {
+                            const updatedSections = { ...supervisorSections, mistakes: e.target.value };
+                            setSupervisorSections(updatedSections);
+                            setIsFormDirty(true);
+                            setHasUserInput(true);
+                            triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                          }}
+                          placeholder="Describe areas for improvement..."
+                          rows={3}
+                          className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.mistakes?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
+                        />
+                        {!supervisorSections.mistakes?.trim() ? (
+                          <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                            <span>⚠</span> Comment is required
+                          </p>
+                        ) : null}
+                      </div>
 
-                  <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section D — Areas for Improvement <span className="text-red-500">*</span></p>
-                    <textarea
-                      value={supervisorSections.mistakes}
-                      onChange={(e) => {
-                        const updatedSections = { ...supervisorSections, mistakes: e.target.value };
-                        setSupervisorSections(updatedSections);
-                        setIsFormDirty(true);
-                        setHasUserInput(true);
-                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
-                      }}
-                      placeholder="Describe areas for improvement..."
-                      rows={3}
-                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.mistakes?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
-                    />
-                    {!supervisorSections.mistakes?.trim() ? (
-                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
-                        <span>⚠</span> Comment is required
-                      </p>
-                    ) : null}
-                  </div>
+                      <div>
+                        <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Plan Moving Forward <span className="text-red-500">*</span></p>
+                        <textarea
+                          value={supervisorSections.corrections}
+                          onChange={(e) => {
+                            const updatedSections = { ...supervisorSections, corrections: e.target.value };
+                            setSupervisorSections(updatedSections);
+                            setIsFormDirty(true);
+                            setHasUserInput(true);
+                            triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                          }}
+                          placeholder="Describe plan for moving forward..."
+                          rows={3}
+                          className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.corrections?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
+                        />
+                        {!supervisorSections.corrections?.trim() ? (
+                          <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                            <span>⚠</span> Comment is required
+                          </p>
+                        ) : null}
+                      </div>
 
-                  <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Section E — Plan Moving Forward <span className="text-red-500">*</span></p>
-                    <textarea
-                      value={supervisorSections.corrections}
-                      onChange={(e) => {
-                        const updatedSections = { ...supervisorSections, corrections: e.target.value };
-                        setSupervisorSections(updatedSections);
-                        setIsFormDirty(true);
-                        setHasUserInput(true);
-                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
-                      }}
-                      placeholder="Describe plan for moving forward..."
-                      rows={3}
-                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.corrections?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
-                    />
-                    {!supervisorSections.corrections?.trim() ? (
-                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
-                        <span>⚠</span> Comment is required
-                      </p>
-                    ) : null}
-                  </div>
+                      <div>
+                        <p className="text-[13px] font-bold text-brand-primary mb-2">Direct Supervisor's Notes <span className="text-red-500">*</span></p>
+                        <textarea
+                          value={supervisorSections.overallComment}
+                          onChange={(e) => {
+                            const updatedSections = { ...supervisorSections, overallComment: e.target.value };
+                            setSupervisorSections(updatedSections);
+                            setIsFormDirty(true);
+                            setHasUserInput(true);
+                            triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
+                          }}
+                          placeholder="Overall performance summary and career development guidance for the employee..."
+                          rows={4}
+                          className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.overallComment?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
+                        />
+                        {!supervisorSections.overallComment?.trim() ? (
+                          <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                            <span>⚠</span> Comment is required
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
 
-                  <div>
-                    <p className="text-[13px] font-bold text-brand-primary mb-2">Direct Supervisor's Notes <span className="text-red-500">*</span></p>
-                    <textarea
-                      value={supervisorSections.overallComment}
-                      onChange={(e) => {
-                        const updatedSections = { ...supervisorSections, overallComment: e.target.value };
-                        setSupervisorSections(updatedSections);
-                        setIsFormDirty(true);
-                        setHasUserInput(true);
-                        triggerAutoSave('supervisor-rating', { scores: supervisorScores, factorComments: supervisorComments, sections: updatedSections });
-                      }}
-                      placeholder="Overall performance summary and career development guidance for the employee..."
-                      rows={4}
-                      className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none transition-colors ${supervisorSections.overallComment?.trim() ? 'border-gray-200 bg-white focus:ring-1 focus:ring-brand-accent' : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'}`}
-                    />
-                    {!supervisorSections.overallComment?.trim() ? (
-                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
-                        <span>⚠</span> Comment is required
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="flex gap-2 justify-end pt-1 pb-2">
-                  <button
-                    onClick={() => setShowDetailModal(false)}
-                    className="h-[34px] px-4 border border-gray-200 rounded-md text-[13px] bg-white hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <Button onClick={() => setSupervisorRatingConfirm(true)} isLoading={submitting} isDisabled={submitting}>
-                    Submit Supervisor Rating
-                  </Button>
-                </div>
+                    <div className="flex gap-2 justify-end pt-1 pb-2">
+                      <button
+                        onClick={() => setShowSupervisorRatingForm(false)}
+                        className="h-[34px] px-4 border border-gray-200 rounded-md text-[13px] bg-white hover:bg-gray-50"
+                      >
+                        Back to Preview
+                      </button>
+                      <button
+                        onClick={() => setShowDetailModal(false)}
+                        className="h-[34px] px-4 border border-gray-200 rounded-md text-[13px] bg-white hover:bg-gray-50"
+                      >
+                        Cancel
+                      </button>
+                      <Button onClick={() => setSupervisorRatingConfirm(true)} isLoading={submitting} isDisabled={submitting}>
+                        Submit Supervisor Rating
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : selectedPE.status === 'self-rating' ? (
               <div className="space-y-4">
