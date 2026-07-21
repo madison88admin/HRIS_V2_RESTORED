@@ -74,13 +74,12 @@ const normalizeEmployeeShape = (employeeDoc) => {
     return employee;
   }
 
-  const firstName = employee?.personalInfo?.firstName || employee?.personalInfo?.givenName || '';
+  const firstName = employee?.personalInfo?.firstName || '';
   const lastName = employee?.personalInfo?.lastName || '';
 
   employee.personalInfo = {
     ...employee.personalInfo,
     firstName,
-    givenName: employee?.personalInfo?.givenName || firstName,
     lastName,
     fullName: employee?.personalInfo?.fullName || `${firstName} ${lastName}`.trim(),
   };
@@ -181,7 +180,6 @@ export const getEmployees = async (query = {}) => {
         { 'personalInfo.firstName': { $regex: searchTerm, $options: 'i' } },
         { 'personalInfo.lastName': { $regex: searchTerm, $options: 'i' } },
         { 'personalInfo.fullName': { $regex: searchTerm, $options: 'i' } },
-        { 'personalInfo.givenName': { $regex: searchTerm, $options: 'i' } },
         { email: { $regex: searchTerm, $options: 'i' } },
         { 'contactInfo.companyEmail': { $regex: searchTerm, $options: 'i' } },
         { 'employmentInfo.department': { $regex: searchTerm, $options: 'i' } },
@@ -208,7 +206,6 @@ export const getEmployees = async (query = {}) => {
       'createdAt',
       'personalInfo.lastName',
       'personalInfo.firstName',
-      'personalInfo.givenName',
       'employmentInfo.department',
       'department',
       'employmentInfo.position',
@@ -223,7 +220,7 @@ export const getEmployees = async (query = {}) => {
     const [employeesRaw, total] = await Promise.all([
       User.find(filter)
         .select(
-          '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName personalInfo.givenName ' +
+          '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName ' +
           'email contactInfo.companyEmail companyEmail department positionTitle employmentType classification ' +
           'status isActive isVerified employmentStatus profilePicUrl avatarUrl dateOfEmployment employmentInfo createdAt terminatedAt nopa.regularizationDate ' +
           'isEvaluator evaluatorAssignment'
@@ -238,7 +235,7 @@ export const getEmployees = async (query = {}) => {
 
     // Normalize row payload for frontend compatibility
     const employees = employeesRaw.map((emp) => {
-      const firstName = emp?.personalInfo?.firstName || emp?.personalInfo?.givenName || '';
+      const firstName = emp?.personalInfo?.firstName || '';
       const lastName = emp?.personalInfo?.lastName || '';
       const fullName = emp?.personalInfo?.fullName || `${firstName} ${lastName}`.trim();
 
@@ -353,7 +350,7 @@ export const updateEmployee = async (id, data = {}) => {
     if (data.personalInfo) {
       updateData.personalInfo = {
         ...existingPersonalInfo,
-        firstName: data.personalInfo.firstName ?? data.personalInfo.givenName ?? existingPersonalInfo.firstName ?? '',
+        firstName: data.personalInfo.firstName ?? existingPersonalInfo.firstName ?? '',
         middleName: data.personalInfo.middleName ?? existingPersonalInfo.middleName,
         lastName: data.personalInfo.lastName ?? existingPersonalInfo.lastName,
         suffix: data.personalInfo.suffix ?? existingPersonalInfo.suffix,

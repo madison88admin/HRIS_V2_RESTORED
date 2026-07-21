@@ -3,6 +3,39 @@ export const PE_CRITERIA = {
     label: 'Individual KPI 1',
     description: 'Job completed as per JD',
     max: 30,
+    getMaxForRole: (isLeadershipRole) => isLeadershipRole ? 10 : 30,
+    getOptionsForRole: (isLeadershipRole) => {
+      if (isLeadershipRole) {
+        return [
+          { score: 10, grade: 'S',
+            text: 'Work output is consistently beyond the requirements' },
+          { score: 9, grade: 'A',
+            text: 'Work output exceeds the requirements most of the time' },
+          { score: 8, grade: 'B',
+            text: 'Work output is consistently met' },
+          { score: 7, grade: 'C',
+            text: 'Work output is sometimes met' },
+          { score: 6, grade: 'D',
+            text: 'Work quantity is partially sufficient' },
+          { score: 5, grade: 'E',
+            text: 'Work output is often below what is expected' },
+        ];
+      }
+      return [
+        { score: 30, grade: 'S',
+          text: 'Work output is consistently beyond the requirements' },
+        { score: 27, grade: 'A',
+          text: 'Work output exceeds the requirements most of the time' },
+        { score: 24, grade: 'B',
+          text: 'Work output is consistently met' },
+        { score: 21, grade: 'C',
+          text: 'Work output is sometimes met' },
+        { score: 18, grade: 'D',
+          text: 'Work quantity is partially sufficient' },
+        { score: 15, grade: 'E',
+          text: 'Work output is often below what is expected' },
+      ];
+    },
     group: 'Productivity',
     options: [
       { score: 30, grade: 'S',
@@ -79,6 +112,26 @@ export const PE_CRITERIA = {
         text: 'Team KPI output is partially sufficient' },
       { score: 5, grade: 'E',
         text: 'Team KPI output is often below what is expected' },
+    ]
+  },
+  leadership: {
+    label: 'Leadership',
+    description: 'Leadership and people management capabilities',
+    max: 20,
+    group: 'Productivity',
+    options: [
+      { score: 20, grade: 'S',
+        text: 'Exceptional leadership; consistently inspires and develops team; strategic vision and execution' },
+      { score: 18, grade: 'A',
+        text: 'Strong leadership; effectively motivates and guides team; good decision-making' },
+      { score: 16, grade: 'B',
+        text: 'Competent leadership; adequately manages team responsibilities; meets expectations' },
+      { score: 14, grade: 'C',
+        text: 'Basic leadership; some areas need improvement in team management' },
+      { score: 12, grade: 'D',
+        text: 'Limited leadership; struggles with team management and guidance' },
+      { score: 10, grade: 'E',
+        text: 'Poor leadership; fails to provide adequate direction or support' },
     ]
   },
   qualityOfWork: {
@@ -280,7 +333,7 @@ export const SECTION_GROUPS = [
   {
     id: 'productivity',
     label: 'Productivity',
-    factors: ['kpi1', 'kpi2', 'kpi3', 'teamKpi'],
+    factors: ['kpi1', 'kpi2', 'kpi3', 'teamKpi', 'leadership'],
   },
   {
     id: 'quality',

@@ -70,7 +70,7 @@ export const sendWelcomeEmail = async (user, companyEmail) => {
       : user.email;
 
     const firstName =
-      user.personalInfo?.givenName ||
+      user.personalInfo?.firstName ||
       user.personalInfo?.fullName?.split(' ')[0] ||
       'there';
 

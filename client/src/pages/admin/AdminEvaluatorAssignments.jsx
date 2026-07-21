@@ -7,7 +7,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Users, ArrowLeft, Search, Plus, Trash2, AlertCircle } from 'lucide-react';
 
 const getDisplayName = (user) => {
-  const firstName = user?.personalInfo?.givenName || user?.personalInfo?.firstName || '';
+  const firstName = user?.personalInfo?.firstName || '';
   const lastName = user?.personalInfo?.lastName || '';
   const full = `${firstName} ${lastName}`.trim();
   return full || user?.name || user?.email || '—';
@@ -19,7 +19,7 @@ const getAvatarColor = (name) => {
 };
 
 const getAvatarInitials = (user) => {
-  const firstName = user?.personalInfo?.givenName || user?.personalInfo?.firstName || '';
+  const firstName = user?.personalInfo?.firstName || '';
   const lastName = user?.personalInfo?.lastName || '';
   const firstInitial = firstName.charAt(0).toUpperCase();
   const lastInitial = lastName.charAt(0).toUpperCase();

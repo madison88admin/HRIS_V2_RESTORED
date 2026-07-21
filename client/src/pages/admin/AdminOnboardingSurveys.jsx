@@ -41,7 +41,7 @@ const formatSurveyTypeLabel = (value) => {
 };
 
 const getEmployeeDisplayName = (employee) => {
-  const firstName = employee?.personalInfo?.givenName || employee?.personalInfo?.firstName || employee?.firstName || '';
+  const firstName = employee?.personalInfo?.firstName || employee?.firstName || '';
   const lastName = employee?.personalInfo?.lastName || employee?.lastName || '';
   const fullName = `${firstName} ${lastName}`.trim();
   const placeholderNames = ['hr', 'admin', 'super admin', 'super-admin', 'system administrator', 'protected'];

@@ -35,9 +35,7 @@ const normalizeFullName = (fullName, email) => {
 const getApplicantNameParts = (applicantData = {}) => {
   let firstName =
     applicantData.firstName ??
-    applicantData.givenName ??
     applicantData.personalInfo?.firstName ??
-    applicantData.personalInfo?.givenName ??
     '';
 
   let lastName =
@@ -107,9 +105,7 @@ const getNamePartsForCompanyEmail = (applicant, user) => {
 
   const firstName =
     profile.firstName ??
-    profile.givenName ??
     applicant?.firstName ??
-    applicant?.givenName ??
     applicant?.fullName?.split(' ')[0] ??
     '';
 
@@ -262,7 +258,7 @@ export const getApplications = async (filters = {}, pagination = {}) => {
           localField: 'userId',
           foreignField: '_id',
           as: 'userProfile',
-          pipeline: [{ $project: { 'personalInfo.firstName': 1, 'personalInfo.lastName': 1, 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
+          pipeline: [{ $project: { 'personalInfo.firstName': 1, 'personalInfo.lastName': 1, 'personalInfo.surname': 1 } }],
         },
       },
       {
@@ -273,14 +269,14 @@ export const getApplications = async (filters = {}, pagination = {}) => {
       },
       {
         $addFields: {
-          // Use user profile name if available, supporting both firstName/lastName and givenName/surname.
+          // Use user profile name if available, supporting firstName/lastName.
           displayName: {
             $let: {
               vars: {
                 profileFirstName: {
                   $ifNull: [
                     '$userProfile.personalInfo.firstName',
-                    '$userProfile.personalInfo.givenName',
+                    '',
                   ],
                 },
                 profileLastName: {
@@ -855,20 +851,20 @@ export const getApplicationsByStage = async (jobId = null) => {
           localField: 'userId',
           foreignField: '_id',
           as: 'userProfile',
-          pipeline: [{ $project: { 'personalInfo.firstName': 1, 'personalInfo.lastName': 1, 'personalInfo.givenName': 1, 'personalInfo.surname': 1 } }],
+          pipeline: [{ $project: { 'personalInfo.firstName': 1, 'personalInfo.lastName': 1, 'personalInfo.surname': 1 } }],
         },
       },
       {
         $addFields: {
           userProfile: { $arrayElemAt: ['$userProfile', 0] },
-          // Use user profile name if available, supporting both firstName/lastName and givenName/surname.
+          // Use user profile name if available, supporting firstName/lastName.
           displayName: {
             $let: {
               vars: {
                 profileFirstName: {
                   $ifNull: [
                     '$userProfile.personalInfo.firstName',
-                    '$userProfile.personalInfo.givenName',
+                    '',
                   ],
                 },
                 profileLastName: {

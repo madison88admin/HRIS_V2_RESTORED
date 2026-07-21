@@ -45,11 +45,17 @@ export const getResolvedTotalScore = (pe) => {
   }
 
   const keys = [
-    'kpi1', 'kpi2', 'kpi3', 'teamKpi',
+    'kpi1', 'kpi2', 'kpi3', 'teamKpi', 'leadership',
     'qualityOfWork', 'accuracy', 'customerSatisfaction',
     'mvvEmbrace', 'adherenceCRR', 'humanRelations',
   ];
-  return keys.reduce((sum, key) => {
+  
+  // Filter leadership factor based on isLeadershipRole
+  const keysToUse = pe?.isLeadershipRole 
+    ? keys 
+    : keys.filter(key => key !== 'leadership');
+  
+  return keysToUse.reduce((sum, key) => {
     const val = getResolvedFactorScore(pe, key);
     return sum + (Number.isFinite(val) ? val : 0);
   }, 0);
@@ -65,11 +71,17 @@ export const getResolvedTotalScore = (pe) => {
  */
 export const getOriginalResolvedTotalScore = (pe) => {
   const keys = [
-    'kpi1', 'kpi2', 'kpi3', 'teamKpi',
+    'kpi1', 'kpi2', 'kpi3', 'teamKpi', 'leadership',
     'qualityOfWork', 'accuracy', 'customerSatisfaction',
     'mvvEmbrace', 'adherenceCRR', 'humanRelations',
   ];
-  return keys.reduce((sum, key) => {
+  
+  // Filter leadership factor based on isLeadershipRole
+  const keysToUse = pe?.isLeadershipRole 
+    ? keys 
+    : keys.filter(key => key !== 'leadership');
+  
+  return keysToUse.reduce((sum, key) => {
     const val = getResolvedFactorScore(pe, key);
     return sum + (Number.isFinite(val) ? val : 0);
   }, 0);

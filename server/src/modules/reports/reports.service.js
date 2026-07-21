@@ -574,8 +574,8 @@ export const getEmployeeStatusReport = async (filters = {}) => {
       .lean();
 
     const employeeList = employees.map((emp) => {
-      // Use canonical firstName from personalInfo, fallback to legacy givenName
-      const firstName = emp.personalInfo?.firstName || emp.personalInfo?.givenName || '';
+      // Use canonical firstName from personalInfo
+      const firstName = emp.personalInfo?.firstName || '';
       const lastName = emp.personalInfo?.lastName || '';
       
       // Use canonical employmentInfo.department first, then legacy department
@@ -653,8 +653,8 @@ export const getTrainingReport = async (filters = {}) => {
       .catch(() => []);
 
     const recordList = records.map((record) => ({
-      employeeName: record.employeeId?.personalInfo?.givenName
-        ? `${record.employeeId.personalInfo.givenName} ${record.employeeId.personalInfo.lastName}`
+      employeeName: record.employeeId?.personalInfo?.firstName
+        ? `${record.employeeId.personalInfo.firstName} ${record.employeeId.personalInfo.lastName}`
         : 'Unknown',
       trainingName: record.courseName || 'Unknown Course',
       status: record.status || 'in-progress',

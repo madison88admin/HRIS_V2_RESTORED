@@ -20,19 +20,23 @@ export default function ScoreComparisonTable({
 }) {
   if (!pe) return null;
 
+  const scoringKeysToUse = pe?.isLeadershipRole 
+    ? SCORING_FACTOR_KEYS 
+    : SCORING_FACTOR_KEYS.filter(key => key !== 'leadership');
+
   // Get Evaluator 1 scores (from supervisor field)
   const evaluator1Scores = useMemo(() => {
     const e1 = pe?.scores || {};
-    return SCORING_FACTOR_KEYS.reduce((acc, key) => {
+    return scoringKeysToUse.reduce((acc, key) => {
       acc[key] = Number(e1?.[key]?.supervisor ?? 0) || 0;
       return acc;
     }, {});
-  }, [pe?.scores]);
+  }, [pe?.scores, scoringKeysToUse]);
 
   // Get Evaluator 2 scores with override tracking
   const evaluator2Data = useMemo(() => {
     const e2Scores = pe?.evaluator2Scores || {};
-    return SCORING_FACTOR_KEYS.reduce((acc, key) => {
+    return scoringKeysToUse.reduce((acc, key) => {
       if (e2Scores?.[key] !== null && e2Scores?.[key] !== undefined) {
         acc[key] = {
           score: e2Scores[key],
@@ -47,12 +51,12 @@ export default function ScoreComparisonTable({
       }
       return acc;
     }, {});
-  }, [pe?.evaluator2Scores, evaluator1Scores]);
+  }, [pe?.evaluator2Scores, evaluator1Scores, scoringKeysToUse]);
 
   // Get Evaluator 3 scores with override tracking
   const evaluator3Data = useMemo(() => {
     const e3Scores = pe?.evaluator3Scores || {};
-    return SCORING_FACTOR_KEYS.reduce((acc, key) => {
+    return scoringKeysToUse.reduce((acc, key) => {
       if (e3Scores?.[key] !== null && e3Scores?.[key] !== undefined) {
         acc[key] = {
           score: e3Scores[key],

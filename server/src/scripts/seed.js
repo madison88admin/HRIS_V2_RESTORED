@@ -31,7 +31,7 @@ async function runSeed() {
         role: 'super-admin',
         isVerified: true,
         personalInfo: {
-          givenName: 'Admin',
+          firstName: 'Admin',
           lastName: 'User',
         },
         department: 'HR',
@@ -48,7 +48,7 @@ async function runSeed() {
       if (!existingAdmin.personalInfo) {
         existingAdmin.personalInfo = {};
       }
-      existingAdmin.personalInfo.givenName = existingAdmin.personalInfo.givenName || 'Admin';
+      existingAdmin.personalInfo.firstName = existingAdmin.personalInfo.firstName || 'Admin';
       existingAdmin.personalInfo.lastName = existingAdmin.personalInfo.lastName || 'User';
       await existingAdmin.save();
       console.log('✓ Admin user already exists, password reset to: Admin123456');

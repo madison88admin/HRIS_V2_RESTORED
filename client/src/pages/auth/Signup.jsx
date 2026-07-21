@@ -248,7 +248,7 @@ export default function Signup() {
         directSupervisor: data.direct_supervisor,
         companyName: data.company_name,
         personalInfo: {
-          givenName: data.given_name,
+          firstName: data.given_name,
           middleName: data.middle_name,
           lastName: data.last_name,
           suffix: data.suffix,

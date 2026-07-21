@@ -298,7 +298,7 @@ const isSameCalendarDay = (left, right = new Date()) => {
 
 const getEmployeeSurveyDisplayName = (employee) => (
   employee?.personalInfo?.fullName
-  || `${employee?.personalInfo?.firstName || employee?.personalInfo?.givenName || ''} ${employee?.personalInfo?.lastName || ''}`.trim()
+  || `${employee?.personalInfo?.firstName || ''} ${employee?.personalInfo?.lastName || ''}`.trim()
   || employee?.email
   || 'Employee'
 );

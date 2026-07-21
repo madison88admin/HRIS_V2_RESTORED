@@ -293,8 +293,8 @@ export default function AdminTraining() {
   const getEmployeeName = (emp) => {
     if (!emp) return '—'
     if (typeof emp === 'string') return emp
-    return emp?.personalInfo?.givenName
-      ? `${emp.personalInfo.givenName} ${emp.personalInfo.lastName || ''}`.trim()
+    return emp?.personalInfo?.firstName
+      ? `${emp.personalInfo.firstName} ${emp.personalInfo.lastName || ''}`.trim()
       : emp?.personalInfo?.fullName
         || emp?.name
         || emp?.email

@@ -60,7 +60,7 @@ const toValidDate = (value) => {
 };
 
 const getEmployeeName = (employee) => {
-  const first = employee?.personalInfo?.firstName || employee?.personalInfo?.givenName || '';
+  const first = employee?.personalInfo?.firstName || '';
   const last = employee?.personalInfo?.lastName || employee?.personalInfo?.surname || '';
   const fullName = `${first} ${last}`.trim();
   return fullName || employee?.email || 'Employee';
@@ -210,7 +210,7 @@ export const assignRequirement = async (requirementId, payload, user) => {
     role: 'employee',
     isActive: true,
   })
-    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.surname')
     .lean();
 
   if (employees.length === 0) {
@@ -277,16 +277,16 @@ export const assignRequirement = async (requirementId, payload, user) => {
 export const getAllRequirements = async (showInactive = false) => {
   const filter = showInactive ? {} : { isActive: { $ne: false } };
   return ComplianceDocument.find(filter)
-    .populate('createdBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .populate('createdBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname')
     .sort({ createdAt: -1 })
     .lean();
 };
 
 export const getAllAssignments = async () => {
   const assignments = await ComplianceAssignment.find({})
-    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname')
     .populate('complianceDocumentId', 'title description isRecurring recurrenceMonths')
-    .populate('createdBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+    .populate('createdBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname role')
     .sort({ createdAt: -1 })
     .lean();
 
@@ -296,7 +296,7 @@ export const getAllAssignments = async () => {
   const submissions = await ComplianceSubmission.find({
     complianceAssignmentId: { $in: assignmentIds },
   })
-    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname role')
     .sort({ submittedAt: -1, updatedAt: -1 })
     .lean();
 
@@ -330,7 +330,7 @@ export const getRequirementAssignments = async (requirementId) => {
   if (!requirement) throw createError(404, 'Compliance requirement not found');
 
   const assignments = await ComplianceAssignment.find({ complianceDocumentId: requirementId })
-    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname')
     .sort({ dueDate: 1, createdAt: -1 })
     .lean();
 
@@ -340,7 +340,7 @@ export const getRequirementAssignments = async (requirementId) => {
   const submissions = await ComplianceSubmission.find({
     complianceAssignmentId: { $in: assignmentIds },
   })
-    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname role')
     .sort({ submittedAt: -1, updatedAt: -1 })
     .lean();
 
@@ -374,8 +374,8 @@ export const getRequirementAssignments = async (requirementId) => {
 
 export const getRecentSubmissions = async () => {
   return ComplianceSubmission.find({})
-    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
-    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname role')
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname')
+    .populate('reviewedBy', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname role')
     .populate('complianceDocumentId', 'title description isRecurring recurrenceMonths')
     .populate('complianceAssignmentId', 'dueDate status')
     .sort({ submittedAt: -1, createdAt: -1 })
@@ -466,11 +466,11 @@ export const submitDocument = async (documentId, employeeId, payload) => {
   });
 
   const employee = await User.findById(employeeId)
-    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.surname')
     .lean();
 
   User.find({ role: { $in: ['admin', 'super-admin', 'hr'] } })
-    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .select('_id email personalInfo.firstName personalInfo.lastName personalInfo.surname')
     .lean()
     .then((admins) => {
       Promise.allSettled(
@@ -564,7 +564,7 @@ export const remindAssignment = async (assignmentId) => {
   }
 
   const assignment = await ComplianceAssignment.findById(assignmentId)
-    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname')
     .populate('complianceDocumentId', 'title')
     .lean();
 
@@ -600,7 +600,7 @@ export const remindAllForRequirement = async (requirementId) => {
   if (!requirement) throw createError(404, 'Compliance requirement not found');
 
   const assignments = await ComplianceAssignment.find({ complianceDocumentId: requirementId })
-    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.givenName personalInfo.surname')
+    .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.surname')
     .lean();
 
   if (!assignments.length) {

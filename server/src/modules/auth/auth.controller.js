@@ -98,7 +98,7 @@ export const getProfileController = async (req, res, next) => {
       isActive: profile.isActive,
       status: profile.status,
       personalInfo: {
-        firstName: profile.personalInfo?.firstName || profile.personalInfo?.givenName || '',
+        firstName: profile.personalInfo?.firstName || '',
         lastName: profile.personalInfo?.lastName || '',
       },
     });

@@ -2,7 +2,6 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
-import { useBeforeUnload } from '../../hooks/useBeforeUnload';
 import api from '../../lib/api';
 import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
@@ -156,7 +155,9 @@ const computeManagerTotal = (row) => {
       return Number(row.deliberationScore);
     }
 
-    const keys = SCORING_FACTOR_KEYS
+    const keys = row?.isLeadershipRole 
+      ? SCORING_FACTOR_KEYS 
+      : SCORING_FACTOR_KEYS.filter(key => key !== 'leadership')
     const evaluatorCount = Math.min(3, Math.max(1, Number(row?.evaluatorCount) || 1))
     return keys.reduce((s,k) => {
       const value = evaluatorCount >= 3
@@ -287,14 +288,14 @@ const getNeedCreateBadge = (need) => {
   };
 };
 
-const SECTION_GROUPS = [
+const getSectionGroups = (isLeadershipRole) => [
   {
     id: 'productivity',
     label: 'A1 — Productivity',
-    subtitle: 'Individual KPIs + Teamwork KPI',
+    subtitle: isLeadershipRole ? 'Individual KPIs + Leadership + Teamwork KPI' : 'Individual KPIs + Teamwork KPI',
     icon: Star,
     color: 'blue',
-    factors: ['kpi1', 'kpi2', 'kpi3', 'teamKpi'],
+    factors: isLeadershipRole ? ['kpi1', 'leadership', 'teamKpi'] : ['kpi1', 'kpi2', 'kpi3', 'teamKpi'],
   },
   {
     id: 'quality',
@@ -467,7 +468,6 @@ export default function AdminPerformance() {
   });
 
   const [developmentNotesDraft, setDevelopmentNotesDraft] = useState('');
-  const [confirmCloseDetail, setConfirmCloseDetail] = useState(false);
   const [confirmBulkDeliberation, setConfirmBulkDeliberation] = useState(false);
   const [eligiblePECount, setEligiblePECount] = useState(0);
   const [isFormDirty, setIsFormDirty] = useState(false);
@@ -692,9 +692,6 @@ export default function AdminPerformance() {
     return () => setFormDirty(false); // always clear on unmount
   }, [isEvalModalOpen, setFormDirty]);
 
-  // Warn browser on refresh/tab-close when editing
-  useBeforeUnload(isEvalModalOpen);
-
   // Intercept detail modal close — show confirm if user has entered scores/comments
   const handleDetailCloseRequest = async () => {
     const activeStatuses = ['self-rating', 'supervisor-rating', 'under-review', 'evaluator2-review', 'evaluator3-review', 'deliberation'];
@@ -748,11 +745,6 @@ export default function AdminPerformance() {
       // If not dirty and no saved state, close silently
 
       setShowDetailModal(false);
-      return;
-    }
-
-    if (isActivelyEditing && isFormDirty) {
-      setConfirmCloseDetail(true);
       return;
     }
 
@@ -1661,7 +1653,7 @@ export default function AdminPerformance() {
   const isEmployee = user?.role === 'employee';
   const canViewScores = isHRAdmin || selectedIsEvaluator || (isEmployee && ['completed', 'acknowledged'].includes(selectedPEStatus));
   const scoresLocked = Boolean(selectedPE?.scoresLockedAt) || selectedPEStatus === 'completed' || selectedPEStatus === 'acknowledged';
-  const crrEditOnly = ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPEStatus) && crrPending && canRateHrOnly;
+  const crrEditOnly = ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPEStatus) && crrPending && canRateHrOnly;
   // Consolidated visibility and edit rules:
   // - Assigned evaluator: sees all NON-HR factors (editable)
   // - HR/admin (not evaluator): sees ALL factors; HR-only factors are editable, non-HR factors are read-only
@@ -1688,7 +1680,7 @@ export default function AdminPerformance() {
     visibleSupervisorFactors = FACTOR_KEYS.slice();
   }
   const showSupervisorEditor = (selectedIsEvaluator || canRateHrOnly) && (
-    ['supervisor-rating', 'evaluator2-review', 'evaluator3-review'].includes(selectedPEStatus)
+    ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review'].includes(selectedPEStatus)
     || (selectedPEStatus === 'under-review' && (editingSupervisorRating || crrEditOnly) && !scoresLocked)
   );
   const selectedHasRemarks = Boolean(String(selectedPE?.remarks ?? '').trim());
@@ -1720,17 +1712,22 @@ export default function AdminPerformance() {
     return 'bg-gray-100 text-gray-700';
   };
 
-  const getStandardLabel = (overallGrade, disposition) => {
+  const getStandardLabel = (overallGrade, totalScore, disposition) => {
     // Standard must be equivalent/rank-based (PASS only for top 5 ranks)
     // Legend used across UI:
     // S 100, A+ 95-99, A- 90-94, B+ 85-89, B- 80-84 => PASS
     // C 75-79, D 70-74, E 69 & below => FAIL
+    // Updated: FAIL only if grade is E OR score is 69 or below
     if (disposition === 'fail') return 'FAIL';
     if (disposition === 'pass' || disposition === 'regularize') return 'PASS';
 
     const g = String(overallGrade || '').trim().toUpperCase();
-    if (['S', 'A+', 'A-', 'B+', 'B-'].includes(g)) return 'PASS';
-    if (['C', 'D', 'E'].includes(g)) return 'FAIL';
+    const score = Number(totalScore) || 0;
+    
+    // FAIL if grade is E OR score is 69 or below
+    if (g === 'E' || score <= 69) return 'FAIL';
+    // PASS for all other grades with score > 69
+    if (score > 69) return 'PASS';
     return '—';
   };
 
@@ -2133,6 +2130,7 @@ export default function AdminPerformance() {
           setEditingSupervisorRating(
             (peData.status === 'supervisor-rating' && rowIsEvaluator)
             || (peData.status === 'under-review' && rowIsHRReviewer && rowHrCRRPending)
+            || (peData.status === 'self-rating' && rowIsHRReviewer && rowHrCRRPending)
           );
           const scores = {};
           factors.forEach((f) => {
@@ -2151,12 +2149,15 @@ export default function AdminPerformance() {
               scores[key] = peData.scores?.[key]?.supervisor ?? '';
             }
           });
+          
           // Only restore drafts while the evaluation is still in the active supervisor review stage
           const canRestoreSupervisorDraft =
             (peData.status === 'supervisor-rating' && rowIsEvaluator) ||
-            (peData.status === 'under-review' && rowIsHRReviewer && rowHrCRRPending);
+            (peData.status === 'supervisor-rating' && rowIsHRReviewer && rowHrCRRPending) ||
+            (peData.status === 'under-review' && rowIsHRReviewer && rowHrCRRPending) ||
+            (peData.status === 'self-rating' && rowIsHRReviewer && rowHrCRRPending);
 
-          // HR re-editing during under-review should restore their draft (adherenceCRR)
+          // HR re-editing during under-review or self-rating should restore their draft (adherenceCRR)
           // Supervisor during supervisor-rating should restore their draft if not yet submitted
           const shouldNotRestoreForSupervisor = rowIsEvaluator && peData?.supervisorRatedAt;
           
@@ -2167,9 +2168,17 @@ export default function AdminPerformance() {
             finalSavedAt: peData?.supervisorRatedAt,
           });
 
+
           if (shouldRestore) {
-            // Restore from draft
-            setScoreForm(peData.draftSupervisorScores || scores);
+            // Restore from draft - merge draft scores with existing scores to preserve HR-only factors
+            const draftScores = peData.draftSupervisorScores || {};
+            const restoredScores = { ...scores };
+            Object.keys(draftScores).forEach(key => {
+              if (draftScores[key] !== undefined && draftScores[key] !== null && draftScores[key] !== '') {
+                restoredScores[key] = draftScores[key];
+              }
+            });
+            setScoreForm(restoredScores);
             setSections(peData.draftSupervisorSections || {
               strengths: peData.strengths ?? '',
               progress: peData.progress ?? '',
@@ -3355,7 +3364,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         size="2xl"
         closeOnBackdropClick={false}
         headerRight={
-          ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPE?.status) ? (
+          ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPE?.status) ? (
             <>
               {autoSaveStatus === 'saving' && (
                 <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -3577,7 +3586,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 </div>
               ) : null}
               <div className="space-y-4">
-                    {SECTION_GROUPS.map((group) => {
+                    {getSectionGroups(selectedPE?.isLeadershipRole).map((group) => {
                       const groupFactorKeys = group.factors.filter((key) => visibleSupervisorFactors.includes(key));
                       if (!groupFactorKeys.length) return null;
 
@@ -4014,7 +4023,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   ) : null}
                 </div>
                 <div className="space-y-3">
-                  {SECTION_GROUPS.map((group) => {
+                  {getSectionGroups(selectedPE?.isLeadershipRole).map((group) => {
                     const pal = GROUP_PALETTE[group.color];
                     const Icon = group.icon;
                     return (
@@ -4035,6 +4044,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             const selfScore = scores?.self;
                             const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
                             const hrScore = scores?.hr;
+                            const isLeadershipRole = selectedPE?.isLeadershipRole || false;
+                            const roleOptions = factor.getOptionsForRole ? factor.getOptionsForRole(isLeadershipRole) : factor.options;
                             const evaluator2Score = selectedPE?.evaluator2Scores?.[key];
                             const evaluator3Score = selectedPE?.evaluator3Scores?.[key];
                             // Fallback to supervisor score for display when E2/E3 didn't explicitly rate
@@ -4042,11 +4053,11 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             const displayEvaluator3Score = evaluator3Score != null ? evaluator3Score : (evaluator2Score != null ? evaluator2Score : supervisorScore);
                             const isEvaluator2Inherited = evaluator2Score == null;
                             const isEvaluator3Inherited = evaluator3Score == null;
-                            const selfOption = factor.options.find((o) => o.score === selfScore);
-                            const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
-                            const hrOption = factor.options.find((o) => o.score === hrScore);
-                            const evaluator2Option = factor.options.find((o) => o.score === displayEvaluator2Score);
-                            const evaluator3Option = factor.options.find((o) => o.score === displayEvaluator3Score);
+                            const selfOption = roleOptions.find((o) => o.score === selfScore);
+                            const supervisorOption = roleOptions.find((o) => o.score === supervisorScore);
+                            const hrOption = roleOptions.find((o) => o.score === hrScore);
+                            const evaluator2Option = roleOptions.find((o) => o.score === displayEvaluator2Score);
+                            const evaluator3Option = roleOptions.find((o) => o.score === displayEvaluator3Score);
                             const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
                             const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
                             const hrGradeCfg = hrOption ? (GRADE_COLORS[hrOption.grade] || GRADE_COLORS_8[hrOption.grade]) : null;
@@ -4325,11 +4336,14 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       const computedTotal = computeManagerTotal(selectedPE);
                       const computedGrade = computeGrade(computedTotal);
 
-
-
-                      const standard = selectedPE?.meetsStandard == null ? '—' : (selectedPE?.meetsStandard ? 'PASS' : 'FAIL');
-                      // Debug helper: uncomment to verify computations in the browser.
-                      // console.debug('PE grade calc', { computedTotal, computedMax, score100, computedGrade, disposition: selectedPE?.disposition, standard });
+                      // Compute standard dynamically based on grade and score
+                      const standard = (() => {
+                        const grade = computedGrade;
+                        const score = computedTotal;
+                        if (grade === 'E' || score <= 69) return 'FAIL';
+                        if (score > 69) return 'PASS';
+                        return '—';
+                      })();
 
                       return renderScoreSummaryCards({
                         totalScore: computedTotal,
@@ -4931,7 +4945,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       // When status IS 'completed' AND deliberationScore !== totalScore: Show both scores
                       if (!isCompleted) {
                         // Non-completed: simple display
-                        const standard = selectedPE?.meetsStandard == null ? '—' : (selectedPE?.meetsStandard ? 'PASS' : 'FAIL');
+                        const standard = (() => {
+                          const grade = computedGrade;
+                          const score = computedTotal;
+                          if (grade === 'E' || score <= 69) return 'FAIL';
+                          if (score > 69) return 'PASS';
+                          return '—';
+                        })();
                         return renderScoreSummaryCards({
                           totalScore: computedTotal,
                           equivalentRank: computedGrade,
@@ -4941,7 +4961,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
                       if (!hasDeliberation) {
                         // Completed but no deliberation change: simple display
-                        const standard = selectedPE?.meetsStandard == null ? '—' : (selectedPE?.meetsStandard ? 'PASS' : 'FAIL');
+                        const standard = (() => {
+                          const grade = computedGrade;
+                          const score = computedTotal;
+                          if (grade === 'E' || score <= 69) return 'FAIL';
+                          if (score > 69) return 'PASS';
+                          return '—';
+                        })();
                         return renderScoreSummaryCards({
                           totalScore: computedTotal,
                           equivalentRank: computedGrade,
@@ -4952,8 +4978,20 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       // Completed AND deliberationScore differs: show both side-by-side
                       const evaluatedGrade = computeGrade(computedTotal);
                       const finalGrade = computeGrade(deliberationScore);
-                      const evaluatedStandard = selectedPE?.meetsStandard == null ? '—' : (selectedPE?.meetsStandard ? 'PASS' : 'FAIL'); // Use actual meetsStandard
-                      const finalStandard = selectedPE?.meetsStandard ? 'PASS' : 'FAIL'; // Final uses actual meetsStandard
+                      const evaluatedStandard = (() => {
+                        const grade = evaluatedGrade;
+                        const score = computedTotal;
+                        if (grade === 'E' || score <= 69) return 'FAIL';
+                        if (score > 69) return 'PASS';
+                        return '—';
+                      })();
+                      const finalStandard = (() => {
+                        const grade = finalGrade;
+                        const score = deliberationScore;
+                        if (grade === 'E' || score <= 69) return 'FAIL';
+                        if (score > 69) return 'PASS';
+                        return '—';
+                      })();
 
                       return (
                         <div className="mt-4 space-y-3">
@@ -5103,19 +5141,6 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           </div>
         ) : null}
       </Modal>
-
-      {/* Confirm close detail modal when unsaved input exists */}
-      <ConfirmDialog
-        isOpen={confirmCloseDetail}
-        onClose={() => setConfirmCloseDetail(false)}
-        onConfirm={() => { setConfirmCloseDetail(false); setShowDetailModal(false); }}
-        title="Discard unsaved changes?"
-        message="You have unsaved scores or comments. Closing now will lose all your input."
-        confirmLabel="Discard & close"
-        cancelLabel="Keep editing"
-        variant="danger"
-        tone="warning"
-      />
 
       {/* Confirm bulk deliberation dialog */}
       <ConfirmDialog

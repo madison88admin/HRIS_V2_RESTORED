@@ -3,7 +3,8 @@ export const getDraftRestoreAllowedStatuses = (formType) => {
     case 'self-rating':
       return ['self-rating'];
     case 'supervisor-rating':
-      return ['supervisor-rating', 'under-review', 'evaluator2-review', 'evaluator3-review'];
+      // Allow HR to restore adherenceCRR drafts during self-rating through evaluator3-review stages
+      return ['self-rating', 'supervisor-rating', 'under-review', 'evaluator2-review', 'evaluator3-review'];
     case 'evaluator2-rating':
       return ['evaluator2-review'];
     case 'evaluator3-rating':

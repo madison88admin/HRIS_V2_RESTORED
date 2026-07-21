@@ -65,14 +65,18 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
     },
   }), [isEditMode]);
 
+  const scoringKeysToUse = pe?.isLeadershipRole 
+    ? SCORING_FACTOR_KEYS 
+    : SCORING_FACTOR_KEYS.filter(key => key !== 'leadership');
+
   const evaluator1Scores = useMemo(() => {
-    return SCORING_FACTOR_KEYS.reduce((acc, key) => {
+    return scoringKeysToUse.reduce((acc, key) => {
       acc[key] = getResolvedFactorScore(pe, key);
       return acc;
     }, {});
-  }, [pe]);
+  }, [pe, scoringKeysToUse]);
 
-  const evaluator1Total = SCORING_FACTOR_KEYS.reduce((sum, key) => sum + (evaluator1Scores[key] || 0), 0);
+  const evaluator1Total = scoringKeysToUse.reduce((sum, key) => sum + (evaluator1Scores[key] || 0), 0);
 
   const handleSubmit = async ({ scores, comments, overallComment }) => {
     try {

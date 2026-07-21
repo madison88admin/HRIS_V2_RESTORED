@@ -58,7 +58,7 @@ export default function ApplicantLayout() {
   };
 
   const initials = (() => {
-    const name = user?.personalInfo?.givenName || user?.name || user?.email || '';
+    const name = user?.personalInfo?.firstName || user?.name || user?.email || '';
     const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
     return name.slice(0, 2).toUpperCase();

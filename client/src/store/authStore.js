@@ -6,9 +6,8 @@ const getFirstName = (user) => {
 
   const candidate =
     user?.personalInfo?.firstName ||
-    user?.personalInfo?.givenName ||
     user?.firstName ||
-    user?.name?.given_name ||
+    user?.name?.first_name ||
     (typeof user?.name === 'string' ? user.name.split(/\s+/).filter(Boolean)[0] : '');
 
   return String(candidate || '').trim();

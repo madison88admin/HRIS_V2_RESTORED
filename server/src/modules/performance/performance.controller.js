@@ -756,21 +756,17 @@ export const exportPEPdfController =
       // ─── helpers ───────────────────────────────────────────────
       const emp     = pe.employeeId
       const empName =
-        emp?.personalInfo?.givenName && emp?.personalInfo?.lastName
-          ? `${emp.personalInfo.givenName} ${emp.personalInfo.lastName}`
-          : emp?.personalInfo?.firstName && emp?.personalInfo?.lastName
+        emp?.personalInfo?.firstName && emp?.personalInfo?.lastName
           ? `${emp.personalInfo.firstName} ${emp.personalInfo.lastName}`
           : emp?.personalInfo?.fullName
-          ?? emp?.personalInfo?.givenName
           ?? emp?.personalInfo?.firstName
           ?? 'N/A'
 
       const getPersonName = (person, fallback = '—') => {
         const pi = person?.personalInfo || {}
         if (pi.fullName && typeof pi.fullName === 'string' && pi.fullName.trim()) return pi.fullName.trim()
-        if (pi.givenName && pi.lastName) return `${pi.givenName} ${pi.lastName}`
         if (pi.firstName && pi.lastName) return `${pi.firstName} ${pi.lastName}`
-        return pi.givenName || pi.firstName || fallback
+        return pi.firstName || fallback
       }
 
       const getPersonPosition = (person) =>
@@ -783,7 +779,7 @@ export const exportPEPdfController =
       const getPersonNameAndPosition = (person, fallbackName = '—') =>
         `${getPersonName(person, fallbackName)} — ${getPersonPosition(person)}`
 
-      // Prefer givenName + lastName, otherwise use given/first name only for evaluator label
+      // Prefer firstName + lastName, otherwise use firstName only for evaluator label
       let evaluatorName = null
       // prefer fullName, or firstName + lastName, otherwise use firstName only
       if (pe.evaluatorId?.personalInfo) {
@@ -793,7 +789,7 @@ export const exportPEPdfController =
         else evaluatorName = pi.firstName || null
       }
 
-      // If still not found but evaluatorId exists, fetch the user and use their first+last or first/given name
+      // If still not found but evaluatorId exists, fetch the user and use their first+last or first name
       if (!evaluatorName && pe.evaluatorId) {
         try {
           const evaluatorId = typeof pe.evaluatorId === 'object' && pe.evaluatorId._id
@@ -1088,11 +1084,14 @@ export const exportPEPdfController =
       const selfTotal = pe.totalSelfScore != null
         ? String(pe.totalSelfScore)
         : (() => {
-            const keys = [
-              'kpi1', 'teamKpi',
-              'qualityOfWork', 'accuracy', 'customerSatisfaction',
-              'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-            ]
+            const isLeadership = pe.isLeadershipRole || false
+            const keys = isLeadership
+              ? ['kpi1', 'teamKpi', 'leadership',
+                 'qualityOfWork', 'accuracy', 'customerSatisfaction',
+                 'mvvEmbrace', 'adherenceCRR', 'humanRelations']
+              : ['kpi1', 'teamKpi',
+                 'qualityOfWork', 'accuracy', 'customerSatisfaction',
+                 'mvvEmbrace', 'adherenceCRR', 'humanRelations']
             const t = keys.reduce((s, k) => (
               s + (pe?.scores?.[k]?.self ?? 0)
             ), 0)
@@ -1103,11 +1102,14 @@ export const exportPEPdfController =
 
       // Compute original manager total WITHOUT deliberationScore (for comparison)
       const originalManagerTotal = (() => {
-        const keys = [
-          'kpi1', 'teamKpi',
-          'qualityOfWork', 'accuracy', 'customerSatisfaction',
-          'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-        ]
+        const isLeadership = pe.isLeadershipRole || false
+        const keys = isLeadership
+          ? ['kpi1', 'teamKpi', 'leadership',
+             'qualityOfWork', 'accuracy', 'customerSatisfaction',
+             'mvvEmbrace', 'adherenceCRR', 'humanRelations']
+          : ['kpi1', 'teamKpi',
+             'qualityOfWork', 'accuracy', 'customerSatisfaction',
+             'mvvEmbrace', 'adherenceCRR', 'humanRelations']
         return keys.reduce((sum, k) => {
           const val = Number(getOriginalPDFFactorScore(pe, k))
           return sum + (Number.isFinite(val) ? val : 0)
@@ -1380,10 +1382,20 @@ export const exportPEPdfController =
         y += TR
       }
 
-      criteriaRow('Productivity', 40, '', '', { group: true, bold: true })
-      criteriaRow('Individual KPI 1 (Job completed as per JD)', null, scoreSelf('kpi1'), getPDFFactorScore(pe, 'kpi1'), { sub: true })
+      // Productivity section - dynamic based on leadership role
+      const isLeadership = pe.isLeadershipRole || false
+      const productivityMax = isLeadership ? 60 : 40
+      const kpi1Max = isLeadership ? 10 : 30
+      
+      criteriaRow('Productivity', productivityMax, '', '', { group: true, bold: true })
+      criteriaRow(`Individual KPI 1 (Job completed as per JD) - Max: ${kpi1Max}`, null, scoreSelf('kpi1'), getPDFFactorScore(pe, 'kpi1'), { sub: true })
       criteriaRow('Individual KPI 2 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
       criteriaRow('Individual KPI 3 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
+      
+      if (isLeadership) {
+        criteriaRow('Leadership (Leadership and people management capabilities)', null, scoreSelf('leadership'), getPDFFactorScore(pe, 'leadership'), { sub: true })
+      }
+      
       criteriaRow('Teamwork / Team KPI', null, scoreSelf('teamKpi'), getPDFFactorScore(pe, 'teamKpi'), { sub: true })
 
       criteriaRow('Quality', 30, '', '', { group: true, bold: true })

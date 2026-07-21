@@ -47,7 +47,7 @@ const REQUIREMENT_NOTES = {
 
 const getApplicantName = (user) => {
   if (!user) return 'Unknown Applicant';
-  const firstName = user?.personalInfo?.firstName || user?.personalInfo?.givenName || user?.firstName || user?.givenName || '';
+  const firstName = user?.personalInfo?.firstName || user?.firstName || '';
   const lastName = user?.personalInfo?.lastName || user?.lastName || '';
   const fullName = `${firstName} ${lastName}`.trim();
   return fullName || user?.email || 'Unknown Applicant';

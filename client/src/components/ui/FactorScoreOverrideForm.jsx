@@ -138,7 +138,11 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
 
   const hasValidationErrors = Object.keys(validationErrors).length > 0;
 
-  const computeTotal = (scoreObj) => SCORING_FACTOR_KEYS.reduce((sum, key) => {
+  const scoringKeysToUse = pe?.isLeadershipRole 
+    ? SCORING_FACTOR_KEYS 
+    : SCORING_FACTOR_KEYS.filter(key => key !== 'leadership');
+
+  const computeTotal = (scoreObj) => scoringKeysToUse.reduce((sum, key) => {
     // If viewerIsHR is true, use edited score for all factors (including HR-only)
     // If viewerIsHR is false, only use edited score for evaluator-rateable factors
     const val = viewerIsHR
