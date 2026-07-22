@@ -268,9 +268,9 @@ export const GRADE_COLORS = {
   'S': { bg: '#eef2ff', text: '#1a3a5c', border: '#c7d2fe' },
   'A': { bg: '#d1fae5', text: '#065f46', border: '#6ee7b7' },
   'B': { bg: '#dcfce7', text: '#14532d', border: '#86efac' },
-  'C': { bg: '#ffedd5', text: '#7c2d12', border: '#fdba74' },
-  'D': { bg: '#fee2e2', text: '#7f1d1d', border: '#fca5a5' },
-  'E': { bg: '#fce7f3', text: '#831843', border: '#f9a8d4' },
+  'C': { bg: '#fef9c3', text: '#713f12', border: '#fde047' },
+  'D': { bg: '#ffedd5', text: '#ea580c', border: '#fdba74' },
+  'E': { bg: '#fee2e2', text: '#dc2626', border: '#fca5a5' },
 }
 
 // 8-grade colors for overall performance scoring (0-100 total score)
@@ -281,8 +281,8 @@ export const GRADE_COLORS_8 = {
   'B+': { bg: '#ecfccb', text: '#3f6212', border: '#bef264' },
   'B-': { bg: '#fef9c3', text: '#713f12', border: '#fde047' },
   'C':  { bg: '#ffedd5', text: '#7c2d12', border: '#fdba74' },
-  'D':  { bg: '#fee2e2', text: '#7f1d1d', border: '#fca5a5' },
-  'E':  { bg: '#fce7f3', text: '#831843', border: '#f9a8d4' },
+  'D':  { bg: '#fed7aa', text: '#ea580c', border: '#fdba74' },
+  'E':  { bg: '#fee2e2', text: '#dc2626', border: '#fca5a5' },
 }
 
 export const EVALUATION_TYPES_BY_CLASSIFICATION = {

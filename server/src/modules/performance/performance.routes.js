@@ -30,6 +30,8 @@ import {
   peNeedsCreateController,
   assignedPEController,
   updateEvaluator2Controller,
+  updateEvaluator1Controller,
+  updateEvaluator3Controller,
   saveDraftController,
 } from './performance.controller.js'
 import {
@@ -126,10 +128,24 @@ router.patch(
 )
 
 router.patch(
+  '/:id/evaluator1',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  updateEvaluator1Controller
+)
+
+router.patch(
   '/:id/evaluator2',
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
   updateEvaluator2Controller
+)
+
+router.patch(
+  '/:id/evaluator3',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  updateEvaluator3Controller
 )
 
 router.patch(

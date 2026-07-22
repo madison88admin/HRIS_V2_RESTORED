@@ -72,6 +72,48 @@ router.patch(
     }
   }
 );
+
+router.post(
+  '/verify-password',
+  verifyToken,
+  async (req, res, next) => {
+    try {
+      const { password } = req.body;
+      const userId = req.user.id;
+
+      if (!password)
+        return res.status(400).json({
+          error: 'Password is required',
+        });
+
+      // Load user with password
+      const user = await User.findById(userId)
+        .select('+password');
+      if (!user)
+        return res.status(404).json({
+          error: 'User not found',
+        });
+
+      // Verify password
+      const bcrypt = await import('bcryptjs');
+      const isMatch = await bcrypt.default.compare(
+        password, user.password
+      );
+
+      if (!isMatch)
+        return res.status(400).json({
+          error: 'Password is incorrect',
+        });
+
+      res.status(200).json({
+        success: true,
+        message: 'Password verified',
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 router.post  ('/save-job/:jobId', verifyToken, saveJobController);
 router.delete('/save-job/:jobId', verifyToken, unsaveJobController);
 router.get   ('/saved-jobs',      verifyToken, getSavedJobsController);

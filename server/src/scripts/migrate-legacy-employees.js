@@ -364,6 +364,15 @@ function validateBucketARow(row, rowNumber) {
     issues.push(formatColumnError('isEvaluator', row.isEvaluator, 'Invalid — must be yes, no, true, false, 1, or 0 (or leave blank)'));
   }
 
+  // Additional validation: check for any completely blank/empty columns in required fields
+  const requiredFields = ['name', 'companyEmail', 'hireDate', 'department', 'position', 'classification'];
+  requiredFields.forEach(field => {
+    const value = row[field];
+    if (value === null || value === undefined || String(value).trim() === '') {
+      issues.push(formatColumnError(field, value, 'Required field cannot be null or blank'));
+    }
+  });
+
   return issues;
 }
 
@@ -380,6 +389,15 @@ function validateBucketBRow(row) {
   } else if (!EMAIL_REGEX.test(email)) {
     issues.push(formatColumnError('companyEmail', email, 'Invalid format — must be valid email (user@domain.com)'));
   }
+
+  // Additional validation: check for any completely blank/empty columns in provided fields
+  const providedFields = ['name', 'hireDate', 'department', 'position', 'classification', 'personalEmail', 'activeFlag', 'isEvaluator'];
+  providedFields.forEach(field => {
+    const value = row[field];
+    if (value !== null && value !== undefined && String(value).trim() === '') {
+      issues.push(formatColumnError(field, value, 'Provided field cannot be blank — leave cell empty if not updating'));
+    }
+  });
 
   return issues;
 }

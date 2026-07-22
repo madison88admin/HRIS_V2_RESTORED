@@ -1195,6 +1195,7 @@ export default function EmployeePerformance() {
     if (scoresLocked) return false;
     if (!['supervisor-rating', 'under-review'].includes(selectedPE?.status)) return false;
     if (factor?.hrOnly || factor?.futureOnly) return false;
+    if (key === 'leadership' && !selectedPE?.isLeadershipRole) return false;
     return true;
   };
 
@@ -2321,6 +2322,8 @@ export default function EmployeePerformance() {
                     ? 'Your discussion has been completed — you can now acknowledge your results'
                     : selectedPE?.scores?.adherenceCRR?.hr == null
                     ? '✅ All evaluator ratings submitted. Waiting for HR to complete their review before this evaluation can proceed.'
+                    : isRegular
+                    ? '✅ All evaluator ratings submitted. Waiting for Management Deliberation before this evaluation can proceed.'
                     : '✅ All evaluator ratings submitted. Waiting for discussion and employee acknowledgment.'}
                 </p>
               </div>
@@ -2724,8 +2727,8 @@ export default function EmployeePerformance() {
               </div>
             ) : null}
 
-            {/* ── Self-Rating Summary (shown after submission and when viewing in supervisor-rating status) ── */}
-            {(showSelfRatingSummary || (selectedPE?.status === 'supervisor-rating' && !selectedIsEvaluator)) && selectedPE && (
+            {/* ── Self-Rating Summary (shown after submission and when viewing in supervisor-rating/evaluator/under-review status) ── */}
+            {(showSelfRatingSummary || (['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPE?.status) && !selectedIsEvaluator)) && selectedPE && (
               <div className="space-y-4">
                 <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-[13px] text-green-800">
                   <p className="font-semibold">Self-Rating Submitted Successfully</p>
@@ -2836,7 +2839,7 @@ export default function EmployeePerformance() {
                                             </p>
                                           </>
                                         )}
-                                        {hrComment && (
+                                        {hrComment && hrComment.trim() && (
                                           <p className="text-[10px] text-gray-600 italic line-clamp-2">"{hrComment}"</p>
                                         )}
                                       </>
@@ -2861,13 +2864,6 @@ export default function EmployeePerformance() {
                     <p className="text-[13px] text-gray-700">{selectedPE.employeeComment}</p>
                   </div>
                 )}
-
-                {/* ── Close Button ── */}
-                <div className="flex justify-end pt-1 pb-2">
-                  <Button onClick={() => { setShowSelfRatingSummary(false); setShowDetailModal(false); }}>
-                    Close
-                  </Button>
-                </div>
               </div>
             )}
 
@@ -3225,9 +3221,6 @@ export default function EmployeePerformance() {
 
                                   {/* Column 2: Final Score / Deliberation Score */}
                                   <div>
-                                    <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                      {isRegular ? 'Deliberation Score' : 'Final Score'}
-                                    </p>
                                     {(() => {
                                       const deliberationScore = selectedPE?.deliberationScores?.[key];
                                       const finalScore = getResolvedFactorScore(selectedPE, key);
@@ -3239,6 +3232,9 @@ export default function EmployeePerformance() {
 
                                       return displayScore != null && displayScore !== 0 ? (
                                         <>
+                                          <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                            {(isRegular && deliberationScore != null) ? 'Deliberation Score' : 'Final Score'}
+                                          </p>
                                           <div className="text-[24px] font-bold text-orange-700 mb-1">
                                             {displayScore}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
