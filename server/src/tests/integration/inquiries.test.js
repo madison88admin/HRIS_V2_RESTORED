@@ -40,7 +40,7 @@ const createUser = async ({
     isActive,
     isVerified,
     personalInfo: {
-      givenName: role,
+      firstName: role,
       lastName: 'User',
       fullName: `${role} User`,
     },
@@ -137,3 +137,4 @@ describe('Inquiries API', () => {
     expect(res.status).toBe(401);
   });
 });
+

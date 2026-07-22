@@ -32,7 +32,7 @@ const createUser = async ({
   role = 'applicant',
   isActive = true,
   isVerified = true,
-  personalInfo = { givenName: 'Test', lastName: 'User' },
+  personalInfo = { firstName: 'Test', lastName: 'User' },
 } = {}) => {
   return User.create({
     email,
@@ -199,3 +199,4 @@ describe('Pre-employment API', () => {
     expect(res.status).toBe(403);
   });
 });
+

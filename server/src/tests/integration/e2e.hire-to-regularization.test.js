@@ -113,7 +113,7 @@ describe('E2E: Hire to Regularization (happy path)', () => {
       role: 'applicant',
       isActive: true,
       isVerified: true,
-      personalInfo: { givenName: 'Alex', surname: 'Applicant', fullName: 'Alex Applicant' },
+      personalInfo: { firstName: 'Alex', surname: 'Applicant', fullName: 'Alex Applicant' },
     });
     createdUserIds.add(applicantUser._id.toString());
 
@@ -375,3 +375,4 @@ describe('E2E: Hire to Regularization (happy path)', () => {
     expect(finalEmployee?.employmentStatus).toBe('regular');
   }, 30000);
 });
+

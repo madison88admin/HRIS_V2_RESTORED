@@ -101,7 +101,7 @@ const makeFakeEmployee = () => ({
   dateOfEmployment: '2024-01-01',
   classification: 'Probationary',
   employmentInfo: { classification: 'Probationary' },
-  personalInfo: { givenName: 'Jane', lastName: 'Doe' },
+  personalInfo: { firstName: 'Jane', lastName: 'Doe' },
   contactInfo: {},
 })
 
@@ -109,7 +109,7 @@ const makeFakeEvaluator = () => ({
   _id: fakeEvaluatorId,
   email: 'supervisor@example.com',
   role: 'employee',
-  personalInfo: { givenName: 'Bob', lastName: 'Smith' },
+  personalInfo: { firstName: 'Bob', lastName: 'Smith' },
   contactInfo: {},
 })
 
@@ -160,7 +160,7 @@ const makeFakeAdmins = () => [
     _id: fakeAdminId,
     email: 'admin@example.com',
     role: 'admin',
-    personalInfo: { givenName: 'Admin', lastName: 'User' },
+    personalInfo: { firstName: 'Admin', lastName: 'User' },
     contactInfo: {},
   },
 ]
@@ -343,3 +343,4 @@ describe('PE Notification Preservation Tests', () => {
     expect(fakePE.status).toBe('under-review') // status unchanged
   })
 })
+

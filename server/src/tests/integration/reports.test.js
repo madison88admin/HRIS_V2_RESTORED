@@ -385,7 +385,7 @@ describe('Reports API', () => {
       await seedEmployees([
         {
           email: 'juan@test.com',
-          personalInfo: { givenName: 'Juan', lastName: 'Dela Cruz', sex: 'Male' },
+          personalInfo: { firstName: 'Juan', lastName: 'Dela Cruz', sex: 'Male' },
           positionTitle: 'Software Engineer',
           department: 'Engineering',
           dateOfEmployment: new Date('2026-01-10'),
@@ -414,7 +414,7 @@ describe('Reports API', () => {
       await seedEmployees([
         {
           email: 'ana@test.com',
-          personalInfo: { givenName: 'Ana', lastName: 'Reyes' },
+          personalInfo: { firstName: 'Ana', lastName: 'Reyes' },
           positionTitle: 'HR Officer',
           department: 'HR',
         },
@@ -438,7 +438,7 @@ describe('Reports API', () => {
       await seedEmployees([
         {
           email: 'lea@test.com',
-          personalInfo: { givenName: 'Lea', lastName: 'Santos' },
+          personalInfo: { firstName: 'Lea', lastName: 'Santos' },
         },
       ]);
 
@@ -461,7 +461,7 @@ describe('Reports API', () => {
         {
           email: 'maria@test.com',
           personalInfo: {
-            givenName: 'Maria',
+            firstName: 'Maria',
             lastName: 'Lopez',
             dateOfBirth: '1995-05-03',
             sex: 'Female',
@@ -504,7 +504,7 @@ describe('Reports API', () => {
       await seedEmployees([
         {
           email: 'peso@test.com',
-          personalInfo: { givenName: 'Peso', lastName: 'User' },
+          personalInfo: { firstName: 'Peso', lastName: 'User' },
         },
       ]);
 
@@ -522,7 +522,7 @@ describe('Reports API', () => {
       await seedEmployees([
         {
           email: 'peso-invalid-date@test.com',
-          personalInfo: { givenName: 'Peso', lastName: 'Date' },
+          personalInfo: { firstName: 'Peso', lastName: 'Date' },
         },
       ]);
 
@@ -536,3 +536,4 @@ describe('Reports API', () => {
     });
   });
 });
+

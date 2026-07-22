@@ -98,7 +98,7 @@ describe('E2E: PIP failure → termination path', () => {
       role: 'applicant',
       isActive: true,
       isVerified: true,
-      personalInfo: { givenName: 'Pat', surname: 'Probation', fullName: 'Pat Probation' },
+      personalInfo: { firstName: 'Pat', surname: 'Probation', fullName: 'Pat Probation' },
     });
     createdUserIds.add(applicantUser._id.toString());
 
@@ -296,3 +296,4 @@ describe('E2E: PIP failure → termination path', () => {
     expect(peBlocked.status).toBe(400);
   }, 30000);
 });
+

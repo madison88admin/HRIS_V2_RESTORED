@@ -103,7 +103,7 @@ const makeFakeEmployee = () => ({
   dateOfEmployment: '2024-01-01',
   classification: 'Probationary',
   employmentInfo: { classification: 'Probationary' },
-  personalInfo: { givenName: 'Jane', lastName: 'Doe' },
+  personalInfo: { firstName: 'Jane', lastName: 'Doe' },
   contactInfo: {},
 })
 
@@ -111,7 +111,7 @@ const makeFakeEmployee = () => ({
 const makeFakeEvaluatorWithoutRole = () => ({
   _id: fakeEvaluatorId,
   email: 'supervisor@example.com',
-  personalInfo: { givenName: 'Bob', lastName: 'Smith' },
+  personalInfo: { firstName: 'Bob', lastName: 'Smith' },
   contactInfo: {},
   // role field intentionally absent — this is the bug condition for Bug 2
 })
@@ -121,7 +121,7 @@ const makeFakeEvaluator = () => ({
   _id: fakeEvaluatorId,
   email: 'supervisor@example.com',
   role: 'employee',
-  personalInfo: { givenName: 'Bob', lastName: 'Smith' },
+  personalInfo: { firstName: 'Bob', lastName: 'Smith' },
   contactInfo: {},
 })
 
@@ -164,7 +164,7 @@ const makeFakePEForSupervisorSubmit = (overrides = {}) => ({
 
 /** Minimal admin list */
 const makeFakeAdmins = () => [
-  { _id: '64b000000000000000000099', email: 'admin@example.com', role: 'admin', personalInfo: { givenName: 'Admin', lastName: 'User' }, contactInfo: {} },
+  { _id: '64b000000000000000000099', email: 'admin@example.com', role: 'admin', personalInfo: { firstName: 'Admin', lastName: 'User' }, contactInfo: {} },
 ]
 
 // ---------------------------------------------------------------------------
@@ -298,7 +298,7 @@ describe('PE Notification Bug Condition Exploration Tests', () => {
       const fakeEmployee = {
         _id: fakeEmployeeId,
         email: 'employee@example.com',
-        personalInfo: { givenName: 'Jane', lastName: 'Doe' },
+        personalInfo: { firstName: 'Jane', lastName: 'Doe' },
         contactInfo: {},
         // role intentionally absent — the fix must handle this case
       }
@@ -352,7 +352,7 @@ describe('PE Notification Bug Condition Exploration Tests', () => {
       const fakeEmployee = {
         _id: fakeEmployeeId,
         email: 'employee@example.com',
-        personalInfo: { givenName: 'Jane', lastName: 'Doe' },
+        personalInfo: { firstName: 'Jane', lastName: 'Doe' },
         contactInfo: {},
       }
 
@@ -401,3 +401,4 @@ describe('PE Notification Bug Condition Exploration Tests', () => {
     })
   })
 })
+

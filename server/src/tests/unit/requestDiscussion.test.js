@@ -83,8 +83,8 @@ describe('requestDiscussion', () => {
     it('should allow employee when employeeId is populated', async () => {
       const populatedPE = {
         ...mockPE,
-        employeeId: { _id: employeeId, personalInfo: { givenName: 'Test' } },
-        evaluator1Id: { _id: evaluator1Id, personalInfo: { givenName: 'Eval' } },
+        employeeId: { _id: employeeId, personalInfo: { firstName: 'Test' } },
+        evaluator1Id: { _id: evaluator1Id, personalInfo: { firstName: 'Eval' } },
       }
       PerformanceEvaluation.findById.mockResolvedValue(populatedPE)
 

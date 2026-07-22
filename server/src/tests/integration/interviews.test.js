@@ -35,7 +35,7 @@ const createUser = async ({
   role = 'applicant',
   isActive = true,
   isVerified = true,
-  personalInfo = { givenName: 'Test', surname: 'User' },
+  personalInfo = { firstName: 'Test', surname: 'User' },
 } = {}) => {
   return User.create({
     email,
@@ -169,3 +169,4 @@ describe('Interviews API', () => {
     expect(res.body.data.length).toBe(1);
   });
 });
+
