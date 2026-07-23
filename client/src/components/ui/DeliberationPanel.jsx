@@ -27,12 +27,16 @@ const DeliberationPanel = forwardRef((props, ref) => {
   const isHRAdmin = ['super-admin', 'admin', 'hr'].includes(user?.role);
 
   // Compute the current resolved scores using the shared utility
+  const scoringKeysToUse = pe?.isLeadershipRole 
+    ? SCORING_FACTOR_KEYS 
+    : SCORING_FACTOR_KEYS.filter(key => key !== 'leadership');
+  
   const resolvedScores = useMemo(() => {
-    return SCORING_FACTOR_KEYS.reduce((acc, key) => {
+    return scoringKeysToUse.reduce((acc, key) => {
       acc[key] = getResolvedFactorScore(pe, key);
       return acc;
     }, {});
-  }, [pe]);
+  }, [pe, scoringKeysToUse]);
 
   const currentResolvedScore = getResolvedTotalScore(pe);
 

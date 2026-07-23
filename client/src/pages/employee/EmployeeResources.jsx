@@ -45,7 +45,7 @@ const isDueSoon = (validUntil) => {
  
 const getUploadedByName = (user) => {
   if (!user) return '—';
-  const firstName = user?.personalInfo?.firstName || user?.personalInfo?.givenName || '';
+  const firstName = user?.personalInfo?.firstName || '';
   const lastName = user?.personalInfo?.lastName || user?.personalInfo?.surname || '';
   const fullName = `${firstName} ${lastName}`.trim();
   return fullName || user?.email || '—';

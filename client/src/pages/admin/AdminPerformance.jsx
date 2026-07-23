@@ -2,7 +2,6 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
-import { useBeforeUnload } from '../../hooks/useBeforeUnload';
 import api from '../../lib/api';
 import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
@@ -156,7 +155,9 @@ const computeManagerTotal = (row) => {
       return Number(row.deliberationScore);
     }
 
-    const keys = SCORING_FACTOR_KEYS
+    const keys = row?.isLeadershipRole 
+      ? SCORING_FACTOR_KEYS 
+      : SCORING_FACTOR_KEYS.filter(key => key !== 'leadership')
     const evaluatorCount = Math.min(3, Math.max(1, Number(row?.evaluatorCount) || 1))
     return keys.reduce((s,k) => {
       const value = evaluatorCount >= 3
@@ -287,14 +288,14 @@ const getNeedCreateBadge = (need) => {
   };
 };
 
-const SECTION_GROUPS = [
+const getSectionGroups = (isLeadershipRole) => [
   {
     id: 'productivity',
     label: 'A1 — Productivity',
-    subtitle: 'Individual KPIs + Teamwork KPI',
+    subtitle: isLeadershipRole ? 'Individual KPIs + Leadership + Teamwork KPI' : 'Individual KPIs + Teamwork KPI',
     icon: Star,
     color: 'blue',
-    factors: ['kpi1', 'kpi2', 'kpi3', 'teamKpi'],
+    factors: isLeadershipRole ? ['kpi1', 'leadership', 'teamKpi'] : ['kpi1', 'kpi2', 'kpi3', 'teamKpi'],
   },
   {
     id: 'quality',
@@ -417,9 +418,19 @@ export default function AdminPerformance() {
   const [timelineDates, setTimelineDates] = useState({});
   const [schedulingDiscussion, setSchedulingDiscussion] = useState(false);
   const [markingDone, setMarkingDone] = useState(false);
+  const [editingEvaluator1, setEditingEvaluator1] = useState(false);
+  const [evaluator1Draft, setEvaluator1Draft] = useState('');
+  const [savingEvaluator1, setSavingEvaluator1] = useState(false);
   const [editingEvaluator2, setEditingEvaluator2] = useState(false);
   const [evaluator2Draft, setEvaluator2Draft] = useState('');
   const [savingEvaluator2, setSavingEvaluator2] = useState(false);
+  const [editingEvaluator3, setEditingEvaluator3] = useState(false);
+  const [evaluator3Draft, setEvaluator3Draft] = useState('');
+  const [savingEvaluator3, setSavingEvaluator3] = useState(false);
+  const [reassignModal, setReassignModal] = useState({ show: false, passwordVerified: false });
+  const [verifyingPassword, setVerifyingPassword] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [savingReassignment, setSavingReassignment] = useState(false);
   const [discussionForm, setDiscussionForm] = useState({
     scheduledAt: '',
     location: '',
@@ -467,7 +478,6 @@ export default function AdminPerformance() {
   });
 
   const [developmentNotesDraft, setDevelopmentNotesDraft] = useState('');
-  const [confirmCloseDetail, setConfirmCloseDetail] = useState(false);
   const [confirmBulkDeliberation, setConfirmBulkDeliberation] = useState(false);
   const [eligiblePECount, setEligiblePECount] = useState(0);
   const [isFormDirty, setIsFormDirty] = useState(false);
@@ -692,9 +702,6 @@ export default function AdminPerformance() {
     return () => setFormDirty(false); // always clear on unmount
   }, [isEvalModalOpen, setFormDirty]);
 
-  // Warn browser on refresh/tab-close when editing
-  useBeforeUnload(isEvalModalOpen);
-
   // Intercept detail modal close — show confirm if user has entered scores/comments
   const handleDetailCloseRequest = async () => {
     const activeStatuses = ['self-rating', 'supervisor-rating', 'under-review', 'evaluator2-review', 'evaluator3-review', 'deliberation'];
@@ -748,11 +755,6 @@ export default function AdminPerformance() {
       // If not dirty and no saved state, close silently
 
       setShowDetailModal(false);
-      return;
-    }
-
-    if (isActivelyEditing && isFormDirty) {
-      setConfirmCloseDetail(true);
       return;
     }
 
@@ -843,6 +845,69 @@ export default function AdminPerformance() {
       periodTo: need?.periodTo ? formatDateForInput(new Date(need.periodTo)) : prev.periodTo,
     }));
     setShowCreateModal(true);
+  };
+
+  const handlePasswordVerify = async () => {
+    try {
+      setVerifyingPassword(true);
+      await api.post('/auth/verify-password', { password: passwordInput });
+      
+      // Password verified, show evaluator selection
+      setReassignModal({ show: true, passwordVerified: true });
+      setPasswordInput('');
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.error || 'Password verification failed',
+        type: 'error',
+      });
+    } finally {
+      setVerifyingPassword(false);
+    }
+  };
+
+  const handleSaveReassignment = async () => {
+    try {
+      setSavingReassignment(true);
+      
+      // Save all evaluator changes
+      const updates = [];
+      if (evaluator1Draft && evaluator1Draft !== (selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId)) {
+        updates.push(api.patch(`/performance/${selectedPE._id}/evaluator1`, { evaluator1Id: evaluator1Draft }));
+      }
+      if (evaluator2Draft && evaluator2Draft !== (selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id)) {
+        updates.push(api.patch(`/performance/${selectedPE._id}/evaluator2`, { evaluator2Id: evaluator2Draft }));
+      }
+      if (evaluator3Draft && evaluator3Draft !== (selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id)) {
+        updates.push(api.patch(`/performance/${selectedPE._id}/evaluator3`, { evaluator3Id: evaluator3Draft }));
+      }
+      
+      await Promise.all(updates);
+      
+      const updated = await api.get(`/performance/${selectedPE._id}`);
+      syncPerformanceEvaluation(updated.data?.data || {});
+      setScoreForm({});
+      setSupervisorComments({});
+      setSections({
+        strengths: '',
+        progress: '',
+        mistakes: '',
+        corrections: '',
+        overallComment: '',
+      });
+      
+      setReassignModal({ show: false, passwordVerified: false });
+      setToast({
+        message: 'Evaluators reassigned successfully',
+        type: 'success',
+      });
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.error || 'Failed to reassign evaluators',
+        type: 'error',
+      });
+    } finally {
+      setSavingReassignment(false);
+    }
   };
 
   const syncPerformanceEvaluation = (updatedPE) => {
@@ -1661,7 +1726,7 @@ export default function AdminPerformance() {
   const isEmployee = user?.role === 'employee';
   const canViewScores = isHRAdmin || selectedIsEvaluator || (isEmployee && ['completed', 'acknowledged'].includes(selectedPEStatus));
   const scoresLocked = Boolean(selectedPE?.scoresLockedAt) || selectedPEStatus === 'completed' || selectedPEStatus === 'acknowledged';
-  const crrEditOnly = ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPEStatus) && crrPending && canRateHrOnly;
+  const crrEditOnly = ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPEStatus) && crrPending && canRateHrOnly;
   // Consolidated visibility and edit rules:
   // - Assigned evaluator: sees all NON-HR factors (editable)
   // - HR/admin (not evaluator): sees ALL factors; HR-only factors are editable, non-HR factors are read-only
@@ -1671,9 +1736,9 @@ export default function AdminPerformance() {
     const factor = PE_CRITERIA[key];
     if (!factor) return false; // Skip if factor not found
     if (factor.futureOnly) return false; // futureOnly factors are always disabled
-    if (crrEditOnly) return key === 'adherenceCRR';
+    if (crrEditOnly) return key === 'adherenceCRR' && hrCrrPending;
     if (selectedIsEvaluator) return !factor.hrOnly;
-    if (canRateHrOnly) return Boolean(factor.hrOnly);
+    if (canRateHrOnly) return Boolean(factor.hrOnly) && hrCrrPending;
     return false;
   };
 
@@ -1681,14 +1746,14 @@ export default function AdminPerformance() {
   if (crrEditOnly) {
     visibleSupervisorFactors = ['adherenceCRR'];
   } else if (selectedIsEvaluator) {
-    visibleSupervisorFactors = FACTOR_KEYS.slice();
+    visibleSupervisorFactors = selectedPE?.isLeadershipRole ? FACTOR_KEYS.slice() : FACTOR_KEYS.filter(key => key !== 'leadership');
   } else if (canRateHrOnly) {
-    visibleSupervisorFactors = FACTOR_KEYS.slice();
+    visibleSupervisorFactors = selectedPE?.isLeadershipRole ? FACTOR_KEYS.slice() : FACTOR_KEYS.filter(key => key !== 'leadership');
   } else {
-    visibleSupervisorFactors = FACTOR_KEYS.slice();
+    visibleSupervisorFactors = selectedPE?.isLeadershipRole ? FACTOR_KEYS.slice() : FACTOR_KEYS.filter(key => key !== 'leadership');
   }
   const showSupervisorEditor = (selectedIsEvaluator || canRateHrOnly) && (
-    ['supervisor-rating', 'evaluator2-review', 'evaluator3-review'].includes(selectedPEStatus)
+    ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review'].includes(selectedPEStatus)
     || (selectedPEStatus === 'under-review' && (editingSupervisorRating || crrEditOnly) && !scoresLocked)
   );
   const selectedHasRemarks = Boolean(String(selectedPE?.remarks ?? '').trim());
@@ -1720,17 +1785,22 @@ export default function AdminPerformance() {
     return 'bg-gray-100 text-gray-700';
   };
 
-  const getStandardLabel = (overallGrade, disposition) => {
+  const getStandardLabel = (overallGrade, totalScore, disposition) => {
     // Standard must be equivalent/rank-based (PASS only for top 5 ranks)
     // Legend used across UI:
     // S 100, A+ 95-99, A- 90-94, B+ 85-89, B- 80-84 => PASS
     // C 75-79, D 70-74, E 69 & below => FAIL
+    // Updated: FAIL only if grade is E OR score is 69 or below
     if (disposition === 'fail') return 'FAIL';
     if (disposition === 'pass' || disposition === 'regularize') return 'PASS';
 
     const g = String(overallGrade || '').trim().toUpperCase();
-    if (['S', 'A+', 'A-', 'B+', 'B-'].includes(g)) return 'PASS';
-    if (['C', 'D', 'E'].includes(g)) return 'FAIL';
+    const score = Number(totalScore) || 0;
+    
+    // FAIL if grade is E OR score is 69 or below
+    if (g === 'E' || score <= 69) return 'FAIL';
+    // PASS for all other grades with score > 69
+    if (score > 69) return 'PASS';
     return '—';
   };
 
@@ -2133,6 +2203,7 @@ export default function AdminPerformance() {
           setEditingSupervisorRating(
             (peData.status === 'supervisor-rating' && rowIsEvaluator)
             || (peData.status === 'under-review' && rowIsHRReviewer && rowHrCRRPending)
+            || (peData.status === 'self-rating' && rowIsHRReviewer && rowHrCRRPending)
           );
           const scores = {};
           factors.forEach((f) => {
@@ -2151,12 +2222,15 @@ export default function AdminPerformance() {
               scores[key] = peData.scores?.[key]?.supervisor ?? '';
             }
           });
+          
           // Only restore drafts while the evaluation is still in the active supervisor review stage
           const canRestoreSupervisorDraft =
             (peData.status === 'supervisor-rating' && rowIsEvaluator) ||
-            (peData.status === 'under-review' && rowIsHRReviewer && rowHrCRRPending);
+            (peData.status === 'supervisor-rating' && rowIsHRReviewer && rowHrCRRPending) ||
+            (peData.status === 'under-review' && rowIsHRReviewer && rowHrCRRPending) ||
+            (peData.status === 'self-rating' && rowIsHRReviewer && rowHrCRRPending);
 
-          // HR re-editing during under-review should restore their draft (adherenceCRR)
+          // HR re-editing during under-review or self-rating should restore their draft (adherenceCRR)
           // Supervisor during supervisor-rating should restore their draft if not yet submitted
           const shouldNotRestoreForSupervisor = rowIsEvaluator && peData?.supervisorRatedAt;
           
@@ -2167,9 +2241,17 @@ export default function AdminPerformance() {
             finalSavedAt: peData?.supervisorRatedAt,
           });
 
+
           if (shouldRestore) {
-            // Restore from draft
-            setScoreForm(peData.draftSupervisorScores || scores);
+            // Restore from draft - merge draft scores with existing scores to preserve HR-only factors
+            const draftScores = peData.draftSupervisorScores || {};
+            const restoredScores = { ...scores };
+            Object.keys(draftScores).forEach(key => {
+              if (draftScores[key] !== undefined && draftScores[key] !== null && draftScores[key] !== '') {
+                restoredScores[key] = draftScores[key];
+              }
+            });
+            setScoreForm(restoredScores);
             setSections(peData.draftSupervisorSections || {
               strengths: peData.strengths ?? '',
               progress: peData.progress ?? '',
@@ -3355,7 +3437,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         size="2xl"
         closeOnBackdropClick={false}
         headerRight={
-          ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPE?.status) ? (
+          ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPE?.status) ? (
             <>
               {autoSaveStatus === 'saving' && (
                 <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -3383,7 +3465,27 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           <div className="space-y-6 max-h-[78vh] overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
             {/* Evaluators Section */}
             <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              <h4 className="text-[14px] font-semibold text-brand-primary mb-3">Assigned Evaluators</h4>
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-[14px] font-semibold text-brand-primary">Assigned Evaluators</h4>
+                {canManageDiscussion && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const e1Id = String(selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId || '');
+                      const e2Id = String(selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id || '');
+                      const e3Id = String(selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id || '');
+                      
+                      setEvaluator1Draft(e1Id);
+                      setEvaluator2Draft(e2Id);
+                      setEvaluator3Draft(e3Id);
+                      setReassignModal({ show: true, passwordVerified: false });
+                    }}
+                  >
+                    Reassign
+                  </Button>
+                )}
+              </div>
               <div className="space-y-2">
                 {/* Evaluator 1 */}
                 <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
@@ -3399,80 +3501,14 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
                 {/* Evaluator 2 (Manager) */}
                 <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
-                  <div className="flex-1">
+                  <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                       Evaluator 2
                     </p>
-                    {!editingEvaluator2 ? (
-                      <p className="text-[13px] font-medium text-gray-800 mt-0.5">
-                        {formatEvaluatorDisplay(selectedPE.evaluator2Id)}
-                      </p>
-                    ) : (
-                      <div className="mt-2 flex items-center gap-2">
-                        <EvaluatorDropdown
-                          value={evaluator2Draft}
-                          onChange={(id) => setEvaluator2Draft(id)}
-                          evaluators={evaluators2And3}
-                          disabledIds={[selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId, selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id].filter(Boolean)}
-                          placeholder="Select Evaluator 2"
-                          isLoading={false}
-                          error={null}
-                        />
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={async () => {
-                            try {
-                              setSavingEvaluator2(true);
-                              await api.patch(`/performance/${selectedPE._id}/evaluator2`, {
-                                evaluator2Id: evaluator2Draft,
-                              });
-                              const updated = await api.get(`/performance/${selectedPE._id}`);
-                              syncPerformanceEvaluation(updated.data?.data || {});
-                              setEditingEvaluator2(false);
-                              setToast({
-                                message: 'Evaluator 2 assigned successfully',
-                                type: 'success',
-                              });
-                            } catch (err) {
-                              setToast({
-                                message: err.response?.data?.error || 'Failed to assign Evaluator 2',
-                                type: 'error',
-                              });
-                            } finally {
-                              setSavingEvaluator2(false);
-                            }
-                          }}
-                          isLoading={savingEvaluator2}
-                          isDisabled={savingEvaluator2 || !evaluator2Draft}
-                        >
-                          Save
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setEditingEvaluator2(false)}
-                          isDisabled={savingEvaluator2}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    )}
+                    <p className="text-[13px] font-medium text-gray-800 mt-0.5">
+                      {formatEvaluatorDisplay(selectedPE.evaluator2Id)}
+                    </p>
                   </div>
-                  {/* Show edit button only if Evaluator 2 not assigned and PE in early status */}
-                  {canManageDiscussion && !selectedPE.evaluator2Id && ['draft', 'self-rating'].includes(selectedPEStatus) && !editingEvaluator2 ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setEvaluator2Draft('');
-                        setEditingEvaluator2(true);
-                      }}
-                      className="ml-2"
-                    >
-                      Assign
-                    </Button>
-                  ) : null}
                 </div>
 
                 {/* Evaluator 3 */}
@@ -3577,7 +3613,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 </div>
               ) : null}
               <div className="space-y-4">
-                    {SECTION_GROUPS.map((group) => {
+                    {getSectionGroups(selectedPE?.isLeadershipRole).map((group) => {
                       const groupFactorKeys = group.factors.filter((key) => visibleSupervisorFactors.includes(key));
                       if (!groupFactorKeys.length) return null;
 
@@ -3775,14 +3811,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                       triggerAutoSave('supervisor-rating', { scores: scoreForm, factorComments: updatedComments, sections });
                                     }}
                                     placeholder={`Provide specific examples that justify your rating for ${factor.label}...`}
+                                    disabled={!canEditFactor(key)}
                                     className={`w-full px-3 py-2 border rounded-lg text-[13px] resize-none focus:outline-none focus:ring-1 focus:ring-brand-accent transition-colors ${
                                       supervisorComments[key] && supervisorComments[key].trim() !== ''
                                         ? 'border-gray-200 bg-white'
                                         : 'border-red-200 bg-red-50 focus:border-red-400 focus:ring-red-300'
-                                    }`}
+                                    } ${!canEditFactor(key) ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : ''}`}
                                     rows={3}
                                   />
-                                  {(!supervisorComments[key] || supervisorComments[key].trim() === '') ? (
+                                  {(!supervisorComments[key] || supervisorComments[key].trim() === '') && canEditFactor(key) ? (
                                     <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
                                       <span>⚠</span> Comment is required
                                     </p>
@@ -3981,7 +4018,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   >
                     Cancel
                   </button>
-                  {(!isHRSummaryView || canRateHrOnly) ? (
+                  {(!isHRSummaryView || (canRateHrOnly && hrCrrPending)) ? (
                     <Button
                       onClick={() => handleSubmitSupervisorRating({
                         closeModal: selectedPEStatus !== 'under-review',
@@ -4014,7 +4051,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   ) : null}
                 </div>
                 <div className="space-y-3">
-                  {SECTION_GROUPS.map((group) => {
+                  {getSectionGroups(selectedPE?.isLeadershipRole).map((group) => {
                     const pal = GROUP_PALETTE[group.color];
                     const Icon = group.icon;
                     return (
@@ -4035,6 +4072,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             const selfScore = scores?.self;
                             const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
                             const hrScore = scores?.hr;
+                            const isLeadershipRole = selectedPE?.isLeadershipRole || false;
+                            const roleOptions = factor.getOptionsForRole ? factor.getOptionsForRole(isLeadershipRole) : factor.options;
                             const evaluator2Score = selectedPE?.evaluator2Scores?.[key];
                             const evaluator3Score = selectedPE?.evaluator3Scores?.[key];
                             // Fallback to supervisor score for display when E2/E3 didn't explicitly rate
@@ -4042,11 +4081,11 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             const displayEvaluator3Score = evaluator3Score != null ? evaluator3Score : (evaluator2Score != null ? evaluator2Score : supervisorScore);
                             const isEvaluator2Inherited = evaluator2Score == null;
                             const isEvaluator3Inherited = evaluator3Score == null;
-                            const selfOption = factor.options.find((o) => o.score === selfScore);
-                            const supervisorOption = factor.options.find((o) => o.score === supervisorScore);
-                            const hrOption = factor.options.find((o) => o.score === hrScore);
-                            const evaluator2Option = factor.options.find((o) => o.score === displayEvaluator2Score);
-                            const evaluator3Option = factor.options.find((o) => o.score === displayEvaluator3Score);
+                            const selfOption = roleOptions.find((o) => o.score === selfScore);
+                            const supervisorOption = roleOptions.find((o) => o.score === supervisorScore);
+                            const hrOption = roleOptions.find((o) => o.score === hrScore);
+                            const evaluator2Option = roleOptions.find((o) => o.score === displayEvaluator2Score);
+                            const evaluator3Option = roleOptions.find((o) => o.score === displayEvaluator3Score);
                             const selfGradeCfg = selfOption ? (GRADE_COLORS[selfOption.grade] || GRADE_COLORS_8[selfOption.grade]) : null;
                             const supGradeCfg = supervisorOption ? (GRADE_COLORS[supervisorOption.grade] || GRADE_COLORS_8[supervisorOption.grade]) : null;
                             const hrGradeCfg = hrOption ? (GRADE_COLORS[hrOption.grade] || GRADE_COLORS_8[hrOption.grade]) : null;
@@ -4325,11 +4364,14 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       const computedTotal = computeManagerTotal(selectedPE);
                       const computedGrade = computeGrade(computedTotal);
 
-
-
-                      const standard = selectedPE?.meetsStandard == null ? '—' : (selectedPE?.meetsStandard ? 'PASS' : 'FAIL');
-                      // Debug helper: uncomment to verify computations in the browser.
-                      // console.debug('PE grade calc', { computedTotal, computedMax, score100, computedGrade, disposition: selectedPE?.disposition, standard });
+                      // Compute standard dynamically based on grade and score
+                      const standard = (() => {
+                        const grade = computedGrade;
+                        const score = computedTotal;
+                        if (grade === 'E' || score <= 69) return 'FAIL';
+                        if (score > 69) return 'PASS';
+                        return '—';
+                      })();
 
                       return renderScoreSummaryCards({
                         totalScore: computedTotal,
@@ -4931,7 +4973,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       // When status IS 'completed' AND deliberationScore !== totalScore: Show both scores
                       if (!isCompleted) {
                         // Non-completed: simple display
-                        const standard = selectedPE?.meetsStandard == null ? '—' : (selectedPE?.meetsStandard ? 'PASS' : 'FAIL');
+                        const standard = (() => {
+                          const grade = computedGrade;
+                          const score = computedTotal;
+                          if (grade === 'E' || score <= 69) return 'FAIL';
+                          if (score > 69) return 'PASS';
+                          return '—';
+                        })();
                         return renderScoreSummaryCards({
                           totalScore: computedTotal,
                           equivalentRank: computedGrade,
@@ -4941,7 +4989,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
                       if (!hasDeliberation) {
                         // Completed but no deliberation change: simple display
-                        const standard = selectedPE?.meetsStandard == null ? '—' : (selectedPE?.meetsStandard ? 'PASS' : 'FAIL');
+                        const standard = (() => {
+                          const grade = computedGrade;
+                          const score = computedTotal;
+                          if (grade === 'E' || score <= 69) return 'FAIL';
+                          if (score > 69) return 'PASS';
+                          return '—';
+                        })();
                         return renderScoreSummaryCards({
                           totalScore: computedTotal,
                           equivalentRank: computedGrade,
@@ -4952,8 +5006,20 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       // Completed AND deliberationScore differs: show both side-by-side
                       const evaluatedGrade = computeGrade(computedTotal);
                       const finalGrade = computeGrade(deliberationScore);
-                      const evaluatedStandard = selectedPE?.meetsStandard == null ? '—' : (selectedPE?.meetsStandard ? 'PASS' : 'FAIL'); // Use actual meetsStandard
-                      const finalStandard = selectedPE?.meetsStandard ? 'PASS' : 'FAIL'; // Final uses actual meetsStandard
+                      const evaluatedStandard = (() => {
+                        const grade = evaluatedGrade;
+                        const score = computedTotal;
+                        if (grade === 'E' || score <= 69) return 'FAIL';
+                        if (score > 69) return 'PASS';
+                        return '—';
+                      })();
+                      const finalStandard = (() => {
+                        const grade = finalGrade;
+                        const score = deliberationScore;
+                        if (grade === 'E' || score <= 69) return 'FAIL';
+                        if (score > 69) return 'PASS';
+                        return '—';
+                      })();
 
                       return (
                         <div className="mt-4 space-y-3">
@@ -5103,19 +5169,6 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           </div>
         ) : null}
       </Modal>
-
-      {/* Confirm close detail modal when unsaved input exists */}
-      <ConfirmDialog
-        isOpen={confirmCloseDetail}
-        onClose={() => setConfirmCloseDetail(false)}
-        onConfirm={() => { setConfirmCloseDetail(false); setShowDetailModal(false); }}
-        title="Discard unsaved changes?"
-        message="You have unsaved scores or comments. Closing now will lose all your input."
-        confirmLabel="Discard & close"
-        cancelLabel="Keep editing"
-        variant="danger"
-        tone="warning"
-      />
 
       {/* Confirm bulk deliberation dialog */}
       <ConfirmDialog
@@ -5362,6 +5415,127 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           );
         })()
       ) : null}
+
+      {/* Reassign Evaluators Modal */}
+      {reassignModal.show && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+            {!reassignModal.passwordVerified ? (
+              <>
+                <h3 className="text-[16px] font-semibold text-gray-800 mb-4">
+                  Confirm Your Password
+                </h3>
+                <p className="text-[13px] text-gray-600 mb-4">
+                  Please enter your password to reassign evaluators.
+                </p>
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full h-[40px] px-3 border border-gray-300 rounded-md text-[14px] text-gray-700 bg-white outline-none focus:border-brand-accent mb-4"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      handlePasswordVerify();
+                    }
+                  }}
+                />
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setReassignModal({ show: false, passwordVerified: false });
+                      setPasswordInput('');
+                    }}
+                    isDisabled={verifyingPassword}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={handlePasswordVerify}
+                    isLoading={verifyingPassword}
+                    isDisabled={!passwordInput || verifyingPassword}
+                  >
+                    Confirm
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-[16px] font-semibold text-gray-800 mb-4">
+                  Reassign Evaluators
+                </h3>
+                <p className="text-[13px] text-gray-600 mb-4">
+                  Select new evaluators for this performance evaluation.
+                </p>
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-[12px] font-semibold text-gray-700 mb-1 block">Evaluator 1 (Supervisor)</label>
+                    <EvaluatorDropdown
+                      value={evaluator1Draft}
+                      onChange={(id) => setEvaluator1Draft(id)}
+                      evaluators={evaluators}
+                      disabledIds={[String(selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id), String(selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id)].filter(Boolean)}
+                      placeholder="Select Evaluator 1"
+                      isLoading={false}
+                      error={null}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[12px] font-semibold text-gray-700 mb-1 block">Evaluator 2</label>
+                    <EvaluatorDropdown
+                      value={evaluator2Draft}
+                      onChange={(id) => setEvaluator2Draft(id)}
+                      evaluators={evaluators}
+                      disabledIds={[String(selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId), String(selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id)].filter(Boolean)}
+                      placeholder="Select Evaluator 2"
+                      isLoading={false}
+                      error={null}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[12px] font-semibold text-gray-700 mb-1 block">Evaluator 3</label>
+                    <EvaluatorDropdown
+                      value={evaluator3Draft}
+                      onChange={(id) => setEvaluator3Draft(id)}
+                      evaluators={evaluators}
+                      disabledIds={[String(selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId), String(selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id)].filter(Boolean)}
+                      placeholder="Select Evaluator 3 (Optional)"
+                      isLoading={false}
+                      error={null}
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 mt-6">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setReassignModal({ show: false, passwordVerified: false });
+                      setPasswordInput('');
+                    }}
+                    isDisabled={savingReassignment}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={handleSaveReassignment}
+                    isLoading={savingReassignment}
+                    isDisabled={savingReassignment}
+                  >
+                    Save Changes
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

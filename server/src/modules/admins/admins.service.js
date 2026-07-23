@@ -28,7 +28,6 @@ export const getAdmins = async (filters = {}, pagination = {}) => {
       query.$or = [
         { email: { $regex: search, $options: 'i' } },
         { 'personalInfo.firstName': { $regex: search, $options: 'i' } },
-        { 'personalInfo.givenName': { $regex: search, $options: 'i' } },
         { 'personalInfo.lastName': { $regex: search, $options: 'i' } },
       ];
     }
@@ -82,8 +81,8 @@ export const getEvaluators = async (roleFilter = null) => {
       const lastA = (a.personalInfo?.lastName || '').toLowerCase();
       const lastB = (b.personalInfo?.lastName || '').toLowerCase();
       if (lastA !== lastB) return lastA.localeCompare(lastB);
-      const firstA = (a.personalInfo?.firstName || a.personalInfo?.givenName || '').toLowerCase();
-      const firstB = (b.personalInfo?.firstName || b.personalInfo?.givenName || '').toLowerCase();
+      const firstA = (a.personalInfo?.firstName || '').toLowerCase();
+      const firstB = (b.personalInfo?.firstName || '').toLowerCase();
       return firstA.localeCompare(firstB);
     });
   } catch (error) {
@@ -97,7 +96,7 @@ export const getEvaluators = async (roleFilter = null) => {
  */
 export const createAdmin = async (data = {}) => {
   try {
-    const firstName = data.personalInfo?.firstName || data.personalInfo?.givenName;
+    const firstName = data.personalInfo?.firstName;
 
     // Validate required fields
     if (!data.email || !data.password || !firstName || !data.personalInfo?.lastName) {

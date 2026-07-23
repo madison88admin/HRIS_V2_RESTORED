@@ -76,7 +76,7 @@ export default function AdminList() {
 
   // Helpers
   const getAdminName = (admin) => {
-    const first = admin?.personalInfo?.firstName || admin?.personalInfo?.givenName || '';
+    const first = admin?.personalInfo?.firstName || '';
     const last = admin?.personalInfo?.lastName || '';
     const full = `${first} ${last}`.trim();
     return full || admin?.email || 'Unknown';

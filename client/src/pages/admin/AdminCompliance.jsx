@@ -51,7 +51,7 @@ const toDateInputValue = (value) => {
 };
 
 const getEmployeeName = (employee) => {
-  const firstName = employee?.personalInfo?.firstName || employee?.personalInfo?.givenName || '';
+  const firstName = employee?.personalInfo?.firstName || '';
   const lastName = employee?.personalInfo?.lastName || employee?.personalInfo?.surname || '';
   const fullName = `${firstName} ${lastName}`.trim();
   return fullName || employee?.email || 'Employee';
@@ -59,7 +59,7 @@ const getEmployeeName = (employee) => {
 
 const getReviewerName = (reviewer) => {
   if (!reviewer) return '—';
-  const firstName = reviewer?.personalInfo?.firstName || reviewer?.personalInfo?.givenName || '';
+  const firstName = reviewer?.personalInfo?.firstName || '';
   const lastName = reviewer?.personalInfo?.lastName || reviewer?.personalInfo?.surname || '';
   const fullName = `${firstName} ${lastName}`.trim();
   return fullName || reviewer?.email || '—';

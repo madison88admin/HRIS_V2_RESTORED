@@ -39,7 +39,7 @@ const createUser = async ({
     isActive,
     isVerified,
     personalInfo: {
-      givenName: role,
+      firstName: role,
       lastName: 'User',
       fullName: `${role} User`,
     },
@@ -168,3 +168,4 @@ describe('Notifications API', () => {
     expect(notification.type).toBe('supervisor_rating_reminder');
   });
 });
+

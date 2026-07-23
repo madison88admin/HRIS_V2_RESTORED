@@ -64,35 +64,35 @@ const fakePeId        = '64b000000000000000000010'
 
 const makeEmployee = () => ({
   _id: fakeEmployeeId, email: 'employee@test.com', role: 'employee',
-  personalInfo: { givenName: 'Jane', lastName: 'Doe' }, contactInfo: {},
+  personalInfo: { firstName: 'Jane', lastName: 'Doe' }, contactInfo: {},
 })
 const makeEvaluator = () => ({
   _id: fakeEvaluatorId, email: 'supervisor@test.com', role: 'employee',
-  personalInfo: { givenName: 'Bob', lastName: 'Smith' }, contactInfo: {},
+  personalInfo: { firstName: 'Bob', lastName: 'Smith' }, contactInfo: {},
 })
 const makeEvaluator2 = () => ({
   _id: fakeEvaluator2Id, email: 'evaluator2@test.com', role: 'employee',
-  personalInfo: { givenName: 'Eval2', lastName: 'User' }, contactInfo: {},
+  personalInfo: { firstName: 'Eval2', lastName: 'User' }, contactInfo: {},
 })
 const makeEvaluator3 = () => ({
   _id: fakeEvaluator3Id, email: 'evaluator3@test.com', role: 'employee',
-  personalInfo: { givenName: 'Eval3', lastName: 'User' }, contactInfo: {},
+  personalInfo: { firstName: 'Eval3', lastName: 'User' }, contactInfo: {},
 })
 const makeCreator = () => ({
   _id: fakeCreatorId, email: 'hr@test.com', role: 'hr',
-  personalInfo: { givenName: 'HR', lastName: 'Creator' }, contactInfo: {},
+  personalInfo: { firstName: 'HR', lastName: 'Creator' }, contactInfo: {},
 })
 const makeSuperAdmin = () => ({
   _id: fakeSuperAdminId, email: 'superadmin@test.com', role: 'super-admin',
-  personalInfo: { givenName: 'Super', lastName: 'Admin' }, contactInfo: {},
+  personalInfo: { firstName: 'Super', lastName: 'Admin' }, contactInfo: {},
 })
 const makeRegularAdmin = () => ({
   _id: fakeAdminId, email: 'admin@test.com', role: 'admin',
-  personalInfo: { givenName: 'Regular', lastName: 'Admin' }, contactInfo: {},
+  personalInfo: { firstName: 'Regular', lastName: 'Admin' }, contactInfo: {},
 })
 const makeOtherHR = () => ({
   _id: fakeOtherHrId, email: 'otherhr@test.com', role: 'hr',
-  personalInfo: { givenName: 'Other', lastName: 'HR' }, contactInfo: {},
+  personalInfo: { firstName: 'Other', lastName: 'HR' }, contactInfo: {},
 })
 
 const makePEForSupervisorSubmit = (overrides = {}) => ({
@@ -386,3 +386,4 @@ describe('Admin Notification Scoping', () => {
     })
   })
 })
+

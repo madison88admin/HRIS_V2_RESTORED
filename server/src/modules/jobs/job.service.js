@@ -39,7 +39,7 @@ export const getPublicJobs = async (filters = {}) => {
     }
 
     const jobs = await Job.find(query)
-      .populate('postedBy', 'email personalInfo.givenName personalInfo.lastName role')
+      .populate('postedBy', 'email personalInfo.firstName personalInfo.lastName role')
       .sort({ createdAt: -1 })
       .limit(50)
       .lean();
@@ -66,7 +66,7 @@ export const getPublicJobs = async (filters = {}) => {
 export const getAllJobs = async (adminId) => {
   try {
     const jobs = await Job.find()
-      .populate('postedBy', 'email personalInfo.givenName personalInfo.lastName role')
+      .populate('postedBy', 'email personalInfo.firstName personalInfo.lastName role')
       .sort({ createdAt: -1 });
     
     // Compute slotsFilled for each job
@@ -228,7 +228,7 @@ export const getJobsOverviewMetrics = async () => {
 // Get single job by ID
 export const getJobById = async (jobId) => {
   const job = await Job.findById(jobId)
-    .populate('postedBy', 'email personalInfo.givenName personalInfo.lastName role');
+    .populate('postedBy', 'email personalInfo.firstName personalInfo.lastName role');
   
   if (!job) {
     throw new Error('Job not found');
@@ -242,7 +242,7 @@ export const updateJob = async (jobId, updateData) => {
   const job = await Job.findByIdAndUpdate(jobId, updateData, {
     new: true,
     runValidators: true,
-  }).populate('postedBy', 'email personalInfo.givenName personalInfo.lastName role');
+  }).populate('postedBy', 'email personalInfo.firstName personalInfo.lastName role');
   
   if (!job) {
     throw new Error('Job not found');

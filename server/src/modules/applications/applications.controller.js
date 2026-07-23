@@ -49,8 +49,8 @@ export const createApplicationController = async (req, res) => {
       })
 
     const fullName =
-      user.personalInfo?.givenName && user.personalInfo?.surname
-        ? `${user.personalInfo.givenName} ${user.personalInfo.surname}`.trim()
+      user.personalInfo?.firstName && user.personalInfo?.surname
+        ? `${user.personalInfo.firstName} ${user.personalInfo.surname}`.trim()
         : userEmail
 
     // Check for duplicate application
@@ -148,8 +148,8 @@ export const submitApplicationController = async (req, res, next) => {
       
       let resolvedFullName =
         submittedFullName ||
-        (req.user.personalInfo?.givenName
-          ? `${req.user.personalInfo.givenName} ${req.user.personalInfo.surname || ''}`.trim()
+        (req.user.personalInfo?.firstName
+          ? `${req.user.personalInfo.firstName} ${req.user.personalInfo.surname || ''}`.trim()
           : '');
       
       // If we still don't have a proper name, extract from email (e.g., "john.doe@company.com" → "John Doe")

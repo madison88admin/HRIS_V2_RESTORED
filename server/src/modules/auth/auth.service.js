@@ -238,7 +238,7 @@ export const login = async (email, password) => {
         isActive: user.isActive,
         status: user.status,
         personalInfo: {
-          firstName: user.personalInfo?.firstName || user.personalInfo?.givenName || '',
+          firstName: user.personalInfo?.firstName || '',
           lastName: user.personalInfo?.lastName || '',
         },
       },

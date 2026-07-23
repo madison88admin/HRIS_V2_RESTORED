@@ -142,7 +142,7 @@ const userSchema = new mongoose.Schema(
 
     // Personal Info
     personalInfo: {
-      firstName: String, // renamed from givenName
+      firstName: String,
       middleName: String,
       lastName: String,
       suffix: String,

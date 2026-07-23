@@ -112,7 +112,7 @@ export const getAllTraining = async (query = {}) => {
       TrainingRecord.find(filter)
         .populate(
           'employeeId',
-          'email personalInfo.givenName personalInfo.firstName personalInfo.lastName personalInfo.fullName name department'
+          'email personalInfo.firstName personalInfo.lastName personalInfo.fullName name department'
         )
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -339,7 +339,7 @@ export const getExpiringTraining = async () => {
       status: { $ne: 'completed' },
       expiresAt: { $gte: now, $lte: in30 },
     })
-      .populate('employeeId', 'email personalInfo.givenName personalInfo.firstName personalInfo.lastName personalInfo.fullName name department')
+      .populate('employeeId', 'email personalInfo.firstName personalInfo.lastName personalInfo.fullName name department')
       .lean()
   } catch (error) {
     logger.error(

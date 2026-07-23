@@ -31,13 +31,40 @@ const computeGrade = (total) => {
   return 'E'
 }
 
+// Check if a position title indicates a leadership role
+const isLeadershipPosition = (positionTitle) => {
+  if (!positionTitle || typeof positionTitle !== 'string') return false
+  
+  const normalized = positionTitle.toLowerCase()
+  const leadershipKeywords = [
+    'supervisor',
+    'manager',
+    'vice president',
+    'system administrator',
+    'director'
+  ]
+  
+  return leadershipKeywords.some(keyword => normalized.includes(keyword))
+}
+
 const SCORING_KEYS = [
-  'kpi1', 'teamKpi',
+  'kpi1', 'teamKpi', 'leadership',
   'qualityOfWork', 'accuracy', 'customerSatisfaction',
   'mvvEmbrace', 'adherenceCRR', 'humanRelations'
 ]
 const HR_ONLY_FACTORS = ['adherenceCRR']
-const EVALUATOR_SCORING_KEYS = SCORING_KEYS.filter((key) => !HR_ONLY_FACTORS.includes(key))
+
+// Helper to get scoring keys based on leadership role
+const getScoringKeysForRole = (isLeadershipRole) => {
+  return isLeadershipRole 
+    ? SCORING_KEYS 
+    : SCORING_KEYS.filter(key => key !== 'leadership')
+}
+
+const getEvaluatorScoringKeysForRole = (isLeadershipRole) => {
+  const keys = getScoringKeysForRole(isLeadershipRole)
+  return keys.filter(key => !HR_ONLY_FACTORS.includes(key))
+}
 
 // Recalculate totalScore and overallRating using multi-evaluator hierarchy:
 // evaluator3 values → evaluator2 values → evaluator1 supervisor values (with fallback at each level)
@@ -47,7 +74,12 @@ export const recalculatePEScores = (pe) => {
   const e2 = pe.evaluator2Scores  // evaluator2 flat scores: { kpi1: Number, ... }
   const e3 = pe.evaluator3Scores  // evaluator3 flat scores: { kpi1: Number, ... }
 
-  const total = SCORING_KEYS.reduce((sum, key) => {
+  // Filter SCORING_KEYS based on leadership role
+  const scoringKeysToUse = pe.isLeadershipRole 
+    ? SCORING_KEYS 
+    : SCORING_KEYS.filter(key => key !== 'leadership')
+
+  const total = scoringKeysToUse.reduce((sum, key) => {
     let val
     if (pe.evaluatorCount >= 3 && e3?.[key] != null) {
       val = e3[key]
@@ -177,10 +209,16 @@ export function assertValidTransition(currentStatus, requestedStatus, evaluatorC
  * @param {Object} evaluatorNScores - Scores object from the nth evaluator (evaluator2 or evaluator3)
  * @param {Object} evaluator1Scores - Scores object from evaluator1 (supervisor), with nested {supervisor, hr, self} structure
  * @param {Object} [evaluator2Scores=null] - Scores object from evaluator2 (optional for 3rd evaluator cascade)
+ * @param {Boolean} [isLeadershipRole=false] - Whether this is a leadership role PE
  * @returns {Number} The total score (0–110)
  */
-export function computeScoreWithFallback(evaluatorNScores, evaluator1Scores, evaluator2Scores = null) {
-  return SCORING_KEYS.reduce((sum, key) => {
+export function computeScoreWithFallback(evaluatorNScores, evaluator1Scores, evaluator2Scores = null, isLeadershipRole = false) {
+  // Filter SCORING_KEYS based on leadership role
+  const scoringKeysToUse = isLeadershipRole 
+    ? SCORING_KEYS 
+    : SCORING_KEYS.filter(key => key !== 'leadership')
+
+  return scoringKeysToUse.reduce((sum, key) => {
     // Cascade: evaluatorN value → evaluator2 value (if 3rd) → evaluator1 supervisor value
     const val = evaluatorNScores?.[key]
       ?? evaluator2Scores?.[key]
@@ -356,9 +394,9 @@ const computeDueBy = (nextType, hireDate) => {
 }
 
 const getUserDisplayName = (user, fallback = 'User') => {
-  const givenName = user?.personalInfo?.givenName ?? user?.personalInfo?.firstName ?? ''
+  const firstName = user?.personalInfo?.firstName ?? ''
   const lastName = user?.personalInfo?.lastName ?? ''
-  const composed = `${givenName} ${lastName}`.trim()
+  const composed = `${firstName} ${lastName}`.trim()
   if (composed) return composed
 
   const fullName = user?.personalInfo?.fullName
@@ -420,7 +458,12 @@ const resolveNextSupervisorStatus = (pe) => {
 }
 
 const computeActiveTotal = (pe) => {
-  return SCORING_KEYS.reduce((sum, factor) => {
+  // Filter SCORING_KEYS based on leadership role
+  const scoringKeysToUse = pe?.isLeadershipRole 
+    ? SCORING_KEYS 
+    : SCORING_KEYS.filter(key => key !== 'leadership')
+  
+  return scoringKeysToUse.reduce((sum, factor) => {
     const score = Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0)
     return sum + (Number.isFinite(score) ? score : 0)
   }, 0)
@@ -506,7 +549,8 @@ const notifyEvaluatorOverride = async (pe, submittingUserId, newScores, previous
 
     // Identify which factors changed
     const changedFactors = []
-    SCORING_KEYS.forEach(key => {
+    const scoringKeys = getScoringKeysForRole(pe.isLeadershipRole)
+    scoringKeys.forEach(key => {
       if (newScores[key] !== undefined && newScores[key] !== previousScores?.[key]) {
         changedFactors.push({
           factor: key,
@@ -690,17 +734,20 @@ const deriveThresholdResult = (
   const isSupervisorOrManager =
     cl.includes('supervisor') || cl.includes('manager')
 
-  const passThreshold = isSupervisorOrManager ? 90 : 80
-  const passed = totalScore >= passThreshold
+  // Compute grade from total score
+  const grade = computeGrade(totalScore)
+  
+  // Fail only if grade is E OR score is 69 or below
+  const failed = grade === 'E' || totalScore <= 69
   const isFinalPE = evaluationType === '5th-month'
 
-  if (!passed) {
-    return { passed, passThreshold, disposition: 'fail' }
+  if (failed) {
+    return { passed: false, failThreshold: 69, disposition: 'fail' }
   }
 
   return {
-    passed,
-    passThreshold,
+    passed: true,
+    failThreshold: 69,
     disposition: isFinalPE ? 'regularize' : 'next-pe',
   }
 }
@@ -875,7 +922,7 @@ export const createPerformanceEvaluation = async (data) => {
         { isFormerEmployee: true }
       ]
     }).select(
-      'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment evaluatorAssignment employmentInfo.directSupervisor'
+      'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment evaluatorAssignment employmentInfo.directSupervisor positionTitle'
     ).lean()
 
     if (!employee)
@@ -889,6 +936,10 @@ export const createPerformanceEvaluation = async (data) => {
         { status: 400 }
       )
     }
+
+    // Detect leadership role based on position title
+    const positionTitle = employee.positionTitle || ''
+    const isLeadershipRole = isLeadershipPosition(positionTitle)
 
     // Auto-populate evaluators from employee's evaluatorAssignment if not provided
     const assignment = employee.evaluatorAssignment || {}
@@ -1117,6 +1168,7 @@ export const createPerformanceEvaluation = async (data) => {
       periodFrom: normalizedPeriodFrom,
       periodTo: normalizedPeriodTo,
       classification: employee.classification ?? employee.employmentInfo?.classification ?? employee.employmentStatus ?? employee.employmentType ?? 'Probationary',
+      isLeadershipRole,
       status: 'self-rating',
       dueDate: calculateDueDate(),
       createdBy: adminId ?? null,
@@ -1253,7 +1305,7 @@ export const submitSelfRating = async (
     }
 
     const factors = [
-      'kpi1', 'kpi2', 'kpi3', 'teamKpi',
+      'kpi1', 'kpi2', 'kpi3', 'teamKpi', 'leadership',
       'qualityOfWork', 'accuracy', 'customerSatisfaction',
       'mvvEmbrace', 'humanRelations', 'adherenceCRR'
     ]
@@ -1372,7 +1424,9 @@ export const submitSupervisorRating = async (
     const isHRAdmin = ['admin', 'super-admin', 'hr'].includes(userRole)
     const primaryEvaluatorId = getPrimaryEvaluatorId(pe)
     const isAssignedEvaluator = primaryEvaluatorId && String(primaryEvaluatorId) === String(userId)
-    const evaluatorRateableFactors = ['kpi1', 'teamKpi', 'qualityOfWork', 'accuracy', 'customerSatisfaction', 'mvvEmbrace', 'humanRelations']
+    const evaluatorRateableFactors = pe.isLeadershipRole 
+      ? ['kpi1', 'teamKpi', 'leadership', 'qualityOfWork', 'accuracy', 'customerSatisfaction', 'mvvEmbrace', 'humanRelations']
+      : ['kpi1', 'teamKpi', 'qualityOfWork', 'accuracy', 'customerSatisfaction', 'mvvEmbrace', 'humanRelations']
     const isSubmittingEvaluatorScores = Object.keys(supervisorScores || {}).some((factor) =>
       evaluatorRateableFactors.includes(factor)
     )
@@ -1385,7 +1439,7 @@ export const submitSupervisorRating = async (
       throw Object.assign(new Error('Only Evaluator 1 can submit supervisor rating scores'), { status: 403 })
     }
 
-    const allowedHrStatuses = ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review']
+    const allowedHrStatuses = ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review']
     if (isAssignedEvaluator || isSubmittingEvaluatorScores) {
       if (pe.status !== 'supervisor-rating') {
         throw Object.assign(
@@ -1562,7 +1616,13 @@ export const submitSupervisorRating = async (
     pe.mistakes       = sections.mistakes       ?? ''
     pe.corrections    = sections.corrections    ?? ''
     pe.overallComment = sections.overallComment ?? ''
-    pe.supervisorFactorComments = supervisorFactorComments ?? {}
+    // Only save supervisor comments for evaluator-rateable factors (exclude HR-only factors like adherenceCRR)
+    pe.supervisorFactorComments = {}
+    evaluatorCommentFactors.forEach(f => {
+      if (supervisorFactorComments?.[f]) {
+        pe.supervisorFactorComments[f] = supervisorFactorComments[f]
+      }
+    })
     pe.supervisorRatedAt = new Date()
 
     // Clear draft fields after successful submission
@@ -1731,7 +1791,8 @@ export const submitEvaluator2Rating = async (
     // =========================================================================
     // Compare against evaluator1's supervisor scores
     const e1Scores = pe.scores
-    for (const key of EVALUATOR_SCORING_KEYS) {
+    const evaluatorScoringKeys = getEvaluatorScoringKeysForRole(pe.isLeadershipRole)
+    for (const key of evaluatorScoringKeys) {
       const submitted = evaluator2Scores?.[key]
       const e1Val = e1Scores?.[key]?.supervisor
       // If factor value differs from evaluator1 supervisor score, comment required
@@ -1749,7 +1810,7 @@ export const submitEvaluator2Rating = async (
     // =========================================================================
     // Compute new total and validate it's in [0, 110]
     // =========================================================================
-    const newTotal = computeScoreWithFallback(evaluator2Scores, e1Scores, null)
+    const newTotal = computeScoreWithFallback(evaluator2Scores, e1Scores, null, pe.isLeadershipRole)
     if (newTotal < 0 || newTotal > 110) {
       throw Object.assign(
         new Error(`Computed total score ${newTotal} is outside valid range [0, 110]`),
@@ -1762,18 +1823,24 @@ export const submitEvaluator2Rating = async (
     // =========================================================================
     // Keep track of previous scores for override notification
     const previousScores = {}
-    for (const key of EVALUATOR_SCORING_KEYS) {
+    for (const key of evaluatorScoringKeys) {
       previousScores[key] = pe.scores?.[key]?.supervisor ?? null
     }
 
     pe.evaluator2Scores = pe.evaluator2Scores || {}
-    for (const key of EVALUATOR_SCORING_KEYS) {
+    for (const key of evaluatorScoringKeys) {
       if (evaluator2Scores?.[key] !== undefined && evaluator2Scores?.[key] !== null) {
         pe.evaluator2Scores[key] = evaluator2Scores[key]
       }
     }
 
-    pe.evaluator2FactorComments = evaluator2FactorComments ?? {}
+    // Only save evaluator2 comments for evaluator-rateable factors (exclude HR-only factors like adherenceCRR)
+    pe.evaluator2FactorComments = {}
+    evaluatorScoringKeys.forEach(f => {
+      if (evaluator2FactorComments?.[f]) {
+        pe.evaluator2FactorComments[f] = evaluator2FactorComments[f]
+      }
+    })
     pe.evaluator2OverallComment = evaluator2OverallComment || ''
     pe.evaluator2RatedAt = new Date()
     pe.evaluator2RatedBy = userId
@@ -1927,7 +1994,7 @@ export const submitEvaluator3Rating = async (
       )
     }
 
-    const scoringKeys = EVALUATOR_SCORING_KEYS
+    const scoringKeys = getEvaluatorScoringKeysForRole(pe.isLeadershipRole)
 
     // Validate comments for changed factors (comparing against evaluator2 scores with fallback to evaluator1)
     scoringKeys.forEach((key) => {
@@ -1966,7 +2033,13 @@ export const submitEvaluator3Rating = async (
       }
     })
 
-    pe.evaluator3FactorComments = evaluator3FactorComments ?? {}
+    // Only save evaluator3 comments for evaluator-rateable factors (exclude HR-only factors like adherenceCRR)
+    pe.evaluator3FactorComments = {}
+    scoringKeys.forEach(f => {
+      if (evaluator3FactorComments?.[f]) {
+        pe.evaluator3FactorComments[f] = evaluator3FactorComments[f]
+      }
+    })
     pe.evaluator3OverallComment = evaluator3OverallComment || ''
     pe.evaluator3RatedAt = new Date()
     pe.evaluator3RatedBy = userId
@@ -1978,7 +2051,7 @@ export const submitEvaluator3Rating = async (
     pe.draftEvaluator3SavedAt = null
 
     // Compute total score with fallback chain: evaluator3 → evaluator2 → evaluator1 supervisor
-    const total = computeScoreWithFallback(pe.evaluator3Scores, pe.scores, pe.evaluator2Scores)
+    const total = computeScoreWithFallback(pe.evaluator3Scores, pe.scores, pe.evaluator2Scores, pe.isLeadershipRole)
 
     // Validate score is in valid range [0, 110]
     if (total < 0 || total > 110) {
@@ -2066,7 +2139,8 @@ export const agreeEvaluator2Rating = async (peId, userId) => {
     // =========================================================================
     const e1Scores = pe.scores
     pe.evaluator2Scores = {}
-    for (const key of EVALUATOR_SCORING_KEYS) {
+    const evaluatorScoringKeys = getEvaluatorScoringKeysForRole(pe.isLeadershipRole)
+    for (const key of evaluatorScoringKeys) {
       pe.evaluator2Scores[key] = e1Scores?.[key]?.supervisor ?? e1Scores?.[key]?.hr ?? 0
     }
 
@@ -2164,7 +2238,8 @@ export const agreeEvaluator3Rating = async (peId, userId) => {
     const e2Scores = pe.evaluator2Scores
     const e1Scores = pe.scores
     pe.evaluator3Scores = {}
-    for (const key of EVALUATOR_SCORING_KEYS) {
+    const evaluatorScoringKeys = getEvaluatorScoringKeysForRole(pe.isLeadershipRole)
+    for (const key of evaluatorScoringKeys) {
       pe.evaluator3Scores[key] = e2Scores?.[key] ?? e1Scores?.[key]?.supervisor ?? e1Scores?.[key]?.hr ?? 0
     }
 
@@ -2179,7 +2254,7 @@ export const agreeEvaluator3Rating = async (peId, userId) => {
     // =========================================================================
     // Recalculate scores and transition to under-review
     // =========================================================================
-    const total = computeScoreWithFallback(pe.evaluator3Scores, pe.scores, pe.evaluator2Scores)
+    const total = computeScoreWithFallback(pe.evaluator3Scores, pe.scores, pe.evaluator2Scores, pe.isLeadershipRole)
 
     if (total < 0 || total > 110) {
       throw Object.assign(
@@ -3072,12 +3147,13 @@ export const getDeliberationList = async (userId, isHrAdmin, filters = {}) => {
     // Transform items to match expected response format with evaluator score details
     const data = paginatedItems.map(pe => {
       // Compute total scores per evaluator using fallback chain
+      const scoringKeys = getScoringKeysForRole(pe.isLeadershipRole)
       const evaluator1Total = computeActiveTotal(pe)
       const evaluator2Total = pe.evaluator2Scores
-        ? SCORING_KEYS.reduce((sum, key) => sum + (pe.evaluator2Scores[key] ?? 0), 0)
+        ? scoringKeys.reduce((sum, key) => sum + (pe.evaluator2Scores[key] ?? 0), 0)
         : 0
       const evaluator3Total = pe.evaluator3Scores
-        ? SCORING_KEYS.reduce((sum, key) => sum + (pe.evaluator3Scores[key] ?? 0), 0)
+        ? scoringKeys.reduce((sum, key) => sum + (pe.evaluator3Scores[key] ?? 0), 0)
         : 0
 
       return {
@@ -3278,11 +3354,13 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
 
         // Non-blocking threshold enforcement
         try {
-          const factors = [
-            'kpi1', 'teamKpi',
-            'qualityOfWork', 'accuracy', 'customerSatisfaction',
-            'mvvEmbrace', 'adherenceCRR', 'humanRelations'
-          ]
+          const factors = pe.isLeadershipRole
+            ? ['kpi1', 'teamKpi', 'leadership',
+               'qualityOfWork', 'accuracy', 'customerSatisfaction',
+               'mvvEmbrace', 'adherenceCRR', 'humanRelations']
+            : ['kpi1', 'teamKpi',
+               'qualityOfWork', 'accuracy', 'customerSatisfaction',
+               'mvvEmbrace', 'adherenceCRR', 'humanRelations']
 
           const totalScore = factors.reduce((sum, factor) => {
             return sum + (Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0))
@@ -3375,11 +3453,13 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
 
       // Non-blocking threshold enforcement on acknowledged PE
       try {
-        const factors = [
-          'kpi1', 'teamKpi',
-          'qualityOfWork', 'accuracy', 'customerSatisfaction',
-          'mvvEmbrace', 'adherenceCRR', 'humanRelations'
-        ]
+        const factors = pe.isLeadershipRole
+          ? ['kpi1', 'teamKpi', 'leadership',
+             'qualityOfWork', 'accuracy', 'customerSatisfaction',
+             'mvvEmbrace', 'adherenceCRR', 'humanRelations']
+          : ['kpi1', 'teamKpi',
+             'qualityOfWork', 'accuracy', 'customerSatisfaction',
+             'mvvEmbrace', 'adherenceCRR', 'humanRelations']
 
         const totalScore = factors.reduce((sum, factor) => {
           return sum + (Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0))
@@ -3785,7 +3865,7 @@ export const scheduleDiscussion = async (peId, scheduledAt, location, notes, adm
       logger.error(`PE discussion scheduled personal notify error for ${peId}: ${err.message}`)
     }
 
-    await pe.populate('discussionScheduledBy', 'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role')
+    await pe.populate('discussionScheduledBy', 'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role')
     pe.discussionScheduledByName = getDiscussionScheduledByName(pe.discussionScheduledBy, scheduler)
     logger.info(`Discussion scheduled for PE ${peId} by admin ${adminId}`)
     return pe.toObject()
@@ -3904,24 +3984,24 @@ export const listPerformanceEvaluations = async (
           'underReviewAt discussionScheduledAt discussionScheduledBy discussionLocation discussionNotes ' +
           'discussionDoneAt discussionDoneBy scoresLockedAt selfRatedAt supervisorRatedAt acknowledgedAt acknowledgedBy ' +
           'deliberationScore deliberationScores deliberationComments deliberationRemarks deliberationAcknowledgedAt ' +
-          'deliberationConfirmedAt deliberationConfirmedBy meetsStandard classification'
+          'deliberationConfirmedAt deliberationConfirmedBy meetsStandard classification isLeadershipRole'
         )
         .populate('employeeId',
-          'personalInfo.fullName personalInfo.givenName personalInfo.firstName ' +
+          'personalInfo.fullName personalInfo.firstName ' +
           'personalInfo.lastName email department ' +
           'positionTitle employmentInfo.hireDate dateOfEmployment'
         )
         .populate('evaluator1Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
         )
         .populate('evaluator2Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
         )
         .populate('evaluator3Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email role positionTitle'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
         )
         .populate('discussionScheduledBy',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role'
         )
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -3933,11 +4013,16 @@ export const listPerformanceEvaluations = async (
     return {
       evaluations: evaluations.map((evaluation) => {
         // Compute manager total using evaluatorCount-based logic (match frontend computeManagerTotal)
-        const keys = [
+        // Use SCORING_KEYS which matches frontend SCORING_FACTOR_KEYS (excludes futureOnly keys)
+        // Include leadership factor for leadership roles
+        const baseKeys = [
           'kpi1', 'teamKpi',
           'qualityOfWork', 'accuracy', 'customerSatisfaction',
           'mvvEmbrace', 'adherenceCRR', 'humanRelations',
         ]
+        const keys = evaluation?.isLeadershipRole 
+          ? [...baseKeys, 'leadership']
+          : baseKeys
         const evaluatorCount = Number(evaluation?.evaluatorCount) || getAssignedEvaluatorIds(evaluation).length || 1
         const managerTotalComputed = keys.reduce((sum, k) => {
           const value = evaluatorCount >= 3
@@ -3990,10 +4075,10 @@ export const sendReminder = async (evaluationId, target) => {
     }
 
     const pe = await PerformanceEvaluation.findById(evaluationId)
-      .populate('employeeId', 'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email')
-      .populate('evaluator1Id', 'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email')
-      .populate('evaluator2Id', 'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email')
-      .populate('evaluator3Id', 'personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email')
+      .populate('employeeId', 'personalInfo.fullName personalInfo.firstName personalInfo.lastName email')
+      .populate('evaluator1Id', 'personalInfo.fullName personalInfo.firstName personalInfo.lastName email')
+      .populate('evaluator2Id', 'personalInfo.fullName personalInfo.firstName personalInfo.lastName email')
+      .populate('evaluator3Id', 'personalInfo.fullName personalInfo.firstName personalInfo.lastName email')
       .exec()
 
     if (!pe) {
@@ -4061,7 +4146,7 @@ export const sendReminder = async (evaluationId, target) => {
       ? pe.employeeId
       : pe.employeeId
         ? await User.findById(pe.employeeId)
-          .select('personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
+          .select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
           .lean()
         : null
 
@@ -4069,7 +4154,7 @@ export const sendReminder = async (evaluationId, target) => {
       ? pe.evaluator1Id
       : pe.evaluator1Id
         ? await User.findById(pe.evaluator1Id)
-          .select('personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
+          .select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
           .lean()
         : null
 
@@ -4077,7 +4162,7 @@ export const sendReminder = async (evaluationId, target) => {
       ? pe.evaluator2Id
       : pe.evaluator2Id
         ? await User.findById(pe.evaluator2Id)
-          .select('personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
+          .select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
           .lean()
         : null
 
@@ -4085,7 +4170,7 @@ export const sendReminder = async (evaluationId, target) => {
       ? pe.evaluator3Id
       : pe.evaluator3Id
         ? await User.findById(pe.evaluator3Id)
-          .select('personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
+          .select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
           .lean()
         : null
 
@@ -4108,7 +4193,7 @@ export const sendReminder = async (evaluationId, target) => {
 
     if (targetUser?._id && !targetEmail) {
       const targetUserFull = await User.findById(targetUser._id)
-        .select('personalInfo.fullName personalInfo.givenName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
+        .select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email contactInfo.companyEmail contactInfo.personalEmail')
         .lean()
 
       targetEmail =
@@ -4124,12 +4209,12 @@ export const sendReminder = async (evaluationId, target) => {
 
     const targetName =
       targetUser.personalInfo?.fullName ||
-      `${targetUser.personalInfo?.givenName || targetUser.personalInfo?.firstName || ''} ${targetUser.personalInfo?.lastName || ''}`.trim() ||
+      `${targetUser.personalInfo?.firstName || ''} ${targetUser.personalInfo?.lastName || ''}`.trim() ||
       targetUser.email
 
     const employeeName =
       employeeUser?.personalInfo?.fullName ||
-      `${employeeUser?.personalInfo?.givenName || employeeUser?.personalInfo?.firstName || ''} ${employeeUser?.personalInfo?.lastName || ''}`.trim() ||
+      `${employeeUser?.personalInfo?.firstName || ''} ${employeeUser?.personalInfo?.lastName || ''}`.trim() ||
       employeeUser?.email ||
       'Employee'
 
@@ -4252,22 +4337,22 @@ export const getPerformanceEvaluationById = async (
         'dateOfEmployment hireDate dateHired classification'
       )
       .populate('evaluator1Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('evaluator2Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('evaluator3Id',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('discussionScheduledBy',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('discussionDoneBy',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .populate('deliberationDiscussionDoneBy',
-          'personalInfo.fullName personalInfo.givenName personalInfo.lastName email role positionTitle employmentInfo'
+          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle employmentInfo'
       )
       .lean()
 
@@ -4504,7 +4589,8 @@ export const getAllowedDraftStatuses = (formType) => {
     case 'self-rating':
       return ['self-rating']
     case 'supervisor-rating':
-      return ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review']
+      // Allow HR to rate adherenceCRR during self-rating through evaluator3-review stages
+      return ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review']
     case 'evaluator2-rating':
       return ['evaluator2-review']
     case 'evaluator3-rating':

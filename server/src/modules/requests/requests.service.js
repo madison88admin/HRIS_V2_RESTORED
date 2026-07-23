@@ -63,7 +63,7 @@ export const getAllRequests = async ({ type, status }) => {
     if (type) query.type = type;
     if (status) query.status = status;
     return await Request.find(query)
-      .populate('userId', 'email personalInfo.givenName personalInfo.surname')
+      .populate('userId', 'email personalInfo.firstName personalInfo.surname')
       .sort({ createdAt: -1 });
   } catch (error) {
     logger.error(`Get all requests error: ${error.message}`);
@@ -106,12 +106,12 @@ export const updateRequestStatus = async (
         // Fetch full request with user details
         const fullRequest = await Request.findById(requestId).populate(
           'userId',
-          'email personalInfo.givenName personalInfo.surname'
+          'email personalInfo.firstName personalInfo.surname'
         );
 
         if (fullRequest && fullRequest.userId?.email) {
           const userName =
-            fullRequest.userId.personalInfo?.givenName ||
+            fullRequest.userId.personalInfo?.firstName ||
             fullRequest.userId.personalInfo?.surname ||
             'Employee';
           const typeLabel =

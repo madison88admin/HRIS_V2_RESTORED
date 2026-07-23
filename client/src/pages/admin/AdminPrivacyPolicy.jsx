@@ -127,7 +127,7 @@ const renderPolicyContent = (content) => {
 
 const getEmployeeName = (user) => {
   if (!user) return 'Auto-generated'; // For system-generated policies
-  const firstName = user.personalInfo?.firstName || user.personalInfo?.givenName || '';
+  const firstName = user.personalInfo?.firstName || '';
   const lastName = user.personalInfo?.lastName || '';
   return `${firstName} ${lastName}`.trim() || user.email || 'Unknown User';
 };

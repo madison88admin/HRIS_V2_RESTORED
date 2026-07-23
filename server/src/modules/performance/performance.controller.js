@@ -35,6 +35,8 @@ import { fileURLToPath } from 'url'
 import PerformanceEvaluation from './performanceEvaluation.model.js'
 import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
+import { sendEmail } from '../../utils/email.js'
+import { createNotificationSafe } from '../notifications/notification.service.js'
 import { logActivity } from '../../middleware/activityLogger.js'
 import { getCache, setCache, clearCache } from '../../utils/cache.js'
 import { formatDate, formatDateTime } from '../../utils/formatDate.js'
@@ -602,12 +604,10 @@ export const updateEvaluator2Controller =
         return res.status(404).json({ error: 'Performance evaluation not found' })
       }
 
-      // Check if PE is in a status that allows Evaluator 2 assignment
-      const allowedStatuses = ['draft', 'self-rating']
-      if (!allowedStatuses.includes(pe.status)) {
-        return res.status(409).json({ 
-          error: `Cannot assign Evaluator 2 when PE is in ${pe.status} status` 
-        })
+      // Verify new evaluator exists and is valid
+      const newEvaluator = await User.findById(evaluator2Id)
+      if (!newEvaluator) {
+        return res.status(400).json({ error: 'New evaluator not found' })
       }
 
       // Verify evaluator2Id is different from existing evaluators
@@ -620,6 +620,24 @@ export const updateEvaluator2Controller =
         return res.status(400).json({ error: 'Evaluator 2 must be different from other assigned evaluators' })
       }
 
+      // Check if evaluator has already rated - warn but allow reassignment
+      const hasRated = pe.evaluator2Scores && Object.values(pe.evaluator2Scores).some(s => s != null)
+      if (hasRated && e2Id !== newId) {
+        logger.warn(`Reassigning Evaluator 2 who has already rated for PE: ${id}. Previous ratings will be preserved. New evaluator will need to override if needed.`)
+      }
+
+      // Clear draft data for previous evaluator if different
+      if (e2Id !== newId) {
+        pe.draftEvaluator2Scores = undefined
+        pe.draftEvaluator2Comments = undefined
+        pe.draftEvaluator2OverallComment = undefined
+        pe.draftEvaluator2SavedAt = undefined
+        logger.info(`Cleared draft data for previous Evaluator 2 for PE: ${id}`)
+      }
+
+      // Store previous evaluator for audit
+      const previousEvaluator = pe.evaluator2Id
+
       // Update Evaluator 2 and recalculate evaluatorCount
       pe.evaluator2Id = evaluator2Id
       const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
@@ -628,10 +646,238 @@ export const updateEvaluator2Controller =
 
       logActivity(
         req,
-        `Evaluator 2 assigned to PE: ${id}`,
+        `Evaluator 2 reassigned from ${previousEvaluator} to ${evaluator2Id} for PE: ${id}`,
         'performance',
         id
       )
+
+      // Send notification to new evaluator
+      try {
+        const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
+        const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
+
+        await createNotificationSafe({
+          recipientId: evaluator2Id,
+          title: 'Performance Evaluation Assignment',
+          message: `You have been assigned as Evaluator 2 for ${employeeName}'s performance evaluation.`,
+          type: 'performance',
+          relatedId: id,
+          relatedModel: 'PerformanceEvaluation',
+        })
+
+        // Send email notification (fire-and-forget)
+        sendEmail({
+          to: newEvaluator.email,
+          subject: 'Performance Evaluation Assignment - Evaluator 2',
+          html: `
+            <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
+            <p>You have been assigned as Evaluator 2 for <strong>${employeeName}</strong>'s performance evaluation.</p>
+            <p>Please log in to the system to complete the evaluation.</p>
+            <p>Thank you,<br>HRIS Team</p>
+          `,
+        }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+      } catch (notifErr) {
+        logger.warn(`Failed to create notification for evaluator reassignment: ${notifErr.message}`)
+      }
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const updateEvaluator1Controller =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { evaluator1Id } = req.body
+
+      if (!evaluator1Id) {
+        return res.status(400).json({ error: 'evaluator1Id is required' })
+      }
+
+      const pe = await PerformanceEvaluation.findById(id)
+      if (!pe) {
+        return res.status(404).json({ error: 'Performance evaluation not found' })
+      }
+
+      // Verify new evaluator exists and is valid
+      const newEvaluator = await User.findById(evaluator1Id)
+      if (!newEvaluator) {
+        return res.status(400).json({ error: 'New evaluator not found' })
+      }
+
+      // Verify evaluator1Id is different from existing evaluators
+      const e1Id = String(pe.evaluator1Id || pe.evaluatorId || '')
+      const e2Id = String(pe.evaluator2Id || '')
+      const e3Id = String(pe.evaluator3Id || '')
+      const newId = String(evaluator1Id)
+
+      if (newId === e2Id || newId === e3Id) {
+        return res.status(400).json({ error: 'Evaluator 1 must be different from other assigned evaluators' })
+      }
+
+      // Check if evaluator has already rated - warn but allow reassignment
+      const hasRated = pe.scores && Object.values(pe.scores).some(s => s?.supervisor != null || s?.hr != null)
+      if (hasRated && e1Id !== newId) {
+        logger.warn(`Reassigning Evaluator 1 who has already rated for PE: ${id}. Previous ratings will be preserved. New evaluator will need to override if needed.`)
+      }
+
+      // Clear draft data for previous evaluator if different
+      if (e1Id !== newId) {
+        pe.draftSupervisorScores = undefined
+        pe.draftSupervisorFactorComments = undefined
+        pe.draftSupervisorSections = undefined
+        pe.draftSupervisorOverallComment = undefined
+        pe.draftSupervisorSavedAt = undefined
+        logger.info(`Cleared draft data for previous Evaluator 1 for PE: ${id}`)
+      }
+
+      // Store previous evaluator for audit
+      const previousEvaluator = pe.evaluator1Id || pe.evaluatorId
+
+      // Update Evaluator 1 and recalculate evaluatorCount
+      pe.evaluator1Id = evaluator1Id
+      const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
+      pe.evaluatorCount = assignedEvaluators.length
+      await pe.save()
+
+      logActivity(
+        req,
+        `Evaluator 1 reassigned from ${previousEvaluator} to ${evaluator1Id} for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      // Send notification to new evaluator
+      try {
+        const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
+        const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
+
+        await createNotificationSafe({
+          recipientId: evaluator1Id,
+          title: 'Performance Evaluation Assignment',
+          message: `You have been assigned as Evaluator 1 for ${employeeName}'s performance evaluation.`,
+          type: 'performance',
+          relatedId: id,
+          relatedModel: 'PerformanceEvaluation',
+        })
+
+        // Send email notification (fire-and-forget)
+        sendEmail({
+          to: newEvaluator.email,
+          subject: 'Performance Evaluation Assignment - Evaluator 1',
+          html: `
+            <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
+            <p>You have been assigned as Evaluator 1 for <strong>${employeeName}</strong>'s performance evaluation.</p>
+            <p>Please log in to the system to complete the evaluation.</p>
+            <p>Thank you,<br>HRIS Team</p>
+          `,
+        }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+      } catch (notifErr) {
+        logger.warn(`Failed to create notification for evaluator reassignment: ${notifErr.message}`)
+      }
+
+      clearCache()
+
+      res.status(200).json({ success: true, data: pe })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+export const updateEvaluator3Controller =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const { evaluator3Id } = req.body
+
+      if (!evaluator3Id) {
+        return res.status(400).json({ error: 'evaluator3Id is required' })
+      }
+
+      const pe = await PerformanceEvaluation.findById(id)
+      if (!pe) {
+        return res.status(404).json({ error: 'Performance evaluation not found' })
+      }
+
+      // Verify new evaluator exists and is valid
+      const newEvaluator = await User.findById(evaluator3Id)
+      if (!newEvaluator) {
+        return res.status(400).json({ error: 'New evaluator not found' })
+      }
+
+      // Verify evaluator3Id is different from existing evaluators
+      const e1Id = String(pe.evaluator1Id || pe.evaluatorId || '')
+      const e2Id = String(pe.evaluator2Id || '')
+      const e3Id = String(pe.evaluator3Id || '')
+      const newId = String(evaluator3Id)
+
+      if (newId === e1Id || newId === e2Id) {
+        return res.status(400).json({ error: 'Evaluator 3 must be different from other assigned evaluators' })
+      }
+
+      // Check if evaluator has already rated - warn but allow reassignment
+      const hasRated = pe.evaluator3Scores && Object.values(pe.evaluator3Scores).some(s => s != null)
+      if (hasRated && e3Id !== newId) {
+        logger.warn(`Reassigning Evaluator 3 who has already rated for PE: ${id}. Previous ratings will be preserved. New evaluator will need to override if needed.`)
+      }
+
+      // Clear draft data for previous evaluator if different
+      if (e3Id !== newId) {
+        pe.draftEvaluator3Scores = undefined
+        pe.draftEvaluator3Comments = undefined
+        pe.draftEvaluator3OverallComment = undefined
+        pe.draftEvaluator3SavedAt = undefined
+        logger.info(`Cleared draft data for previous Evaluator 3 for PE: ${id}`)
+      }
+
+      // Store previous evaluator for audit
+      const previousEvaluator = pe.evaluator3Id
+
+      // Update Evaluator 3 and recalculate evaluatorCount
+      pe.evaluator3Id = evaluator3Id
+      const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
+      pe.evaluatorCount = assignedEvaluators.length
+      await pe.save()
+
+      logActivity(
+        req,
+        `Evaluator 3 reassigned from ${previousEvaluator} to ${evaluator3Id} for PE: ${id}`,
+        'performance',
+        id
+      )
+
+      // Send notification to new evaluator
+      try {
+        const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
+        const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
+
+        await createNotificationSafe({
+          recipientId: evaluator3Id,
+          title: 'Performance Evaluation Assignment',
+          message: `You have been assigned as Evaluator 3 for ${employeeName}'s performance evaluation.`,
+          type: 'performance',
+          relatedId: id,
+          relatedModel: 'PerformanceEvaluation',
+        })
+
+        // Send email notification (fire-and-forget)
+        sendEmail({
+          to: newEvaluator.email,
+          subject: 'Performance Evaluation Assignment - Evaluator 3',
+          html: `
+            <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
+            <p>You have been assigned as Evaluator 3 for <strong>${employeeName}</strong>'s performance evaluation.</p>
+            <p>Please log in to the system to complete the evaluation.</p>
+            <p>Thank you,<br>HRIS Team</p>
+          `,
+        }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+      } catch (notifErr) {
+        logger.warn(`Failed to create notification for evaluator reassignment: ${notifErr.message}`)
+      }
 
       clearCache()
 
@@ -756,21 +1002,17 @@ export const exportPEPdfController =
       // ─── helpers ───────────────────────────────────────────────
       const emp     = pe.employeeId
       const empName =
-        emp?.personalInfo?.givenName && emp?.personalInfo?.lastName
-          ? `${emp.personalInfo.givenName} ${emp.personalInfo.lastName}`
-          : emp?.personalInfo?.firstName && emp?.personalInfo?.lastName
+        emp?.personalInfo?.firstName && emp?.personalInfo?.lastName
           ? `${emp.personalInfo.firstName} ${emp.personalInfo.lastName}`
           : emp?.personalInfo?.fullName
-          ?? emp?.personalInfo?.givenName
           ?? emp?.personalInfo?.firstName
           ?? 'N/A'
 
       const getPersonName = (person, fallback = '—') => {
         const pi = person?.personalInfo || {}
         if (pi.fullName && typeof pi.fullName === 'string' && pi.fullName.trim()) return pi.fullName.trim()
-        if (pi.givenName && pi.lastName) return `${pi.givenName} ${pi.lastName}`
         if (pi.firstName && pi.lastName) return `${pi.firstName} ${pi.lastName}`
-        return pi.givenName || pi.firstName || fallback
+        return pi.firstName || fallback
       }
 
       const getPersonPosition = (person) =>
@@ -783,7 +1025,7 @@ export const exportPEPdfController =
       const getPersonNameAndPosition = (person, fallbackName = '—') =>
         `${getPersonName(person, fallbackName)} — ${getPersonPosition(person)}`
 
-      // Prefer givenName + lastName, otherwise use given/first name only for evaluator label
+      // Prefer firstName + lastName, otherwise use firstName only for evaluator label
       let evaluatorName = null
       // prefer fullName, or firstName + lastName, otherwise use firstName only
       if (pe.evaluatorId?.personalInfo) {
@@ -793,7 +1035,7 @@ export const exportPEPdfController =
         else evaluatorName = pi.firstName || null
       }
 
-      // If still not found but evaluatorId exists, fetch the user and use their first+last or first/given name
+      // If still not found but evaluatorId exists, fetch the user and use their first+last or first name
       if (!evaluatorName && pe.evaluatorId) {
         try {
           const evaluatorId = typeof pe.evaluatorId === 'object' && pe.evaluatorId._id
@@ -1088,11 +1330,14 @@ export const exportPEPdfController =
       const selfTotal = pe.totalSelfScore != null
         ? String(pe.totalSelfScore)
         : (() => {
-            const keys = [
-              'kpi1', 'teamKpi',
-              'qualityOfWork', 'accuracy', 'customerSatisfaction',
-              'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-            ]
+            const isLeadership = pe.isLeadershipRole || false
+            const keys = isLeadership
+              ? ['kpi1', 'teamKpi', 'leadership',
+                 'qualityOfWork', 'accuracy', 'customerSatisfaction',
+                 'mvvEmbrace', 'adherenceCRR', 'humanRelations']
+              : ['kpi1', 'teamKpi',
+                 'qualityOfWork', 'accuracy', 'customerSatisfaction',
+                 'mvvEmbrace', 'adherenceCRR', 'humanRelations']
             const t = keys.reduce((s, k) => (
               s + (pe?.scores?.[k]?.self ?? 0)
             ), 0)
@@ -1103,11 +1348,14 @@ export const exportPEPdfController =
 
       // Compute original manager total WITHOUT deliberationScore (for comparison)
       const originalManagerTotal = (() => {
-        const keys = [
-          'kpi1', 'teamKpi',
-          'qualityOfWork', 'accuracy', 'customerSatisfaction',
-          'mvvEmbrace', 'adherenceCRR', 'humanRelations',
-        ]
+        const isLeadership = pe.isLeadershipRole || false
+        const keys = isLeadership
+          ? ['kpi1', 'teamKpi', 'leadership',
+             'qualityOfWork', 'accuracy', 'customerSatisfaction',
+             'mvvEmbrace', 'adherenceCRR', 'humanRelations']
+          : ['kpi1', 'teamKpi',
+             'qualityOfWork', 'accuracy', 'customerSatisfaction',
+             'mvvEmbrace', 'adherenceCRR', 'humanRelations']
         return keys.reduce((sum, k) => {
           const val = Number(getOriginalPDFFactorScore(pe, k))
           return sum + (Number.isFinite(val) ? val : 0)
@@ -1380,10 +1628,20 @@ export const exportPEPdfController =
         y += TR
       }
 
-      criteriaRow('Productivity', 40, '', '', { group: true, bold: true })
-      criteriaRow('Individual KPI 1 (Job completed as per JD)', null, scoreSelf('kpi1'), getPDFFactorScore(pe, 'kpi1'), { sub: true })
+      // Productivity section - dynamic based on leadership role
+      const isLeadership = pe.isLeadershipRole || false
+      const productivityMax = isLeadership ? 60 : 40
+      const kpi1Max = isLeadership ? 10 : 30
+      
+      criteriaRow('Productivity', productivityMax, '', '', { group: true, bold: true })
+      criteriaRow(`Individual KPI 1 (Job completed as per JD) - Max: ${kpi1Max}`, null, scoreSelf('kpi1'), getPDFFactorScore(pe, 'kpi1'), { sub: true })
       criteriaRow('Individual KPI 2 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
       criteriaRow('Individual KPI 3 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
+      
+      if (isLeadership) {
+        criteriaRow('Leadership (Leadership and people management capabilities)', null, scoreSelf('leadership'), getPDFFactorScore(pe, 'leadership'), { sub: true })
+      }
+      
       criteriaRow('Teamwork / Team KPI', null, scoreSelf('teamKpi'), getPDFFactorScore(pe, 'teamKpi'), { sub: true })
 
       criteriaRow('Quality', 30, '', '', { group: true, bold: true })
@@ -1457,8 +1715,8 @@ export const exportPEPdfController =
         { grade: 'B+', range: '85-89',  bg: '#3b6d11' },
         { grade: 'B-', range: '80-84',  bg: '#639922' },
         { grade: 'C',  range: '75-79',  bg: '#ba7517' },
-        { grade: 'D',  range: '70-74',  bg: '#993c1d' },
-        { grade: 'E',  range: '69 & below', bg: '#a32d2d' },
+        { grade: 'D',  range: '70-74',  bg: '#ea580c' },
+        { grade: 'E',  range: '69 & below', bg: '#dc2626' },
       ]
 
       // Badge sizing and centered 4x2 grid inside legend card
@@ -1496,9 +1754,9 @@ export const exportPEPdfController =
         'A-': '#1d9e75',
         'B+': '#3b6d11',
         'B-': '#639922',
-        'C':  '#ba7517',
-        'D':  '#993c1d',
-        'E':  '#a32d2d',
+        'C':  '#713f12',
+        'D':  '#ea580c',
+        'E':  '#dc2626',
       }
 
       const resultBoxes = [
@@ -1676,6 +1934,10 @@ export const exportPEPdfController =
 
       commentRow('Productivity', '', '', { group: true, bold: true })
       commentRow('Individual KPI 1 (Job completed as per JD)', getSelfComment('kpi1'), getManagerComment('kpi1'), { sub: true })
+      if (pe.isLeadershipRole) {
+        commentRow('Leadership (Leadership and people management capabilities)', getSelfComment('leadership'), getManagerComment('leadership'), { sub: true })
+      }
+      commentRow('Teamwork / Team KPI (Contribution to team KPI targets)', getSelfComment('teamKpi'), getManagerComment('teamKpi'), { sub: true })
 
       commentRow('Quality', '', '', { group: true, bold: true })
       commentRow('Quality of Work', getSelfComment('qualityOfWork'), getManagerComment('qualityOfWork'), { sub: true })
@@ -1952,15 +2214,17 @@ export const remindPEController =
       }
       // Authorization: allow if requester is admin/hr OR the assigned evaluator for this PE
       try {
-        const pe = await PerformanceEvaluation.findById(id).select('evaluatorId').lean()
+        const pe = await PerformanceEvaluation.findById(id).select('evaluator1Id evaluator2Id evaluator3Id').lean()
         if (!pe) return res.status(404).json({ error: 'Performance evaluation not found' })
 
         const requesterId = String(req.user?.id)
-        const evaluatorId = String(pe.evaluatorId?._id ?? pe.evaluatorId ?? '')
         const requesterRole = String(req.user?.role ?? '')
 
         const isAdminOrHr = ['admin', 'super-admin', 'hr'].includes(requesterRole)
-        const isAssignedEvaluator = requesterId && evaluatorId && requesterId === evaluatorId
+        const isEvaluator1 = requesterId && pe.evaluator1Id && requesterId === String(pe.evaluator1Id)
+        const isEvaluator2 = requesterId && pe.evaluator2Id && requesterId === String(pe.evaluator2Id)
+        const isEvaluator3 = requesterId && pe.evaluator3Id && requesterId === String(pe.evaluator3Id)
+        const isAssignedEvaluator = isEvaluator1 || isEvaluator2 || isEvaluator3
 
         if (!isAdminOrHr && !isAssignedEvaluator) {
           return res.status(403).json({ error: 'Not authorized to send reminders for this evaluation' })

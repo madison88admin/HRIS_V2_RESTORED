@@ -54,30 +54,34 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
     },
   }), [isEditMode]);
 
+  const scoringKeysToUse = pe?.isLeadershipRole 
+    ? SCORING_FACTOR_KEYS 
+    : SCORING_FACTOR_KEYS.filter(key => key !== 'leadership');
+
   const evaluator1Scores = useMemo(() => {
-    return SCORING_FACTOR_KEYS.reduce((acc, key) => {
+    return scoringKeysToUse.reduce((acc, key) => {
       acc[key] = getResolvedFactorScore(pe, key);
       return acc;
     }, {});
-  }, [pe]);
+  }, [pe, scoringKeysToUse]);
 
   const resolvedScores = useMemo(() => {
-    return SCORING_FACTOR_KEYS.reduce((acc, key) => {
+    return scoringKeysToUse.reduce((acc, key) => {
       acc[key] = getResolvedFactorScore(pe, key);
       return acc;
     }, {});
-  }, [pe]);
+  }, [pe, scoringKeysToUse]);
 
   const evaluator2Scores = useMemo(() => {
-    return SCORING_FACTOR_KEYS.reduce((acc, key) => {
+    return scoringKeysToUse.reduce((acc, key) => {
       const active = getActiveEvaluatorForFactor(pe, key);
       acc[key] = active.hasEvaluator2 ? (pe?.evaluator2Scores?.[key] ?? null) : null;
       return acc;
     }, {});
-  }, [pe]);
+  }, [pe, scoringKeysToUse]);
 
-  const evaluator1Total = SCORING_FACTOR_KEYS.reduce((sum, key) => sum + (evaluator1Scores[key] || 0), 0);
-  const resolvedTotal = SCORING_FACTOR_KEYS.reduce((sum, key) => sum + (resolvedScores[key] || 0), 0);
+  const evaluator1Total = scoringKeysToUse.reduce((sum, key) => sum + (evaluator1Scores[key] || 0), 0);
+  const resolvedTotal = scoringKeysToUse.reduce((sum, key) => sum + (resolvedScores[key] || 0), 0);
 
   const handleSubmit = async ({ scores, comments, overallComment }) => {
     try {

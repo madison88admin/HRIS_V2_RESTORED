@@ -221,14 +221,14 @@ export default function AdminRequests() {
             .filter((req) => {
               if (!requestSearch) return true;
               const q = String(requestSearch).toLowerCase().trim();
-              const employeeName = req.userId?.personalInfo?.givenName
-                ? `${req.userId.personalInfo.givenName} ${req.userId.personalInfo.surname || ''}`.trim()
+              const employeeName = req.userId?.personalInfo?.firstName
+                ? `${req.userId.personalInfo.firstName} ${req.userId.personalInfo.surname || ''}`.trim()
                 : req.userId?.email || '';
               return [req.subject, employeeName, req.type].some((s) => String(s || '').toLowerCase().includes(q));
             })
             .map((req) => {
-            const employeeName = req.userId?.personalInfo?.givenName
-              ? `${req.userId.personalInfo.givenName} ${req.userId.personalInfo.surname || ''}`.trim()
+            const employeeName = req.userId?.personalInfo?.firstName
+              ? `${req.userId.personalInfo.firstName} ${req.userId.personalInfo.surname || ''}`.trim()
               : req.userId?.email || 'Unknown';
 
             return (

@@ -29,7 +29,7 @@ const createUser = async ({
   role = 'employee',
   isVerified = true,
   isActive = true,
-  personalInfo = { givenName: 'Test', lastName: 'User' },
+  personalInfo = { firstName: 'Test', lastName: 'User' },
 } = {}) => {
   return User.create({
     email,
@@ -92,7 +92,7 @@ describe('Auth API (core flows)', () => {
         email,
         password: 'Password123!',
         role: 'employee',
-        personalInfo: { givenName: 'Test', lastName: 'Employee' },
+        personalInfo: { firstName: 'Test', lastName: 'Employee' },
       });
 
     expect(res.status).toBe(201);
@@ -231,3 +231,4 @@ describe('Auth API (core flows)', () => {
     expect(unblocked.status).toBe(200);
   });
 });
+

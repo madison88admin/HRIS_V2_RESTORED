@@ -50,8 +50,8 @@ const checkTrainingExpiry = async () => {
           const employee = record.employeeId;
           if (!employee) continue;
 
-          const employeeName = employee.personalInfo?.givenName
-            ? `${employee.personalInfo.givenName} ${employee.personalInfo.surname}`
+          const employeeName = employee.personalInfo?.firstName
+            ? `${employee.personalInfo.firstName} ${employee.personalInfo.surname}`
             : employee.email;
 
           // Create in-app notification
