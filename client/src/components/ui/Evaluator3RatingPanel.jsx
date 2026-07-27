@@ -23,6 +23,8 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
     onDirtyChange,
     onActionTaken,
     onAutoSaveStatusChange,
+    onRequestOverrideConfirm,
+    onRequestAgreeConfirm,
   } = props;
 
   const [isEditMode, setIsEditMode] = useState(false);
@@ -51,6 +53,14 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
     },
     enterEditMode: () => {
       handleEnterEditMode();
+    },
+    submitOverride: () => {
+      if (isEditMode && formRef.current?.submit) {
+        formRef.current.submit();
+      }
+    },
+    submitAgree: () => {
+      handleAgree();
     },
   }), [isEditMode]);
 
@@ -307,6 +317,7 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
           initialDraftData={pendingData}
           onAutoSave={(toast) => onError?.(toast.message)}
           formType="evaluator3-rating"
+          submitting={submitting}
           peId={pe._id}
           onAutoSaveStatusChange={handleAutoSaveStatusChange}
         />
@@ -328,10 +339,10 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
             </div>
 
             <div className="flex items-center justify-end gap-2">
-              <Button size="sm" variant="secondary" onClick={handleAgree} isLoading={submitting}>
+              <Button size="sm" variant="secondary" onClick={() => onRequestAgreeConfirm?.()} isLoading={submitting}>
                 Agree with Scores
               </Button>
-              <Button size="sm" variant="primary" onClick={handleEnterEditMode}>
+              <Button size="sm" variant="primary" onClick={() => onRequestOverrideConfirm?.()}>
                 Override Scores
               </Button>
             </div>

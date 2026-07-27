@@ -170,6 +170,15 @@ export default function NotificationBell({ notifications: propNotifications, unr
       compliance_submission: 'bg-info-bg text-info-text',
       compliance_reminder: 'bg-warning-bg text-warning-text',
       compliance_next_cycle: 'bg-brand-highlight/10 text-brand-highlight',
+      // SLA notifications
+      pe_sla_warning_self_rating: 'bg-orange-50 text-orange-700',
+      pe_sla_warning_supervisor_rating: 'bg-orange-50 text-orange-700',
+      pe_sla_warning_evaluator2: 'bg-orange-50 text-orange-700',
+      pe_sla_warning_evaluator3: 'bg-orange-50 text-orange-700',
+      pe_sla_breach_self_rating: 'bg-red-50 text-red-700',
+      pe_sla_breach_supervisor_rating: 'bg-red-50 text-red-700',
+      pe_sla_breach_evaluator2: 'bg-red-50 text-red-700',
+      pe_sla_breach_evaluator3: 'bg-red-50 text-red-700',
     };
     return colors[notification.type] || 'bg-gray-100 text-gray-600';
   };
@@ -200,6 +209,15 @@ export default function NotificationBell({ notifications: propNotifications, unr
       compliance_submission: '📨',
       compliance_reminder: '⏰',
       compliance_next_cycle: '🔄',
+      // SLA notifications
+      pe_sla_warning_self_rating: '⚠️',
+      pe_sla_warning_supervisor_rating: '⚠️',
+      pe_sla_warning_evaluator2: '⚠️',
+      pe_sla_warning_evaluator3: '⚠️',
+      pe_sla_breach_self_rating: '🚨',
+      pe_sla_breach_supervisor_rating: '🚨',
+      pe_sla_breach_evaluator2: '🚨',
+      pe_sla_breach_evaluator3: '🚨',
     };
     return icons[notification.type] || '🔔';
   };

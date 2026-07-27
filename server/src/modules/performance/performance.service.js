@@ -7,6 +7,13 @@ import { formatDate, formatDateTime } from '../../utils/formatDate.js'
 import { createNotification, createNotificationSafe } from '../notifications/notification.service.js'
 import { triggerPIP, triggerRegularization } from '../onboarding/onboarding.service.js'
 import { withOptimisticRetry } from '../../utils/db.js'
+import {
+  completeSLA,
+  startSelfRatingSLA,
+  startSupervisorRatingSLA,
+  startEvaluator2SLA,
+  startEvaluator3SLA
+} from '../../utils/sla.js'
 import mongoose from 'mongoose'
 
 const buildNotificationEventKey = (type, recordId, suffix = '') => {
@@ -210,7 +217,7 @@ export function assertValidTransition(currentStatus, requestedStatus, evaluatorC
  * @param {Object} evaluator1Scores - Scores object from evaluator1 (supervisor), with nested {supervisor, hr, self} structure
  * @param {Object} [evaluator2Scores=null] - Scores object from evaluator2 (optional for 3rd evaluator cascade)
  * @param {Boolean} [isLeadershipRole=false] - Whether this is a leadership role PE
- * @returns {Number} The total score (0–110)
+ * @returns {Number} The total score (0–100)
  */
 export function computeScoreWithFallback(evaluatorNScores, evaluator1Scores, evaluator2Scores = null, isLeadershipRole = false) {
   // Filter SCORING_KEYS based on leadership role
@@ -1174,6 +1181,10 @@ export const createPerformanceEvaluation = async (data) => {
       createdBy: adminId ?? null,
     })
 
+    // Start self-rating SLA timer when PE is created
+    startSelfRatingSLA(pe)
+    await pe.save()
+
     const empName =
       employee.personalInfo?.fullName ??
       `${employee.personalInfo?.firstName ?? ''} ${employee.personalInfo?.lastName ?? ''}`.trim() ??
@@ -1319,6 +1330,10 @@ export const submitSelfRating = async (
     pe.factorComments = factorComments ?? {}
     pe.selfRatedAt = new Date()
     pe.status = 'supervisor-rating'
+
+    // Mark self-rating SLA as completed and start supervisor SLA
+    completeSLA(pe, 'self-rating')
+    startSupervisorRatingSLA(pe)
 
     // Clear draft fields after successful submission
     pe.draftSelfScores = {}
@@ -1625,13 +1640,19 @@ export const submitSupervisorRating = async (
     })
     pe.supervisorRatedAt = new Date()
 
+    // Mark supervisor SLA as completed and start evaluator2 SLA if applicable
+    completeSLA(pe, 'supervisor-rating')
+    const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
+    if (evaluatorCount >= 2) {
+      startEvaluator2SLA(pe)
+    }
+
     // Clear draft fields after successful submission
     pe.draftSupervisorScores = {}
     pe.draftSupervisorFactorComments = {}
     pe.draftSupervisorSections = {}
     pe.draftSupervisorSavedAt = null
 
-    const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 1
     if (evaluatorCount === 1) {
       // Transition to under-review after supervisor submits
       pe.status = 'under-review'
@@ -1808,12 +1829,12 @@ export const submitEvaluator2Rating = async (
     }
 
     // =========================================================================
-    // Compute new total and validate it's in [0, 110]
+    // Compute new total and validate it's in [0, 100]
     // =========================================================================
     const newTotal = computeScoreWithFallback(evaluator2Scores, e1Scores, null, pe.isLeadershipRole)
-    if (newTotal < 0 || newTotal > 110) {
+    if (newTotal < 0 || newTotal > 100) {
       throw Object.assign(
-        new Error(`Computed total score ${newTotal} is outside valid range [0, 110]`),
+        new Error(`Computed total score ${newTotal} is outside valid range [0, 100]`),
         { status: 400 }
       )
     }
@@ -1845,6 +1866,13 @@ export const submitEvaluator2Rating = async (
     pe.evaluator2RatedAt = new Date()
     pe.evaluator2RatedBy = userId
 
+    // Mark evaluator2 SLA as completed and start evaluator3 SLA if applicable
+    completeSLA(pe, 'evaluator2')
+    const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 2
+    if (evaluatorCount === 3) {
+      startEvaluator3SLA(pe)
+    }
+
     // Clear draft fields after successful submission
     pe.draftEvaluator2Scores = {}
     pe.draftEvaluator2Comments = {}
@@ -1854,8 +1882,6 @@ export const submitEvaluator2Rating = async (
     // =========================================================================
     // Status transition using resolveNextStatus
     // =========================================================================
-    const evaluatorCount = Number(pe.evaluatorCount) || getAssignedEvaluatorIds(pe).length || 2
-
     // Transition from evaluator2-review to either evaluator3-review or under-review
     if (evaluatorCount === 3) {
       pe.status = 'evaluator3-review'
@@ -2044,6 +2070,9 @@ export const submitEvaluator3Rating = async (
     pe.evaluator3RatedAt = new Date()
     pe.evaluator3RatedBy = userId
 
+    // Mark evaluator3 SLA as completed
+    completeSLA(pe, 'evaluator3')
+
     // Clear draft fields after successful submission
     pe.draftEvaluator3Scores = {}
     pe.draftEvaluator3Comments = {}
@@ -2053,10 +2082,10 @@ export const submitEvaluator3Rating = async (
     // Compute total score with fallback chain: evaluator3 → evaluator2 → evaluator1 supervisor
     const total = computeScoreWithFallback(pe.evaluator3Scores, pe.scores, pe.evaluator2Scores, pe.isLeadershipRole)
 
-    // Validate score is in valid range [0, 110]
-    if (total < 0 || total > 110) {
+    // Validate score is in valid range [0, 100]
+    if (total < 0 || total > 100) {
       throw Object.assign(
-        new Error(`Total score must be between 0 and 110, got ${total}`),
+        new Error(`Total score must be between 0 and 100, got ${total}`),
         { status: 400 }
       )
     }
@@ -2256,9 +2285,9 @@ export const agreeEvaluator3Rating = async (peId, userId) => {
     // =========================================================================
     const total = computeScoreWithFallback(pe.evaluator3Scores, pe.scores, pe.evaluator2Scores, pe.isLeadershipRole)
 
-    if (total < 0 || total > 110) {
+    if (total < 0 || total > 100) {
       throw Object.assign(
-        new Error(`Total score must be between 0 and 110, got ${total}`),
+        new Error(`Total score must be between 0 and 100, got ${total}`),
         { status: 400 }
       )
     }
@@ -4354,6 +4383,11 @@ export const getPerformanceEvaluationById = async (
       .populate('deliberationDiscussionDoneBy',
           'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle employmentInfo'
       )
+      .select('+slaStartSelfRating +slaStartSupervisorRating +slaStartEvaluator2 +slaStartEvaluator3 ' +
+              '+slaDueSelfRating +slaDueSupervisorRating +slaDueEvaluator2 +slaDueEvaluator3 ' +
+              '+slaStatusSelfRating +slaStatusSupervisorRating +slaStatusEvaluator2 +slaStatusEvaluator3 ' +
+              '+slaReminderSentSelfRating +slaReminderSentSupervisorRating +slaReminderSentEvaluator2 +slaReminderSentEvaluator3 ' +
+              '+slaBreachNotifiedSelfRating +slaBreachNotifiedSupervisorRating +slaBreachNotifiedEvaluator2 +slaBreachNotifiedEvaluator3')
       .lean()
 
     if (!pe)

@@ -209,7 +209,7 @@ describe('Property 10: Conditional Employee Notification on Score Change', () =>
     PerformanceEvaluation.findById.mockResolvedValue(mockPE)
     User.findById.mockResolvedValue(mockEmployee)
 
-    await confirmDeliberation(mockPE._id, mockUser._id, 110)
+    await confirmDeliberation(mockPE._id, mockUser._id, 100)
 
     expect(sendEmail).not.toHaveBeenCalled()
     expect(createNotificationSafe).not.toHaveBeenCalled()

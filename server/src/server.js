@@ -40,6 +40,7 @@ import evaluatorRoutes from './modules/evaluators/evaluator.routes.js';
 
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
 import { startPerformanceReminderJob } from './jobs/performanceReminderJob.js';
+import { startSLAMonitoringJob } from './jobs/slaMonitoringJob.js';
 import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPEScheduler.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -93,6 +94,7 @@ connectDB()
     logger.info('MongoDB connected successfully');
     startTrainingExpiryJob();
     startPerformanceReminderJob();
+    startSLAMonitoringJob();
     startOnboardingPEScheduler();
     // Initialize default privacy policy if none exists
     try {

@@ -276,6 +276,44 @@ const performanceEvaluationSchema = new mongoose.Schema({
     default: null,
   },
 
+  // --- SLA tracking fields ---
+  slaStartSelfRating: { type: Date, default: null },
+  slaStartSupervisorRating: { type: Date, default: null },
+  slaStartEvaluator2: { type: Date, default: null },
+  slaStartEvaluator3: { type: Date, default: null },
+  slaDueSelfRating: { type: Date, default: null },
+  slaDueSupervisorRating: { type: Date, default: null },
+  slaDueEvaluator2: { type: Date, default: null },
+  slaDueEvaluator3: { type: Date, default: null },
+  slaStatusSelfRating: {
+    type: String,
+    enum: ['pending', 'on-track', 'warning', 'breached', 'completed'],
+    default: 'pending'
+  },
+  slaStatusSupervisorRating: {
+    type: String,
+    enum: ['pending', 'on-track', 'warning', 'breached', 'completed'],
+    default: 'pending'
+  },
+  slaStatusEvaluator2: {
+    type: String,
+    enum: ['pending', 'on-track', 'warning', 'breached', 'completed'],
+    default: 'pending'
+  },
+  slaStatusEvaluator3: {
+    type: String,
+    enum: ['pending', 'on-track', 'warning', 'breached', 'completed'],
+    default: 'pending'
+  },
+  slaReminderSentSelfRating: { type: Boolean, default: false },
+  slaReminderSentSupervisorRating: { type: Boolean, default: false },
+  slaReminderSentEvaluator2: { type: Boolean, default: false },
+  slaReminderSentEvaluator3: { type: Boolean, default: false },
+  slaBreachNotifiedSelfRating: { type: Boolean, default: false },
+  slaBreachNotifiedSupervisorRating: { type: Boolean, default: false },
+  slaBreachNotifiedEvaluator2: { type: Boolean, default: false },
+  slaBreachNotifiedEvaluator3: { type: Boolean, default: false },
+
   // --- Draft fields for auto-save functionality ---
   // Self Rating Draft Fields
   draftSelfScores: {
@@ -447,6 +485,11 @@ performanceEvaluationSchema.index({ evaluator2Id: 1 })
 performanceEvaluationSchema.index({ evaluator3Id: 1 })
 performanceEvaluationSchema.index({ status: 1 })
 performanceEvaluationSchema.index({ createdAt: -1 })
+// SLA monitoring indexes for efficient queries
+performanceEvaluationSchema.index({ status: 1, slaStartSelfRating: 1 })
+performanceEvaluationSchema.index({ status: 1, slaStartSupervisorRating: 1 })
+performanceEvaluationSchema.index({ status: 1, slaStartEvaluator2: 1 })
+performanceEvaluationSchema.index({ status: 1, slaStartEvaluator3: 1 })
 
 // Optimistic concurrency: versionKey (__v) is used to detect
 // concurrent modifications. findByIdAndUpdate callers must pass

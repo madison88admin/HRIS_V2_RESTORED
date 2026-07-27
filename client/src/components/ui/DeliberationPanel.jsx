@@ -151,6 +151,7 @@ const DeliberationPanel = forwardRef((props, ref) => {
           formType="deliberation"
           peId={pe._id}
           onAutoSaveStatusChange={onAutoSaveStatusChange}
+          submitting={submitting}
         />
       ) : (
         <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-2">

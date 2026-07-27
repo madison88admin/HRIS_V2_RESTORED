@@ -282,6 +282,7 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
           formType="evaluator2-rating"
           peId={pe._id}
           onAutoSaveStatusChange={handleAutoSaveStatusChange}
+          submitting={submitting}
         />
       ) : (
         <>

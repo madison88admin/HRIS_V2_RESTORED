@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react';
-import { Button } from './index';
+import { Button, ConfirmDialog } from './index';
 import {
   PE_CRITERIA,
   SECTION_GROUPS,
@@ -31,10 +31,13 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
     peId,
     initialDraftData,
     onAutoSaveStatusChange, // Callback to notify parent of auto-save status changes
+    preselectPriorScores = true, // Whether to pre-select prior scores (default: true for evaluator override)
+    submitting = false, // External submitting state from parent
   } = props;
-  const [scores, setScores] = useState(initialDraftData?.scores || priorScores || {});
+  const [scores, setScores] = useState(initialDraftData?.scores || (preselectPriorScores ? priorScores : {}));
   const [comments, setComments] = useState(initialDraftData?.comments || {});
   const [overallComment, setOverallComment] = useState(initialDraftData?.overallComment || '');
+  const [submitConfirm, setSubmitConfirm] = useState(false);
 
   // Auto-save state for draft functionality (gated behind onAutoSave, formType, peId)
   const [hasUserInput, setHasUserInput] = useState(false);
@@ -101,8 +104,21 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
   // Trigger auto-save by calling the stable debounced function
   const triggerAutoSave = useCallback(() => {
     if (!onAutoSave || !formType || !peId || !debouncedSaveRef.current) return;
+    // Check if current status allows draft saving for this form type
+    const allowedStatuses = {
+      'self-rating': ['self-rating'],
+      'supervisor-rating': ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'],
+      'evaluator2-rating': ['evaluator2-review'],
+      'evaluator3-rating': ['evaluator3-review'],
+      'deliberation': ['deliberation'],
+    };
+    const currentStatus = pe?.status;
+    if (!allowedStatuses[formType]?.includes(currentStatus)) {
+      // Status changed, don't attempt to save draft
+      return;
+    }
     debouncedSaveRef.current(peId, formType, { scores, comments, overallComment });
-  }, [onAutoSave, formType, peId, scores, comments, overallComment]);
+  }, [onAutoSave, formType, peId, scores, comments, overallComment, pe?.status]);
 
   // Expose immediateSave to parent for flush-on-close
   useImperativeHandle(ref, () => ({
@@ -181,7 +197,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
     }
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (hasValidationErrors) {
       return; // Let parent handle validation error display
     }
@@ -194,7 +210,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
       changedComments[key] = comments?.[key] || '';
     });
 
-    onSubmit({
+    await onSubmit({
       scores: changedData,
       comments: changedComments,
       overallComment,
@@ -202,6 +218,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
       priorTotal,
     });
     onDirtyChange?.(false);
+    setSubmitConfirm(false);
   };
 
   const handleCancel = () => {
@@ -213,7 +230,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
   };
 
   const renderGroup = (group) => {
-    const groupFactors = group.factors.filter((key) => SCORING_FACTOR_KEYS.includes(key));
+    const groupFactors = group.factors.filter((key) => scoringKeysToUse.includes(key));
     if (!groupFactors.length) return null;
 
     return (
@@ -277,7 +294,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
             <p className="text-[12px] text-blue-200 mt-0.5">{factor.description}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <span className="text-[12px] font-semibold text-white bg-white/20 px-3 py-1 rounded">Max {factor.max} pts</span>
+            <span className="text-[12px] font-semibold text-white bg-white/20 px-3 py-1 rounded">Max {factor.getMaxForRole?.(pe?.isLeadershipRole) ?? factor.max} pts</span>
             <span className="text-[12px] font-semibold text-blue-900 bg-blue-100 px-3 py-1 rounded">
               {priorLabel}: {priorScore} pts
             </span>
@@ -290,7 +307,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
         </div>
 
         <div className="divide-y divide-gray-100">
-          {factor.options.map((option) => {
+          {(factor.getOptionsForRole?.(pe?.isLeadershipRole) ?? factor.options).map((option) => {
             const isSelected = Number(selectedScore) === Number(option.score);
             const gradeColor = GRADE_COLORS[option.grade] || GRADE_COLORS_8[option.grade];
 
@@ -430,12 +447,26 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
         <Button
           size="sm"
           variant="primary"
-          onClick={handleSubmit}
+          onClick={() => setSubmitConfirm(true)}
           isDisabled={hasValidationErrors}
         >
           {submitLabel}
         </Button>
       </div>
+
+      <ConfirmDialog
+        isOpen={submitConfirm}
+        onClose={() => !submitting && setSubmitConfirm(false)}
+        onConfirm={async () => {
+          await handleSubmit();
+        }}
+        title="Submit Override"
+        message="Are you sure you want to submit these override scores? This will replace the existing ratings with your submission."
+        confirmLabel="Submit"
+        variant="danger"
+        tone="warning"
+        isLoading={submitting}
+      />
     </div>
   );
 });

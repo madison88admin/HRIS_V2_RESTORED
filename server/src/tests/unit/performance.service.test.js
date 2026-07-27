@@ -496,7 +496,7 @@ describe('computeScoreWithFallback', () => {
 // - Compares submitted scores against evaluator2Scores (with fallback to evaluator1) for comment requirement (Requirement 3.2)
 // - Validates that changed factors have ≥10 character comments (Requirement 3.5)
 // - Calls computeScoreWithFallback to compute the new total (Requirement 3.3)
-// - Rejects if computed total is outside 0–110 (Requirement 3.3)
+// - Rejects if computed total is outside 0–100 (Requirement 3.3)
 // - Stores evaluator3Scores, evaluator3FactorComments, evaluator3RatedAt, evaluator3RatedBy (Requirements 3.6, 4.4)
 // - Advances status to under-review via resolveNextStatus (Requirement 3.1)
 // - Writes the underReviewAt timestamp via STATUS_AUDIT_FIELD pattern (Requirement 4.4)
@@ -591,9 +591,9 @@ describe('submitEvaluator3Rating', () => {
       // Then: Expect 400 with range validation error
     })
 
-    it('should reject when computed total exceeds 110', () => {
-      // Given: all maximum possible scores leading to total > 110
-      // When: computed total > 110
+    it('should reject when computed total exceeds 100', () => {
+      // Given: all maximum possible scores leading to total > 100
+      // When: computed total > 100
       // Then: Expect 400 with range validation error
       // Message should include the computed value
     })
@@ -604,13 +604,13 @@ describe('submitEvaluator3Rating', () => {
       // Then: Expect success
     })
 
-    it('should accept total == 110', () => {
+    it('should accept total == 100', () => {
       // Given: all factors at maximum
-      // When: computed total = 110
+      // When: computed total = 100
       // Then: Expect success
     })
 
-    it('should accept total between 0 and 110', () => {
+    it('should accept total between 0 and 100', () => {
       // Given: any valid combination summing to 50
       // When: computed total = 50
       // Then: Expect success
@@ -702,8 +702,8 @@ describe('submitEvaluator3Rating', () => {
       // Note: Current implementation uses 400; spec suggests 409 may be more appropriate for status guard
     })
 
-    it('should throw 400 when score is out of range [0, 110]', () => {
-      // Expect: Object.assign(new Error(`Total score must be between 0 and 110, got ${total}`), { status: 400 })
+    it('should throw 400 when score is out of range [0, 100]', () => {
+      // Expect: Object.assign(new Error(`Total score must be between 0 and 100, got ${total}`), { status: 400 })
     })
 
     it('should throw 400 with factor key when comment missing for changed factor', () => {

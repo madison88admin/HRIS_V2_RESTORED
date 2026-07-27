@@ -26,6 +26,11 @@ const notificationSchema = new mongoose.Schema(
         'pe_evaluator_override', 'pe_deliberation_override', 'pe_evaluator2_completed',
         'pe_discussion_requested', 'pe_deliberation_discussion_requested',
         'supervisor_rating_reminder', 'evaluator2_rating_reminder', 'evaluator3_rating_reminder',
+        // SLA notifications
+        'pe_sla_warning_self_rating', 'pe_sla_warning_supervisor_rating',
+        'pe_sla_warning_evaluator2', 'pe_sla_warning_evaluator3',
+        'pe_sla_breach_self_rating', 'pe_sla_breach_supervisor_rating',
+        'pe_sla_breach_evaluator2', 'pe_sla_breach_evaluator3',
         // Onboarding survey reminders
         'survey_due_soon',
         // PIP / regularization

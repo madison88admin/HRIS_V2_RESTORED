@@ -6,6 +6,7 @@ import api from '../../lib/api';
 import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import SLABanner from '../../components/ui/SLABanner';
 import { buildPESteps } from '../../utils/buildPESteps';
 import { debounce } from '../../utils/debounce';
 import { formatDateTime } from '../../utils/formatDate';
@@ -411,6 +412,9 @@ export default function AdminPerformance() {
   const [toast, setToast] = useState(null);
   const [reminderConfirm, setReminderConfirm] = useState(null);
   const [sendingReminder, setSendingReminder] = useState(false);
+  const [ratingSubmitConfirm, setRatingSubmitConfirm] = useState(null);
+  const [evaluatorOverrideConfirm, setEvaluatorOverrideConfirm] = useState(null);
+  const [evaluatorAgreeConfirm, setEvaluatorAgreeConfirm] = useState(null);
   const [remarksDraft, setRemarksDraft] = useState('');
   const [showRemarksEditor, setShowRemarksEditor] = useState(true);
   const [savingRemarks, setSavingRemarks] = useState(false);
@@ -488,6 +492,8 @@ export default function AdminPerformance() {
   const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
   const isSavingRef = useRef(false); // Guard against concurrent save requests
   const deliberationPanelRef = useRef(null);
+  const evaluator2PanelRef = useRef(null);
+  const evaluator3PanelRef = useRef(null);
 
   // Create debounced save function ONCE using useRef
   const debouncedSaveRef = useRef(
@@ -540,8 +546,21 @@ export default function AdminPerformance() {
   // Trigger auto-save by calling the stable debounced function
   const triggerAutoSave = useCallback((formType, data) => {
     if (!selectedPE?._id) return;
+    // Check if current status allows draft saving for this form type
+    const allowedStatuses = {
+      'self-rating': ['self-rating'],
+      'supervisor-rating': ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'],
+      'evaluator2-rating': ['evaluator2-review'],
+      'evaluator3-rating': ['evaluator3-review'],
+      'deliberation': ['deliberation'],
+    };
+    const currentStatus = selectedPE?.status;
+    if (!allowedStatuses[formType]?.includes(currentStatus)) {
+      // Status changed, don't attempt to save draft
+      return;
+    }
     debouncedSaveRef.current(selectedPE._id, formType, data);
-  }, [selectedPE?._id]);
+  }, [selectedPE?._id, selectedPE?.status]);
 
   const [updatingDisposition, setUpdatingDisposition] = useState(false);
   const [activeTab, setActiveTab] = useState('evaluations');
@@ -2278,8 +2297,13 @@ export default function AdminPerformance() {
               type: 'info'
             });
           } else {
-            // Initialize with existing data
-            setScoreForm(scores);
+            // Initialize with existing data only if supervisor has already submitted
+            // Otherwise start with empty scores for fresh rating
+            if (peData?.supervisorRatedAt) {
+              setScoreForm(scores);
+            } else {
+              setScoreForm({});
+            }
             setSections({
               strengths: peData.strengths ?? '',
               progress: peData.progress ?? '',
@@ -3463,6 +3487,77 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       >
         {selectedPE ? (
           <div className="space-y-6 max-h-[78vh] overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
+            {/* ── SLA Banner ── */}
+            {(() => {
+              // Admins/HR can see all SLA stages for monitoring purposes
+              let slaStage = null;
+              let slaStatus = null;
+              let slaDueDate = null;
+              let slaStartDate = null;
+              let remainingHours = null;
+              let overdueHours = null;
+
+              if (selectedPE.status === 'self-rating') {
+                slaStage = 'self-rating';
+                slaStatus = selectedPE.slaStatusSelfRating;
+                slaDueDate = selectedPE.slaDueSelfRating;
+                slaStartDate = selectedPE.slaStartSelfRating;
+                if (slaDueDate && slaStartDate) {
+                  const now = new Date();
+                  const due = new Date(slaDueDate);
+                  const diffMs = due.getTime() - now.getTime();
+                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+                }
+              } else if (selectedPE.status === 'supervisor-rating') {
+                slaStage = 'supervisor-rating';
+                slaStatus = selectedPE.slaStatusSupervisorRating;
+                slaDueDate = selectedPE.slaDueSupervisorRating;
+                slaStartDate = selectedPE.slaStartSupervisorRating;
+                if (slaDueDate && slaStartDate) {
+                  const now = new Date();
+                  const due = new Date(slaDueDate);
+                  const diffMs = due.getTime() - now.getTime();
+                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+                }
+              } else if (selectedPE.status === 'evaluator2-review') {
+                slaStage = 'evaluator2';
+                slaStatus = selectedPE.slaStatusEvaluator2;
+                slaDueDate = selectedPE.slaDueEvaluator2;
+                slaStartDate = selectedPE.slaStartEvaluator2;
+                if (slaDueDate && slaStartDate) {
+                  const now = new Date();
+                  const due = new Date(slaDueDate);
+                  const diffMs = due.getTime() - now.getTime();
+                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+                }
+              } else if (selectedPE.status === 'evaluator3-review') {
+                slaStage = 'evaluator3';
+                slaStatus = selectedPE.slaStatusEvaluator3;
+                slaDueDate = selectedPE.slaDueEvaluator3;
+                slaStartDate = selectedPE.slaStartEvaluator3;
+                if (slaDueDate && slaStartDate) {
+                  const now = new Date();
+                  const due = new Date(slaDueDate);
+                  const diffMs = due.getTime() - now.getTime();
+                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+                }
+              }
+
+              return slaStage && slaStatus ? (
+                <SLABanner
+                  status={slaStatus}
+                  dueDate={slaDueDate}
+                  stage={slaStage}
+                  remainingHours={remainingHours}
+                  overdueHours={overdueHours}
+                />
+              ) : null;
+            })()}
+
             {/* Evaluators Section */}
             <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between mb-3">
@@ -3834,7 +3929,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
 {(() => {
                       if (isHRSummaryView) {
-                        const comparisonKeys = FACTOR_KEYS.filter((k) => !PE_CRITERIA[k]?.hrOnly && !PE_CRITERIA[k]?.futureOnly);
+                        const scoringKeysToUse = selectedPE?.isLeadershipRole 
+                          ? FACTOR_KEYS 
+                          : FACTOR_KEYS.filter(key => key !== 'leadership');
+                        const comparisonKeys = scoringKeysToUse.filter((k) => !PE_CRITERIA[k]?.hrOnly && !PE_CRITERIA[k]?.futureOnly);
                         const employeeTotal = comparisonKeys.reduce(
                           (sum, k) => sum + (Number(selectedPE?.scores?.[k]?.self) || 0),
                           0
@@ -3857,8 +3955,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         const maxScore = comparisonKeys.reduce((sum, k) => {
                           const factor = PE_CRITERIA[k];
                           if (factor?.futureOnly) return sum;
-                          return sum + (factor?.max || 0);
-                        }, 0);
+                          // Use getMaxForRole if available, otherwise use max
+                          const maxForRole = factor?.getMaxForRole?.(selectedPE?.isLeadershipRole);
+                          return sum + ((maxForRole ?? factor?.max) || 0);
+                        }, 0) + 10; // Add HR factor (adherenceCRR) to max
                         const hrCrr = selectedPE?.scores?.adherenceCRR?.hr;
 
                         return (
@@ -4020,7 +4120,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   </button>
                   {(!isHRSummaryView || (canRateHrOnly && hrCrrPending)) ? (
                     <Button
-                      onClick={() => handleSubmitSupervisorRating({
+                      onClick={() => setRatingSubmitConfirm({
                         closeModal: selectedPEStatus !== 'under-review',
                         successMessage: selectedPEStatus === 'under-review'
                           ? (isHRSummaryView ? 'HR CR&R updated successfully' : 'Scores updated successfully')
@@ -4445,7 +4545,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             {/* Evaluator 2 Rating Panel */}
             {selectedPEStatus === 'evaluator2-review' && (String(selectedPE.evaluator2Id?._id ?? selectedPE.evaluator2Id ?? '') === currentUserId) ? (
               <Evaluator2RatingPanel
+                ref={evaluator2PanelRef}
                 pe={selectedPE}
+                onRequestOverrideConfirm={() => setEvaluatorOverrideConfirm('evaluator2')}
+                onRequestAgreeConfirm={() => setEvaluatorAgreeConfirm('evaluator2')}
                 onUpdate={(updated) => {
                   setSelectedPE(updated);
                   setPes((prev) => prev.map((row) => (
@@ -4472,7 +4575,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
 
             {showEvaluator3Panel ? (
               <Evaluator3RatingPanel
+                ref={evaluator3PanelRef}
                 pe={selectedPE}
+                onRequestOverrideConfirm={() => setEvaluatorOverrideConfirm('evaluator3')}
+                onRequestAgreeConfirm={() => setEvaluatorAgreeConfirm('evaluator3')}
                 onUpdate={(updated) => {
                   setSelectedPE(updated);
                   setPes((prev) => prev.map((row) => (
@@ -5536,6 +5642,60 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           </div>
         </div>
       )}
+
+      {/* Rating Submit Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={!!ratingSubmitConfirm}
+        onClose={() => setRatingSubmitConfirm(null)}
+        onConfirm={() => {
+          if (ratingSubmitConfirm) {
+            handleSubmitSupervisorRating(ratingSubmitConfirm);
+            setRatingSubmitConfirm(null);
+          }
+        }}
+        title="Submit Rating"
+        message="Are you sure you want to submit this rating? This action cannot be undone."
+        confirmLabel="Submit"
+        isLoading={submitting}
+        tone="success"
+      />
+
+      {/* Evaluator Override Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={!!evaluatorOverrideConfirm}
+        onClose={() => setEvaluatorOverrideConfirm(null)}
+        onConfirm={() => {
+          if (evaluatorOverrideConfirm === 'evaluator2') {
+            evaluator2PanelRef.current?.submitOverride?.();
+          } else if (evaluatorOverrideConfirm === 'evaluator3') {
+            evaluator3PanelRef.current?.submitOverride?.();
+          }
+          setEvaluatorOverrideConfirm(null);
+        }}
+        title="Override Scores"
+        message="Are you sure you want to override the current scores? This will replace the existing ratings with your own."
+        confirmLabel="Override"
+        variant="danger"
+        tone="warning"
+      />
+
+      {/* Evaluator Agree Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={!!evaluatorAgreeConfirm}
+        onClose={() => setEvaluatorAgreeConfirm(null)}
+        onConfirm={() => {
+          if (evaluatorAgreeConfirm === 'evaluator2') {
+            evaluator2PanelRef.current?.submitAgree?.();
+          } else if (evaluatorAgreeConfirm === 'evaluator3') {
+            evaluator3PanelRef.current?.submitAgree?.();
+          }
+          setEvaluatorAgreeConfirm(null);
+        }}
+        title="Agree with Scores"
+        message="Are you sure you want to agree with the current scores? This will accept the existing ratings without changes."
+        confirmLabel="Agree"
+        tone="success"
+      />
     </div>
   );
 }

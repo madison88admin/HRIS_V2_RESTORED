@@ -7,6 +7,7 @@ import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress, FiltersBar
 import { Card } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import SLABanner from '../../components/ui/SLABanner';
 import { buildPESteps } from '../../utils/buildPESteps';
 import { formatDateTime } from '../../utils/formatDate';
 import { debounce } from '../../utils/debounce';
@@ -980,8 +981,21 @@ export default function EmployeePerformance() {
   // Trigger auto-save by calling the stable debounced function
   const triggerAutoSave = useCallback((formType, data) => {
     if (!selectedPE?._id) return;
+    // Check if current status allows draft saving for this form type
+    const allowedStatuses = {
+      'self-rating': ['self-rating'],
+      'supervisor-rating': ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'],
+      'evaluator2-rating': ['evaluator2-review'],
+      'evaluator3-rating': ['evaluator3-review'],
+      'deliberation': ['deliberation'],
+    };
+    const currentStatus = selectedPE?.status;
+    if (!allowedStatuses[formType]?.includes(currentStatus)) {
+      // Status changed, don't attempt to save draft
+      return;
+    }
     debouncedSaveRef.current(selectedPE._id, formType, data);
-  }, [selectedPE?._id]);
+  }, [selectedPE?._id, selectedPE?.status]);
 
   // Pause inactivity timer and warn on refresh when eval modal is open
   useEffect(() => {
@@ -2171,6 +2185,84 @@ export default function EmployeePerformance() {
           </div>
         ) : selectedPE ? (
           <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
+
+            {/* ── SLA Banner ── */}
+            {(() => {
+              // Only show SLA banner to the person responsible for the current stage
+              let slaStage = null;
+              let slaStatus = null;
+              let slaDueDate = null;
+              let slaStartDate = null;
+              let remainingHours = null;
+              let overdueHours = null;
+
+              // Employee can only see self-rating SLA
+              if (isOwnEvaluation(selectedPE) && selectedPE.status === 'self-rating') {
+                slaStage = 'self-rating';
+                slaStatus = selectedPE.slaStatusSelfRating;
+                slaDueDate = selectedPE.slaDueSelfRating;
+                slaStartDate = selectedPE.slaStartSelfRating;
+                if (slaDueDate && slaStartDate) {
+                  const now = new Date();
+                  const due = new Date(slaDueDate);
+                  const diffMs = due.getTime() - now.getTime();
+                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+                }
+              }
+              // Evaluator 1 can only see supervisor-rating SLA
+              else if (selectedIsEvaluator1 && selectedPE.status === 'supervisor-rating') {
+                slaStage = 'supervisor-rating';
+                slaStatus = selectedPE.slaStatusSupervisorRating;
+                slaDueDate = selectedPE.slaDueSupervisorRating;
+                slaStartDate = selectedPE.slaStartSupervisorRating;
+                if (slaDueDate && slaStartDate) {
+                  const now = new Date();
+                  const due = new Date(slaDueDate);
+                  const diffMs = due.getTime() - now.getTime();
+                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+                }
+              }
+              // Evaluator 2 can only see evaluator2 SLA
+              else if (selectedIsEvaluator2 && selectedPE.status === 'evaluator2-review') {
+                slaStage = 'evaluator2';
+                slaStatus = selectedPE.slaStatusEvaluator2;
+                slaDueDate = selectedPE.slaDueEvaluator2;
+                slaStartDate = selectedPE.slaStartEvaluator2;
+                if (slaDueDate && slaStartDate) {
+                  const now = new Date();
+                  const due = new Date(slaDueDate);
+                  const diffMs = due.getTime() - now.getTime();
+                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+                }
+              }
+              // Evaluator 3 can only see evaluator3 SLA
+              else if (selectedIsEvaluator3 && selectedPE.status === 'evaluator3-review') {
+                slaStage = 'evaluator3';
+                slaStatus = selectedPE.slaStatusEvaluator3;
+                slaDueDate = selectedPE.slaDueEvaluator3;
+                slaStartDate = selectedPE.slaStartEvaluator3;
+                if (slaDueDate && slaStartDate) {
+                  const now = new Date();
+                  const due = new Date(slaDueDate);
+                  const diffMs = due.getTime() - now.getTime();
+                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+                }
+              }
+
+              return slaStage && slaStatus ? (
+                <SLABanner
+                  status={slaStatus}
+                  dueDate={slaDueDate}
+                  stage={slaStage}
+                  remainingHours={remainingHours}
+                  overdueHours={overdueHours}
+                />
+              ) : null;
+            })()}
 
             {/* ── header info ── */}
             <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-4 shadow-sm">
@@ -3597,7 +3689,7 @@ export default function EmployeePerformance() {
           confirmLabel="Agree"
           cancelLabel="Cancel"
           variant="primary"
-          tone="info"
+          tone="success"
         />
       ) : null}
 
@@ -3627,7 +3719,7 @@ export default function EmployeePerformance() {
           confirmLabel="Agree"
           cancelLabel="Cancel"
           variant="primary"
-          tone="info"
+          tone="success"
         />
       ) : null}
 

@@ -513,7 +513,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       expect(res.body.message).toMatch(/comment.*required|min.*10|10.*char/i)
     })
 
-    it('rejects if computed total outside 0–110 (400)', async () => {
+    it('rejects if computed total outside 0–100 (400)', async () => {
       const admin = await createUser({ email: makeEmail('admin-e2-badtotal'), role: 'admin' })
       const evaluator1 = await createUser({ email: makeEmail('eval1-e2-badtotal'), role: 'hr' })
       const evaluator2 = await createUser({
@@ -572,7 +572,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         })
 
       expect(res.status).toBe(400)
-      expect(res.body.message).toMatch(/total.*0.*110|range|outside/i)
+      expect(res.body.message).toMatch(/total.*0.*100|range|outside/i)
     })
 
     it('stores scores in evaluator2Scores field', async () => {
@@ -865,7 +865,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       expect(res.body.message).toMatch(/comment.*required|min.*10|10.*char/i)
     })
 
-    it('rejects if computed total outside 0–110 (400)', async () => {
+    it('rejects if computed total outside 0–100 (400)', async () => {
       const admin = await createUser({ email: makeEmail('admin-e3-badtotal'), role: 'admin' })
       const evaluator1 = await createUser({ email: makeEmail('eval1-e3-badtotal'), role: 'hr' })
       const evaluator2 = await createUser({
@@ -931,7 +931,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         })
 
       expect(res.status).toBe(400)
-      expect(res.body.message).toMatch(/total.*0.*110|range|outside/i)
+      expect(res.body.message).toMatch(/total.*0.*100|range|outside/i)
     })
 
     it('updates status from evaluator3-review to under-review', async () => {

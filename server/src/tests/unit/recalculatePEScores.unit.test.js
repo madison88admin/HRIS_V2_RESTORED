@@ -5,7 +5,7 @@
  * - 1-evaluator: only evaluator1 supervisor values are used
  * - 2-evaluator: evaluator2 values override evaluator1 for set factors, fallback for unset
  * - 3-evaluator: evaluator3 values take priority, then evaluator2, then evaluator1 supervisor
- * - Grade label boundaries: correct grade at key score thresholds (max 110)
+ * - Grade label boundaries: correct grade at key score thresholds (max 100)
  *
  * Requirements: 3.3
  */
@@ -272,7 +272,7 @@ describe('recalculatePEScores — 3-evaluator', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Grade label boundaries (max score = 110)
+// Grade label boundaries (max score = 100)
 // ---------------------------------------------------------------------------
 describe('recalculatePEScores — grade label boundaries', () => {
   /**
@@ -299,10 +299,10 @@ describe('recalculatePEScores — grade label boundaries', () => {
     expect(pe.overallRating).toBe('A+')
   })
 
-  it('score 110 (perfect) → grade S', () => {
-    // Use evaluator2 to achieve 110: all factors = floor(110/8)=13 + 6 factors with +1
-    const values = Object.fromEntries(SCORING_KEYS.map((k, i) => [k, i < 6 ? 14 : 13]))
-    // 6×14 + 2×13 = 84 + 26 = 110
+  it('score 100 (perfect) → grade S', () => {
+    // Use evaluator2 to achieve 100: all factors = floor(100/8)=12 + 4 factors with +1
+    const values = Object.fromEntries(SCORING_KEYS.map((k, i) => [k, i < 4 ? 13 : 12]))
+    // 4×13 + 4×12 = 52 + 48 = 100
     const pe = {
       evaluatorCount: 1,
       scores: makeE1Scores(values),
@@ -310,7 +310,7 @@ describe('recalculatePEScores — grade label boundaries', () => {
       evaluator3Scores: null,
     }
     recalculatePEScores(pe)
-    expect(pe.totalScore).toBe(110)
+    expect(pe.totalScore).toBe(100)
     expect(pe.overallRating).toBe('S')
   })
 

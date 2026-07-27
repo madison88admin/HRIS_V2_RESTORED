@@ -903,7 +903,7 @@ describe('Performance Evaluation API', () => {
   });
 
   // Scenario 5: Total score out of range (400)
-  it('6.12.5: Evaluator2 submission rejected (400) when total score outside [0, 110]', async () => {
+  it('6.12.5: Evaluator2 submission rejected (400) when total score outside [0, 100]', async () => {
     const admin = await createUser({ email: makeEmail('admin-e2-5'), role: 'admin', classification: 'Regular' });
     const evaluator1 = await createUser({ email: makeEmail('evaluator1-e2-5'), role: 'hr', classification: 'Regular' });
     const evaluator2 = await createUser({ email: makeEmail('evaluator2-e2-5'), role: 'hr', classification: 'Regular', positionTitle: 'Manager' });
@@ -945,13 +945,13 @@ describe('Performance Evaluation API', () => {
         },
       });
 
-    // Submit scores that exceed 110 total
+    // Submit scores that exceed 100 total
     const outOfRangeRes = await request(app)
       .patch(`/api/performance/${peId}/evaluator2-rating`)
       .set('Authorization', makeToken(evaluator2))
       .send({
         scores: {
-          kpi1: 25, // Too high, will exceed 110
+          kpi1: 25, // Too high, will exceed 100
           kpi2: 25,
           kpi3: 25,
           teamKpi: 15,
