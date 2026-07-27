@@ -13,7 +13,7 @@ import { formatDateTime } from '../../utils/formatDate';
 import { debounce } from '../../utils/debounce';
 import { shouldRestoreDraft } from '../../utils/peDraftUtils';
 import { Download, Users, Star, Heart, BookOpen, ChevronRight, Bell, CheckCircle, AlertCircle } from 'lucide-react';
-import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, GRADE_COLORS, GRADE_COLORS_8 } from '../../constants/peCriteria';
+import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, GRADE_COLORS, GRADE_COLORS_8, GRADE_DESCRIPTIONS, getGradeWithDescription } from '../../constants/peCriteria';
 import { getResolvedTotalScore, getOriginalResolvedTotalScore, getResolvedFactorScore, getResolvedFactorComment } from '../../utils/peScoreUtils';
 import { isLeadershipRole } from '../../utils/positionUtils';
 
@@ -44,13 +44,13 @@ const computeEmployeeTotal = (pe) => {
 
 const gradeLabel = (t) =>
   t >= 100 ? 'S'
-    : t >= 95 ? 'A+'
-    : t >= 90 ? 'A-'
-    : t >= 85 ? 'B+'
-    : t >= 80 ? 'B-'
-    : t >= 75 ? 'C'
-    : t >= 70 ? 'D'
-    : 'E';
+  : t >= 95 ? 'A+'
+  : t >= 90 ? 'A-'
+  : t >= 85 ? 'B+'
+  : t >= 80 ? 'B-'
+  : t >= 75 ? 'C'
+  : t >= 70 ? 'D'
+  : 'E';
 
 const isSameDay = (d1, d2) => {
   const a = new Date(d1), b = new Date(d2);
@@ -2819,8 +2819,8 @@ export default function EmployeePerformance() {
               </div>
             ) : null}
 
-            {/* ── Self-Rating Summary (shown after submission and when viewing in supervisor-rating/evaluator/under-review status) ── */}
-            {(showSelfRatingSummary || (['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPE?.status) && !selectedIsEvaluator)) && selectedPE && (
+            {/* ── Self-Rating Summary (shown after submission and when employee views their own PE in later stages) ── */}
+            {!selectedIsEvaluator && isOwnEvaluation(selectedPE) && (showSelfRatingSummary || ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPE?.status)) && selectedPE && (
               <div className="space-y-4">
                 <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-[13px] text-green-800">
                   <p className="font-semibold">Self-Rating Submitted Successfully</p>
@@ -3537,7 +3537,7 @@ export default function EmployeePerformance() {
 
                 {/* summary row */}
                 <div className="mt-2 grid grid-cols-3 gap-3">
-                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-center">
+                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-center min-h-[80px] flex flex-col justify-center">
                       <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Evaluated Total Score</p>
                     <p className="text-[22px] font-bold text-blue-900">
                         {canViewScore
@@ -3545,7 +3545,7 @@ export default function EmployeePerformance() {
                           : '—'}
                     </p>
                   </div>
-                  <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-center">
+                  <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-center min-h-[80px] flex flex-col justify-center">
                       <p className="text-[10px] font-semibold uppercase text-purple-600 mb-1">EQUIVALENT RANK</p>
                     <div
                       className="text-[22px] font-bold px-2 py-0.5 rounded-lg"
@@ -3561,12 +3561,12 @@ export default function EmployeePerformance() {
                     // Compute meetsStandard dynamically based on grade and score
                     const totalScore = computeEmployeeTotal(selectedPE) || selectedPE.totalScore || 0;
                     const grade = selectedEquivalentRank;
-                    const meetsStandard = grade !== 'E' && totalScore > 69;
+                    const standard = GRADE_DESCRIPTIONS[grade] || grade;
                     return (
-                      <div className={`p-3 rounded-xl border text-center ${meetsStandard ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
-                        <p className={`text-[10px] font-semibold uppercase mb-1 ${meetsStandard ? 'text-green-700' : 'text-red-700'}`}>Standard</p>
-                        <p className={`text-[18px] font-bold ${meetsStandard ? 'text-green-900' : 'text-red-900'}`}>
-                          {meetsStandard ? 'PASS' : 'FAIL'}
+                      <div className="p-3 rounded-xl border border-green-200 bg-green-50 text-center min-h-[80px] flex flex-col justify-center">
+                        <p className="text-[10px] font-semibold uppercase text-green-700 mb-1">Standard</p>
+                        <p className="text-[12px] font-bold text-green-900 leading-tight">
+                          {standard}
                         </p>
                       </div>
                     );

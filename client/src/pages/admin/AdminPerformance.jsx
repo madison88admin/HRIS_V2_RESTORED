@@ -24,7 +24,7 @@ const getStatValueColor = (title) => {
   if (warningStats.includes(title)) return 'text-warning-text';
   return 'text-brand-primary';
 };
-import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, GRADE_COLORS, GRADE_COLORS_8, getAllowedEvaluationTypes, TYPE_LABEL_MAP, EVALUATION_TYPES_BY_CLASSIFICATION, CLASSIFICATION_LABELS } from '../../constants/peCriteria';
+import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, GRADE_COLORS, GRADE_COLORS_8, GRADE_DESCRIPTIONS, getGradeWithDescription, getAllowedEvaluationTypes, TYPE_LABEL_MAP, EVALUATION_TYPES_BY_CLASSIFICATION, CLASSIFICATION_LABELS } from '../../constants/peCriteria';
 import { getOriginalResolvedTotalScore } from '../../utils/peScoreUtils';
 
 const getDisplayName = (user) => {
@@ -1805,34 +1805,23 @@ export default function AdminPerformance() {
   };
 
   const getStandardLabel = (overallGrade, totalScore, disposition) => {
-    // Standard must be equivalent/rank-based (PASS only for top 5 ranks)
-    // Legend used across UI:
-    // S 100, A+ 95-99, A- 90-94, B+ 85-89, B- 80-84 => PASS
-    // C 75-79, D 70-74, E 69 & below => FAIL
-    // Updated: FAIL only if grade is E OR score is 69 or below
-    if (disposition === 'fail') return 'FAIL';
-    if (disposition === 'pass' || disposition === 'regularize') return 'PASS';
+    // Return grade description instead of PASS/FAIL
+    if (disposition === 'fail') return GRADE_DESCRIPTIONS['E'];
+    if (disposition === 'pass' || disposition === 'regularize') return GRADE_DESCRIPTIONS[overallGrade] || overallGrade;
 
     const g = String(overallGrade || '').trim().toUpperCase();
     const score = Number(totalScore) || 0;
     
-    // FAIL if grade is E OR score is 69 or below
-    if (g === 'E' || score <= 69) return 'FAIL';
-    // PASS for all other grades with score > 69
-    if (score > 69) return 'PASS';
-    return '—';
+    // Return description for the grade
+    return GRADE_DESCRIPTIONS[g] || g;
   };
 
   const renderScoreSummaryCards = ({ totalScore, equivalentRank, standard }) => {
-    const normalizedRank = String(equivalentRank || '').trim().toUpperCase();
-    const gradeColor = GRADE_COLORS_8[normalizedRank];
-    const normalizedStandard = String(standard || '').trim().toUpperCase();
-    const isPass = normalizedStandard === 'PASS';
-    const isFail = normalizedStandard === 'FAIL';
+    const gradeColor = GRADE_COLORS_8[equivalentRank];
 
     return (
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-3 bg-info-bg border border-blue-200 rounded-lg text-center">
+        <div className="p-3 bg-info-bg border border-blue-200 rounded-lg text-center min-h-[80px] flex flex-col justify-center">
           <div className="text-[10px] font-semibold uppercase text-blue-700 mb-1">
             Total Score
           </div>
@@ -1841,7 +1830,7 @@ export default function AdminPerformance() {
           </div>
         </div>
 
-        <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center">
+        <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-center min-h-[80px] flex flex-col justify-center">
           <div className="text-[10px] font-semibold uppercase text-purple-700 mb-1">
             EQUIVALENT RANK
           </div>
@@ -1856,11 +1845,11 @@ export default function AdminPerformance() {
           </div>
         </div>
 
-        <div className={`p-3 rounded-lg border text-center ${isPass ? 'bg-green-50 border-green-200' : isFail ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
-          <div className={`text-[10px] font-semibold uppercase mb-1 ${isPass ? 'text-green-700' : isFail ? 'text-red-700' : 'text-gray-700'}`}>
+        <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-center min-h-[80px] flex flex-col justify-center">
+          <div className="text-[10px] font-semibold uppercase text-green-700 mb-1">
             Standard
           </div>
-          <div className={`text-[16px] font-bold ${isPass ? 'text-green-900' : isFail ? 'text-red-900' : 'text-gray-900'}`}>
+          <div className="text-[12px] font-bold text-green-900 leading-tight">
             {standard || '—'}
           </div>
         </div>
@@ -4468,9 +4457,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       const standard = (() => {
                         const grade = computedGrade;
                         const score = computedTotal;
-                        if (grade === 'E' || score <= 69) return 'FAIL';
-                        if (score > 69) return 'PASS';
-                        return '—';
+                        return GRADE_DESCRIPTIONS[grade] || grade;
                       })();
 
                       return renderScoreSummaryCards({
@@ -5082,9 +5069,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         const standard = (() => {
                           const grade = computedGrade;
                           const score = computedTotal;
-                          if (grade === 'E' || score <= 69) return 'FAIL';
-                          if (score > 69) return 'PASS';
-                          return '—';
+                          return GRADE_DESCRIPTIONS[grade] || grade;
                         })();
                         return renderScoreSummaryCards({
                           totalScore: computedTotal,
@@ -5098,9 +5083,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                         const standard = (() => {
                           const grade = computedGrade;
                           const score = computedTotal;
-                          if (grade === 'E' || score <= 69) return 'FAIL';
-                          if (score > 69) return 'PASS';
-                          return '—';
+                          return GRADE_DESCRIPTIONS[grade] || grade;
                         })();
                         return renderScoreSummaryCards({
                           totalScore: computedTotal,
@@ -5115,16 +5098,12 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       const evaluatedStandard = (() => {
                         const grade = evaluatedGrade;
                         const score = computedTotal;
-                        if (grade === 'E' || score <= 69) return 'FAIL';
-                        if (score > 69) return 'PASS';
-                        return '—';
+                        return GRADE_DESCRIPTIONS[grade] || grade;
                       })();
                       const finalStandard = (() => {
                         const grade = finalGrade;
                         const score = deliberationScore;
-                        if (grade === 'E' || score <= 69) return 'FAIL';
-                        if (score > 69) return 'PASS';
-                        return '—';
+                        return GRADE_DESCRIPTIONS[grade] || grade;
                       })();
 
                       return (

@@ -287,6 +287,24 @@ export const GRADE_COLORS_8 = {
   'E':  { bg: '#fee2e2', text: '#dc2626', border: '#fca5a5' },
 }
 
+// Grade descriptions for overall performance scoring
+export const GRADE_DESCRIPTIONS = {
+  'S': 'Excellent (Exceeds Role Requirements)',
+  'A+': 'Very Strong Performance',
+  'A-': 'Strong Performance',
+  'B+': 'Fully Meets Expectations',
+  'B-': 'Developing (Partially Meets Expectations)',
+  'C': 'Below Expectations (PIP Recommended)',
+  'D': 'Needs Improvement (PIP Required)',
+  'E': 'Unsatisfactory (For Employment Review)',
+}
+
+// Helper function to get grade with description
+export const getGradeWithDescription = (grade) => {
+  const description = GRADE_DESCRIPTIONS[grade];
+  return description ? `(${grade}) ${description}` : grade;
+}
+
 export const EVALUATION_TYPES_BY_CLASSIFICATION = {
   Probationary: [
     { value: '1st-month', label: '1st Month' },
