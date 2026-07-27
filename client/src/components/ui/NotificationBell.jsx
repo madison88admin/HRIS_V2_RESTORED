@@ -179,6 +179,32 @@ export default function NotificationBell({ notifications: propNotifications, unr
       pe_sla_breach_supervisor_rating: 'bg-red-50 text-red-700',
       pe_sla_breach_evaluator2: 'bg-red-50 text-red-700',
       pe_sla_breach_evaluator3: 'bg-red-50 text-red-700',
+      // PE Evaluation Flow
+      pe_hr_review_complete: 'bg-green-50 text-green-700',
+      pe_evaluator2_completed: 'bg-blue-50 text-blue-700',
+      pe_evaluator2_completed_evaluator1: 'bg-blue-50 text-blue-700',
+      pe_evaluator3_completed: 'bg-blue-50 text-blue-700',
+      pe_evaluator3_review: 'bg-orange-50 text-orange-700',
+      pe_evaluator2_assigned: 'bg-orange-50 text-orange-700',
+      pe_evaluator3_assigned: 'bg-orange-50 text-orange-700',
+      pe_under_review_employee: 'bg-blue-50 text-blue-700',
+      pe_evaluator_override: 'bg-purple-50 text-purple-700',
+      // Deliberation Flow
+      pe_deliberation_started: 'bg-blue-50 text-blue-700',
+      pe_deliberation_confirmed: 'bg-green-50 text-green-700',
+      pe_deliberation_discussion_requested: 'bg-orange-50 text-orange-700',
+      pe_deliberation_discussion_done: 'bg-green-50 text-green-700',
+      pe_deliberation_score_changed: 'bg-purple-50 text-purple-700',
+      // Completion/Disposition
+      pe_acknowledged: 'bg-green-50 text-green-700',
+      pe_completed: 'bg-green-50 text-green-700',
+      pe_pip_triggered: 'bg-red-50 text-red-700',
+      pe_regularization_triggered: 'bg-green-50 text-green-700',
+      pe_rejected: 'bg-red-50 text-red-700',
+      pe_failed: 'bg-red-50 text-red-700',
+      // Other
+      pe_discussion_requested: 'bg-orange-50 text-orange-700',
+      pe_acknowledgement_reminder: 'bg-orange-50 text-orange-700',
     };
     return colors[notification.type] || 'bg-gray-100 text-gray-600';
   };
@@ -218,6 +244,32 @@ export default function NotificationBell({ notifications: propNotifications, unr
       pe_sla_breach_supervisor_rating: '🚨',
       pe_sla_breach_evaluator2: '🚨',
       pe_sla_breach_evaluator3: '🚨',
+      // PE Evaluation Flow
+      pe_hr_review_complete: '✅',
+      pe_evaluator2_completed: '✅',
+      pe_evaluator2_completed_evaluator1: '✅',
+      pe_evaluator3_completed: '✅',
+      pe_evaluator3_review: '📋',
+      pe_evaluator2_assigned: '📋',
+      pe_evaluator3_assigned: '📋',
+      pe_under_review_employee: '📋',
+      pe_evaluator_override: '🔄',
+      // Deliberation Flow
+      pe_deliberation_started: '📋',
+      pe_deliberation_confirmed: '✅',
+      pe_deliberation_discussion_requested: '📅',
+      pe_deliberation_discussion_done: '✅',
+      pe_deliberation_score_changed: '🔄',
+      // Completion/Disposition
+      pe_acknowledged: '✅',
+      pe_completed: '✅',
+      pe_pip_triggered: '⚠️',
+      pe_regularization_triggered: '🎉',
+      pe_rejected: '❌',
+      pe_failed: '❌',
+      // Other
+      pe_discussion_requested: '📅',
+      pe_acknowledgement_reminder: '⏰',
     };
     return icons[notification.type] || '🔔';
   };

@@ -1561,33 +1561,35 @@ export const submitSupervisorRating = async (
       await pe.save()
       logger.info(`HR-only review saved for PE ${peId} by ${userId}`)
 
-      // Notify evaluators that HR has completed their review
-      const evaluatorIds = getAssignedEvaluatorIds(pe)
-      if (evaluatorIds.length > 0) {
-        const evaluators = await User.find({ _id: { $in: evaluatorIds } })
-          .select('personalInfo email contactInfo role')
-          .lean()
+      // Notify evaluators that HR has completed their review (only if transitioning to under-review)
+      if (pe.status === 'under-review') {
+        const evaluatorIds = getAssignedEvaluatorIds(pe)
+        if (evaluatorIds.length > 0) {
+          const evaluators = await User.find({ _id: { $in: evaluatorIds } })
+            .select('personalInfo email contactInfo role')
+            .lean()
 
-        if (evaluators.length > 0) {
-          const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
-          const employeeName = getUserDisplayName(employee, 'Employee')
-          const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
+          if (evaluators.length > 0) {
+            const employee = await User.findById(pe.employeeId).select('personalInfo email').lean()
+            const employeeName = getUserDisplayName(employee, 'Employee')
+            const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
 
-          notifyUsersWithEmail({
-            users: evaluators,
-            notificationType: 'pe_hr_review_complete',
-            title: 'HR review complete',
-            message: `HR has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
-            link: '/admin/performance',
-            eventKeyPrefix: buildNotificationEventKey('pe_hr_review_complete', pe._id),
-            emailSubject: 'HR review complete',
-            emailHtml: () => buildSimpleEmailHtml({
-              title: 'HR Review Complete',
-              message: `HR has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. The evaluation is now ready for acknowledgment.`,
-              buttonLabel: 'Open Performance Module',
-              buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
-            }),
-          }).catch(err => logger.error(`PE HR review complete notification error: ${err.message}`))
+            notifyUsersWithEmail({
+              users: evaluators,
+              notificationType: 'pe_hr_review_complete',
+              title: 'HR review complete',
+              message: `HR has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation.`,
+              link: '/admin/performance',
+              eventKeyPrefix: buildNotificationEventKey('pe_hr_review_complete', pe._id),
+              emailSubject: 'HR review complete',
+              emailHtml: () => buildSimpleEmailHtml({
+                title: 'HR Review Complete',
+                message: `HR has completed their review for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. The evaluation is now ready for acknowledgment.`,
+                buttonLabel: 'Open Performance Module',
+                buttonLink: `${process.env.FRONTEND_URL}/admin/performance`,
+              }),
+            }).catch(err => logger.error(`PE HR review complete notification error: ${err.message}`))
+          }
         }
       }
 
@@ -1673,19 +1675,21 @@ export const submitSupervisorRating = async (
     try {
       const admins = await getAdminRecipients(pe)
 
-      // Send in-app notification only (no email at this stage)
-      await Promise.allSettled(
-        admins.map(admin =>
-          createNotificationSafe({
-            userId: admin._id,
-            type: 'pe_under_review',
-            title: 'Evaluation under review',
-            message: `${employeeName}'s ${evaluationTypeLabel} performance evaluation is now under review.`,
-            link: '/admin/performance',
-            eventKey: buildNotificationEventKey('pe_under_review', pe._id, `admin_${admin._id}`),
-          }).catch(err => logger.error(`PE under-review notification error for ${peId}, admin ${admin._id}: ${err.message}`))
+      // Send in-app notification only (no email at this stage) when actually under-review
+      if (pe.status === 'under-review') {
+        await Promise.allSettled(
+          admins.map(admin =>
+            createNotificationSafe({
+              userId: admin._id,
+              type: 'pe_under_review',
+              title: 'Evaluation under review',
+              message: `${employeeName}'s ${evaluationTypeLabel} performance evaluation is now under review.`,
+              link: '/admin/performance',
+              eventKey: buildNotificationEventKey('pe_under_review', pe._id, `admin_${admin._id}`),
+            }).catch(err => logger.error(`PE under-review notification error for ${peId}, admin ${admin._id}: ${err.message}`))
+          )
         )
-      )
+      }
 
       // Notify the employee (in-app + email) that their supervisor has submitted the rating
       try {
