@@ -47,7 +47,7 @@ const isLeadershipPosition = (positionTitle) => {
     'supervisor',
     'manager',
     'vice president',
-    'system administrator',
+    'systems administrator',
     'director'
   ]
   
