@@ -1,6 +1,6 @@
 # Commit Group Review
 
-**Last Updated:** May 14, 2026 (Apr 13-16 Implementations + Auth Fixes + Apr 27-29 Compliance/Privacy/Resources/Auth Updates + May 1-14 Performance/UI/Onboarding Enhancements)
+**Last Updated:** July 27, 2026 (Apr 13-16 Implementations + Auth Fixes + Apr 27-29 Compliance/Privacy/Resources/Auth Updates + May 1-14 Performance/UI/Onboarding Enhancements + July 2026 Code Organization, Performance Enhancements, UI Fixes, Data Standardization, Grade Scale Enhancement)
 
 Repo-grounded grouping for UI/system audit follow-up work. Groups commits so they stay scoped, reviewable, and aligned with `MASTER_FLOW_MAP.md`, `ONBOARDING_FLOW.md`, `HIRE_PIPELINE.md`, and `DEVELOPMENT.md`.
 Includes workflow and system-flow updates from April 27-29, 2026 where compliance backend split, privacy consent gating, resources layout, and signup/auth persistence changes affect the end-to-end flow.
@@ -31,7 +31,19 @@ Includes workflow and system-flow updates from April 27-29, 2026 where complianc
 | `bf00521` | Reusable `StatCard` UI refactor | ✅ SHIPPED | Standardized KPI summary cards across AdminCompliance, AdminReports, and AdminResources. |
 | `ccc8bb6` | Signup auth persistence and role redirect | ✅ SHIPPED | Persisted signup token/user state and redirected newly registered users based on role. |
 
-## Completed Items (May 1-14, 2026 — Latest)
+## Completed Items (July 2026 — Latest)
+
+| Commit | Item | Status | Notes |
+|--------|------|--------|-------|
+| `f1d31eb`, `bed0de9`, `603cc34` | Code organization & infrastructure | ✅ SHIPPED | Consolidated server tests into `server/src/tests`, client tests into `client/src/test` with component/unit subfolders, consolidated server maintenance scripts into `server/src/scripts` |
+| `4b49805`, `3d4796` | Frontend and server updates | ✅ SHIPPED | Frontend page, layout, component, and route updates; server notifications model, startup, and package metadata updates |
+| `3294513` | Performance evaluator count fix | ✅ SHIPPED | Updated evaluator count on evaluator 2 change and enhanced employee query for performance evaluation |
+| `1a87621` through `efc2a9f` | Performance evaluation enhancements (comprehensive) | ✅ SHIPPED | Draft persistence system with auto-save (2000ms debounce), acknowledgment workflow with Employee & Acknowledgment Comment sections, PDF export improvements, UI component updates (DeliberationPanel, Evaluator2RatingPanel, Evaluator3RatingPanel, FactorScoreOverrideForm, Modal, NotificationBell, StatusBadge, StepperProgress), new utilities (debounce.js, peDraftUtils.js), testing additions, bug fixes for acknowledgment comments, modal section ordering, auto-save conflicts, evaluator comments in PDF |
+| `b72fb4e`, `3bfa085`, `4355216`, `4c3d4ab` | Performance UI fixes | ✅ SHIPPED | Fixed assigned evaluators names display, performance bug deployment, added supervisor rating preview with employee self-assessment details |
+| `0a1193f`, `7045fcf`, `46a7ec5` | Performance & data standardization | ✅ SHIPPED | Added leadership factor to performance evaluation, standardized name fields (givenName → firstName) across test files, enhanced HR review workflow, implemented evaluator reassignment with password confirmation, bulk import validation improvements |
+| `c9135e5`, `7ce2a5a` | Grade scale enhancement & SLA system | ✅ SHIPPED | Added SLA system (hourly monitoring job, SLA utilities, notification system for warnings/breaches, weekend handling), added confirmation dialogs, fixed scoring issues, replaced PASS/FAIL with descriptive grade labels in Standard field, layout improvements with min-height and flexbox, fixed evaluator seeing self-rating summary |
+
+## Completed Items (May 1-14, 2026 — Previous)
 
 | Commit | Item | Status | Notes |
 |--------|------|--------|-------|

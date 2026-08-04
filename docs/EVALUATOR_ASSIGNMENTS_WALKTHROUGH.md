@@ -743,8 +743,8 @@ Different evaluators can rate different sections:
 
 ### 8.4 Total Score Calculation
 
-**Maximum Possible Score**: 110 points
-**Valid Range**: 0-110 points
+**Maximum Possible Score**: 100 points
+**Valid Range**: 0-100 points
 
 The total score is calculated using the cascade fallback system (Evaluator 3 → Evaluator 2 → Evaluator 1) for each scoring key.
 

@@ -2,7 +2,7 @@
 
 Canonical reference for the applicant-to-employee hire flow. All stages, gates, and automation are documented here.
 
-**Last Audited:** July 2, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement + Apr 28-29 privacy/consent review + May 1-14 bulk import and performance evaluation enhancements + June-July 2026 new classifications, authentication enhancements)
+**Last Audited:** July 27, 2026 | **Audit Source:** Actual source code (updated for Apr 14 applicant enhancement + Apr 28-29 privacy/consent review + May 1-14 bulk import and performance evaluation enhancements + June-July 2026 new classifications, authentication enhancements + July 2026 code organization, performance enhancements, UI fixes, data standardization, grade scale enhancement, SLA system)
 
 **Note:** Includes April 28-29 review of privacy policy consent enforcement, signup auth persistence, and resources page layout updates. Includes June-July 2026 updates: Fixed Term and Intern classifications, forgot password flow, Outlook alias login support.
 **Architecture Note:** Currently in monolith. Target split: Jobs, applications, interviews, pre-employment → P4 (hris-ta); hire saga implemented in P4 during extraction. User activation → P1. (See `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)

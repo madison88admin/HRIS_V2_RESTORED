@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS — Development Guide
 
-**Version:** v3.5.2 (Monolith) | **Last Updated:** July 2, 2026
+**Version:** v3.5.2 (Monolith) | **Last Updated:** July 27, 2026
 **Status:** ✅ 100% Production-Ready (Current) | 📋 Split Architecture Planned (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---
@@ -64,7 +64,57 @@ All critical data flow validations implemented and verified:
 
 ## Recent Implementation Updates
 
-### June - July 2026 (Latest)
+### July 2026 (Latest)
+
+#### Code Organization & Infrastructure (July 2-3)
+- **Test Consolidation:** Consolidated server tests into `server/src/tests` and client tests into `client/src/test` with component/unit subfolders
+- **Script Consolidation:** Consolidated server maintenance scripts into `server/src/scripts`
+- **Frontend Updates:** Frontend page, layout, component, and route updates
+- **Server Updates:** Server notifications model, startup, and package metadata updates
+- **Performance Fix:** Evaluator count fix and employee query enhancement
+- **Files Changed:** Multiple test files, scripts, performance.service.js, notification.model.js
+
+#### Performance Evaluation Enhancements (July 8-9)
+- **Draft Persistence System:** Added auto-save functionality (2000ms debounce), draft restoration logic, and draft persistence routes
+- **Acknowledgment Workflow:** Enhanced acknowledgment workflow with Employee & Acknowledgment Comment sections
+- **PDF Export Improvements:** Reorganized sections, simplified overall comment label, added dynamic section numbering for evaluator comments
+- **UI Components:** Updated DeliberationPanel, Evaluator2RatingPanel, Evaluator3RatingPanel, FactorScoreOverrideForm, Modal, NotificationBell, StatusBadge, StepperProgress
+- **New Utilities:** Added debounce.js, peDraftUtils.js for draft management
+- **Testing:** Added tests for authStore, peDraftUtils, performance export, and performance service
+- **Bug Fixes:** Fixed acknowledgment comments for Contractual employees, modal section ordering, auto-save conflicts, evaluator comments in PDF
+- **Infrastructure:** Adjusted Node.js and npm engine requirements for deployment compatibility
+- **Files Changed:** performance.service.js, performance.controller.js, performance.routes.js, performanceEvaluation.model.js, multiple UI components, test files
+
+#### Performance UI Fixes (July 19-20)
+- **Evaluator Names Fix:** Fixed assigned evaluators names display
+- **Performance Bug Fix:** Fixed performance bug deployment
+- **Supervisor Rating Preview:** Added supervisor rating preview with employee self-assessment details
+- **Files Changed:** AdminPerformance.jsx, EmployeePerformance.jsx
+
+#### Performance & Data Standardization (July 21-22)
+- **Leadership Factor:** Added leadership factor to performance evaluation
+- **Name Standardization:** Standardized name fields (givenName → firstName) across test files
+- **HR Review Workflow:** Enhanced HR review workflow
+- **Evaluator Reassignment:** Implemented evaluator reassignment with password confirmation
+- **Bulk Import Validation:** Bulk import validation improvements
+- **Files Changed:** performanceEvaluation.model.js, multiple test files, AdminPerformance.jsx, bulk-import.controller.js
+
+#### Grade Scale Enhancement (July 27)
+- **Descriptive Grade Labels:** Replaced PASS/FAIL with descriptive grade labels in Standard field
+- **Grade Descriptions:** Added complete descriptions for each grade (S, A+, A-, B+, B-, C, D, E)
+- **Layout Improvements:** Fixed layout consistency across score cards with min-height and flexbox
+- **Evaluator View Fix:** Fixed evaluator seeing self-rating summary when viewing assigned PE
+- **Files Changed:** peCriteria.js, EmployeePerformance.jsx, AdminPerformance.jsx
+
+#### SLA System (July 27)
+- **SLA Monitoring Job:** Added hourly cron job for SLA compliance monitoring
+- **SLA Timeframes:** Self-rating (24h), Supervisor rating (72h), Evaluator 2 (48h), Evaluator 3 (48h)
+- **SLA Utilities:** Added sla.js with SLA calculation, status tracking, warning/breach detection
+- **Notification System:** In-app and email notifications for SLA warnings (75% of timeframe) and breaches
+- **Weekend Handling:** SLA calculations skip weekends
+- **Files Changed:** slaMonitoringJob.js, sla.js, server.js
+
+### June - July 2026 (Previous)
 
 #### Multi-Evaluator PE System (June 18-20)
 - **New Backend Module:** `server/src/modules/evaluators/` — dedicated evaluator management with controller, routes, service

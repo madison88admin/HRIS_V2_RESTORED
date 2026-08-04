@@ -2,7 +2,7 @@
 
 **Purpose:** Comprehensive guide for the multi-evaluator performance evaluation system, including assignment management, rating workflow, and deliberation phase.
 
-**Last Updated:** July 2, 2026 | **Implementation Date:** June 18-20, 2026
+**Last Updated:** July 27, 2026 | **Implementation Date:** June 18-20, 2026
 **Status:** ✅ Production-Ready
 
 ---
@@ -18,6 +18,11 @@ The multi-evaluator PE system enables organizations to involve multiple evaluato
 - Deliberation phase for HR/Admin review and score confirmation/override
 - Automated reminder system for evaluator2/3 assignments
 - Real-time assignment tracking and stale assignment detection
+- Draft persistence system with auto-save (2000ms debounce) for rating stages
+- SLA monitoring system with hourly compliance checks
+- Evaluator reassignment with password confirmation (July 2026)
+- Leadership factor in PE evaluation scores (July 2026)
+- Enhanced acknowledgment workflow with Employee & Acknowledgment Comment sections (July 2026)
 
 ---
 
@@ -96,12 +101,20 @@ Self-Rating → Evaluator 1 Rating → [Optional] Evaluator 2 Review → [Option
 **Actions:**
 1. Evaluator 1 views PE from Assigned Evaluations section
 2. Rates all factors with scores and comments
-3. Submits rating
-4. PE status transitions:
+3. Draft auto-saves every 2 seconds (debounced) while editing
+4. Submits rating (draft flushed before submission)
+5. PE status transitions:
    - If `evaluatorCount === 1`: `under-review`
    - If `evaluatorCount >= 2`: `evaluator2-review`
 
 **UI:** `AdminPerformance.jsx` (Evaluator 1 rating panel)
+
+**SLA Monitoring:**
+- SLA timer starts when PE enters `evaluator1-rating` status
+- Timeframe: 72 hours for supervisor rating
+- Warning notification at 75% of timeframe (54 hours)
+- Breach notification when timeframe exceeded
+- SLA calculations skip weekends
 
 ### Phase 3: Evaluator 2 Rating (Optional)
 
@@ -113,12 +126,20 @@ Self-Rating → Evaluator 1 Rating → [Optional] Evaluator 2 Review → [Option
 1. Evaluator 2 views PE from Assigned Evaluations section
 2. Rates all factors with scores and comments
 3. Can override Evaluator 1's scores with mandatory 10+ char comments
-4. Submits rating
-5. PE status transitions:
+4. Draft auto-saves every 2 seconds (debounced) while editing
+5. Submits rating (draft flushed before submission)
+6. PE status transitions:
    - If `evaluatorCount === 2`: `under-review`
    - If `evaluatorCount >= 3`: `evaluator3-review`
 
 **UI:** `Evaluator2RatingPanel.jsx`
+
+**SLA Monitoring:**
+- SLA timer starts when PE enters `evaluator2-review` status
+- Timeframe: 48 hours for evaluator 2 rating
+- Warning notification at 75% of timeframe (36 hours)
+- Breach notification when timeframe exceeded
+- SLA calculations skip weekends
 
 **Override Rules:**
 - Higher-tier evaluators can override lower-tier scores
@@ -135,10 +156,18 @@ Self-Rating → Evaluator 1 Rating → [Optional] Evaluator 2 Review → [Option
 1. Evaluator 3 views PE from Assigned Evaluations section
 2. Rates all factors with scores and comments
 3. Can override Evaluator 1/2's scores with mandatory 10+ char comments
-4. Submits rating
-5. PE status transitions to `under-review`
+4. Draft auto-saves every 2 seconds (debounced) while editing
+5. Submits rating (draft flushed before submission)
+6. PE status transitions to `under-review`
 
 **UI:** `Evaluator3RatingPanel.jsx`
+
+**SLA Monitoring:**
+- SLA timer starts when PE enters `evaluator3-review` status
+- Timeframe: 48 hours for evaluator 3 rating
+- Warning notification at 75% of timeframe (36 hours)
+- Breach notification when timeframe exceeded
+- SLA calculations skip weekends
 
 **Override Rules:**
 - Evaluator 3 can override Evaluator 1 and Evaluator 2 scores
@@ -241,11 +270,18 @@ The deliberation phase allows HR/Admin to review all evaluator scores and either
 
 **Actions:**
 1. Employee clicks Acknowledge button
-2. Adds required acknowledgment comment (mandatory)
+2. Adds required acknowledgment comment (mandatory) - Section H in modal
 3. Submits acknowledgment
 4. PE status transitions to `acknowledged`
 5. Threshold automatically calculated
 6. Disposition auto-triggered (PIP/regularization)
+
+**Acknowledgment Enhancements (July 2026):**
+- Employee acknowledgment comment required for completion
+- Section H: "Acknowledge Your Evaluation? — Your Comments" in modal
+- Acknowledgment comment persists for Contractual/Fixed Term employees
+- Acknowledgment comment displayed in PDF export
+- Non-regular employees need explicit acknowledgment to complete workflow
 
 **UI:** `EmployeePerformance.jsx` (Acknowledgment modal)
 

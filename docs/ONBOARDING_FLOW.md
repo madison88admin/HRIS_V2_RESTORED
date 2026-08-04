@@ -2,7 +2,7 @@
 
 Canonical reference for post-hire employee onboarding, performance evaluations, and employment progression.
 
-**Last Audited:** July 2, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure + Apr 28-29 privacy/consent review + May 1-14 bulk import/PE enhancements/onboarding survey gates + June-July 2026 multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications)
+**Last Audited:** July 27, 2026 | **Audit Source:** Actual source code (updated for Apr 13-16 PE restructure + Apr 28-29 privacy/consent review + May 1-14 bulk import/PE enhancements/onboarding survey gates + June-July 2026 multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications + July 2026 code organization, performance enhancements (draft persistence, acknowledgment workflow, PDF improvements), performance UI fixes, data standardization (leadership factor, name standardization), grade scale enhancement, SLA system)
 **Architecture Note:** Currently in monolith. Target split: Onboarding remains in monolith until P1-P4 stable + Gate 7 review (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)
 
 ---

@@ -1,6 +1,6 @@
 # Madison 88 HRIS/ATS - System Reference
 
-**Last Updated:** July 2, 2026
+**Last Updated:** July 27, 2026
 **Version:** v3.5.2 (Monolith) → v4.0.0 (Split Architecture Target)
 **Status:** Production-ready (current monolith) | Split roadmap in progress
 **Architecture:** Currently one integrated system. Target: P1-P4 microservices split (see `HRIS_V2_SECURE_SPLIT_HANDOFF.md`)

@@ -1,8 +1,8 @@
 # Madison 88 HRIS/ATS — Master Flow Map
-**Date:** July 2, 2026 (Current Monolith) | **Version:** v3.5.2 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
-**Last Audited:** July 2, 2026 against actual source code in client/ and server/
+**Date:** July 27, 2026 (Current Monolith) | **Version:** v3.5.2 | **Purpose:** Single source for understanding how all system flows work, validate, and integrate
+**Last Audited:** July 27, 2026 against actual source code in client/ and server/
 **Note:** This document describes the current integrated monolith flows. See `HRIS_V2_SECURE_SPLIT_HANDOFF.md` for target P1-P4 microservices architecture.
-**Context:** Includes workflow and system-flow updates from April 27-29, 2026: compliance backend split and admin/UI consistency, privacy policy consent gating, admin privacy policy history, resources page unification, and signup/auth persistence changes. Includes June-July 2026 updates: multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications (Fixed Term, Intern), authentication enhancements (forgot password, Outlook alias), and infrastructure improvements.
+**Context:** Includes workflow and system-flow updates from April 27-29, 2026: compliance backend split and admin/UI consistency, privacy policy consent gating, admin privacy policy history, resources page unification, and signup/auth persistence changes. Includes June-July 2026 updates: multi-evaluator PE system, deliberation phase, threshold enforcement, new classifications (Fixed Term, Intern), authentication enhancements (forgot password, Outlook alias), infrastructure improvements, draft persistence system, leadership factor, name standardization, evaluator reassignment, and grade scale descriptive labels.
 
 ---
 
@@ -303,6 +303,120 @@ PHASE 3.5: MULTI-EVALUATOR PERFORMANCE EVALUATION (June 18-20, 2026)
          └─ Section A maintains 3-cell layout
 
       ↓ Gate: ✅ Multi-evaluator validation, ✅ Deliberation confirmation, ✅ Threshold enforcement
+      ↓
+
+  [11.8] DRAFT PERSISTENCE SYSTEM (July 8-9, 2026)
+      ├─ Auto-save functionality (2000ms debounce)
+      ├─ Draft restoration logic for unsaved work
+      ├─ Draft persistence routes (PATCH /api/performance/:id/draft)
+      ├─ Workflow:
+      │  ├─ Self-rating drafts persist during self-rating status
+      │  ├─ Supervisor drafts persist through self-rating, supervisor-rating, under-review, evaluator2-review, evaluator3-review
+      │  ├─ Evaluator2 drafts persist during evaluator2-review
+      │  ├─ Evaluator3 drafts persist during evaluator3-review
+      │  ├─ Deliberation drafts persist during deliberation status
+      │  └─ Drafts cleared after successful submission
+      │
+      ├─ New Utilities:
+      │  ├─ debounce.js - Debounce utility for auto-save throttling
+      │  └─ peDraftUtils.js - Draft field management and restoration logic
+      │
+      └─ Gates ✅:
+         ├─ Draft restoration only allowed in specific statuses per form type
+         ├─ Draft only restored if newer than final submission
+         ├─ Auto-save cancelled on modal close
+         ├─ Draft flush before submission
+         └─ Concurrent saves prevented with isSavingRef guard
+
+  [11.9] ACKNOWLEDGMENT WORKFLOW ENHANCEMENTS (July 8-9, 2026)
+      ├─ Employee & Acknowledgment Comment sections added
+      ├─ Workflow:
+      │  ├─ Employee acknowledgment comment required for completion
+      │  ├─ Section H: "Acknowledge Your Evaluation? — Your Comments" in modal
+      │  ├─ Acknowledgment comment persists for Contractual/Fixed Term employees
+      │  ├─ Acknowledgment comment displayed in PDF export
+      │  └─ Non-regular employees need explicit acknowledgment to complete workflow
+      │
+      ├─ PDF Export Improvements:
+      │  ├─ Reorganized sections with improved labeling
+      │  ├─ Dynamic section numbering for evaluator overall comments
+      │  ├─ Section F: Evaluator 2 Overall Comment (if present)
+      │  ├─ Section G: Evaluator 3 Overall Comment (if present)
+      │  └─ Section H: Acknowledgment comments displayed when present
+      │
+      └─ UI Component Updates:
+         ├─ DeliberationPanel.jsx enhanced
+         ├─ Evaluator2RatingPanel.jsx with overall comment input
+         ├─ Evaluator3RatingPanel.jsx with overall comment input
+         ├─ FactorScoreOverrideForm.jsx updated
+         ├─ Modal.jsx improvements
+         ├─ NotificationBell.jsx enhancements
+         ├─ StatusBadge.jsx updates
+         └─ StepperProgress.jsx improvements
+
+  [11.10] LEADHIP FACTOR & DATA STANDARDIZATION (July 21-22, 2026)
+      ├─ Leadership factor added to performance evaluation
+      ├─ Name standardization (givenName → firstName) across test files
+      ├─ HR review workflow enhancements
+      ├─ Evaluator reassignment with password confirmation
+      ├─ Bulk import validation improvements
+      │
+      └─ New Factor in PE:
+         ├─ leadership: Added to scores schema (kpi1, kpi2, kpi3, teamKpi, leadership, qualityOfWork, accuracy, customerSatisfaction)
+         ├─ isLeadershipRole: Boolean field in PE model
+         └─ Leadership factor included in all evaluator score sections
+
+  [11.11] GRADE SCALE ENHANCEMENT (July 27, 2026)
+      ├─ Descriptive grade labels replace PASS/FAIL in Standard field
+      ├─ Grade Descriptions:
+      │  ├─ S: Excellent (Exceeds Role Requirements)
+      │  ├─ A+: Very Strong Performance
+      │  ├─ A-: Strong Performance
+      │  ├─ B+: Fully Meets Expectations
+      │  ├─ B-: Developing (Partially Meets Expectations)
+      │  ├─ C: Below Expectations (PIP Recommended)
+      │  ├─ D: Needs Improvement (PIP Required)
+      │  └─ E: Unsatisfactory (For Employment Review)
+      │
+      ├─ Layout Improvements:
+      │  ├─ Fixed layout consistency across score cards
+      │  ├─ min-h-[80px] flex flex-col justify-center for all cards
+      │  └─ Font size 12px with leading-tight for Standard field
+      │
+      └─ Bug Fix:
+         ├─ Evaluator no longer sees self-rating summary when viewing assigned PE
+         └─ Added isOwnEvaluation check in EmployeePerformance.jsx
+
+  [11.12] SLA SYSTEM (July 27, 2026)
+      ├─ SLA Monitoring Job: Hourly cron job for SLA compliance monitoring
+      ├─ SLA Timeframes:
+      │  ├─ Self-rating: 24 hours
+      │  ├─ Supervisor rating: 72 hours
+      │  ├─ Evaluator 2: 48 hours
+      │  └─ Evaluator 3: 48 hours
+      │
+      ├─ SLA Utilities (sla.js):
+      │  ├─ SLA calculation with weekend skipping
+      │  ├─ Status tracking (pending, on-track, warning, breached, completed)
+      │  ├─ Warning detection at 75% of timeframe
+      │  ├─ Breach detection when timeframe exceeded
+      │  └─ Remaining/overdue hours calculation
+      │
+      ├─ Notification System:
+      │  ├─ In-app notifications for SLA warnings and breaches
+      │  ├─ Email notifications for SLA warnings and breaches
+      │  ├─ Warning sent at 75% of SLA timeframe
+      │  └─ Breach sent when SLA exceeded
+      │
+      └─ SLA Fields in PE Model:
+         ├─ slaStartSelfRating, slaDueSelfRating, slaStatusSelfRating
+         ├─ slaStartSupervisorRating, slaDueSupervisorRating, slaStatusSupervisorRating
+         ├─ slaStartEvaluator2, slaDueEvaluator2, slaStatusEvaluator2
+         ├─ slaStartEvaluator3, slaDueEvaluator3, slaStatusEvaluator3
+         ├─ slaReminderSent* flags for each stage
+         └─ slaBreachNotified* flags for each stage
+
+      ↓ Gate: ✅ Draft persistence, ✅ Acknowledgment workflow, ✅ Leadership factor, ✅ Grade scale enhancement, ✅ SLA system
       ↓
 
 
@@ -674,13 +788,28 @@ All Evaluators Complete → HR Deliberation (Agree/Override) → [Optional] Empl
 - No multiple annual PEs same fiscal year (✅ FIXED)
 - Supervisor rating now transitions the PE into `under-review` until discussion scheduling and completion are done
 - HR remarks must be saved before employee acknowledgment can complete the PE
-- **NEW:** Evaluator count configured during PE creation (1-3 evaluators)
-- **NEW:** Sequential slot filling enforced for multi-evaluator assignments
-- **NEW:** Higher-tier evaluators can override with mandatory 10+ char comments
-- **NEW:** Deliberation phase required before acknowledgment (HR confirms or overrides)
-- **NEW:** Employee can request discussion only after HR sets deliberationScore
-- **NEW:** Acknowledgment comment is required
-- **NEW:** Threshold auto-calculated on acknowledgment (PIP/regularization auto-triggered)
+- **NEW (June 2026):** Evaluator count configured during PE creation (1-3 evaluators)
+- **NEW (June 2026):** Sequential slot filling enforced for multi-evaluator assignments
+- **NEW (June 2026):** Higher-tier evaluators can override with mandatory 10+ char comments
+- **NEW (June 2026):** Deliberation phase required before acknowledgment (HR confirms or overrides)
+- **NEW (June 2026):** Employee can request discussion only after HR sets deliberationScore
+- **NEW (June 2026):** Acknowledgment comment is required
+- **NEW (June 2026):** Threshold auto-calculated on acknowledgment (PIP/regularization auto-triggered)
+- **NEW (July 2026):** Draft persistence system with auto-save (2000ms debounce) and restoration logic
+- **NEW (July 2026):** Draft restoration only allowed in specific statuses per form type
+- **NEW (July 2026):** Auto-save cancelled on modal close, draft flush before submission
+- **NEW (July 2026):** Employee acknowledgment comment required for completion (Section H in modal)
+- **NEW (July 2026):** Acknowledgment comment persists for Contractual/Fixed Term employees
+- **NEW (July 2026):** Leadership factor added to PE evaluation scores
+- **NEW (July 2026):** isLeadershipRole field in PE model for leadership tracking
+- **NEW (July 2026):** Evaluator reassignment with password confirmation
+- **NEW (July 2026):** Descriptive grade labels replace PASS/FAIL in Standard field
+- **NEW (July 2026):** Grade descriptions for S, A+, A-, B+, B-, C, D, E
+- **NEW (July 2026):** SLA monitoring system with hourly cron job
+- **NEW (July 2026):** SLA timeframes (Self-rating 24h, Supervisor 72h, Evaluator 2/3 48h)
+- **NEW (July 2026):** SLA warnings at 75% of timeframe, breach notifications when exceeded
+- **NEW (July 2026):** Weekend-aware SLA calculations
+- **NEW (July 2026):** In-app and email notifications for SLA compliance
 
 ---
 
