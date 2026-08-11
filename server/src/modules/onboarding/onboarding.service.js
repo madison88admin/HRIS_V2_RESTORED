@@ -1331,7 +1331,7 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
   try {
     const user = await User.findById(employeeId);
     if (!user) throw new Error('Employee not found');
-    if (user.employmentStatus === 'regular') return user; // idempotent
+    if (user.status === 'regular') return user; // idempotent
 
     // Issue NOPA
     user.nopa = {
@@ -1341,7 +1341,7 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
     };
 
     // Update employment status
-    user.employmentStatus = 'regular';
+    user.status = 'regular';
     user.employmentInfo.classification = 'Regular';
     user.onboardingPhase = 'complete';
 

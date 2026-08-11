@@ -62,15 +62,104 @@ const SCORING_KEYS = [
 const HR_ONLY_FACTORS = ['adherenceCRR']
 
 // Helper to get scoring keys based on leadership role
-const getScoringKeysForRole = (isLeadershipRole) => {
+export const getScoringKeysForRole = (isLeadershipRole) => {
   return isLeadershipRole 
     ? SCORING_KEYS 
     : SCORING_KEYS.filter(key => key !== 'leadership')
 }
 
-const getEvaluatorScoringKeysForRole = (isLeadershipRole) => {
+export const getEvaluatorScoringKeysForRole = (isLeadershipRole) => {
   const keys = getScoringKeysForRole(isLeadershipRole)
   return keys.filter(key => !HR_ONLY_FACTORS.includes(key))
+}
+
+// Employees self-rate every evaluator-rated factor, including the Quality
+// factors (qualityOfWork, accuracy, customerSatisfaction) that the supervisor
+// also rates. Only HR-only factors (adherenceCRR) are excluded.
+export const getSelfScoringKeysForRole = (isLeadershipRole) => {
+  return getEvaluatorScoringKeysForRole(isLeadershipRole)
+}
+
+/**
+ * Resolve whether a PE should carry the Leadership factor for an employee.
+ *
+ * An explicit isLeadershipRole override on the user wins; otherwise evaluator
+ * pool membership (isEvaluator) is treated as leadership for KPI purposes.
+ * This lets rank-and-file evaluators (e.g. a coordinator assigned to review a
+ * peer) stay evaluators without gaining the Leadership KPI on their own PE.
+ *
+ * @param {{ isLeadershipRole?: boolean|null, isEvaluator?: boolean }} employee
+ * @returns {boolean}
+ */
+export const resolveLeadershipRole = (employee) => {
+  if (employee?.isLeadershipRole != null) {
+    return employee.isLeadershipRole === true
+  }
+  return employee?.isEvaluator === true
+}
+
+const hasSubmittedScore = (value) => {
+  if (value === undefined || value === null) return false
+  if (typeof value === 'string') return value.trim() !== ''
+  return true
+}
+
+export const assertCompleteFlatScores = (scores, requiredKeys, stageLabel) => {
+  const missing = requiredKeys.filter(key => !hasSubmittedScore(scores?.[key]))
+  if (missing.length > 0) {
+    throw Object.assign(
+      new Error(`${stageLabel} cannot proceed. Missing rating score${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}`),
+      { status: 400 }
+    )
+  }
+
+  const invalid = requiredKeys.filter(key => !Number.isFinite(Number(scores?.[key])))
+  if (invalid.length > 0) {
+    throw Object.assign(
+      new Error(`${stageLabel} cannot proceed. Invalid rating score${invalid.length > 1 ? 's' : ''}: ${invalid.join(', ')}`),
+      { status: 400 }
+    )
+  }
+}
+
+export const assertSubmittedScoresAreSupported = (scores, allowedKeys, stageLabel) => {
+  const submittedKeys = Object.keys(scores || {}).filter(key => hasSubmittedScore(scores[key]))
+  const unsupported = submittedKeys.filter(key => !allowedKeys.includes(key))
+  if (unsupported.length > 0) {
+    throw Object.assign(
+      new Error(`${stageLabel} contains rating factors that do not apply: ${unsupported.join(', ')}`),
+      { status: 400 }
+    )
+  }
+
+  const invalid = submittedKeys.filter(key => !Number.isFinite(Number(scores[key])))
+  if (invalid.length > 0) {
+    throw Object.assign(
+      new Error(`${stageLabel} contains invalid rating scores: ${invalid.join(', ')}`),
+      { status: 400 }
+    )
+  }
+}
+
+const getResolvedScoreMap = (pe) => {
+  const resolved = {}
+  for (const key of getScoringKeysForRole(pe.isLeadershipRole)) {
+    if (Number(pe.evaluatorCount) >= 3 && hasSubmittedScore(pe.evaluator3Scores?.[key])) {
+      resolved[key] = pe.evaluator3Scores[key]
+    } else if (Number(pe.evaluatorCount) >= 2 && hasSubmittedScore(pe.evaluator2Scores?.[key])) {
+      resolved[key] = pe.evaluator2Scores[key]
+    } else {
+      resolved[key] = pe.scores?.[key]?.hr ?? pe.scores?.[key]?.supervisor
+    }
+  }
+  return resolved
+}
+
+const assertResolvedEvaluationComplete = (pe, stageLabel) => {
+  const requiredKeys = getScoringKeysForRole(pe.isLeadershipRole)
+  const resolved = getResolvedScoreMap(pe)
+  assertCompleteFlatScores(resolved, requiredKeys, stageLabel)
+  return resolved
 }
 
 // Recalculate totalScore and overallRating using multi-evaluator hierarchy:
@@ -120,6 +209,17 @@ const getDispositionLabel = (disposition) => {
   if (disposition === 'next-pe') return 'Proceed to Next PE'
   if (disposition === 'fail') return 'Fail'
   return 'Pending'
+}
+
+// Validate that disposition only contains valid values
+const validateDisposition = (disposition) => {
+  const validDispositions = [null, undefined, '', 'pass', 'fail', 'next-pe', 'regularize']
+  if (disposition == null || disposition === '') return true
+  if (validDispositions.includes(disposition)) return true
+  
+  // If disposition contains descriptive text, treat as invalid
+  logger.warn(`Invalid disposition value detected: "${disposition}". Valid values are: ${validDispositions.join(', ')}`)
+  return false
 }
 
 
@@ -929,7 +1029,7 @@ export const createPerformanceEvaluation = async (data) => {
         { isFormerEmployee: true }
       ]
     }).select(
-      'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment evaluatorAssignment employmentInfo.directSupervisor positionTitle'
+      'personalInfo email employmentType employmentStatus classification employmentInfo.classification isActive terminatedAt dateOfEmployment evaluatorAssignment employmentInfo.directSupervisor positionTitle isEvaluator'
     ).lean()
 
     if (!employee)
@@ -944,9 +1044,9 @@ export const createPerformanceEvaluation = async (data) => {
       )
     }
 
-    // Detect leadership role based on position title
-    const positionTitle = employee.positionTitle || ''
-    const isLeadershipRole = isLeadershipPosition(positionTitle)
+    // Detect leadership role: explicit per-user override wins, otherwise the
+    // evaluator pool membership is treated as leadership/managerial for KPI
+    const isLeadershipRole = resolveLeadershipRole(employee)
 
     // Auto-populate evaluators from employee's evaluatorAssignment if not provided
     const assignment = employee.evaluatorAssignment || {}
@@ -1299,12 +1399,11 @@ export const submitSelfRating = async (
         new Error('Self-rating is not open for this PE'), { status: 400 }
       )
 
-    const requiredCommentFactors = [
-      'kpi1',
-      'teamKpi',
-      'mvvEmbrace',
-      'humanRelations',
-    ]
+    const selfScoringKeys = getSelfScoringKeysForRole(pe.isLeadershipRole)
+    assertSubmittedScoresAreSupported(selfScores, selfScoringKeys, 'Self-rating')
+    assertCompleteFlatScores(selfScores, selfScoringKeys, 'Self-rating')
+
+    const requiredCommentFactors = selfScoringKeys
     const missingCommentFactor = requiredCommentFactors.find(
       (factor) => !String(factorComments?.[factor] ?? '').trim()
     )
@@ -1315,15 +1414,15 @@ export const submitSelfRating = async (
       )
     }
 
-    const factors = [
-      'kpi1', 'kpi2', 'kpi3', 'teamKpi', 'leadership',
-      'qualityOfWork', 'accuracy', 'customerSatisfaction',
-      'mvvEmbrace', 'humanRelations', 'adherenceCRR'
-    ]
-    factors.forEach(f => {
-      if (selfScores[f] !== undefined && selfScores[f] !== null && selfScores[f] !== '') {
-        pe.scores[f].self = selfScores[f]
-      }
+    if (!String(employeeComment ?? '').trim()) {
+      throw Object.assign(
+        new Error('Overall employee comment is required'),
+        { status: 400 }
+      )
+    }
+
+    selfScoringKeys.forEach(f => {
+      pe.scores[f].self = Number(selfScores[f])
     })
 
     pe.employeeComment = employeeComment ?? ''
@@ -1481,6 +1580,14 @@ export const submitSupervisorRating = async (
       ? evaluatorRateableFactors
       : ['adherenceCRR']
 
+    if (isAssignedEvaluator || isSubmittingEvaluatorScores) {
+      assertSubmittedScoresAreSupported(supervisorScores, evaluatorRateableFactors, 'Supervisor rating')
+      assertCompleteFlatScores(supervisorScores, evaluatorRateableFactors, 'Supervisor rating')
+    } else if (canRateHROnly) {
+      assertSubmittedScoresAreSupported(supervisorScores, ['adherenceCRR'], 'HR review')
+      assertCompleteFlatScores(supervisorScores, ['adherenceCRR'], 'HR review')
+    }
+
     // Validate comments only for evaluator-rateable factors; HR-only factors do not require supervisor comments
     const evaluatorCommentFactors = isAssignedEvaluator || isSubmittingEvaluatorScores
       ? evaluatorRateableFactors
@@ -1495,9 +1602,9 @@ export const submitSupervisorRating = async (
       )
     }
 
-    // Validate mandatory sections B-E (Strengths, Progress, Mistakes, Corrections/Goals) for assigned evaluators
+    // Validate all supervisor narrative sections for assigned evaluators.
     if (isAssignedEvaluator || isSubmittingEvaluatorScores) {
-      const mandatorySections = ['strengths', 'progress', 'mistakes', 'corrections']
+      const mandatorySections = ['strengths', 'progress', 'mistakes', 'corrections', 'overallComment']
       const missingSection = mandatorySections.find(
         (section) => !String(sections?.[section] ?? '').trim()
       )
@@ -1609,11 +1716,7 @@ export const submitSupervisorRating = async (
     })
 
     // Calculate total using exactly these 8 scoring factors (not kpi2, kpi3, or attendance)
-    const scoringFactors = [
-      'kpi1', 'teamKpi',
-      'qualityOfWork', 'accuracy', 'customerSatisfaction',
-      'mvvEmbrace', 'adherenceCRR', 'humanRelations'
-    ]
+    const scoringFactors = getScoringKeysForRole(pe.isLeadershipRole)
     const total = scoringFactors.reduce((sum, f) => {
       const v = Number(pe?.scores?.[f]?.hr ?? pe?.scores?.[f]?.supervisor ?? 0)
       return sum + (Number.isFinite(v) ? v : 0)
@@ -1624,9 +1727,10 @@ export const submitSupervisorRating = async (
     pe.meetsStandard = meetsStandardPass(
       pe.overallRating, pe.classification
     )
-    pe.disposition   = suggestDisposition(
-      pe.overallRating, pe.evaluationType
-    )
+    // Disposition will be set later at the appropriate stage:
+    // - Regular employees: after deliberation confirmation
+    // - Non-Regular employees: after acknowledgment
+    // Removed early disposition setting to prevent misleading displays
 
     pe.strengths      = sections.strengths      ?? ''
     pe.progress       = sections.progress       ?? ''
@@ -1817,6 +1921,18 @@ export const submitEvaluator2Rating = async (
     // Compare against evaluator1's supervisor scores
     const e1Scores = pe.scores
     const evaluatorScoringKeys = getEvaluatorScoringKeysForRole(pe.isLeadershipRole)
+    const evaluator1ScoreMap = Object.fromEntries(
+      evaluatorScoringKeys.map(key => [key, e1Scores?.[key]?.supervisor])
+    )
+    assertCompleteFlatScores(evaluator1ScoreMap, evaluatorScoringKeys, 'Evaluator 2 review')
+    assertSubmittedScoresAreSupported(evaluator2Scores, evaluatorScoringKeys, 'Evaluator 2 review')
+    if (!String(evaluator2OverallComment ?? '').trim() || String(evaluator2OverallComment).trim().length < 10) {
+      throw Object.assign(
+        new Error('Evaluator 2 overall comment is required (minimum 10 characters)'),
+        { status: 400 }
+      )
+    }
+
     for (const key of evaluatorScoringKeys) {
       const submitted = evaluator2Scores?.[key]
       const e1Val = e1Scores?.[key]?.supervisor
@@ -2025,6 +2141,18 @@ export const submitEvaluator3Rating = async (
     }
 
     const scoringKeys = getEvaluatorScoringKeysForRole(pe.isLeadershipRole)
+    const priorScoreMap = Object.fromEntries(scoringKeys.map(key => [
+      key,
+      pe.evaluator2Scores?.[key] ?? pe.scores?.[key]?.supervisor,
+    ]))
+    assertCompleteFlatScores(priorScoreMap, scoringKeys, 'Evaluator 3 review')
+    assertSubmittedScoresAreSupported(evaluator3Scores, scoringKeys, 'Evaluator 3 review')
+    if (!String(evaluator3OverallComment ?? '').trim() || String(evaluator3OverallComment).trim().length < 10) {
+      throw Object.assign(
+        new Error('Evaluator 3 overall comment is required (minimum 10 characters)'),
+        { status: 400 }
+      )
+    }
 
     // Validate comments for changed factors (comparing against evaluator2 scores with fallback to evaluator1)
     scoringKeys.forEach((key) => {
@@ -2097,7 +2225,10 @@ export const submitEvaluator3Rating = async (
     pe.totalScore = total
     pe.overallRating = computeGrade(total)
     pe.meetsStandard = meetsStandardPass(pe.overallRating, pe.classification)
-    pe.disposition = suggestDisposition(pe.overallRating, pe.evaluationType)
+    // Disposition will be set later at the appropriate stage:
+    // - Regular employees: after deliberation confirmation
+    // - Non-Regular employees: after acknowledgment
+    // Removed early disposition setting to prevent misleading displays
 
     // Transition to under-review after Evaluator 3 submits
     pe.status = 'under-review'
@@ -2173,8 +2304,12 @@ export const agreeEvaluator2Rating = async (peId, userId) => {
     const e1Scores = pe.scores
     pe.evaluator2Scores = {}
     const evaluatorScoringKeys = getEvaluatorScoringKeysForRole(pe.isLeadershipRole)
+    const evaluator1ScoreMap = Object.fromEntries(
+      evaluatorScoringKeys.map(key => [key, e1Scores?.[key]?.supervisor])
+    )
+    assertCompleteFlatScores(evaluator1ScoreMap, evaluatorScoringKeys, 'Evaluator 2 agreement')
     for (const key of evaluatorScoringKeys) {
-      pe.evaluator2Scores[key] = e1Scores?.[key]?.supervisor ?? e1Scores?.[key]?.hr ?? 0
+      pe.evaluator2Scores[key] = e1Scores[key].supervisor
     }
 
     // =========================================================================
@@ -2272,8 +2407,13 @@ export const agreeEvaluator3Rating = async (peId, userId) => {
     const e1Scores = pe.scores
     pe.evaluator3Scores = {}
     const evaluatorScoringKeys = getEvaluatorScoringKeysForRole(pe.isLeadershipRole)
+    const priorScoreMap = Object.fromEntries(evaluatorScoringKeys.map(key => [
+      key,
+      e2Scores?.[key] ?? e1Scores?.[key]?.supervisor,
+    ]))
+    assertCompleteFlatScores(priorScoreMap, evaluatorScoringKeys, 'Evaluator 3 agreement')
     for (const key of evaluatorScoringKeys) {
-      pe.evaluator3Scores[key] = e2Scores?.[key] ?? e1Scores?.[key]?.supervisor ?? e1Scores?.[key]?.hr ?? 0
+      pe.evaluator3Scores[key] = priorScoreMap[key]
     }
 
     // =========================================================================
@@ -2299,7 +2439,10 @@ export const agreeEvaluator3Rating = async (peId, userId) => {
     pe.totalScore = total
     pe.overallRating = computeGrade(total)
     pe.meetsStandard = meetsStandardPass(pe.overallRating, pe.classification)
-    pe.disposition = suggestDisposition(pe.overallRating, pe.evaluationType)
+    // Disposition will be set later at the appropriate stage:
+    // - Regular employees: after deliberation confirmation
+    // - Non-Regular employees: after acknowledgment
+    // Removed early disposition setting to prevent misleading displays
 
     // Transition to under-review after Evaluator 3 agrees
     pe.status = 'under-review'
@@ -2499,6 +2642,8 @@ export const startDeliberation = async (peId, userId) => {
       )
     }
 
+    assertResolvedEvaluationComplete(pe, 'Management deliberation')
+
     // Transition to deliberation
     pe.status = 'deliberation'
     pe.deliberationStartedAt = new Date()
@@ -2599,9 +2744,15 @@ export const countEligibleForBulkDeliberation = async () => {
       
       // Check HR reviewed
       const hrComplete = (pe.scores?.adherenceCRR?.hr !== null && pe.scores?.adherenceCRR?.hr !== undefined) && pe.hrReviewedAt
+      let resolvedScoresComplete = true
+      try {
+        assertResolvedEvaluationComplete(pe, 'Management deliberation')
+      } catch {
+        resolvedScoresComplete = false
+      }
       
       // If not all submitted or HR not complete, it's not ready for deliberation
-      return !allEvaluatorsSubmitted || !hrComplete
+      return !allEvaluatorsSubmitted || !hrComplete || !resolvedScoresComplete
     })
     
     if (notWaitingPEs.length > 0) {
@@ -2664,8 +2815,14 @@ export const bulkStartDeliberation = async (userId) => {
       }
       
       const hrComplete = (pe.scores?.adherenceCRR?.hr !== null && pe.scores?.adherenceCRR?.hr !== undefined) && pe.hrReviewedAt
+      let resolvedScoresComplete = true
+      try {
+        assertResolvedEvaluationComplete(pe, 'Management deliberation')
+      } catch {
+        resolvedScoresComplete = false
+      }
       
-      return !allEvaluatorsSubmitted || !hrComplete
+      return !allEvaluatorsSubmitted || !hrComplete || !resolvedScoresComplete
     })
     
     if (notWaitingPEs.length > 0) {
@@ -2687,6 +2844,8 @@ export const bulkStartDeliberation = async (userId) => {
 
     for (const pe of pendingPEs) {
       try {
+        assertResolvedEvaluationComplete(pe, 'Management deliberation')
+
         // Transition to deliberation
         pe.status = 'deliberation'
         pe.deliberationStartedAt = new Date()
@@ -2915,6 +3074,46 @@ export const confirmDeliberation = async (
       throw Object.assign(
         new Error('Deliberation is not open for this PE'),
         { status: 409 }
+      )
+    }
+
+    const resolvedScores = assertResolvedEvaluationComplete(pe, 'Management deliberation')
+    const deliberationScoringKeys = getScoringKeysForRole(pe.isLeadershipRole)
+    assertSubmittedScoresAreSupported(
+      deliberationScores || {},
+      deliberationScoringKeys,
+      'Management deliberation'
+    )
+
+    const changedDeliberationKeys = Object.keys(deliberationScores || {}).filter(
+      key => Number(deliberationScores[key]) !== Number(resolvedScores[key])
+    )
+    const missingDeliberationComment = changedDeliberationKeys.find(
+      key => String(deliberationComments?.[key] ?? '').trim().length < 10
+    )
+    if (missingDeliberationComment) {
+      throw Object.assign(
+        new Error(`Management deliberation comment is required (minimum 10 characters) for: ${missingDeliberationComment}`),
+        { status: 400 }
+      )
+    }
+    if (changedDeliberationKeys.length > 0 && String(deliberationRemarks ?? '').trim().length < 10) {
+      throw Object.assign(
+        new Error('Management deliberation overall comment is required (minimum 10 characters) when scores change'),
+        { status: 400 }
+      )
+    }
+
+    const calculatedDeliberationTotal = deliberationScoringKeys.reduce((sum, key) => {
+      const value = hasSubmittedScore(deliberationScores?.[key])
+        ? deliberationScores[key]
+        : resolvedScores[key]
+      return sum + Number(value)
+    }, 0)
+    if (Math.abs(numericScore - calculatedDeliberationTotal) > 0.000001) {
+      throw Object.assign(
+        new Error(`Deliberation total does not match the completed factor ratings (expected ${calculatedDeliberationTotal})`),
+        { status: 400 }
       )
     }
 
@@ -3337,7 +3536,12 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
         pe.totalScore = pe.deliberationScore
         pe.overallRating = computeGrade(pe.deliberationScore)
         pe.meetsStandard = thresholdResult.passed
-        pe.disposition = thresholdResult.disposition
+        // Validate disposition before setting
+        if (validateDisposition(thresholdResult.disposition)) {
+          pe.disposition = thresholdResult.disposition
+        } else {
+          logger.warn(`Invalid threshold disposition "${thresholdResult.disposition}" for PE ${pe._id}, skipping disposition update`)
+        }
         await pe.save()
 
         // Keep onboarding side-effects consistent with manual disposition updates.
@@ -3373,6 +3577,8 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
         )
       }
 
+      const resolvedScores = assertResolvedEvaluationComplete(pe, 'Employee acknowledgment')
+
       // If already in acknowledged status, transition to completed
       if (pe.status === 'acknowledged') {
         pe.status = 'completed'
@@ -3387,16 +3593,10 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
 
         // Non-blocking threshold enforcement
         try {
-          const factors = pe.isLeadershipRole
-            ? ['kpi1', 'teamKpi', 'leadership',
-               'qualityOfWork', 'accuracy', 'customerSatisfaction',
-               'mvvEmbrace', 'adherenceCRR', 'humanRelations']
-            : ['kpi1', 'teamKpi',
-               'qualityOfWork', 'accuracy', 'customerSatisfaction',
-               'mvvEmbrace', 'adherenceCRR', 'humanRelations']
+          const factors = getScoringKeysForRole(pe.isLeadershipRole)
 
           const totalScore = factors.reduce((sum, factor) => {
-            return sum + (Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0))
+            return sum + Number(resolvedScores[factor])
           }, 0)
 
           const thresholdResult = deriveThresholdResult(
@@ -3406,8 +3606,13 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
           )
 
           if (thresholdResult && thresholdResult.disposition) {
-            pe.disposition = thresholdResult.disposition
-            await pe.save()
+            // Validate disposition before setting
+            if (validateDisposition(thresholdResult.disposition)) {
+              pe.disposition = thresholdResult.disposition
+              await pe.save()
+            } else {
+              logger.warn(`Invalid threshold disposition "${thresholdResult.disposition}" for PE ${pe._id}, skipping disposition update`)
+            }
           }
         } catch (thresholdErr) {
           logger.error(`PE threshold enforcement failed for ${peId}: ${thresholdErr.message}`)
@@ -3486,16 +3691,10 @@ export const acknowledgePE = async (peId, userId, acknowledgmentComment = null) 
 
       // Non-blocking threshold enforcement on acknowledged PE
       try {
-        const factors = pe.isLeadershipRole
-          ? ['kpi1', 'teamKpi', 'leadership',
-             'qualityOfWork', 'accuracy', 'customerSatisfaction',
-             'mvvEmbrace', 'adherenceCRR', 'humanRelations']
-          : ['kpi1', 'teamKpi',
-             'qualityOfWork', 'accuracy', 'customerSatisfaction',
-             'mvvEmbrace', 'adherenceCRR', 'humanRelations']
+        const factors = getScoringKeysForRole(pe.isLeadershipRole)
 
         const totalScore = factors.reduce((sum, factor) => {
-          return sum + (Number(pe?.scores?.[factor]?.hr ?? pe?.scores?.[factor]?.supervisor ?? 0))
+          return sum + Number(resolvedScores[factor])
         }, 0)
 
         const thresholdResult = deriveThresholdResult(
@@ -3996,7 +4195,7 @@ export const listPerformanceEvaluations = async (
   try {
     const {
       employeeId, status, evaluationType,
-      disposition, page, limit
+      disposition, page, limit, department
     } = query
 
     const filter = {}
@@ -4004,44 +4203,63 @@ export const listPerformanceEvaluations = async (
     if (status)         filter.status = status
     if (evaluationType) filter.evaluationType = evaluationType
     if (disposition)    filter.disposition = disposition
+    
+    // Department filtering happens after populate (department lives on the
+    // employee document), so a department request must fetch all matching PEs
+    // and filter/paginate in memory. Without a department filter, paginate at
+    // the database level so list queries stay bounded.
+    const { skip, limit: lim, page: p } = paginate(page, limit ?? 20)
 
-    const { skip, limit: lim, page: p } =
-      paginate(page, limit ?? 20)
+    const baseQuery = PerformanceEvaluation.find(filter)
+      .select(
+        'employeeId evaluator1Id evaluator2Id evaluator3Id evaluatorCount evaluationType status dueDate lastReminderSentAt ' +
+        'scores totalScore overallRating disposition strengths progress mistakes corrections overallComment ' +
+        'remarks developmentNotes employeeComment factorComments supervisorFactorComments ' +
+        'underReviewAt discussionScheduledAt discussionScheduledBy discussionLocation discussionNotes ' +
+        'discussionDoneAt discussionDoneBy scoresLockedAt selfRatedAt supervisorRatedAt acknowledgedAt acknowledgedBy ' +
+        'deliberationScore deliberationScores deliberationComments deliberationRemarks deliberationAcknowledgedAt ' +
+        'deliberationConfirmedAt deliberationConfirmedBy meetsStandard classification isLeadershipRole'
+      )
+      .populate('employeeId',
+        'personalInfo.fullName personalInfo.firstName ' +
+        'personalInfo.lastName email department ' +
+        'positionTitle employmentInfo.hireDate dateOfEmployment'
+      )
+      .populate('evaluator1Id',
+        'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
+      )
+      .populate('evaluator2Id',
+        'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
+      )
+      .populate('evaluator3Id',
+        'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
+      )
+      .populate('discussionScheduledBy',
+        'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role'
+      )
+      .sort({ createdAt: -1 })
 
-    const [evaluations, total] = await Promise.all([
-      PerformanceEvaluation.find(filter)
-        .select(
-          'employeeId evaluator1Id evaluator2Id evaluator3Id evaluatorCount evaluationType status dueDate lastReminderSentAt ' +
-          'scores totalScore overallRating disposition strengths progress mistakes corrections overallComment ' +
-          'remarks developmentNotes employeeComment factorComments supervisorFactorComments ' +
-          'underReviewAt discussionScheduledAt discussionScheduledBy discussionLocation discussionNotes ' +
-          'discussionDoneAt discussionDoneBy scoresLockedAt selfRatedAt supervisorRatedAt acknowledgedAt acknowledgedBy ' +
-          'deliberationScore deliberationScores deliberationComments deliberationRemarks deliberationAcknowledgedAt ' +
-          'deliberationConfirmedAt deliberationConfirmedBy meetsStandard classification isLeadershipRole'
-        )
-        .populate('employeeId',
-          'personalInfo.fullName personalInfo.firstName ' +
-          'personalInfo.lastName email department ' +
-          'positionTitle employmentInfo.hireDate dateOfEmployment'
-        )
-        .populate('evaluator1Id',
-          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
-        )
-        .populate('evaluator2Id',
-          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
-        )
-        .populate('evaluator3Id',
-          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
-        )
-        .populate('discussionScheduledBy',
-          'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role'
-        )
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(lim)
-        .lean(),
+    const [allEvaluations, total] = await Promise.all([
+      department
+        ? baseQuery.lean()
+        : baseQuery.skip(skip).limit(lim).lean(),
       PerformanceEvaluation.countDocuments(filter),
     ])
+
+    // Apply department filter if specified (filter by employee's department)
+    let filteredEvaluations = allEvaluations
+    let filteredTotal = total
+    if (department) {
+      filteredEvaluations = allEvaluations.filter((evaluation) => {
+        const empDepartment = evaluation?.employeeId?.department || evaluation?.employeeId?.employmentInfo?.department || ''
+        return empDepartment === department
+      })
+      filteredTotal = filteredEvaluations.length
+      // Paginate the in-memory filtered results
+      filteredEvaluations = filteredEvaluations.slice(skip, skip + lim)
+    }
+
+    const evaluations = filteredEvaluations
 
     return {
       evaluations: evaluations.map((evaluation) => {
@@ -4083,9 +4301,9 @@ export const listPerformanceEvaluations = async (
         }
       }),
       pagination: {
-        total, page: p, limit: lim,
-        totalPages: Math.ceil(total / lim),
-        hasNextPage: p < Math.ceil(total / lim),
+        total: filteredTotal, page: p, limit: lim,
+        totalPages: Math.ceil(filteredTotal / lim),
+        hasNextPage: p < Math.ceil(filteredTotal / lim),
         hasPrevPage: p > 1,
       }
     }
@@ -4645,6 +4863,14 @@ export const saveDraft = async (peId, formType, data, userId) => {
     const pe = await PerformanceEvaluation.findById(peId)
     if (!pe) throw Object.assign(new Error('PE not found'), { status: 404 })
 
+    // Draft updates may be partial (for example, a single radio selection or
+    // comment typed since the previous debounce). Merge them with the stored
+    // draft so a later request cannot erase fields that were already saved.
+    const mergeDraft = (existing, incoming) => ({
+      ...(existing?.toObject?.() || existing || {}),
+      ...(incoming || {}),
+    })
+
     logger.info(`saveDraft called: PE ID ${peId}, formType "${formType}", PE status "${pe.status}"`)
 
     // Concurrency check: verify PE status matches one of the allowed draft-save statuses
@@ -4669,6 +4895,10 @@ export const saveDraft = async (peId, formType, data, userId) => {
           // Accept numbers or string numbers, convert strings to numbers
           if (val !== null && val !== undefined) {
             if (typeof val === 'string') {
+              if (val.trim() === '') {
+                data.scores[key] = null
+                return
+              }
               const num = Number(val)
               if (Number.isNaN(num)) {
                 throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
@@ -4693,8 +4923,8 @@ export const saveDraft = async (peId, formType, data, userId) => {
       }
 
       // Save draft fields
-      pe.draftSelfScores = data.scores || {}
-      pe.draftSelfComments = data.comments || {}
+      pe.draftSelfScores = mergeDraft(pe.draftSelfScores, data.scores)
+      pe.draftSelfComments = mergeDraft(pe.draftSelfComments, data.comments)
       pe.draftSelfOverallComment = data.overallComment || ''
       pe.draftSelfSavedAt = new Date()
     } else if (formType === 'supervisor-rating') {
@@ -4704,6 +4934,10 @@ export const saveDraft = async (peId, formType, data, userId) => {
           // Accept numbers or string numbers, convert strings to numbers
           if (val !== null && val !== undefined) {
             if (typeof val === 'string') {
+              if (val.trim() === '') {
+                data.scores[key] = null
+                return
+              }
               const num = Number(val)
               if (Number.isNaN(num)) {
                 throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
@@ -4733,9 +4967,9 @@ export const saveDraft = async (peId, formType, data, userId) => {
       }
 
       // Save draft fields
-      pe.draftSupervisorScores = data.scores || {}
-      pe.draftSupervisorFactorComments = data.factorComments || {}
-      pe.draftSupervisorSections = data.sections || {}
+      pe.draftSupervisorScores = mergeDraft(pe.draftSupervisorScores, data.scores)
+      pe.draftSupervisorFactorComments = mergeDraft(pe.draftSupervisorFactorComments, data.factorComments)
+      pe.draftSupervisorSections = mergeDraft(pe.draftSupervisorSections, data.sections)
       pe.draftSupervisorSavedAt = new Date()
     } else if (formType === 'evaluator2-rating') {
       if (data.scores) {
@@ -4744,6 +4978,10 @@ export const saveDraft = async (peId, formType, data, userId) => {
           // Accept numbers or string numbers, convert strings to numbers
           if (val !== null && val !== undefined) {
             if (typeof val === 'string') {
+              if (val.trim() === '') {
+                data.scores[key] = null
+                return
+              }
               const num = Number(val)
               if (Number.isNaN(num)) {
                 throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
@@ -4768,8 +5006,8 @@ export const saveDraft = async (peId, formType, data, userId) => {
       }
 
       // Save draft fields
-      pe.draftEvaluator2Scores = data.scores || {}
-      pe.draftEvaluator2Comments = data.comments || {}
+      pe.draftEvaluator2Scores = mergeDraft(pe.draftEvaluator2Scores, data.scores)
+      pe.draftEvaluator2Comments = mergeDraft(pe.draftEvaluator2Comments, data.comments)
       pe.draftEvaluator2OverallComment = data.overallComment || ''
       pe.draftEvaluator2SavedAt = new Date()
     } else if (formType === 'evaluator3-rating') {
@@ -4779,6 +5017,10 @@ export const saveDraft = async (peId, formType, data, userId) => {
           // Accept numbers or string numbers, convert strings to numbers
           if (val !== null && val !== undefined) {
             if (typeof val === 'string') {
+              if (val.trim() === '') {
+                data.scores[key] = null
+                return
+              }
               const num = Number(val)
               if (Number.isNaN(num)) {
                 throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
@@ -4803,8 +5045,8 @@ export const saveDraft = async (peId, formType, data, userId) => {
       }
 
       // Save draft fields
-      pe.draftEvaluator3Scores = data.scores || {}
-      pe.draftEvaluator3Comments = data.comments || {}
+      pe.draftEvaluator3Scores = mergeDraft(pe.draftEvaluator3Scores, data.scores)
+      pe.draftEvaluator3Comments = mergeDraft(pe.draftEvaluator3Comments, data.comments)
       pe.draftEvaluator3OverallComment = data.overallComment || ''
       pe.draftEvaluator3SavedAt = new Date()
     } else if (formType === 'deliberation') {
@@ -4813,6 +5055,10 @@ export const saveDraft = async (peId, formType, data, userId) => {
           const val = data.scores[key]
           if (val !== null && val !== undefined) {
             if (typeof val === 'string') {
+              if (val.trim() === '') {
+                data.scores[key] = null
+                return
+              }
               const num = Number(val)
               if (Number.isNaN(num)) {
                 throw Object.assign(new Error(`Invalid score type for ${key}`), { status: 400 })
@@ -4843,7 +5089,45 @@ export const saveDraft = async (peId, formType, data, userId) => {
     }
 
     await pe.save()
-    return { success: true }
+
+    // Return the exact values acknowledged by MongoDB. Close handlers should
+    // use this write response as their source of truth instead of issuing an
+    // immediate follow-up GET that can be stale at a browser/proxy boundary.
+    const toPlainObject = (value) => value?.toObject?.() || value || {}
+    const persistedDrafts = {
+      'self-rating': {
+        scores: toPlainObject(pe.draftSelfScores),
+        comments: toPlainObject(pe.draftSelfComments),
+        overallComment: pe.draftSelfOverallComment || '',
+        savedAt: pe.draftSelfSavedAt,
+      },
+      'supervisor-rating': {
+        scores: toPlainObject(pe.draftSupervisorScores),
+        factorComments: toPlainObject(pe.draftSupervisorFactorComments),
+        sections: toPlainObject(pe.draftSupervisorSections),
+        savedAt: pe.draftSupervisorSavedAt,
+      },
+      'evaluator2-rating': {
+        scores: toPlainObject(pe.draftEvaluator2Scores),
+        comments: toPlainObject(pe.draftEvaluator2Comments),
+        overallComment: pe.draftEvaluator2OverallComment || '',
+        savedAt: pe.draftEvaluator2SavedAt,
+      },
+      'evaluator3-rating': {
+        scores: toPlainObject(pe.draftEvaluator3Scores),
+        comments: toPlainObject(pe.draftEvaluator3Comments),
+        overallComment: pe.draftEvaluator3OverallComment || '',
+        savedAt: pe.draftEvaluator3SavedAt,
+      },
+      deliberation: {
+        scores: toPlainObject(pe.draftDeliberationScores),
+        comments: toPlainObject(pe.draftDeliberationComments),
+        overallComment: pe.draftDeliberationOverallComment || '',
+        savedAt: pe.draftDeliberationSavedAt,
+      },
+    }
+
+    return { success: true, data: persistedDrafts[formType] }
   })
 }
 

@@ -350,6 +350,7 @@ const performanceEvaluationSchema = new mongoose.Schema({
     kpi2:                  { type: Number, default: null },
     kpi3:                  { type: Number, default: null },
     teamKpi:               { type: Number, default: null },
+    leadership:            { type: Number, default: null },
     qualityOfWork:         { type: Number, default: null },
     accuracy:              { type: Number, default: null },
     customerSatisfaction:  { type: Number, default: null },

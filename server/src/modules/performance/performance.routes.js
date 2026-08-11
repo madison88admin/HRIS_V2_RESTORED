@@ -33,6 +33,7 @@ import {
   updateEvaluator1Controller,
   updateEvaluator3Controller,
   saveDraftController,
+  deletePEController,
 } from './performance.controller.js'
 import {
   requireEvaluatorAccess,
@@ -246,6 +247,13 @@ router.patch(
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
   updateDispositionController
+)
+
+router.delete(
+  '/:id',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  deletePEController
 )
 
 // Generic parameterized route (must be last)

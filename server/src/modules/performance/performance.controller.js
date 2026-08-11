@@ -28,7 +28,11 @@
   sendReminder,
   peNeedsCreate,
   saveDraft,
+  recalculatePEScores,
 } from './performance.service.js'
+
+import Notification from '../notifications/notification.model.js'
+import Log from '../logs/log.model.js'
 
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -595,13 +599,46 @@ export const updateEvaluator2Controller =
       const { id } = req.params
       const { evaluator2Id } = req.body
 
-      if (!evaluator2Id) {
-        return res.status(400).json({ error: 'evaluator2Id is required' })
-      }
-
       const pe = await PerformanceEvaluation.findById(id)
       if (!pe) {
         return res.status(404).json({ error: 'Performance evaluation not found' })
+      }
+
+      // Handle clearing evaluator (setting to null/empty)
+      if (!evaluator2Id || evaluator2Id === '' || evaluator2Id === 'none') {
+        // Validation: Cannot clear Evaluator 2 if Evaluator 3 exists (maintains ordering)
+        if (pe.evaluator3Id) {
+          return res.status(400).json({ 
+            error: 'Cannot clear Evaluator 2 while Evaluator 3 is assigned. Please clear Evaluator 3 first.' 
+          })
+        }
+
+        // Validation: Cannot clear Evaluator 2 if PE is in evaluator2-review status
+        if (pe.status === 'evaluator2-review') {
+          return res.status(400).json({ 
+            error: 'Cannot clear Evaluator 2 while the evaluation is in evaluator2-review status. Complete or skip this stage first.' 
+          })
+        }
+
+        const previousEvaluator = pe.evaluator2Id
+        pe.evaluator2Id = null
+        const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
+        pe.evaluatorCount = assignedEvaluators.length
+
+        // Recalculate scores after evaluator change to ensure consistency
+        recalculatePEScores(pe)
+
+        await pe.save()
+
+        logActivity(
+          req,
+          `Evaluator 2 cleared (was ${previousEvaluator}) for PE: ${id}`,
+          'performance',
+          id
+        )
+
+        clearCache()
+        return res.status(200).json({ success: true, data: pe })
       }
 
       // Verify new evaluator exists and is valid
@@ -642,6 +679,10 @@ export const updateEvaluator2Controller =
       pe.evaluator2Id = evaluator2Id
       const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
       pe.evaluatorCount = assignedEvaluators.length
+
+      // Recalculate scores after evaluator change to ensure consistency
+      recalculatePEScores(pe)
+
       await pe.save()
 
       logActivity(
@@ -656,26 +697,29 @@ export const updateEvaluator2Controller =
         const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
         const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
 
-        await createNotificationSafe({
-          recipientId: evaluator2Id,
-          title: 'Performance Evaluation Assignment',
-          message: `You have been assigned as Evaluator 2 for ${employeeName}'s performance evaluation.`,
-          type: 'performance',
-          relatedId: id,
-          relatedModel: 'PerformanceEvaluation',
-        })
+        // Only send notification if evaluator2Id is valid (not 'none')
+        if (evaluator2Id && evaluator2Id !== 'none') {
+          await createNotificationSafe({
+            recipientId: evaluator2Id,
+            title: 'Performance Evaluation Assignment',
+            message: `You have been assigned as Evaluator 2 for ${employeeName}'s performance evaluation.`,
+            type: 'performance',
+            relatedId: id,
+            relatedModel: 'PerformanceEvaluation',
+          })
 
-        // Send email notification (fire-and-forget)
-        sendEmail({
-          to: newEvaluator.email,
-          subject: 'Performance Evaluation Assignment - Evaluator 2',
-          html: `
-            <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
-            <p>You have been assigned as Evaluator 2 for <strong>${employeeName}</strong>'s performance evaluation.</p>
-            <p>Please log in to the system to complete the evaluation.</p>
-            <p>Thank you,<br>HRIS Team</p>
-          `,
-        }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+          // Send email notification (fire-and-forget)
+          sendEmail({
+            to: newEvaluator.email,
+            subject: 'Performance Evaluation Assignment - Evaluator 2',
+            html: `
+              <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
+              <p>You have been assigned as Evaluator 2 for <strong>${employeeName}</strong>'s performance evaluation.</p>
+              <p>Please log in to the system to complete the evaluation.</p>
+              <p>Thank you,<br>HRIS Team</p>
+            `,
+          }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+        }
       } catch (notifErr) {
         logger.warn(`Failed to create notification for evaluator reassignment: ${notifErr.message}`)
       }
@@ -694,13 +738,47 @@ export const updateEvaluator1Controller =
       const { id } = req.params
       const { evaluator1Id } = req.body
 
-      if (!evaluator1Id) {
-        return res.status(400).json({ error: 'evaluator1Id is required' })
-      }
-
       const pe = await PerformanceEvaluation.findById(id)
       if (!pe) {
         return res.status(404).json({ error: 'Performance evaluation not found' })
+      }
+
+      // Handle clearing evaluator (setting to null/empty)
+      if (!evaluator1Id || evaluator1Id === '' || evaluator1Id === 'none') {
+        // Validation: Cannot clear Evaluator 1 if PE is in active status
+        const activeStatuses = ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review']
+        if (activeStatuses.includes(pe.status)) {
+          return res.status(400).json({ 
+            error: 'Cannot clear Evaluator 1 while the evaluation is in an active status. Complete or cancel the evaluation first.' 
+          })
+        }
+
+        // Validation: Must clear E2 and E3 before clearing E1
+        if (pe.evaluator2Id || pe.evaluator3Id) {
+          return res.status(400).json({ 
+            error: 'Cannot clear Evaluator 1 while Evaluator 2 or 3 is assigned. Please clear them first.' 
+          })
+        }
+
+        const previousEvaluator = pe.evaluator1Id || pe.evaluatorId
+        pe.evaluator1Id = null
+        const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
+        pe.evaluatorCount = assignedEvaluators.length
+
+        // Recalculate scores after evaluator change to ensure consistency
+        recalculatePEScores(pe)
+
+        await pe.save()
+
+        logActivity(
+          req,
+          `Evaluator 1 cleared (was ${previousEvaluator}) for PE: ${id}`,
+          'performance',
+          id
+        )
+
+        clearCache()
+        return res.status(200).json({ success: true, data: pe })
       }
 
       // Verify new evaluator exists and is valid
@@ -742,6 +820,10 @@ export const updateEvaluator1Controller =
       pe.evaluator1Id = evaluator1Id
       const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
       pe.evaluatorCount = assignedEvaluators.length
+
+      // Recalculate scores after evaluator change to ensure consistency
+      recalculatePEScores(pe)
+
       await pe.save()
 
       logActivity(
@@ -756,26 +838,29 @@ export const updateEvaluator1Controller =
         const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
         const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
 
-        await createNotificationSafe({
-          recipientId: evaluator1Id,
-          title: 'Performance Evaluation Assignment',
-          message: `You have been assigned as Evaluator 1 for ${employeeName}'s performance evaluation.`,
-          type: 'performance',
-          relatedId: id,
-          relatedModel: 'PerformanceEvaluation',
-        })
+        // Only send notification if evaluator1Id is valid (not 'none')
+        if (evaluator1Id && evaluator1Id !== 'none') {
+          await createNotificationSafe({
+            recipientId: evaluator1Id,
+            title: 'Performance Evaluation Assignment',
+            message: `You have been assigned as Evaluator 1 for ${employeeName}'s performance evaluation.`,
+            type: 'performance',
+            relatedId: id,
+            relatedModel: 'PerformanceEvaluation',
+          })
 
-        // Send email notification (fire-and-forget)
-        sendEmail({
-          to: newEvaluator.email,
-          subject: 'Performance Evaluation Assignment - Evaluator 1',
-          html: `
-            <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
-            <p>You have been assigned as Evaluator 1 for <strong>${employeeName}</strong>'s performance evaluation.</p>
-            <p>Please log in to the system to complete the evaluation.</p>
-            <p>Thank you,<br>HRIS Team</p>
+          // Send email notification (fire-and-forget)
+          sendEmail({
+            to: newEvaluator.email,
+            subject: 'Performance Evaluation Assignment - Evaluator 1',
+            html: `
+              <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
+              <p>You have been assigned as Evaluator 1 for <strong>${employeeName}</strong>'s performance evaluation.</p>
+              <p>Please log in to the system to complete the evaluation.</p>
+              <p>Thank you,<br>HRIS Team</p>
           `,
-        }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+          }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+        }
       } catch (notifErr) {
         logger.warn(`Failed to create notification for evaluator reassignment: ${notifErr.message}`)
       }
@@ -794,13 +879,39 @@ export const updateEvaluator3Controller =
       const { id } = req.params
       const { evaluator3Id } = req.body
 
-      if (!evaluator3Id) {
-        return res.status(400).json({ error: 'evaluator3Id is required' })
-      }
-
       const pe = await PerformanceEvaluation.findById(id)
       if (!pe) {
         return res.status(404).json({ error: 'Performance evaluation not found' })
+      }
+
+      // Handle clearing evaluator (setting to null/empty)
+      if (!evaluator3Id || evaluator3Id === '' || evaluator3Id === 'none') {
+        // Validation: Cannot clear Evaluator 3 if PE is in evaluator3-review status
+        if (pe.status === 'evaluator3-review') {
+          return res.status(400).json({ 
+            error: 'Cannot clear Evaluator 3 while the evaluation is in evaluator3-review status. Complete or skip this stage first.' 
+          })
+        }
+
+        const previousEvaluator = pe.evaluator3Id
+        pe.evaluator3Id = null
+        const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
+        pe.evaluatorCount = assignedEvaluators.length
+
+        // Recalculate scores after evaluator change to ensure consistency
+        recalculatePEScores(pe)
+
+        await pe.save()
+
+        logActivity(
+          req,
+          `Evaluator 3 cleared (was ${previousEvaluator}) for PE: ${id}`,
+          'performance',
+          id
+        )
+
+        clearCache()
+        return res.status(200).json({ success: true, data: pe })
       }
 
       // Verify new evaluator exists and is valid
@@ -817,6 +928,13 @@ export const updateEvaluator3Controller =
 
       if (newId === e1Id || newId === e2Id) {
         return res.status(400).json({ error: 'Evaluator 3 must be different from other assigned evaluators' })
+      }
+
+      // Validation: Evaluator 2 must exist before assigning Evaluator 3 (maintains ordering)
+      if (!pe.evaluator2Id) {
+        return res.status(400).json({ 
+          error: 'Evaluator 2 must be assigned before assigning Evaluator 3. Please assign Evaluator 2 first.' 
+        })
       }
 
       // Check if evaluator has already rated - warn but allow reassignment
@@ -841,6 +959,10 @@ export const updateEvaluator3Controller =
       pe.evaluator3Id = evaluator3Id
       const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id].filter(Boolean)
       pe.evaluatorCount = assignedEvaluators.length
+
+      // Recalculate scores after evaluator change to ensure consistency
+      recalculatePEScores(pe)
+
       await pe.save()
 
       logActivity(
@@ -855,26 +977,29 @@ export const updateEvaluator3Controller =
         const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
         const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
 
-        await createNotificationSafe({
-          recipientId: evaluator3Id,
-          title: 'Performance Evaluation Assignment',
-          message: `You have been assigned as Evaluator 3 for ${employeeName}'s performance evaluation.`,
-          type: 'performance',
-          relatedId: id,
-          relatedModel: 'PerformanceEvaluation',
-        })
+        // Only send notification if evaluator3Id is valid (not 'none')
+        if (evaluator3Id && evaluator3Id !== 'none') {
+          await createNotificationSafe({
+            recipientId: evaluator3Id,
+            title: 'Performance Evaluation Assignment',
+            message: `You have been assigned as Evaluator 3 for ${employeeName}'s performance evaluation.`,
+            type: 'performance',
+            relatedId: id,
+            relatedModel: 'PerformanceEvaluation',
+          })
 
-        // Send email notification (fire-and-forget)
-        sendEmail({
-          to: newEvaluator.email,
-          subject: 'Performance Evaluation Assignment - Evaluator 3',
-          html: `
-            <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
-            <p>You have been assigned as Evaluator 3 for <strong>${employeeName}</strong>'s performance evaluation.</p>
-            <p>Please log in to the system to complete the evaluation.</p>
-            <p>Thank you,<br>HRIS Team</p>
+          // Send email notification (fire-and-forget)
+          sendEmail({
+            to: newEvaluator.email,
+            subject: 'Performance Evaluation Assignment - Evaluator 3',
+            html: `
+              <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
+              <p>You have been assigned as Evaluator 3 for <strong>${employeeName}</strong>'s performance evaluation.</p>
+              <p>Please log in to the system to complete the evaluation.</p>
+              <p>Thank you,<br>HRIS Team</p>
           `,
-        }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+          }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
+        }
       } catch (notifErr) {
         logger.warn(`Failed to create notification for evaluator reassignment: ${notifErr.message}`)
       }
@@ -2272,12 +2397,85 @@ export const saveDraftController =
         return res.status(200).json({ success: true, warning: result.warning })
       }
 
-      res.status(200).json({ success: true })
+      res.status(200).json({ success: true, data: result.data })
     } catch (err) {
       logger.error(
         `saveDraftController failed: ${err.message} | evaluationId=${req.params?.id} | formType=${req.body?.formType} | status=${err?.status || 400}`
       )
       res.status(err.status || 400).json({ error: err.message || 'Failed to save draft' })
+    }
+  }
+
+export const deletePEController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+
+      const pe = await PerformanceEvaluation.findById(id)
+      if (!pe) {
+        return res.status(404).json({ error: 'Performance evaluation not found' })
+      }
+
+      // Store employee info for logging
+      const employeeId = pe.employeeId
+      const evaluationType = pe.evaluationType
+      const status = pe.status
+
+      // Delete related notifications (all PE-related notification types)
+      const peNotificationTypes = [
+        'pe_created', 'pe_submitted', 'pe_rated', 'pe_acknowledged', 'pe_rejected',
+        'pe_triggered', 'pe_due_soon', 'pe_acknowledgement_reminder', 'pe_self_rated', 'pe_completed', 'pe_failed',
+        'pe_under_review', 'pe_under_review_employee', 'pe_assigned', 'pe_evaluator2_assigned', 'pe_evaluator3_assigned',
+        'pe_evaluator3_review', 'pe_hr_review_complete',
+        'pe_discussion_scheduled', 'pe_discussion_done', 'pe_disposition',
+        'pe_evaluator_override', 'pe_deliberation_override', 'pe_evaluator2_completed',
+        'pe_discussion_requested', 'pe_deliberation_discussion_requested',
+        'supervisor_rating_reminder', 'evaluator2_rating_reminder', 'evaluator3_rating_reminder',
+        'pe_sla_warning_self_rating', 'pe_sla_warning_supervisor_rating',
+        'pe_sla_warning_evaluator2', 'pe_sla_warning_evaluator3',
+        'pe_sla_breach_self_rating', 'pe_sla_breach_supervisor_rating',
+        'pe_sla_breach_evaluator2', 'pe_sla_breach_evaluator3'
+      ];
+
+      const notificationsDeleted = await Notification.deleteMany({
+        $or: [
+          { type: { $in: peNotificationTypes }, eventKey: { $regex: String(id) } },
+          { type: { $in: peNotificationTypes }, link: { $regex: String(id) } }
+        ]
+      })
+
+      // Delete related logs
+      const logsDeleted = await Log.deleteMany({
+        resource: 'PerformanceEvaluation',
+        resourceId: String(id)
+      })
+
+      // Delete the PE
+      await PerformanceEvaluation.findByIdAndDelete(id)
+
+      logActivity(
+        req,
+        `Performance evaluation deleted: ${id} (Employee: ${employeeId}, Type: ${evaluationType}, Status: ${status}, Notifications: ${notificationsDeleted.deletedCount}, Logs: ${logsDeleted.deletedCount})`,
+        'performance',
+        id
+      )
+
+      clearCache()
+
+      res.status(200).json({
+        success: true,
+        message: 'Performance evaluation deleted successfully',
+        data: {
+          id,
+          employeeId,
+          evaluationType,
+          status,
+          notificationsDeleted: notificationsDeleted.deletedCount,
+          logsDeleted: logsDeleted.deletedCount
+        }
+      })
+    } catch (error) {
+      next(error)
     }
   }
 

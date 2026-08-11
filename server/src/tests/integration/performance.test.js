@@ -62,10 +62,10 @@ const makePeriod = (days = 30) => {
   return { periodFrom, periodTo };
 };
 
+// Score fixtures use the current scoring factor set. kpi2/kpi3 are
+// future-period placeholders and are not rated in any stage.
 const fullScores = {
   kpi1: 20,
-  kpi2: 20,
-  kpi3: 20,
   teamKpi: 10,
   qualityOfWork: 20,
   accuracy: 15,
@@ -77,14 +77,32 @@ const fullScores = {
 // For supervisor/evaluator ratings - excludes HR-only adherenceCRR
 const supervisorScores = {
   kpi1: 20,
-  kpi2: 20,
-  kpi3: 20,
   teamKpi: 10,
   qualityOfWork: 20,
-  accuracy: 18,
-  customerSatisfaction: 18,
+  accuracy: 15,
+  customerSatisfaction: 15,
   mvvEmbrace: 10,
   humanRelations: 10,
+};
+
+// Self-rating requires a non-empty comment for every self-rated factor
+const selfComments = {
+  kpi1: 'Good KPI performance.',
+  teamKpi: 'Strong team collaboration.',
+  qualityOfWork: 'Quality work delivered.',
+  accuracy: 'Accurate output.',
+  customerSatisfaction: 'Positive customer feedback.',
+  mvvEmbrace: 'Aligned with company values.',
+  humanRelations: 'Good interpersonal skills.',
+};
+
+// Supervisor rating requires all five narrative sections to be non-empty
+const validSections = {
+  strengths: 'Strong output.',
+  progress: 'Continued improvement.',
+  mistakes: 'Minor issues to address.',
+  corrections: 'Will continue coaching.',
+  overallComment: 'Overall performance is satisfactory.',
 };
 
 describe('Performance Evaluation API', () => {
@@ -134,12 +152,7 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: fullScores,
         employeeComment: 'Self review submitted.',
-        factorComments: {
-          kpi1: 'Good KPI performance.',
-          teamKpi: 'Strong team collaboration.',
-          mvvEmbrace: 'Aligned with company values.',
-          humanRelations: 'Good interpersonal skills.',
-        },
+        factorComments: selfComments,
       });
 
     expect(selfRes.status).toBe(200);
@@ -147,15 +160,10 @@ describe('Performance Evaluation API', () => {
 
     const supervisorRes = await request(app)
       .patch(`/api/performance/${peId}/supervisor-rating`)
-      .set('Authorization', makeToken(admin))
+      .set('Authorization', makeToken(evaluator))
       .send({
         scores: supervisorScores,
-        sections: {
-          strengths: 'Strong output.',
-          progress: 'Continued improvement.',
-          mistakes: '',
-          corrections: '',
-        },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Exceeds expectations on KPIs.',
           teamKpi: 'Excellent team contributor.',
@@ -168,23 +176,24 @@ describe('Performance Evaluation API', () => {
       });
 
     expect(supervisorRes.status).toBe(200);
-    expect(supervisorRes.body.data?.status).toBe('completed');
+    expect(supervisorRes.body.data?.status).toBe('under-review');
     expect(supervisorRes.body.data?.totalScore).toBe(100);
     expect(supervisorRes.body.data?.overallRating).toBe('S');
-    expect(supervisorRes.body.data?.disposition).toBe('next-pe');
+
+    // HR rates adherenceCRR — required before the employee can acknowledge
+    const hrReviewRes = await request(app)
+      .patch(`/api/performance/${peId}/supervisor-rating`)
+      .set('Authorization', makeToken(admin))
+      .send({ scores: { adherenceCRR: 10 } });
+    expect(hrReviewRes.status).toBe(200);
+    expect(hrReviewRes.body.data?.scores?.adherenceCRR?.hr).toBe(10);
 
     const evaluatorSelfRated = await Notification.find({
       userId: evaluator._id,
       type: 'pe_self_rated',
     }).lean();
 
-    const completedNotifications = await Notification.find({
-      type: 'pe_completed',
-      userId: employee._id,
-    }).lean();
-
     expect(evaluatorSelfRated.some((item) => item.eventKey === `pe_self_rated_${peId}_evaluator_${evaluator._id}`)).toBe(true);
-    expect(completedNotifications.some((item) => item.eventKey === `pe_completed_${peId}_employee`)).toBe(true);
 
     const acknowledgeRes = await request(app)
       .patch(`/api/performance/${peId}/acknowledge`)
@@ -193,6 +202,7 @@ describe('Performance Evaluation API', () => {
     expect(acknowledgeRes.status).toBe(200);
     expect(acknowledgeRes.body.data?.status).toBe('acknowledged');
     expect(acknowledgeRes.body.data?.acknowledgedAt).toBeTruthy();
+    expect(acknowledgeRes.body.data?.disposition).toBe('next-pe');
   });
 
   it('admin sets disposition to fail and triggers PIP', async () => {
@@ -221,8 +231,6 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 20,
-          kpi2: 20,
-          kpi3: 20,
           teamKpi: 10,
           qualityOfWork: 20,
           accuracy: 18,
@@ -230,12 +238,8 @@ describe('Performance Evaluation API', () => {
           mvvEmbrace: 10,
           humanRelations: 10,
         },
-        factorComments: {
-          kpi1: 'Good performance',
-          teamKpi: 'Good teamwork',
-          mvvEmbrace: 'Aligned with values',
-          humanRelations: 'Good collaboration',
-        },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -243,7 +247,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Strong performance',
           teamKpi: 'Good teamwork',
@@ -254,6 +258,11 @@ describe('Performance Evaluation API', () => {
           humanRelations: 'Collaborative',
         },
       });
+
+    await request(app)
+      .patch(`/api/performance/${pe1Id}/supervisor-rating`)
+      .set('Authorization', makeToken(admin))
+      .send({ scores: { adherenceCRR: 10 } });
 
     await request(app)
       .patch(`/api/performance/${pe1Id}/acknowledge`)
@@ -282,8 +291,6 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 10,
-          kpi2: 10,
-          kpi3: 10,
           teamKpi: 5,
           qualityOfWork: 10,
           accuracy: 5,
@@ -291,12 +298,8 @@ describe('Performance Evaluation API', () => {
           mvvEmbrace: 0,
           humanRelations: 5,
         },
-        factorComments: {
-          kpi1: 'Limited output',
-          teamKpi: 'Minimal contribution',
-          mvvEmbrace: 'Not engaged',
-          humanRelations: 'Some issues',
-        },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -305,8 +308,6 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 10,
-          kpi2: 10,
-          kpi3: 10,
           teamKpi: 5,
           qualityOfWork: 10,
           accuracy: 5,
@@ -314,7 +315,7 @@ describe('Performance Evaluation API', () => {
           mvvEmbrace: 0,
           humanRelations: 5,
         },
-        sections: { strengths: '', progress: '', mistakes: 'Low output', corrections: 'Coaching' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Low output',
           teamKpi: 'Minimal teamwork',
@@ -365,8 +366,6 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 20,
-          kpi2: 20,
-          kpi3: 20,
           teamKpi: 10,
           qualityOfWork: 20,
           accuracy: 18,
@@ -374,12 +373,8 @@ describe('Performance Evaluation API', () => {
           mvvEmbrace: 10,
           humanRelations: 10,
         },
-        factorComments: {
-          kpi1: 'Good performance',
-          teamKpi: 'Good teamwork',
-          mvvEmbrace: 'Aligned with values',
-          humanRelations: 'Good collaboration',
-        },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -387,7 +382,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Strong performance',
           teamKpi: 'Good teamwork',
@@ -398,6 +393,11 @@ describe('Performance Evaluation API', () => {
           humanRelations: 'Collaborative',
         },
       });
+
+    await request(app)
+      .patch(`/api/performance/${pe1Id}/supervisor-rating`)
+      .set('Authorization', makeToken(admin))
+      .send({ scores: { adherenceCRR: 10 } });
 
     await request(app)
       .patch(`/api/performance/${pe1Id}/acknowledge`)
@@ -424,8 +424,6 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 20,
-          kpi2: 20,
-          kpi3: 20,
           teamKpi: 10,
           qualityOfWork: 20,
           accuracy: 18,
@@ -433,12 +431,8 @@ describe('Performance Evaluation API', () => {
           mvvEmbrace: 10,
           humanRelations: 10,
         },
-        factorComments: {
-          kpi1: 'Great performance',
-          teamKpi: 'Excellent teamwork',
-          mvvEmbrace: 'Aligned with values',
-          humanRelations: 'Good collaboration',
-        },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -446,7 +440,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Great', progress: 'Consistent', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Excellent performance',
           teamKpi: 'Excellent teamwork',
@@ -457,6 +451,11 @@ describe('Performance Evaluation API', () => {
           humanRelations: 'Great collaboration',
         },
       });
+
+    await request(app)
+      .patch(`/api/performance/${pe3Id}/supervisor-rating`)
+      .set('Authorization', makeToken(admin))
+      .send({ scores: { adherenceCRR: 10 } });
 
     await request(app)
       .patch(`/api/performance/${pe3Id}/acknowledge`)
@@ -485,8 +484,6 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 20,
-          kpi2: 20,
-          kpi3: 20,
           teamKpi: 10,
           qualityOfWork: 20,
           accuracy: 18,
@@ -494,12 +491,8 @@ describe('Performance Evaluation API', () => {
           mvvEmbrace: 10,
           humanRelations: 10,
         },
-        factorComments: {
-          kpi1: 'Excellent performance',
-          teamKpi: 'Excellent teamwork',
-          mvvEmbrace: 'Fully aligned with values',
-          humanRelations: 'Great collaboration',
-        },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -507,12 +500,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator))
       .send({
         scores: supervisorScores,
-        sections: {
-          strengths: 'Great performance.',
-          progress: 'Consistent delivery.',
-          mistakes: '',
-          corrections: '',
-        },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Excellent KPI performance',
           teamKpi: 'Excellent teamwork',
@@ -533,8 +521,8 @@ describe('Performance Evaluation API', () => {
     expect(dispositionRes.body.data?.disposition).toBe('regularize');
 
     const updated = await User.findById(employee._id).lean();
-    expect(updated?.employmentStatus).toBe('regular');
-    expect(updated?.classification).toBe('Regular');
+    expect(updated?.status).toBe('regular');
+    expect(updated?.employmentInfo?.classification).toBe('Regular');
     expect(updated?.onboardingPhase).toBe('complete');
   });
 
@@ -594,21 +582,15 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 18,
-          kpi2: 18,
           teamKpi: 9,
-          mvvEmbrace: 9,
-          attendance: 18,
-          adherenceCRR: 12,
-          humanRelations: 10,
           qualityOfWork: 10,
+          accuracy: 10,
+          customerSatisfaction: 10,
+          mvvEmbrace: 9,
+          humanRelations: 10,
         },
         employeeComment: 'Self review submitted.',
-        factorComments: {
-          kpi1: 'Strong KPI performance',
-          teamKpi: 'Solid team contribution',
-          mvvEmbrace: 'Aligned with values',
-          humanRelations: 'Good collaboration',
-        },
+        factorComments: selfComments,
       });
 
     const supervisorRes = await request(app)
@@ -617,7 +599,6 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 18,
-          kpi2: 18,
           teamKpi: 9,
           mvvEmbrace: 9,
           qualityOfWork: 10,
@@ -626,7 +607,7 @@ describe('Performance Evaluation API', () => {
           humanRelations: 10,
           adherenceCRR: 12,
         },
-        sections: { strengths: 'Strong work', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Strong KPI performance',
           teamKpi: 'Good teamwork',
@@ -638,8 +619,9 @@ describe('Performance Evaluation API', () => {
         },
       });
 
-    expect(supervisorRes.status).toBe(403);
-    expect(supervisorRes.body.error).toBe('Attendance & Punctuality can only be rated by HR');
+    // The strict factor allow-list rejects HR-only factors from assigned evaluators
+    expect(supervisorRes.status).toBe(400);
+    expect(supervisorRes.body.message).toContain('do not apply: adherenceCRR');
   });
 
   // =========================================================================
@@ -678,12 +660,7 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: fullScores,
         employeeComment: 'Self review submitted.',
-        factorComments: {
-          kpi1: 'Good KPI performance.',
-          teamKpi: 'Strong team collaboration.',
-          mvvEmbrace: 'Aligned with company values.',
-          humanRelations: 'Good interpersonal skills.',
-        },
+        factorComments: selfComments,
       });
 
     // Supervisor rating
@@ -692,12 +669,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator1))
       .send({
         scores: supervisorScores,
-        sections: {
-          strengths: 'Strong output.',
-          progress: 'Continued improvement.',
-          mistakes: '',
-          corrections: '',
-        },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Exceeds expectations on KPIs.',
           teamKpi: 'Excellent team contributor.',
@@ -719,18 +691,17 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 19, // Changed from 20
-          kpi2: 20,
-          kpi3: 20,
           teamKpi: 10,
           qualityOfWork: 20,
-          accuracy: 18,
-          customerSatisfaction: 18,
+          accuracy: 15,
+          customerSatisfaction: 15,
           mvvEmbrace: 10,
           humanRelations: 10,
         },
         comments: {
           kpi1: 'After review, slightly lower performance noted.',
         },
+        overallComment: 'Overall rating adjusted after careful review.',
       });
 
     expect(evaluator2Res.status).toBe(200);
@@ -738,7 +709,7 @@ describe('Performance Evaluation API', () => {
     expect(evaluator2Res.body.data?.evaluator2RatedAt).toBeTruthy();
     expect(evaluator2Res.body.data?.evaluator2RatedBy?.toString()).toBe(evaluator2._id.toString());
     expect(evaluator2Res.body.data?.evaluator2Scores?.kpi1).toBe(19);
-    expect(evaluator2Res.body.data?.totalScore).toBe(145); // 19+20+20+10+20+18+18+10+10
+    expect(evaluator2Res.body.data?.totalScore).toBe(99); // 19+10+20+15+15+10+10
   });
 
   // Scenario 2: Access control — wrong evaluator (403)
@@ -770,7 +741,8 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(employee))
       .send({
         scores: fullScores,
-        factorComments: { kpi1: 'test', teamKpi: 'test', mvvEmbrace: 'test', humanRelations: 'test' },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -778,7 +750,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator1))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Good', teamKpi: 'Good', qualityOfWork: 'Good', accuracy: 'Good',
           customerSatisfaction: 'Good', mvvEmbrace: 'Good', humanRelations: 'Good',
@@ -792,10 +764,11 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: supervisorScores,
         comments: {},
+        overallComment: 'Overall rating aligned with the supervisor.',
       });
 
     expect(wrongRes.status).toBe(403);
-    expect(wrongRes.body.error).toContain('Forbidden');
+    expect(wrongRes.body.message).toContain('Forbidden');
   });
 
   // Scenario 3: Status validation — reject wrong PE status (409)
@@ -828,10 +801,11 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: supervisorScores,
         comments: {},
+        overallComment: 'Overall rating aligned with the supervisor.',
       });
 
     expect(earlyRes.status).toBe(409);
-    expect(earlyRes.body.error).toContain('evaluator2-review');
+    expect(earlyRes.body.message).toContain('not open for this PE');
   });
 
   // Scenario 4: Comment requirement — reject missing comment for changed factor (400)
@@ -862,7 +836,8 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(employee))
       .send({
         scores: fullScores,
-        factorComments: { kpi1: 'test', teamKpi: 'test', mvvEmbrace: 'test', humanRelations: 'test' },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -870,7 +845,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator1))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Good', teamKpi: 'Good', qualityOfWork: 'Good', accuracy: 'Good',
           customerSatisfaction: 'Good', mvvEmbrace: 'Good', humanRelations: 'Good',
@@ -884,22 +859,21 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 19, // Changed from 20
-          kpi2: 20,
-          kpi3: 20,
           teamKpi: 10,
           qualityOfWork: 20,
-          accuracy: 18,
-          customerSatisfaction: 18,
+          accuracy: 15,
+          customerSatisfaction: 15,
           mvvEmbrace: 10,
           humanRelations: 10,
         },
         comments: {
           kpi1: 'Short', // Less than 10 characters
         },
+        overallComment: 'Overall rating adjusted after careful review.',
       });
 
     expect(noCommentRes.status).toBe(400);
-    expect(noCommentRes.body.error).toContain('Comment required');
+    expect(noCommentRes.body.message).toContain('Comment required');
   });
 
   // Scenario 5: Total score out of range (400)
@@ -930,7 +904,8 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(employee))
       .send({
         scores: fullScores,
-        factorComments: { kpi1: 'test', teamKpi: 'test', mvvEmbrace: 'test', humanRelations: 'test' },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -938,7 +913,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator1))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Good', teamKpi: 'Good', qualityOfWork: 'Good', accuracy: 'Good',
           customerSatisfaction: 'Good', mvvEmbrace: 'Good', humanRelations: 'Good',
@@ -952,8 +927,6 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 25, // Too high, will exceed 100
-          kpi2: 25,
-          kpi3: 25,
           teamKpi: 15,
           qualityOfWork: 25,
           accuracy: 25,
@@ -963,8 +936,6 @@ describe('Performance Evaluation API', () => {
         },
         comments: {
           kpi1: 'High performance noted, with strong leadership.',
-          kpi2: 'High performance noted, with strong leadership.',
-          kpi3: 'High performance noted, with strong leadership.',
           teamKpi: 'High performance noted, with strong leadership.',
           qualityOfWork: 'High performance noted, with strong leadership.',
           accuracy: 'High performance noted, with strong leadership.',
@@ -972,10 +943,11 @@ describe('Performance Evaluation API', () => {
           mvvEmbrace: 'High performance noted, with strong leadership.',
           humanRelations: 'High performance noted, with strong leadership.',
         },
+        overallComment: 'Overall rating exceeds expectations in all areas.',
       });
 
     expect(outOfRangeRes.status).toBe(400);
-    expect(outOfRangeRes.body.error).toContain('range');
+    expect(outOfRangeRes.body.message).toContain('range');
   });
 
   // Scenario 6: Status transition with evaluatorCount=3
@@ -1008,22 +980,24 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(employee))
       .send({
         scores: fullScores,
-        factorComments: { kpi1: 'test', teamKpi: 'test', mvvEmbrace: 'test', humanRelations: 'test' },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
+      const supervisorRes = await request(app)
       .patch(`/api/performance/${peId}/supervisor-rating`)
       .set('Authorization', makeToken(evaluator1))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Good', teamKpi: 'Good', qualityOfWork: 'Good', accuracy: 'Good',
           customerSatisfaction: 'Good', mvvEmbrace: 'Good', humanRelations: 'Good',
         },
       });
 
-    expect(createRes.body.data?.status).toBe('evaluator2-review');
+    expect(supervisorRes.body.data?.status).toBe('evaluator2-review');
 
     // Evaluator2 submission
     const evaluator2Res = await request(app)
@@ -1032,6 +1006,7 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: supervisorScores,
         comments: {},
+        overallComment: 'Overall rating aligned with the supervisor.',
       });
 
     expect(evaluator2Res.status).toBe(200);
@@ -1069,7 +1044,8 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(employee))
       .send({
         scores: fullScores,
-        factorComments: { kpi1: 'test', teamKpi: 'test', mvvEmbrace: 'test', humanRelations: 'test' },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -1077,7 +1053,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator1))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Good', teamKpi: 'Good', qualityOfWork: 'Good', accuracy: 'Good',
           customerSatisfaction: 'Good', mvvEmbrace: 'Good', humanRelations: 'Good',
@@ -1090,6 +1066,7 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: supervisorScores,
         comments: {},
+        overallComment: 'Overall rating aligned with the supervisor.',
       });
 
     // Evaluator3 submission with some score changes
@@ -1099,18 +1076,17 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: {
           kpi1: 19,
-          kpi2: 20,
-          kpi3: 20,
           teamKpi: 10,
           qualityOfWork: 20,
-          accuracy: 18,
-          customerSatisfaction: 18,
+          accuracy: 15,
+          customerSatisfaction: 15,
           mvvEmbrace: 10,
           humanRelations: 10,
         },
         comments: {
           kpi1: 'Upon further review, slight reduction in KPI performance.',
         },
+        overallComment: 'Overall rating aligned after careful review.',
       });
 
     expect(evaluator3Res.status).toBe(200);
@@ -1148,7 +1124,8 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(employee))
       .send({
         scores: fullScores,
-        factorComments: { kpi1: 'test', teamKpi: 'test', mvvEmbrace: 'test', humanRelations: 'test' },
+        employeeComment: 'Self review submitted.',
+        factorComments: selfComments,
       });
 
     await request(app)
@@ -1156,7 +1133,7 @@ describe('Performance Evaluation API', () => {
       .set('Authorization', makeToken(evaluator1))
       .send({
         scores: supervisorScores,
-        sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+        sections: validSections,
         supervisorFactorComments: {
           kpi1: 'Good', teamKpi: 'Good', qualityOfWork: 'Good', accuracy: 'Good',
           customerSatisfaction: 'Good', mvvEmbrace: 'Good', humanRelations: 'Good',
@@ -1165,8 +1142,6 @@ describe('Performance Evaluation API', () => {
 
     const evaluator2Scores = {
       kpi1: 19,
-      kpi2: 21,
-      kpi3: 20,
       teamKpi: 9,
       qualityOfWork: 19,
       accuracy: 17,
@@ -1177,9 +1152,12 @@ describe('Performance Evaluation API', () => {
 
     const evaluator2Comments = {
       kpi1: 'Performance review reveals slightly lower output.',
-      kpi2: 'Strong performance above expectations.',
+      teamKpi: 'Strong performance above expectations.',
       qualityOfWork: 'Quality slightly below target after review.',
+      accuracy: 'Accuracy below target after review.',
       customerSatisfaction: 'Customer feedback indicates room for improvement.',
+      mvvEmbrace: 'Values alignment slightly above expectations.',
+      humanRelations: 'Collaboration slightly below expectations.',
     };
 
     const evaluator2Res = await request(app)
@@ -1188,6 +1166,7 @@ describe('Performance Evaluation API', () => {
       .send({
         scores: evaluator2Scores,
         comments: evaluator2Comments,
+        overallComment: 'Overall rating adjusted after careful review.',
       });
 
     expect(evaluator2Res.status).toBe(200);
@@ -1203,13 +1182,13 @@ describe('Performance Evaluation API', () => {
     // Verify evaluator2 scores persisted
     expect(pe.evaluator2Scores).toBeDefined();
     expect(pe.evaluator2Scores.kpi1).toBe(19);
-    expect(pe.evaluator2Scores.kpi2).toBe(21);
+    expect(pe.evaluator2Scores.teamKpi).toBe(9);
     expect(pe.evaluator2Scores.qualityOfWork).toBe(19);
 
     // Verify evaluator2 factor comments persisted
     expect(pe.evaluator2FactorComments).toBeDefined();
     expect(pe.evaluator2FactorComments.kpi1).toContain('slightly lower');
-    expect(pe.evaluator2FactorComments.kpi2).toContain('above expectations');
+    expect(pe.evaluator2FactorComments.teamKpi).toContain('above expectations');
 
     // Verify timestamps persisted
     expect(pe.evaluator2RatedAt).toBeTruthy();
