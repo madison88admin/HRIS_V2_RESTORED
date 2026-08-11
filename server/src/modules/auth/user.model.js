@@ -297,6 +297,15 @@ const userSchema = new mongoose.Schema(
       index: true,
     },
 
+    // Explicit leadership-role override. null = auto-detect from the evaluator
+    // pool (isEvaluator); set true/false to force the Leadership KPI either way.
+    // Required for evaluators who are NOT leaders (e.g. rank-and-file employees
+    // assigned to evaluate a peer): set to false so their own PE stays standard.
+    isLeadershipRole: {
+      type: Boolean,
+      default: null,
+    },
+
     evaluatorAssignment: {
       slot1: {
         type: mongoose.Schema.Types.ObjectId,
@@ -314,6 +323,12 @@ const userSchema = new mongoose.Schema(
         default: null,
       },
     },
+
+    // Bulk-import tracking (migrate-legacy-employees.js). Must be declared here
+    // or Mongoose strict mode silently drops them on create/updateOne.
+    migrationRunId: String,
+    migrationCreatedAt: Date,
+    migrationPatchedAt: Date,
   },
   { timestamps: true }
 );

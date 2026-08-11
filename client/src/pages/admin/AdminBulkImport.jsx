@@ -34,7 +34,8 @@ const AdminBulkImport = () => {
 	const fileInputRef = useRef(null);
 
 	const extractErrorMessage = (err, fallback) => {
-		const message = err?.response?.data?.error;
+		const data = err?.response?.data;
+		const message = data?.error ?? data?.message;
 		if (typeof message === 'string') return message;
 		return fallback;
 	};
@@ -234,10 +235,9 @@ const AdminBulkImport = () => {
 						{['name', 'companyEmail', 'hireDate', 'classification', 'department', 'position', 'personalEmail', 'activeFlag', 'isEvaluator'].map((c) => (
 							<span key={c} className="px-3 py-1.5 rounded-sm text-xs font-medium border border-brand-accent text-brand-accent bg-white">{c}</span>
 						))}
-					</div>
-					<div className="text-xs text-gray-500 mt-3">
-				Highlighted columns are required. <strong>hireDate</strong> accepts only YYYY-MM-DD. <strong>classification</strong> must be "Regular", "Probationary", "Contractual", or "Fixed Term". <strong>isEvaluator</strong> must be "yes" or "no".
-				</div>
+					</div>					<div className="text-xs text-gray-500 mt-3">
+				Required columns: <strong>name, companyEmail, hireDate, classification, department, position, activeFlag</strong> (personalEmail and isEvaluator are optional). <strong>hireDate</strong> accepts only YYYY-MM-DD. <strong>classification</strong> must be "Regular", "Probationary", "Contractual", "Fixed Term", or "Intern". <strong>isEvaluator</strong> and <strong>activeFlag</strong> accept yes/no (also true/false, 1/0).
+			</div>
 			</Card>
 
 			<Card>
@@ -270,7 +270,7 @@ const AdminBulkImport = () => {
 											</div>
 											<div className="text-xs px-2 py-0.5 rounded-full bg-gray-50 border border-gray-100 text-gray-600">Bucket A</div>
 										</div>
-										<div className="text-sm text-gray-500 mt-2">Creates new employee accounts. Skips emails that already exist.</div>
+										<div className="text-sm text-gray-500 mt-2">Creates new accounts and updates existing employee records.</div>
 									</div>
 
 									<div role="button" onClick={() => selectBucket('b')} className={`p-4 border rounded-lg cursor-pointer ${bucket === 'b' ? 'border-brand-accent bg-brand-accent/10' : 'border-gray-200 bg-white'}`}>
@@ -281,7 +281,7 @@ const AdminBulkImport = () => {
 											</div>
 											<div className="text-xs px-2 py-0.5 rounded-full bg-gray-50 border border-gray-100 text-gray-600">Bucket B</div>
 										</div>
-										<div className="text-sm text-gray-500 mt-2">Patches missing fields on existing accounts. Never overwrites set values.</div>
+										<div className="text-sm text-gray-500 mt-2">Patches only the columns you fill in — empty cells are left unchanged.</div>
 									</div>
 								</div>
 							</div>
@@ -317,6 +317,7 @@ const AdminBulkImport = () => {
 								<StatCard title="Patched" value={results?.patched || 0} valueClassName="text-blue-600" />
 								<StatCard title="Skipped" value={results?.skipped || 0} valueClassName="text-amber-600" />
 								<StatCard title="Errors" value={results?.errors || 0} valueClassName="text-red-600" />
+								<StatCard title="Warnings" value={results?.warnings || 0} valueClassName="text-amber-600" />
 								<StatCard title="Updated" value={results?.updated || 0} valueClassName="text-blue-600" />
 								<StatCard title="Conflicts" value={results?.conflicts || 0} valueClassName="text-amber-600" />
 							</div>
@@ -334,6 +335,22 @@ const AdminBulkImport = () => {
 											<div key={idx} className="flex items-start gap-3 p-3 bg-red-50 border border-red-100 rounded-lg">
 												<span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border bg-red-50 text-danger-text border-red-200">Row {e.row ?? e.rowNumber ?? '?'}</span>
 												<div className="text-sm text-gray-700">{e.message || e.error || JSON.stringify(e)}</div>
+											</div>
+										))}
+									</div>
+								</div>
+							) : null}
+
+							{results?.warnings > 0 && results?.warningItems?.length ? (
+								<div className="mt-4">
+									<div className="text-sm font-medium text-amber-700 mb-2 flex items-center gap-2">
+										⚠ Rows with extra columns — the extra data was ignored
+									</div>
+									<div className="space-y-2">
+										{results.warningItems.map((w, idx) => (
+											<div key={idx} className="flex items-start gap-3 p-3 bg-amber-50 border border-amber-100 rounded-lg">
+												<span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border bg-amber-50 text-amber-700 border-amber-200">Row {w.row ?? w.rowNumber ?? '?'}</span>
+												<div className="text-sm text-gray-700">{w.message || w.error || JSON.stringify(w)}</div>
 											</div>
 										))}
 									</div>
@@ -370,8 +387,9 @@ const AdminBulkImport = () => {
 									<div className="p-3 bg-green-50 rounded">Created: <strong>{results.created || 0}</strong></div>
 									<div className="p-3 bg-blue-50 rounded">Patched: <strong>{results.patched || 0}</strong></div>
 									<div className="p-3 bg-amber-50 rounded">Skipped: <strong>{results.skipped || 0}</strong></div>
-									<div className="p-3 bg-red-50 rounded">Errors: <strong>{results.errors || 0}</strong></div>
-									<div className="p-3 bg-blue-50 rounded">Updated: <strong>{results.updated || 0}</strong></div>
+								<div className="p-3 bg-red-50 rounded">Errors: <strong>{results.errors || 0}</strong></div>
+								<div className="p-3 bg-amber-50 rounded">Warnings: <strong>{results.warnings || 0}</strong></div>
+								<div className="p-3 bg-blue-50 rounded">Updated: <strong>{results.updated || 0}</strong></div>
 									<div className="p-3 bg-amber-50 rounded">Conflicts: <strong>{results.conflicts || 0}</strong></div>
 								</div>
 							) : (

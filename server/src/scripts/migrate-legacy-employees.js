@@ -77,6 +77,14 @@ const BATCH_SIZE        = 50;
 const EMAIL_DELAY_MS    = 6000;  // 10/min = 1 per 6s
 const BATCH_DELAY_MS    = 500;
 
+// The downloadable template ships with two example records. They must NEVER be
+// imported as real users (they'd get accounts + invite emails), so any row whose
+// companyEmail matches is skipped with a clear message.
+const TEMPLATE_EXAMPLE_EMAILS = new Set([
+  'jane.delacruz@madison88.com',
+  'mark.santos@madison88.com',
+]);
+
 // ─── Migration Run ID ─────────────────────────────────────────────────────────
 const MIGRATION_RUN_ID = `migration_${new Date().toISOString().replace(/[:.]/g, '-')}`;
 
@@ -124,6 +132,70 @@ const { sendEmail } = await (async () => {
 })();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+function countCsvFields(line) {
+  // Count comma-separated cells in one physical CSV line, respecting
+  // double-quoted sections (commas and doubled "" inside quotes don't split).
+  let count = 1;
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        i++; // escaped quote inside a quoted cell
+        continue;
+      }
+      inQuotes = !inQuotes;
+    } else if (ch === ',' && !inQuotes) {
+      count++;
+    }
+  }
+  return { count, unclosed: inQuotes };
+}
+
+function buildRecordCounts(dataLines) {
+  // Map each CSV record to its raw cell count, carrying quote state across
+  // physical lines so a multi-line quoted cell (e.g. a name containing a newline)
+  // is counted as ONE record and adds no phantom cells.
+  const counts = [];
+  let recordCount = 1;
+  let inQuotes = false;
+  for (const line of dataLines) {
+    if (!inQuotes) {
+      recordCount = 1; // starting a fresh record
+    }
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          i++; // escaped quote inside a quoted cell
+          continue;
+        }
+        inQuotes = !inQuotes;
+      } else if (ch === ',' && !inQuotes) {
+        recordCount++;
+      }
+    }
+    if (!inQuotes) {
+      counts.push(recordCount); // record completed at end of this line
+    }
+  }
+  return counts;
+}
+
+const ANCHOR_HEADERS = new Set(['name', 'companyemail', 'hiredate', 'classification']);
+const REQUIRED_HEADERS_BY_BUCKET = {
+  // Bucket A creates users — all of these must be map-able per row
+  a: ['name', 'companyemail', 'hiredate', 'classification', 'department', 'position', 'activeflag'],
+  // Bucket B finds users by email; every other column is optional per row
+  b: ['companyemail'],
+};
+const OPTIONAL_HEADERS_TEXT = 'personalEmail, isEvaluator';
+
+const REQUIRED_HEADERS_TEXT = (bucket) =>
+  bucket === 'a'
+    ? 'name, companyEmail, hireDate, classification, department, position, activeFlag'
+    : 'companyEmail';
+
 function readCSV(filePath) {
   const fileContents = fs.readFileSync(filePath, 'utf8');
   const lines = fileContents.split(/\r?\n/);
@@ -133,23 +205,75 @@ function readCSV(filePath) {
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
 
-  const expectedHeaders = new Set(['name', 'companyemail', 'hiredate', 'classification']);
-  const headerLineIndex = lines.findIndex((line) => {
-    const headers = normalizeHeaderLine(line);
-    return expectedHeaders.size > 0 && headers.filter((h) => expectedHeaders.has(h)).length >= 3;
-  });
+  // A line is a header candidate if it names several known columns, or at least
+  // contains companyEmail (the one column every import — including a minimal
+  // Bucket B file — must have).
+  const isCandidateHeader = (headers) =>
+    headers.includes('companyemail') ||
+    headers.filter((h) => ANCHOR_HEADERS.has(h)).length >= 3;
 
-  const csvText = headerLineIndex >= 0 ? lines.slice(headerLineIndex).join('\n') : fileContents;
+  const headerLineIndex = lines.findIndex((line) => isCandidateHeader(normalizeHeaderLine(line)));
+
+  if (headerLineIndex < 0) {
+    throw new Error(
+      `Could not find the header row in the file. The file must start with a row of column names including: ${REQUIRED_HEADERS_TEXT(BUCKET)} ` +
+      `(optional: ${OPTIONAL_HEADERS_TEXT}). First line received: "${String(lines[0] ?? '').slice(0, 80)}"`
+    );
+  }
+
+  // The header exists but is missing columns the import needs — fail fast with a
+  // clear message instead of rejecting every row with misleading per-field errors.
+  const headerTokens = normalizeHeaderLine(lines[headerLineIndex]);
+  const missingRequired = REQUIRED_HEADERS_BY_BUCKET[BUCKET].filter((h) => !headerTokens.includes(h));
+  if (missingRequired.length > 0) {
+    throw new Error(
+      `Header is missing required column(s): ${missingRequired.join(', ')}. ` +
+      `Expected columns: ${REQUIRED_HEADERS_TEXT(BUCKET)} (optional: ${OPTIONAL_HEADERS_TEXT}). ` +
+      `Found header: "${lines[headerLineIndex].slice(0, 120)}"`
+    );
+  }
+
+  const csvText = lines.slice(headerLineIndex).join('\n');
+
+  // Per-row column-count check: count the raw cells of each record so rows with
+  // FEWER columns than the header can be flagged with a clear "missing column"
+  // error instead of confusing shifted-field validation failures. (The parsed
+  // row object alone cannot tell a missing column from an empty cell, so the
+  // raw text must be inspected.)
+  const headerFieldCount = countCsvFields(lines[headerLineIndex]).count;
+  const recordCounts = buildRecordCounts(lines.slice(headerLineIndex + 1));
 
   return new Promise((resolve, reject) => {
     const rows = [];
+    let rowIndex = 0;
     const readable = Readable.from([csvText]);
 
     readable
       .pipe(csv({ mapHeaders: ({ header }) => header.trim() }))
       .on('data', (row) => {
         const hasValue = Object.values(row).some((value) => String(value ?? '').trim() !== '');
-        if (hasValue) rows.push(row);
+        if (hasValue) {
+          const recordCount = recordCounts[rowIndex] ?? headerFieldCount;
+          if (recordCount < headerFieldCount) {
+            row.__missingColumns = headerFieldCount - recordCount;
+            row.__columnCount = recordCount;
+            row.__headerColumnCount = headerFieldCount;
+          } else if (recordCount > headerFieldCount) {
+            // Extra cells land under synthetic keys (_3, _4, …) and are dropped by
+            // the parser. Count only NON-empty extras so a trailing empty comma
+            // (a final empty cell) doesn't trigger a noisy warning.
+            const nonEmptyExtras = Object.entries(row)
+              .filter(([key]) => /^_\d+$/.test(key))
+              .filter(([, value]) => String(value ?? '').trim() !== '').length;
+            if (nonEmptyExtras > 0) {
+              row.__extraColumns = nonEmptyExtras;
+              row.__columnCount = recordCount;
+              row.__headerColumnCount = headerFieldCount;
+            }
+          }
+          rows.push(row);
+        }
+        rowIndex++;
       })
       .on('end', () => resolve(rows))
       .on('error', reject);
@@ -238,9 +362,18 @@ function normalizeClassification(val) {
   if (!v) return null;
   if (v === 'regular' || v === 'reg') return 'Regular';
   if (v === 'probationary' || v === 'probation' || v === 'prob') return 'Probationary';
-  if (v === 'contractual' || v === 'contract' || v === 'fixed-term' || v === 'fixed term' || v === 'fixedterm') return 'Contractual';
+  if (v === 'contractual' || v === 'contract') return 'Contractual';
+  // "Fixed Term" is a distinct classification in the schema enum — do NOT fold it into Contractual
+  if (v === 'fixed-term' || v === 'fixed term' || v === 'fixedterm') return 'Fixed Term';
   if (v === 'intern') return 'Intern';
   return null;
+}
+
+function normalizeYesNo(val) {
+  const v = String(val ?? '').trim().toLowerCase();
+  if (['yes', 'true', '1'].includes(v)) return true;
+  if (['no', 'false', '0'].includes(v)) return false;
+  return null; // blank or invalid
 }
 
 function normalizeIsEvaluator(val) {
@@ -332,6 +465,15 @@ function displayErrorSummaryTable(errorReports) {
 
 function validateBucketARow(row, rowNumber) {
   const issues = [];
+
+  // A row with fewer cells than the header means a column is missing and every
+  // later value has shifted left — surface that clearly instead of a cascade of
+  // misleading per-field errors.
+  if (row.__missingColumns > 0) {
+    issues.push(formatColumnError('columns', `${row.__columnCount}/${row.__headerColumnCount} cells`, `${row.__missingColumns} column${row.__missingColumns > 1 ? 's' : ''} missing — later values will shift left; check the row for a missing cell`));
+    return issues;
+  }
+
   const name = safeTrim(row.name);
   const email = safeTrim(row.companyEmail);
   const hireDate = toValidDate(row.hireDate);
@@ -363,6 +505,12 @@ function validateBucketARow(row, rowNumber) {
   if (isEvaluatorRaw !== '' && normalizeIsEvaluator(isEvaluatorRaw) === null) {
     issues.push(formatColumnError('isEvaluator', row.isEvaluator, 'Invalid — must be yes, no, true, false, 1, or 0 (or leave blank)'));
   }
+  const activeFlagRaw = safeTrim(row.activeFlag ?? '');
+  if (activeFlagRaw === '') {
+    issues.push(formatColumnError('activeFlag', row.activeFlag, 'Required — use yes or no (blank would silently create an inactive account)'));
+  } else if (normalizeYesNo(activeFlagRaw) === null) {
+    issues.push(formatColumnError('activeFlag', row.activeFlag, 'Invalid — must be yes, no, true, false, 1, or 0'));
+  }
 
   // Additional validation: check for any completely blank/empty columns in required fields
   const requiredFields = ['name', 'companyEmail', 'hireDate', 'department', 'position', 'classification'];
@@ -382,6 +530,13 @@ function getExistingUserId(row) {
 
 function validateBucketBRow(row) {
   const issues = [];
+
+  // Same column-count guard as Bucket A — a shifted row must not be silently patched.
+  if (row.__missingColumns > 0) {
+    issues.push(formatColumnError('columns', `${row.__columnCount}/${row.__headerColumnCount} cells`, `${row.__missingColumns} column${row.__missingColumns > 1 ? 's' : ''} missing — later values will shift left; check the row for a missing cell`));
+    return issues;
+  }
+
   const email = safeTrim(row.companyEmail);
 
   if (!email) {
@@ -390,12 +545,32 @@ function validateBucketBRow(row) {
     issues.push(formatColumnError('companyEmail', email, 'Invalid format — must be valid email (user@domain.com)'));
   }
 
-  // Additional validation: check for any completely blank/empty columns in provided fields
+  // Validate only the fields that are actually provided (non-blank cells).
+  // An empty cell means "do not update this field" — it must NOT be an error.
   const providedFields = ['name', 'hireDate', 'department', 'position', 'classification', 'personalEmail', 'activeFlag', 'isEvaluator'];
   providedFields.forEach(field => {
     const value = row[field];
-    if (value !== null && value !== undefined && String(value).trim() === '') {
-      issues.push(formatColumnError(field, value, 'Provided field cannot be blank — leave cell empty if not updating'));
+    const isBlank = value === null || value === undefined || String(value).trim() === '';
+    // Whitespace-only cells are treated as a (broken) input — flag them so the
+    // user doesn't silently get an empty-string patch applied.
+    if (value !== null && value !== undefined && value !== '' && String(value).trim() === '') {
+      issues.push(formatColumnError(field, value, 'Looks blank but contains spaces — clear the cell entirely if not updating'));
+      return;
+    }
+    if (isBlank) return;
+
+    // Value-level checks for provided fields (mirrors Bucket A validation)
+    if (field === 'hireDate' && !toValidDate(value)) {
+      issues.push(formatColumnError('hireDate', value, 'Invalid date — use YYYY-MM-DD or MM/DD/YYYY format'));
+    }
+    if (field === 'classification' && !normalizeClassification(value)) {
+      issues.push(formatColumnError('classification', value, 'Invalid — must be Regular, Probationary, Contractual, Fixed Term, or Intern'));
+    }
+    if (field === 'isEvaluator' && normalizeIsEvaluator(value) === null) {
+      issues.push(formatColumnError('isEvaluator', value, 'Invalid — must be yes, no, true, false, 1, or 0'));
+    }
+    if (field === 'activeFlag' && normalizeYesNo(value) === null) {
+      issues.push(formatColumnError('activeFlag', value, 'Invalid — must be yes, no, true, false, 1, or 0'));
     }
   });
 
@@ -510,15 +685,19 @@ async function createUser(row, log) {
   try {
     user = await User.create(userData);
 
-    // Legacy import shortcut: auto-approve pre-employment so the employee can enter PE flow
-    await Promise.resolve().then(async () => {
+    // Legacy import shortcut: auto-approve pre-employment so the employee can enter PE flow.
+    // Best-effort only — a failure here must NOT turn a successfully created user into
+    // a counted error, or block the invite email from being sent.
+    try {
       await PreEmployment.findOneAndUpdate(
         { userId: user._id },
         { $set: { overallStatus: 'approved' } },
         { upsert: true, new: true, runValidators: false }
       );
       console.log(`    ✓ PreEmployment approved for: ${email}`);
-    });
+    } catch (preErr) {
+      console.warn(`    ⚠ PreEmployment auto-approve failed for ${email} (user still created): ${preErr.message}`);
+    }
 
     log.push({ action: 'CREATED', userId: user._id.toString(), email, classification });
     console.log(`    ✓ Created user: ${email} — Classification: ${classification}`);
@@ -547,8 +726,10 @@ async function patchUser(row, existingUserId, log) {
     return null;
   }
 
-  // Already processed by this or a prior run
-  if (user.migrationRunId) {
+  // Already processed by THIS run (idempotency guard).
+  // Run IDs are unique per invocation, so only stamp equality skips — a user
+  // created/patched by an earlier run must remain patchable in a later run.
+  if (user.migrationRunId === MIGRATION_RUN_ID) {
     log.push({ action: 'SKIP_ALREADY_MIGRATED', userId: user._id.toString(), email, migrationRunId: user.migrationRunId });
     console.log(`    → Already migrated (${user.migrationRunId}): ${email}`);
     return null;
@@ -701,7 +882,7 @@ async function run() {
   console.log(`✓ Read ${rows.length} rows from: ${INPUT}\n`);
 
   const log = [];
-  const results = { created: 0, patched: 0, skipped: 0, emailsQueued: 0, errors: 0, duplicates: 0, conflicts: 0, updated: 0, conflictDetails: [] };
+  const results = { created: 0, patched: 0, skipped: 0, emailsQueued: 0, errors: 0, duplicates: 0, conflicts: 0, updated: 0, conflictDetails: [], warnings: 0 };
   const errorReports = []; // Track all validation errors for summary display
 
   // Process in batches
@@ -713,6 +894,20 @@ async function run() {
       const rowNumber = i + rowOffset + 1;
       const email = safeTrim(row.companyEmail).toLowerCase();
       console.log(`\n  Processing: ${row.name} <${email}>`);
+
+      if (TEMPLATE_EXAMPLE_EMAILS.has(email)) {
+        log.push({ action: 'SKIP_TEMPLATE_EXAMPLE', email });
+        console.log(`    → Skipped template example row: ${email} — delete the example rows from the template before importing`);
+        results.skipped++;
+        continue;
+      }
+
+      // Extra columns don't corrupt the mapped fields (they're simply dropped),
+      // so warn — never block — and let the row import normally.
+      if (row.__extraColumns > 0) {
+        console.log(`    ⚠ Row ${rowNumber}: ${row.__columnCount} of ${row.__headerColumnCount} columns — ${row.__extraColumns} extra column${row.__extraColumns > 1 ? 's' : ''} ignored (only the first ${row.__headerColumnCount} columns are imported)`);
+        results.warnings++;
+      }
 
       try {
         if (BUCKET === 'a') {
@@ -742,16 +937,28 @@ async function run() {
               continue;
             }
             if (existing.role === 'employee') {
-              // Update existing employee record with imported data
+              // Update existing employee record with imported data.
+              // Use dotted paths so the employmentInfo subdocument is MERGED, never
+              // wholesale-replaced (a plain $set of the subdocument would silently
+              // wipe employmentInfo.hireDate/department that the row doesn't re-supply).
               const classification = normalizeClassification(row.classification || row.status);
+              const hireDate = toValidDate(row.hireDate);
               const updateData = {
                 department: safeTrim(row.department),
                 positionTitle: safeTrim(row.position),
-                employmentInfo: {
-                  position: safeTrim(row.position),
-                  classification: classification,
-                },
+                classification,
+                'employmentInfo.department': safeTrim(row.department),
+                'employmentInfo.position': safeTrim(row.position),
+                'employmentInfo.classification': classification,
               };
+              if (hireDate) {
+                updateData.dateOfEmployment = hireDate;
+                updateData['employmentInfo.hireDate'] = hireDate;
+              }
+              // isEvaluator only when actually provided — blank must not demote an existing evaluator
+              if (safeTrim(row.isEvaluator ?? '') !== '') {
+                updateData.isEvaluator = normalizeIsEvaluator(row.isEvaluator) === true;
+              }
               await User.updateOne({ email }, { $set: updateData });
               log.push({ action: 'UPDATED', email });
               console.log(`    → Updated existing employee: ${email}`);
@@ -824,6 +1031,7 @@ async function run() {
   console.log(`║  Patched    : ${String(results.patched).padEnd(38)}║`);
   }
   console.log(`║  Skipped    : ${String(results.skipped).padEnd(38)}║`);
+  console.log(`║  Warnings   : ${String(results.warnings).padEnd(38)}║`);
   console.log(`║  Errors     : ${String(results.errors).padEnd(38)}║`);
   console.log('╠══════════════════════════════════════════════════════╣');
   if (results.errors > 0) {
