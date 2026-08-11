@@ -1,8 +1,21 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
 
+// Deployment dashboards are easy to misconfigure by pasting the full
+// `VITE_API_URL=...` assignment into the value field, or by omitting `/api`.
+// Normalize both cases once so every request (including draft saves) uses the
+// same backend route.
+const configuredApiUrl = String(import.meta.env.VITE_API_URL || '').trim();
+const apiUrlWithoutAssignment = configuredApiUrl.includes('=')
+  ? configuredApiUrl.slice(configuredApiUrl.lastIndexOf('=') + 1).trim()
+  : configuredApiUrl;
+const apiUrl = (apiUrlWithoutAssignment || 'http://localhost:5000/api')
+  .replace(/^['"]|['"]$/g, '')
+  .replace(/\/+$/, '');
+const normalizedApiUrl = apiUrl.endsWith('/api') ? apiUrl : `${apiUrl}/api`;
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: normalizedApiUrl,
   headers: { 'Content-Type': 'application/json' },
 });
 

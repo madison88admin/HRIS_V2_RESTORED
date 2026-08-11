@@ -35,6 +35,11 @@ const AdminEvaluatorAssignments = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [evaluatorCountFilter, setEvaluatorCountFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('name');
+  const [sortOrder, setSortOrder] = useState('asc');
   const [toast, setToast] = useState(null);
   const [showRemoveDialog, setShowRemoveDialog] = useState(false);
   const [savedConfirmation, setSavedConfirmation] = useState(false);
@@ -162,13 +167,25 @@ const AdminEvaluatorAssignments = () => {
   const getSlotPillColor = (employee) => {
     if (isAssignmentStale(employee)) return 'bg-amber-100 text-amber-700 border-amber-200';
     const count = getSlotCount(employee);
-    if (count > 0) return 'bg-green-100 text-green-700 border-green-200';
+    if (count === 0) return 'bg-gray-100 text-gray-600 border-gray-200';
+    if (count >= 1) return 'bg-green-100 text-green-700 border-green-200';
     return 'bg-gray-100 text-gray-600 border-gray-200';
   };
 
   const getSlotPillText = (employee) => {
     if (isAssignmentStale(employee)) return 'Stale';
-    return `${getSlotCount(employee)} / 3`;
+    const count = getSlotCount(employee);
+    return count === 1 ? '1 evaluator' : `${count} evaluators`;
+  };
+
+  const getAssignmentProgress = (employee) => {
+    if (isAssignmentStale(employee)) return { percent: 100, color: 'bg-amber-500', textColor: 'text-amber-700' };
+    const count = getSlotCount(employee);
+    const percent = (count / 3) * 100;
+    if (count === 0) return { percent: 0, color: 'bg-gray-400', textColor: 'text-gray-600' };
+    if (count === 1) return { percent: 33, color: 'bg-blue-500', textColor: 'text-blue-700' };
+    if (count === 2) return { percent: 67, color: 'bg-purple-500', textColor: 'text-purple-700' };
+    return { percent: 100, color: 'bg-green-500', textColor: 'text-green-700' };
   };
 
   const filteredEmployees = employees.filter(emp => {
@@ -176,21 +193,75 @@ const AdminEvaluatorAssignments = () => {
     const name = getDisplayName(emp).toLowerCase();
     const dept = (emp.department || emp.employmentInfo?.department || '').toLowerCase();
     const position = (emp.positionTitle || emp.employmentInfo?.position || '').toLowerCase();
-    return name.includes(query) || dept.includes(query) || position.includes(query);
+    
+    const matchesSearch = name.includes(query) || dept.includes(query) || position.includes(query);
+    
+    const empDepartment = emp.department || emp.employmentInfo?.department || '';
+    const matchesDepartment = !departmentFilter || empDepartment === departmentFilter;
+    
+    const slotCount = getSlotCount(emp);
+    const matchesEvaluatorCount = !evaluatorCountFilter || 
+      (evaluatorCountFilter === '0' && slotCount === 0) ||
+      (evaluatorCountFilter === '1' && slotCount === 1) ||
+      (evaluatorCountFilter === '2' && slotCount === 2) ||
+      (evaluatorCountFilter === '3' && slotCount === 3);
+    
+    const matchesStatus = !statusFilter || 
+      (statusFilter === 'all') ||
+      (statusFilter === 'unassigned' && slotCount === 0) ||
+      (statusFilter === 'stale' && isAssignmentStale(emp)) ||
+      (statusFilter === 'assigned' && slotCount > 0 && !isAssignmentStale(emp)) ||
+      (statusFilter === 'complete' && slotCount === 3 && !isAssignmentStale(emp));
+    
+    return matchesSearch && matchesDepartment && matchesEvaluatorCount && matchesStatus;
+  }).sort((a, b) => {
+    const direction = sortOrder === 'asc' ? 1 : -1;
+    
+    switch (sortBy) {
+      case 'name':
+        return getDisplayName(a).localeCompare(getDisplayName(b)) * direction;
+      case 'department':
+        const deptA = (a.department || a.employmentInfo?.department || '').toLowerCase();
+        const deptB = (b.department || b.employmentInfo?.department || '').toLowerCase();
+        return deptA.localeCompare(deptB) * direction;
+      case 'evaluatorCount':
+        return (getSlotCount(a) - getSlotCount(b)) * direction;
+      case 'assignmentStatus':
+        const statusA = isAssignmentStale(a) ? 2 : (getSlotCount(a) === 0 ? 1 : 0);
+        const statusB = isAssignmentStale(b) ? 2 : (getSlotCount(b) === 0 ? 1 : 0);
+        return (statusA - statusB) * direction;
+      default:
+        return 0;
+    }
   });
 
   const totalEmployees = employees.length;
-  const fullyAssigned = employees.filter(emp => getSlotCount(emp) === 3 && !isAssignmentStale(emp)).length;
-  const incomplete = totalEmployees - fullyAssigned;
+  const assigned = employees.filter(emp => getSlotCount(emp) > 0).length;
+  const unassigned = employees.filter(emp => getSlotCount(emp) === 0).length;
+  const with1Evaluator = employees.filter(emp => getSlotCount(emp) === 1).length;
+  const with2Evaluators = employees.filter(emp => getSlotCount(emp) === 2).length;
+  const with3Evaluators = employees.filter(emp => getSlotCount(emp) === 3).length;
   const staleAssignments = employees.filter(emp => isAssignmentStale(emp)).length;
+
+  // Get unique departments
+  const departments = Array.from(
+    new Set(
+      employees
+        .map((emp) => emp.department || emp.employmentInfo?.department || '')
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
 
   const dashboardStats = useMemo(() => {
     return {
       totalEmployees,
-      fullyAssigned,
-      incomplete,
+      assigned,
+      unassigned,
+      with1Evaluator,
+      with2Evaluators,
+      with3Evaluators,
       staleAssignments,
-      completionRate: totalEmployees > 0 ? Math.round((fullyAssigned / totalEmployees) * 100) : 0
+      assignmentRate: totalEmployees > 0 ? Math.round((assigned / totalEmployees) * 100) : 0
     };
   }, [employees, evaluators]);
 
@@ -251,17 +322,17 @@ const AdminEvaluatorAssignments = () => {
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 overflow-hidden">
         {[
           { label: 'Total', value: dashboardStats.totalEmployees, subtitle: 'All Employees' },
-          { label: 'Complete', value: dashboardStats.fullyAssigned, subtitle: 'Fully Assigned' },
-          { label: 'Incomplete', value: dashboardStats.incomplete, subtitle: 'Needs Assignment' },
+          { label: 'Assigned', value: dashboardStats.assigned, subtitle: 'Has Evaluators' },
+          { label: 'Unassigned', value: dashboardStats.unassigned, subtitle: 'No Evaluators' },
           { label: 'Stale', value: dashboardStats.staleAssignments, subtitle: 'Needs Fix' },
-          { label: 'Completion', value: `${dashboardStats.completionRate}%`, subtitle: 'Assignment Rate' },
+          { label: 'Rate', value: `${dashboardStats.assignmentRate}%`, subtitle: 'Assignment Rate' },
         ].map((stat) => (
           <StatCard
             key={stat.label}
             title={stat.label}
             value={stat.value}
             subtitle={stat.subtitle}
-            valueClassName={stat.label === 'Stale' ? 'text-danger-text' : stat.label === 'Complete' ? 'text-success-text' : 'text-brand-primary'}
+            valueClassName={stat.label === 'Stale' ? 'text-danger-text' : stat.label === 'Assigned' ? 'text-success-text' : 'text-brand-primary'}
             isLoading={loading}
           />
         ))}
@@ -271,6 +342,11 @@ const AdminEvaluatorAssignments = () => {
       <FiltersBar
         onReset={() => {
           setSearchQuery('');
+          setDepartmentFilter('');
+          setEvaluatorCountFilter('');
+          setStatusFilter('all');
+          setSortBy('name');
+          setSortOrder('asc');
         }}
         onRefresh={() => fetchData()}
         isLoading={loading}
@@ -290,95 +366,201 @@ const AdminEvaluatorAssignments = () => {
             />
           </div>
         </div>
+        
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Quick Filter</span>
+          <div className="flex gap-1">
+            {[
+              { value: 'all', label: 'All' },
+              { value: 'unassigned', label: 'Needs Assignment' },
+              { value: 'stale', label: 'Needs Fix' },
+              { value: 'assigned', label: 'Has Evaluators' },
+              { value: 'complete', label: 'Fully Assigned' },
+            ].map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                onClick={() => setStatusFilter(filter.value)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                  statusFilter === filter.value
+                    ? 'bg-brand-primary text-white border-brand-primary'
+                    : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+                }`}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Department</span>
+          <select
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="w-48 h-[36px] px-3 border border-gray-200 rounded-md text-sm bg-white text-gray-900 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+          >
+            <option value="">All Departments</option>
+            {departments.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500 flex-shrink-0">Sort By</span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="w-40 h-[36px] px-3 border border-gray-200 rounded-md text-sm bg-white text-gray-900 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+          >
+            <option value="name">Name (A-Z)</option>
+            <option value="department">Department</option>
+            <option value="evaluatorCount">Evaluator Count</option>
+            <option value="assignmentStatus">Assignment Status</option>
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+          className="flex items-center gap-1 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+        >
+          {sortOrder === 'asc' ? '↑ Asc' : '↓ Desc'}
+        </button>
       </FiltersBar>
 
       {activeTab === 'assign' ? (
         <div className="flex gap-4">
           {/* Left Panel - Employee List */}
           <div className="w-2/5 flex flex-col gap-4">
-          <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-gray-900">Employees</h3>
-              <Button 
-                onClick={() => setActiveTab('pool')}
-                size="sm"
-                leftIcon={<Plus className="w-4 h-4" />}
-              >
-                Add Evaluator
-              </Button>
-            </div>
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-gray-900">Employees</h3>
+                <Button 
+                  onClick={() => setActiveTab('pool')}
+                  size="sm"
+                  leftIcon={<Plus className="w-4 h-4" />}
+                >
+                  Add Evaluator
+                </Button>
+              </div>
 
-            {/* Employee List */}
-            <div className="max-h-[calc(100vh-400px)] overflow-y-auto">
-              {loading ? (
-                <div className="flex justify-center py-8">
-                  <LoadingSpinner />
-                </div>
-              ) : filteredEmployees.length === 0 ? (
-                <div className="text-center py-8 text-gray-500 text-sm">
-                  No employees found
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {filteredEmployees.map((employee) => {
-                    const isSelected = selectedEmployee?._id === employee._id;
-                    return (
-                      <div
-                        key={employee._id}
-                        onClick={() => handleSelectEmployee(employee)}
-                        className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer border transition-colors ${
-                          isSelected 
-                            ? 'bg-blue-50 border-blue-200' 
-                            : 'bg-white border-gray-200 hover:border-gray-300'
-                        }`}
-                      >
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${getAvatarColor(getDisplayName(employee))}`}>
-                          {getAvatarInitials(employee)}
+              {/* Employee List */}
+              <div className="max-h-[calc(100vh-400px)] overflow-y-auto">
+                {loading ? (
+                  <div className="flex justify-center py-8">
+                    <LoadingSpinner />
+                  </div>
+                ) : filteredEmployees.length === 0 ? (
+                  <div className="text-center py-8 text-gray-500 text-sm">
+                    No employees found
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {(() => {
+                      // Group employees by department
+                      const groupedEmployees = filteredEmployees.reduce((groups, emp) => {
+                        const dept = emp.department || emp.employmentInfo?.department || 'No Department';
+                        if (!groups[dept]) groups[dept] = [];
+                        groups[dept].push(emp);
+                        return groups;
+                      }, {});
+
+                      // Sort departments alphabetically
+                      const sortedDepartments = Object.keys(groupedEmployees).sort((a, b) => 
+                        a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+                      );
+
+                      return sortedDepartments.map((dept) => (
+                        <div key={dept} className="space-y-2">
+                          <div className="flex items-center justify-between px-2 py-1 bg-gray-50 rounded-md">
+                            <h4 className="text-xs font-semibold text-gray-700 uppercase tracking-wide">
+                              {dept}
+                            </h4>
+                            <span className="text-xs text-gray-500">
+                              {groupedEmployees[dept].length} employees
+                            </span>
+                          </div>
+                          {groupedEmployees[dept].map((employee) => {
+                            const isSelected = selectedEmployee?._id === employee._id;
+                            return (
+                              <div
+                                key={employee._id}
+                                onClick={() => handleSelectEmployee(employee)}
+                                className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer border transition-colors ${
+                                  isSelected 
+                                    ? 'bg-blue-50 border-blue-200' 
+                                    : 'bg-white border-gray-200 hover:border-gray-300'
+                                }`}
+                              >
+                                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${getAvatarColor(getDisplayName(employee))}`}>
+                                  {getAvatarInitials(employee)}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <p className={`text-[13px] font-medium truncate ${isSelected ? 'text-blue-700' : 'text-gray-900'}`}>
+                                      {getDisplayName(employee)}
+                                    </p>
+                                    {employee.isEvaluator && (
+                                      <span className="bg-purple-100 text-purple-700 text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
+                                        Managerial
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[12px] text-gray-500 truncate">
+                                    {employee.positionTitle || employee.employmentInfo?.position || '—'}
+                                  </p>
+                                </div>
+                                <div className="flex flex-col items-end gap-1 min-w-[100px]">
+                                  <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                                    <div 
+                                      className={`h-full ${getAssignmentProgress(employee).color} transition-all duration-300`}
+                                      style={{ width: `${getAssignmentProgress(employee).percent}%` }}
+                                    />
+                                  </div>
+                                  <span className={`text-[10px] font-medium ${getAssignmentProgress(employee).textColor}`}>
+                                    {getSlotPillText(employee)}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className={`text-[13px] font-medium truncate ${isSelected ? 'text-blue-700' : 'text-gray-900'}`}>
-                            {getDisplayName(employee)}
-                          </p>
-                          <p className="text-[12px] text-gray-500 truncate">
-                            {employee.department || employee.employmentInfo?.department || '—'} · {employee.positionTitle || employee.employmentInfo?.position || '—'}
-                          </p>
-                        </div>
-                        <span className={`px-2 py-1 rounded-full text-[11px] font-medium border ${getSlotPillColor(employee)}`}>
-                          {getSlotPillText(employee)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      ));
+                    })()}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Right Panel - Slot Assignment Detail */}
-        <div className="w-3/5">
-          <div className="bg-white rounded-lg border border-gray-200 p-6 h-full">
-            {!selectedEmployee ? (
-              <div className="flex flex-col items-center justify-center h-full py-20 text-gray-400">
-                <ArrowLeft className="w-12 h-12 mb-4" />
-                <p className="text-sm">Select an employee to manage their evaluator slots</p>
-              </div>
-            ) : (
-              <div>
-                {/* Header */}
-                <div className="flex items-center gap-4 mb-6 pb-6 border-b border-gray-200">
-                  <div className={`w-12 h-12 rounded-full flex items-center justify-center text-lg font-medium ${getAvatarColor(getDisplayName(selectedEmployee))}`}>
-                    {getAvatarInitials(selectedEmployee)}
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-900">{getDisplayName(selectedEmployee)}</h3>
-                    <p className="text-sm text-gray-500">
-                      {selectedEmployee.department || selectedEmployee.employmentInfo?.department || '—'} · {selectedEmployee.positionTitle || selectedEmployee.employmentInfo?.position || '—'}
-                    </p>
-                  </div>
+          {/* Right Panel - Slot Assignment Detail */}
+          <div className="w-3/5">
+            <div className="bg-white rounded-lg border border-gray-200 p-6 h-full">
+              {!selectedEmployee ? (
+                <div className="flex flex-col items-center justify-center h-full py-20 text-gray-400">
+                  <ArrowLeft className="w-12 h-12 mb-4" />
+                  <p className="text-sm">Select an employee to manage their evaluator slots</p>
                 </div>
+              ) : (
+                <div>
+                  {/* Header */}
+                  <div className="flex items-center gap-4 mb-6 pb-6 border-b border-gray-200">
+                    <div className={`w-12 h-12 rounded-full flex items-center justify-center text-lg font-medium ${getAvatarColor(getDisplayName(selectedEmployee))}`}>
+                      {getAvatarInitials(selectedEmployee)}
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900">{getDisplayName(selectedEmployee)}</h3>
+                      <p className="text-sm text-gray-500">
+                        {selectedEmployee.department || selectedEmployee.employmentInfo?.department || '—'} · {selectedEmployee.positionTitle || selectedEmployee.employmentInfo?.position || '—'}
+                      </p>
+                    </div>
+                  </div>
 
-                {/* Slot Sections */}
+                  {/* Slot Sections */}
                 {[
                   { slot: 'slot1', label: 'Slot 1', color: 'bg-purple-100 text-purple-700 border-purple-200', desc: 'Primary evaluator — direct supervisor' },
                   { slot: 'slot2', label: 'Slot 2', color: 'bg-blue-100 text-blue-700 border-blue-200', desc: 'Secondary evaluator — department manager' },
@@ -455,9 +637,9 @@ const AdminEvaluatorAssignments = () => {
 
               </div>
             )}
+            </div>
           </div>
         </div>
-      </div>
       ) : (
         <div className="flex gap-4">
           {/* Left Panel - Non-Evaluators */}
@@ -485,7 +667,14 @@ const AdminEvaluatorAssignments = () => {
                           {getAvatarInitials(employee)}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-900 truncate">{getDisplayName(employee)}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-medium text-gray-900 truncate">{getDisplayName(employee)}</p>
+                            {employee.isEvaluator && (
+                              <span className="bg-purple-100 text-purple-700 text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
+                                Managerial
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-gray-500 truncate">
                             {employee.department || employee.employmentInfo?.department || '—'} · {employee.positionTitle || employee.employmentInfo?.position || '—'}
                           </p>
@@ -529,7 +718,12 @@ const AdminEvaluatorAssignments = () => {
                           {getAvatarInitials(evaluator)}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-900 truncate">{getDisplayName(evaluator)}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-medium text-gray-900 truncate">{getDisplayName(evaluator)}</p>
+                            <span className="bg-purple-100 text-purple-700 text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
+                              Managerial
+                            </span>
+                          </div>
                           <p className="text-xs text-gray-500 truncate">
                             {evaluator.department || evaluator.employmentInfo?.department || '—'} · {evaluator.positionTitle || evaluator.employmentInfo?.position || '—'}
                           </p>

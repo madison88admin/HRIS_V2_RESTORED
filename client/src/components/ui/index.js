@@ -30,6 +30,9 @@ export { default as DeliberationPanel } from './DeliberationPanel';
 export { default as FactorScoreOverrideForm } from './FactorScoreOverrideForm';
 export { default as ScoreComparisonTable } from './ScoreComparisonTable';
 export { default as DeliberationSection } from './DeliberationSection';
+export { default as SideBySideEvaluationLayout } from './SideBySideEvaluationLayout';
+export { default as EvaluationReferencePanel } from './EvaluationReferencePanel';
+export { default as EvaluationDetailSkeleton } from './EvaluationDetailSkeleton';
 export { AdminKpiCard, AdminKpiCardDark, AdminAtsBars, AdminPendingActions,
   AdminRecentApps, AdminOnboardingHealth, AdminPerformanceSummary,
   AdminTrainingList, AdminRegularizationList, AdminWorkforceSnapshot } from './PageSkeleton';

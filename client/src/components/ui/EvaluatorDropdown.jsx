@@ -10,6 +10,7 @@ export default function EvaluatorDropdown({
   label,
   isLoading = false,
   error,
+  allowNone = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -25,18 +26,25 @@ export default function EvaluatorDropdown({
     return fullName.includes(query) || position.includes(query);
   });
 
+  // Add "None" option if allowed (always shown regardless of search)
+  const noneOption = allowNone ? [{ _id: 'none', fullName: 'None', positionTitle: 'No evaluator assigned' }] : [];
+  const optionsWithNone = [...noneOption, ...filteredEvaluators];
+
   // Find selected evaluator
   const selectedEvaluator = evaluators.find((e) => e._id === value);
 
   // Format evaluator display text
   const formatEvaluatorLabel = (evaluator) => {
+    if (evaluator._id === 'none') {
+      return 'None';
+    }
     const fullName = EMPLOYEE_FIELDS.fullName(evaluator) || 'Unknown';
     const position = evaluator.positionTitle || 'N/A';
     return `${fullName} — ${position}`;
   };
 
   // Show search input when list > 50 items
-  const showSearch = evaluators.length > 50;
+  const showSearch = optionsWithNone.length > 50;
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -110,18 +118,20 @@ export default function EvaluatorDropdown({
             )}
 
             {/* Empty state */}
-            {filteredEvaluators.length === 0 ? (
+            {optionsWithNone.length === 0 ? (
               <div className="p-3 text-sm text-gray-500">
                 No eligible evaluators found. Contact HR to update staff records.
               </div>
             ) : (
               <ul className="max-h-64 overflow-y-auto">
-                {[...filteredEvaluators].sort((a, b) => {
+                {[...optionsWithNone].sort((a, b) => {
+                  if (a._id === 'none') return -1;
+                  if (b._id === 'none') return 1;
                   const nameA = EMPLOYEE_FIELDS.fullName(a) || '';
                   const nameB = EMPLOYEE_FIELDS.fullName(b) || '';
                   return nameA.localeCompare(nameB);
                 }).map((evaluator) => {
-                  const isDisabled = disabledIds.includes(evaluator._id);
+                  const isDisabled = evaluator._id !== 'none' && disabledIds.includes(evaluator._id);
                   const tooltip = getDisabledTooltip(evaluator._id);
                   const isSelected = value === evaluator._id;
 
