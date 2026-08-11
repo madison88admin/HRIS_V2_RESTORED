@@ -10,6 +10,8 @@ import {
   Trash2,
   Upload,
   Calendar,
+  Clock,
+  Building2,
   User,
   Phone,
   GraduationCap,
@@ -21,8 +23,32 @@ import {
   ImageIcon,
   FileText,
   Landmark,
+  ChevronRight,
   X,
 } from 'lucide-react';
+
+const PROFILE_SECTIONS = [
+  { key: 'personal', label: 'Personal & Contact', description: 'Identity, address, and emergency details', icon: User },
+  { key: 'qualifications', label: 'Qualifications', description: 'Education and professional licenses', icon: GraduationCap },
+  { key: 'employment', label: 'Employment', description: 'Official HR-managed information', icon: Briefcase },
+  { key: 'benefits', label: 'Health & Benefits', description: 'Blood type and HMO coverage', icon: HeartPulse },
+  { key: 'financial', label: 'IDs & Banking', description: 'Government and payroll details', icon: Landmark },
+  { key: 'documents', label: 'Documents', description: 'Profile picture and uploaded files', icon: FileText },
+  { key: 'security', label: 'Security', description: 'Password and account access', icon: ShieldCheck },
+];
+
+const DRAWER_DESCRIPTIONS = {
+  personal: 'Update your legal name and personal details.',
+  contact: 'Keep your contact details and current address up to date.',
+  education: 'Update your highest educational attainment.',
+  license: 'Add or update professional licenses and certifications.',
+  bloodType: 'Update your blood type and donation preference.',
+  emergency: 'Choose who HR should contact in an emergency.',
+  hmo: 'Manage your medical coverage and dependents.',
+  govIDs: 'Update the government identifiers used for HR records.',
+  bankDetails: 'Update the account used for payroll deposits.',
+  password: 'Choose a secure password for your account.',
+};
 
 const extractErrorMessage = (error) => {
   if (typeof error?.response?.data?.error === 'string') return error.response.data.error;
@@ -76,6 +102,7 @@ export default function EmployeeProfile() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [revealedFields, setRevealedFields] = useState({});
+  const [activeProfileSection, setActiveProfileSection] = useState('personal');
   const [showPasswordSection, setShowPasswordSection] = useState(false);
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: '',
@@ -107,6 +134,21 @@ export default function EmployeeProfile() {
   const [isSavingSection, setIsSavingSection] = useState('');
   const [isUploadingProfilePic, setIsUploadingProfilePic] = useState(false);
   const [isUploadingDocument, setIsUploadingDocument] = useState(false);
+  const [isDrawerDirty, setIsDrawerDirty] = useState(false);
+  const [pendingCloseSection, setPendingCloseSection] = useState('');
+
+  const hasOpenDrawer = isEditingPersonal || isEditingContact || isEditingEducation ||
+    isEditingLicense || isEditingBloodType || isEditingEmergency || isEditingHMO ||
+    isEditingGovIDs || isEditingBankDetails || showPasswordSection;
+
+  useEffect(() => {
+    if (!hasOpenDrawer) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [hasOpenDrawer]);
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -126,6 +168,8 @@ export default function EmployeeProfile() {
 
   const startEditSection = (section) => {
     if (!employee) return;
+    setIsDrawerDirty(false);
+    setPendingCloseSection('');
     switch (section) {
       case 'personal':
         setPersonalForm({
@@ -217,7 +261,12 @@ export default function EmployeeProfile() {
     }
   };
 
-  const cancelEdit = (section) => {
+  const cancelEdit = (section, force = false) => {
+    if (isDrawerDirty && !force) {
+      setPendingCloseSection(section);
+      return;
+    }
+
     switch (section) {
       case 'personal':      setIsEditingPersonal(false); break;
       case 'contact':       setIsEditingContact(false); break;
@@ -228,8 +277,11 @@ export default function EmployeeProfile() {
       case 'hmo':           setIsEditingHMO(false); break;
       case 'govIDs':        setIsEditingGovIDs(false); break;
       case 'bankDetails':   setIsEditingBankDetails(false); break;
+      case 'password':      setShowPasswordSection(false); break;
       default:              break;
     }
+    setIsDrawerDirty(false);
+    setPendingCloseSection('');
   };
 
   const saveSection = async (section, data) => {
@@ -238,7 +290,7 @@ export default function EmployeeProfile() {
       const response = await api.patch(`/employees/${user?.id}`, data);
       setEmployee(response.data.data);
       toast({ type: 'success', message: `${section.charAt(0).toUpperCase() + section.slice(1)} updated successfully` });
-      cancelEdit(section);
+      cancelEdit(section, true);
     } catch (err) {
       toast({ type: 'error', message: extractErrorMessage(err) });
     } finally {
@@ -350,67 +402,111 @@ export default function EmployeeProfile() {
     (employee?.personalInfo?.firstName?.[0] || employee?.firstName?.[0] || 'E') +
     (employee?.personalInfo?.lastName?.[0] || employee?.lastName?.[0] || '');
 
-  const profileFieldValues = [
-    employee?.personalInfo?.firstName,
-    employee?.personalInfo?.lastName,
-    employee?.personalInfo?.dateOfBirth,
-    employee?.personalInfo?.sex,
-    employee?.contactInfo?.personalEmail,
-    employee?.contactInfo?.mainPhone || employee?.contactInfo?.mainContactNo,
-    employee?.contactInfo?.address?.addressLine,
-    employee?.employmentInfo?.department,
-    employee?.employmentInfo?.position,
-    employee?.employmentInfo?.employeeId,
-    employee?.employmentInfo?.hireDate,
+  const profileCompletionFields = [
+    { label: 'First name', value: employee?.personalInfo?.firstName, section: 'personal' },
+    { label: 'Last name', value: employee?.personalInfo?.lastName, section: 'personal' },
+    { label: 'Birthdate', value: employee?.personalInfo?.dateOfBirth, section: 'personal' },
+    { label: 'Gender', value: employee?.personalInfo?.sex, section: 'personal' },
+    { label: 'Personal email', value: employee?.contactInfo?.personalEmail, section: 'personal' },
+    { label: 'Main phone', value: employee?.contactInfo?.mainPhone || employee?.contactInfo?.mainContactNo, section: 'personal' },
+    { label: 'Address', value: employee?.contactInfo?.address?.addressLine, section: 'personal' },
+    { label: 'Department', value: employee?.employmentInfo?.department, section: 'employment' },
+    { label: 'Position', value: employee?.employmentInfo?.position, section: 'employment' },
+    { label: 'Employee ID', value: employee?.employmentInfo?.employeeId, section: 'employment' },
+    { label: 'Hire date', value: employee?.employmentInfo?.hireDate, section: 'employment' },
   ];
+  const profileFieldValues = profileCompletionFields.map((field) => field.value);
   const filledCount = profileFieldValues.filter(Boolean).length;
   const completion = Math.round((filledCount / profileFieldValues.length) * 100) || 0;
+  const missingProfileFields = profileCompletionFields.filter((field) => !field.value);
+  const missingFieldCount = missingProfileFields.length;
+  const nextMissingField = missingProfileFields[0];
 
   const yearsOfService = getYearsOfService(employee?.employmentInfo?.hireDate || employee?.hireDate);
 
   const labelClass = 'text-[11px] font-semibold uppercase tracking-widest text-gray-400 mb-0.5';
   const valueClass = 'text-[13px] text-gray-800 font-medium';
+  const renderProfileValue = (value) => {
+    const hasValue = value !== null && value !== undefined && String(value).trim() !== '';
+    return hasValue ? value : (
+      <span className="inline-flex items-baseline gap-1 text-gray-500">
+        <span aria-hidden="true">—</span>
+        <span className="font-semibold text-red-600" aria-label="Missing information">*</span>
+      </span>
+    );
+  };
   const sectionHeaderButtonClass =
     'text-[12px] text-brand-accent border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-blue-50 transition-colors';
 
   const inputClass =
-    'w-full px-3 py-2 text-[13px] border border-gray-200 rounded-md bg-white text-gray-800 outline-none focus:border-brand-accent focus:ring-2 focus:ring-[#185FA5]/10';
+    'w-full min-h-[44px] px-3 py-2 text-sm border border-gray-300 rounded-md bg-white text-gray-800 outline-none focus:border-brand-accent focus:ring-2 focus:ring-[#185FA5]/10';
 
   // Reusable drawer field label
-  const drawerLabelClass = 'text-[11px] font-medium text-gray-400 uppercase tracking-wider';
+  const drawerLabelClass = 'text-xs font-medium text-gray-700';
 
   // Reusable section divider inside drawers
   const DrawerDivider = ({ label }) => (
-    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider pb-2 border-b border-gray-100">
+    <p className="text-xs font-semibold text-gray-700 pb-2 border-b border-gray-100">
       {label}
     </p>
   );
 
   const renderDrawerShell = (section, IconComp, title, content) => {
-    const closeSection = () => {
-      if (section === 'password') setShowPasswordSection(false);
-      else cancelEdit(section);
-    };
+    const closeSection = () => cancelEdit(section);
     return (
       <>
-        <div className="fixed inset-0 bg-black/25 z-30" onClick={closeSection} />
-        <div className="fixed right-0 top-0 h-full w-[380px] bg-white z-40 flex flex-col border-l border-gray-100">
-          <div className="px-5 py-4 border-b flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <IconComp size={16} className="text-brand-accent flex-shrink-0" />
-              <h2 className="text-[14px] font-medium text-gray-800">{title}</h2>
+        <div
+          className="fixed inset-0 z-30 cursor-not-allowed bg-black/35 backdrop-blur-[1px]"
+          aria-hidden="true"
+        />
+        <div
+          className="fixed right-0 top-0 z-40 flex h-full w-full flex-col border-l border-gray-200 bg-white shadow-2xl sm:max-w-[480px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`profile-drawer-${section}`}
+          onChangeCapture={() => setIsDrawerDirty(true)}
+        >
+          <div className="flex items-start justify-between border-b border-gray-200 px-5 py-5 sm:px-6 sm:py-6">
+            <div className="flex min-w-0 items-start gap-3.5">
+              <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 text-brand-accent">
+                <IconComp size={20} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 id={`profile-drawer-${section}`} className="text-lg font-semibold leading-6 text-gray-900">
+                  {section === 'password' ? 'Change password' : `Edit ${title.toLowerCase()}`}
+                </h2>
+                <p className="mt-1 text-sm leading-5 text-gray-600">{DRAWER_DESCRIPTIONS[section]}</p>
+              </div>
             </div>
             <button
+              type="button"
               onClick={closeSection}
-              className="w-7 h-7 flex items-center justify-center rounded-md bg-gray-100 text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition-colors"
+              className="ml-3 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800 transition-colors"
               aria-label="Close"
             >
-              <X size={15} />
+              <X size={18} />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-3">
+          <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-5 sm:px-6 [&>div]:min-h-full [&_.grid-cols-2]:grid-cols-1 sm:[&_.grid-cols-2]:grid-cols-2 [&_label]:text-gray-700 [&_input]:min-h-[44px] [&_select]:min-h-[44px] [&_.sticky.bottom-0]:-mx-5 [&_.sticky.bottom-0]:mt-auto [&_.sticky.bottom-0]:justify-end [&_.sticky.bottom-0]:gap-3 [&_.sticky.bottom-0]:border-t [&_.sticky.bottom-0]:border-gray-200 [&_.sticky.bottom-0]:bg-white [&_.sticky.bottom-0]:px-5 [&_.sticky.bottom-0]:py-4 sm:[&_.sticky.bottom-0]:-mx-6 sm:[&_.sticky.bottom-0]:px-6 [&_.sticky.bottom-0_button]:min-h-[44px] [&_.sticky.bottom-0_button]:flex-1 sm:[&_.sticky.bottom-0_button]:flex-none [&_.sticky.bottom-0_button:first-child]:order-2 sm:[&_.sticky.bottom-0_button:first-child]:min-w-[200px] [&_.sticky.bottom-0_button:last-child]:order-1 sm:[&_.sticky.bottom-0_button:last-child]:min-w-[110px]">
             {content}
           </div>
+
+          {pendingCloseSection === section && (
+            <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/35 p-5">
+              <div className="w-full max-w-sm rounded-xl border border-gray-200 bg-white p-5 shadow-xl" role="alertdialog" aria-modal="true" aria-labelledby="discard-title">
+                <h3 id="discard-title" className="text-base font-semibold text-gray-900">Discard unsaved changes?</h3>
+                <p className="mt-2 text-sm leading-5 text-gray-600">Your edits will be lost if you close this drawer.</p>
+                <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button type="button" onClick={() => setPendingCloseSection('')} className="min-h-[44px] rounded-md border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    Keep editing
+                  </button>
+                  <button type="button" onClick={() => cancelEdit(section, true)} className="min-h-[44px] rounded-md bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700">
+                    Discard changes
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </>
     );
@@ -418,55 +514,100 @@ export default function EmployeeProfile() {
 
   return (
     <div className="w-full min-h-screen bg-gray-50">
-      <div className="w-full px-5 py-5 flex flex-col gap-4">
+      <div className="employee-profile-page w-full px-4 py-4 sm:px-5 sm:py-5 flex flex-col gap-4">
         <PageHeader title="My Profile" subtitle="Manage your personal and employment information" />
 
         {/* Hero card */}
-        <Card className="bg-brand-primary text-white border-0 shadow-md overflow-hidden">
-          <div className="flex items-center justify-between gap-6 p-6 min-h-[140px]">
-            <div className="flex items-center gap-6 flex-1">
-              <div className="w-16 h-16 rounded-full bg-white/20 border-2 border-white/30 flex items-center justify-center text-2xl font-bold text-white flex-shrink-0">
-                {initials}
+        <Card padding="none" className="bg-gradient-to-r from-brand-primary to-[#1f64a4] text-white border-0 shadow-md overflow-hidden">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 p-6 sm:px-8 sm:py-7 min-h-[160px]">
+            <div className="flex items-center gap-5 sm:gap-6 flex-1 min-w-0">
+              <div className="relative flex-shrink-0">
+                <div className="w-16 h-16 rounded-full bg-white/15 border border-white/35 flex items-center justify-center text-xl font-semibold text-white overflow-hidden">
+                  {employee?.profilePicUrl ? (
+                    <img src={employee.profilePicUrl} alt="Profile" className="h-full w-full object-cover" />
+                  ) : initials}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveProfileSection('documents')}
+                  className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-brand-primary bg-white text-brand-primary shadow-sm hover:bg-blue-50"
+                  aria-label="Change profile picture"
+                >
+                  <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </div>
-              <div className="flex-1">
-                <div className="text-2xl font-bold text-white">
+              <div className="flex-1 min-w-0">
+                <div className="text-xl font-semibold text-white leading-tight">
                   {profile?.personalInfo?.firstName || profile?.firstName || ''}{' '}
                   {profile?.personalInfo?.lastName || profile?.lastName || ''}
                 </div>
-                <div className="text-sm text-white/75 mt-1">
-                  {profile?.employmentInfo?.position || profile?.position || '—'} ·{' '}
-                  {profile?.employmentInfo?.department || profile?.department || '—'}
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/85">
+                  <span className="flex items-center gap-1.5">
+                    <Briefcase className="w-4 h-4" aria-hidden="true" />
+                    {profile?.employmentInfo?.position || profile?.position || 'Position not set'}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Building2 className="w-4 h-4" aria-hidden="true" />
+                    {profile?.employmentInfo?.department || profile?.department || 'Department not set'}
+                  </span>
+                  <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
+                    {profile?.employmentInfo?.classification || profile?.classification || 'Regular'} Employee
+                  </span>
                 </div>
-                <div className="mt-3 flex items-center gap-3 text-xs text-white/60">
-                  <div className="flex items-center gap-2 font-medium">
-                    <Calendar className="w-4 h-4" />
-                    <span>
-                      Hired{' '}
+                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-white/70">
+                  <span className="flex items-center gap-1.5">
+                    <Calendar className="w-4 h-4" aria-hidden="true" />
+                    <span>Hired{' '}
                       {profile?.employmentInfo?.hireDate
-                        ? new Date(profile.employmentInfo.hireDate).toLocaleDateString()
-                        : '—'}
+                        ? new Date(profile.employmentInfo.hireDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+                        : 'Not set'}
                     </span>
-                  </div>
-                  <span>•</span>
-                  <span>{yearsOfService}</span>
-                  <span>•</span>
-                  <span>{profile?.employmentInfo?.employeeId || profile?.employeeId || '—'}</span>
+                  </span>
+                  <span className="text-white/35" aria-hidden="true">•</span>
+                  <span className="flex items-center gap-1.5">
+                    <Clock className="w-4 h-4" aria-hidden="true" />
+                    <span>{yearsOfService}</span>
+                  </span>
+                  {(profile?.employmentInfo?.employeeId || profile?.employeeId) && (
+                    <>
+                      <span className="text-white/35" aria-hidden="true">•</span>
+                      <span>ID {profile?.employmentInfo?.employeeId || profile?.employeeId}</span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
-            <span className="px-4 py-1.5 rounded-full bg-white/20 text-white border border-white/30 text-xs font-semibold flex-shrink-0 whitespace-nowrap">
-              {profile?.employmentInfo?.classification || profile?.classification || 'Regular'} Employee
-            </span>
-          </div>
-          <div className="bg-white/10 rounded-b-xl px-6 py-3 flex items-center gap-4">
-            <div className="text-xs text-white/70 whitespace-nowrap">Profile completion</div>
-            <div className="flex-1 bg-white/20 rounded-full h-1.5 overflow-hidden">
+
+            <div className="w-full lg:w-64 flex-shrink-0 border-t border-white/20 pt-5 lg:border-t-0 lg:border-l lg:pl-7 lg:pt-0">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm text-white/80">Profile completion</span>
+                <span className="text-sm font-semibold text-white">{completion}%</span>
+              </div>
               <div
-                className="h-1.5 bg-white rounded-full transition-all duration-300"
-                style={{ width: `${Math.min(100, completion)}%` }}
-              />
+                className="mt-3 bg-white/20 rounded-full h-2 overflow-hidden"
+                role="progressbar"
+                aria-label="Profile completion"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={completion}
+              >
+                <div
+                  className="h-2 bg-white rounded-full transition-all duration-300"
+                  style={{ width: `${Math.min(100, completion)}%` }}
+                />
+              </div>
+              {missingFieldCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveProfileSection(nextMissingField?.section || 'personal')}
+                  className="mt-2 text-left text-xs font-medium text-white underline underline-offset-4 hover:text-white/80"
+                >
+                  {missingFieldCount} detail{missingFieldCount === 1 ? '' : 's'} need attention · Next: {nextMissingField?.label} →
+                </button>
+              ) : (
+                <p className="mt-2 text-xs text-white/70">Your key profile details are complete</p>
+              )}
             </div>
-            <div className="text-sm font-bold text-white">{completion}%</div>
           </div>
         </Card>
 
@@ -476,8 +617,67 @@ export default function EmployeeProfile() {
           </div>
         )}
 
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+          <aside className="hidden lg:block sticky top-4">
+            <Card padding="none" className="overflow-hidden border border-gray-200 bg-white shadow-sm">
+              <div className="border-b border-gray-100 px-4 py-3">
+                <h2 className="text-[15px] font-semibold leading-5 text-gray-900">Profile sections</h2>
+                <p className="mt-1 text-xs leading-[18px] text-gray-600">Select a section to view or update its information.</p>
+              </div>
+              <nav className="p-2" aria-label="Profile sections">
+                {PROFILE_SECTIONS.map(({ key, label, description, icon: Icon }) => {
+                  const isActive = activeProfileSection === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveProfileSection(key)}
+                      className={`group mb-1 flex h-[72px] w-full cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-left transition-all last:mb-0 ${
+                        isActive
+                          ? 'border-blue-200 bg-blue-50 text-brand-primary shadow-sm'
+                          : 'border-transparent text-gray-600 hover:border-gray-200 hover:bg-gray-50 hover:text-gray-900'
+                      }`}
+                      aria-current={isActive ? 'page' : undefined}
+                      aria-label={`${label}: ${description}`}
+                    >
+                      <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md ${
+                        isActive ? 'bg-white text-brand-accent' : 'bg-gray-50 text-gray-400 group-hover:bg-white group-hover:text-brand-accent'
+                      }`}>
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-semibold leading-[18px]">{label}</span>
+                        <span className="mt-0.5 block text-[11px] font-normal leading-4 text-gray-600">{description}</span>
+                      </span>
+                      <ChevronRight className={`h-4 w-4 flex-shrink-0 transition-transform group-hover:translate-x-0.5 ${
+                        isActive ? 'text-brand-accent' : 'text-gray-300 group-hover:text-gray-500'
+                      }`} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </nav>
+            </Card>
+          </aside>
+
+          <div className="min-w-0">
+            <div className="mb-4 lg:hidden">
+              <label htmlFor="mobile-profile-section" className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                Profile section
+              </label>
+              <select
+                id="mobile-profile-section"
+                value={activeProfileSection}
+                onChange={(event) => setActiveProfileSection(event.target.value)}
+                className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-800 outline-none focus:border-brand-accent focus:ring-2 focus:ring-blue-100"
+              >
+                {PROFILE_SECTIONS.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-4">
+
         {/* ── Section 1: Personal Info ── */}
-        <Card className="border border-gray-200 bg-white shadow-sm">
+        <Card className={`border border-gray-200 bg-white shadow-sm ${activeProfileSection === 'personal' ? '' : 'hidden'}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
               <User size={18} className="text-brand-accent" />
@@ -605,7 +805,7 @@ export default function EmployeeProfile() {
                 ].map(({ label, value }) => (
                   <div key={label}>
                     <p className={labelClass}>{label}</p>
-                    <p className={valueClass}>{value || '—'}</p>
+                    <p className={valueClass}>{renderProfileValue(value)}</p>
                   </div>
                 ))}
               </div>
@@ -613,7 +813,7 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Section 2: Contact ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'personal' ? '' : 'hidden'}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
               <Phone size={18} className="text-brand-accent" />
@@ -721,31 +921,32 @@ export default function EmployeeProfile() {
               <div className="px-5 py-4 space-y-4">
                 <div>
                   <p className={labelClass}>Personal Email</p>
-                  <p className={valueClass}>{employee?.contactInfo?.personalEmail || '—'}</p>
+                  <p className={valueClass}>{renderProfileValue(employee?.contactInfo?.personalEmail)}</p>
                 </div>
                 <div>
                   <p className={labelClass}>Company Email (Admin-Set)</p>
-                  <p className={valueClass}>{employee?.contactInfo?.companyEmail || employee?.email || '—'}</p>
+                  <p className={valueClass}>{renderProfileValue(employee?.contactInfo?.companyEmail || employee?.email)}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <p className={labelClass}>Main Phone</p>
-                    <p className={valueClass}>{employee?.contactInfo?.mainPhone || employee?.contactInfo?.mainContactNo || '—'}</p>
+                    <p className={valueClass}>{renderProfileValue(employee?.contactInfo?.mainPhone || employee?.contactInfo?.mainContactNo)}</p>
                   </div>
                   <div>
                     <p className={labelClass}>Emergency Phone</p>
-                    <p className={valueClass}>{employee?.contactInfo?.altPhone || employee?.contactInfo?.emergencyContactNo || '—'}</p>
+                    <p className={valueClass}>{renderProfileValue(employee?.contactInfo?.altPhone || employee?.contactInfo?.emergencyContactNo)}</p>
                   </div>
                 </div>
                 <div>
                   <p className={labelClass}>Address</p>
-                  <p className={valueClass}>{employee?.contactInfo?.address?.addressLine || '—'}</p>
+                  <p className={valueClass}>{renderProfileValue(employee?.contactInfo?.address?.addressLine)}</p>
                 </div>
               </div>
             )}
         </Card>
 
-        {/* ── Section 3: Education ── */}
+        {/* ── Qualifications: Education and Licenses ── */}
+        <div className={`${activeProfileSection === 'qualifications' ? 'flex' : 'hidden'} flex-col gap-4`}>
         <Card className="border border-gray-200">
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
@@ -844,7 +1045,7 @@ export default function EmployeeProfile() {
                 ].map(({ label, value }) => (
                   <div key={label}>
                     <p className={labelClass}>{label}</p>
-                    <p className={valueClass}>{value || '—'}</p>
+                    <p className={valueClass}>{renderProfileValue(value)}</p>
                   </div>
                 ))}
               </div>
@@ -916,7 +1117,7 @@ export default function EmployeeProfile() {
                 </div>
               ))
             : (
-              <div className="px-5 py-4 flex flex-col gap-4">
+              <div className="flex min-h-[132px] flex-col gap-4 px-5 py-4">
                 {employee?.licenses?.length > 0
                   ? employee.licenses.map((lic, idx) => (
                       <div key={idx} className="flex justify-between">
@@ -928,13 +1129,26 @@ export default function EmployeeProfile() {
                         </div>
                       </div>
                     ))
-                  : <p className="text-gray-500">No licenses added</p>}
+                  : (
+                    <div className="flex flex-1 flex-col items-start justify-start">
+                      <p className="text-sm font-medium text-gray-700">No licenses added</p>
+                      <p className="mt-1 text-xs text-gray-500">Professional licenses and certifications will appear here.</p>
+                      <button
+                        type="button"
+                        onClick={() => startEditSection('license')}
+                        className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-medium text-brand-primary hover:bg-blue-100"
+                      >
+                        <Plus size={14} aria-hidden="true" /> Add license
+                      </button>
+                    </div>
+                  )}
               </div>
             )}
         </Card>
+        </div>
 
         {/* ── Section 5: Blood Type ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'benefits' ? '' : 'hidden'}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
               <Droplets size={18} className="text-brand-accent" />
@@ -993,7 +1207,7 @@ export default function EmployeeProfile() {
               <div className="px-5 py-4 flex flex-col gap-4">
                 <div>
                   <p className={labelClass}>Blood Type</p>
-                  <p className={valueClass}>{employee?.hmoInfo?.bloodType || '—'}</p>
+                  <p className={valueClass}>{renderProfileValue(employee?.hmoInfo?.bloodType)}</p>
                 </div>
                 <div>
                   <p className={labelClass}>Blood Donor Consent</p>
@@ -1004,7 +1218,7 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Section 6: Emergency Contact ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'personal' ? '' : 'hidden'}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
               <PhoneCall size={18} className="text-brand-accent" />
@@ -1078,7 +1292,7 @@ export default function EmployeeProfile() {
                 ].map(({ label, value }) => (
                   <div key={label}>
                     <p className={labelClass}>{label}</p>
-                    <p className={valueClass}>{value || '—'}</p>
+                    <p className={valueClass}>{renderProfileValue(value)}</p>
                   </div>
                 ))}
               </div>
@@ -1086,7 +1300,7 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Section 7: HMO ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'benefits' ? '' : 'hidden'}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
               <HeartPulse size={18} className="text-brand-accent" />
@@ -1191,11 +1405,11 @@ export default function EmployeeProfile() {
               <div className="px-5 py-4 space-y-4">
                 <div>
                   <p className={labelClass}>Provider</p>
-                  <p className={valueClass}>{employee?.hmoInfo?.provider || '—'}</p>
+                  <p className={valueClass}>{renderProfileValue(employee?.hmoInfo?.provider)}</p>
                 </div>
                 <div>
                   <p className={labelClass}>Card Number</p>
-                  <p className={valueClass}>{employee?.hmoInfo?.cardNumber || '—'}</p>
+                  <p className={valueClass}>{renderProfileValue(employee?.hmoInfo?.cardNumber)}</p>
                 </div>
                 <div>
                   <p className={labelClass}>Dependents</p>
@@ -1207,14 +1421,14 @@ export default function EmployeeProfile() {
                         ))}
                       </div>
                     )
-                    : <p className="text-gray-500">No dependents</p>}
+                    : <p className={valueClass}>{renderProfileValue(null)}</p>}
                 </div>
               </div>
             )}
         </Card>
 
         {/* ── Section 8: Government IDs ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'financial' ? '' : 'hidden'}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
               <FileText size={18} className="text-brand-accent" />
@@ -1282,9 +1496,11 @@ export default function EmployeeProfile() {
                     <div>
                       <p className={labelClass}>{field.label}</p>
                       <p className={valueClass}>
-                        {revealedFields[field.key] || isAdmin
-                          ? employee?.governmentIds?.[field.key] || '—'
-                          : maskValue(employee?.governmentIds?.[field.key])}
+                        {employee?.governmentIds?.[field.key]
+                          ? (revealedFields[field.key] || isAdmin
+                              ? employee.governmentIds[field.key]
+                              : maskValue(employee.governmentIds[field.key]))
+                          : renderProfileValue(null)}
                       </p>
                     </div>
                     {!isAdmin && (
@@ -1305,7 +1521,7 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Section 9: Employment Info (read-only) ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'employment' ? '' : 'hidden'}`}>
           <div className="flex items-center gap-2 px-5 py-4 border-b border-gray-100">
             <Briefcase size={18} className="text-brand-accent" />
             <h2 className="text-base font-semibold text-gray-900">Employment Information</h2>
@@ -1322,14 +1538,14 @@ export default function EmployeeProfile() {
             ].map(({ label, value }) => (
               <div key={label}>
                 <p className={labelClass}>{label}</p>
-                <p className={valueClass}>{value || '—'}</p>
+                <p className={valueClass}>{renderProfileValue(value)}</p>
               </div>
             ))}
           </div>
         </Card>
 
         {/* ── Section 10: Profile Picture ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'documents' ? '' : 'hidden'}`}>
           <div className="flex items-center gap-2 px-5 py-4 border-b border-gray-100">
             <ImageIcon size={18} className="text-brand-accent" />
             <h2 className="text-base font-semibold text-gray-900">Profile Picture</h2>
@@ -1351,7 +1567,7 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Section 11: Documents ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'documents' ? '' : 'hidden'}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
               <FileText size={18} className="text-brand-accent" />
@@ -1421,7 +1637,7 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Section 12: Bank Details ── */}
-        <Card className="border border-gray-200">
+        <Card className={`border border-gray-200 ${activeProfileSection === 'financial' ? '' : 'hidden'}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
               <Landmark size={18} className="text-brand-accent" />
@@ -1509,7 +1725,9 @@ export default function EmployeeProfile() {
                   const hasValue = Boolean(rawValue);
                   const isRevealed = Boolean(revealedFields[field.key]);
                   const shouldMask = field.masked && !isAdmin;
-                  const displayValue = shouldMask && !isRevealed ? maskValue(rawValue) : (rawValue || '—');
+                  const displayValue = hasValue
+                    ? (shouldMask && !isRevealed ? maskValue(rawValue) : rawValue)
+                    : renderProfileValue(null);
 
                   return (
                     <div key={field.key} className="flex items-center justify-between">
@@ -1536,11 +1754,18 @@ export default function EmployeeProfile() {
         </Card>
 
         {/* ── Change Password ── */}
-        <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <div className={`bg-white border border-gray-200 rounded-lg overflow-hidden ${activeProfileSection === 'security' ? '' : 'hidden'}`}>
           <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
             <h2 className="text-[14px] font-semibold text-[#1a3a5c]">Change Password</h2>
             <button
-              onClick={() => setShowPasswordSection((s) => !s)}
+              onClick={() => {
+                if (showPasswordSection) cancelEdit('password');
+                else {
+                  setIsDrawerDirty(false);
+                  setPendingCloseSection('');
+                  setShowPasswordSection(true);
+                }
+              }}
               className="text-[12px] text-[#185FA5] border border-gray-200 rounded-md px-3 h-[28px] bg-white hover:bg-gray-50"
             >
               {showPasswordSection ? 'Cancel' : 'Change'}
@@ -1609,6 +1834,9 @@ export default function EmployeeProfile() {
                 </div>
               </div>
             ))}
+        </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

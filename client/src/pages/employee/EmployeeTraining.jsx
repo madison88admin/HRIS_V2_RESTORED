@@ -53,7 +53,7 @@ export default function EmployeeTraining() {
   }
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="w-full px-4 py-4 sm:px-6 sm:py-5 flex flex-col gap-4">
       <PageHeader
         title="My Training Records"
         subtitle="View your training history and certifications."
@@ -83,8 +83,8 @@ export default function EmployeeTraining() {
           </p>
         </div>
       ) : (
-        <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-          <table className="w-full border-collapse text-sm">
+        <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
+          <table className="w-full min-w-[760px] border-collapse text-sm">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-200">
                 <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">

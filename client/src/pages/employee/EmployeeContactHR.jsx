@@ -12,12 +12,12 @@ import {
 import { useToast } from '../../hooks/useToast';
 import {
   FileText,
-  Clock,
   AlertCircle,
   AlertTriangle,
   ChevronDown,
   ChevronUp,
   Inbox,
+  MessageSquare,
 } from 'lucide-react';
 
 const MEETING_TYPES = [
@@ -389,13 +389,11 @@ export default function ContactHR() {
   };
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Contact HR</h1>
-        <p className="text-gray-600 mt-2">
-          Submit meeting requests, talent acquisition forms, and incident reports
-        </p>
-      </div>
+    <div className="w-full px-4 py-4 sm:px-5 sm:py-5 flex flex-col gap-4">
+      <PageHeader
+        title="Contact HR"
+        subtitle="Submit meeting requests, talent acquisition forms, and incident reports"
+      />
 
       {toastMessage && (
         <Toast
@@ -405,39 +403,47 @@ export default function ContactHR() {
         />
       )}
 
-      <Card>
-        {/* Tab Navigation */}
-        <div className="border-b border-gray-200">
-          <div className="flex flex-wrap">
+      <Card padding="none" className="overflow-hidden border border-gray-200 bg-white shadow-sm">
+        {/* Request type navigation */}
+        <div className="border-b border-gray-200 bg-gray-50 p-3 sm:p-4">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500">What can HR help you with?</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { id: 'meeting', label: 'Meeting Request', icon: FileText },
-              { id: 'tarf', label: 'TARF Request', icon: FileText },
-              { id: 'osha', label: 'OSHA Report', icon: AlertTriangle },
-              { id: 'incident', label: 'Incident Report', icon: AlertCircle },
+              { id: 'meeting', label: 'Meeting request', description: 'Schedule time with HR', icon: MessageSquare },
+              { id: 'tarf', label: 'Talent request', description: 'Request a new position', icon: FileText },
+              { id: 'osha', label: 'OSHA report', description: 'Report a safety event', icon: AlertTriangle },
+              { id: 'incident', label: 'Incident report', description: 'Report a workplace concern', icon: AlertCircle },
             ].map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-6 py-4 font-medium border-b-2 transition-colors ${
+                className={`flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition-all ${
                   activeTab === tab.id
-                    ? 'border-brand-accent text-brand-accent'
-                    : 'border-transparent text-gray-600 hover:text-gray-900'
+                    ? 'border-brand-accent bg-white text-brand-primary shadow-sm ring-1 ring-brand-accent/10'
+                    : 'border-gray-200 bg-white/60 text-gray-600 hover:border-gray-300 hover:bg-white'
                 }`}
+                aria-pressed={activeTab === tab.id}
               >
-                <tab.icon size={18} />
-                {tab.label}
+                <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${activeTab === tab.id ? 'bg-blue-50 text-brand-accent' : 'bg-gray-100 text-gray-500'}`}>
+                  <tab.icon size={17} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{tab.label}</span>
+                  <span className="block truncate text-[11px] font-normal text-gray-500">{tab.description}</span>
+                </span>
               </button>
             ))}
           </div>
         </div>
 
         {/* Tab Content */}
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           {/* Meeting Request Tab */}
           {activeTab === 'meeting' && (
             <form onSubmit={handleMeetingSubmit} className="space-y-6 w-full">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="col-span-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="md:col-span-3">
                   <p className="text-xs font-medium uppercase tracking-widest text-gray-400 border-b border-gray-100 pb-2 mb-4">
                     Meeting details
                   </p>
@@ -497,7 +503,7 @@ export default function ContactHR() {
                   </select>
                 </div>
 
-                <div className={meetingForm.type === 'other' ? 'col-span-3' : undefined}>
+                <div className={meetingForm.type === 'other' ? 'md:col-span-3' : undefined}>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Subject *
                   </label>
@@ -515,7 +521,7 @@ export default function ContactHR() {
 
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Preferred Date *
@@ -552,7 +558,7 @@ export default function ContactHR() {
 
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Agenda *
@@ -592,7 +598,7 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-brand-accent text-white px-6 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
+                className="w-full sm:w-auto min-h-[40px] bg-brand-accent text-white px-6 py-2.5 rounded-md font-medium hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit Meeting Request'}
               </button>
@@ -602,8 +608,8 @@ export default function ContactHR() {
           {/* TARF Request Tab */}
           {activeTab === 'tarf' && (
             <form onSubmit={handleTARFSubmit} className="space-y-6 w-full">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="col-span-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="md:col-span-3">
                   <p className="text-xs font-medium uppercase tracking-widest text-gray-400 border-b border-gray-100 pb-2 mb-4">
                     TARF request details
                   </p>
@@ -656,7 +662,7 @@ export default function ContactHR() {
 
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Headcount Needed *
@@ -700,7 +706,7 @@ export default function ContactHR() {
 
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Role Description *
@@ -742,7 +748,7 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-brand-accent text-white px-6 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
+                className="w-full sm:w-auto min-h-[40px] bg-brand-accent text-white px-6 py-2.5 rounded-md font-medium hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit TARF Request'}
               </button>
@@ -752,14 +758,14 @@ export default function ContactHR() {
           {/* OSHA Report Tab */}
           {activeTab === 'osha' && (
             <form onSubmit={handleOshaSubmit} className="space-y-6 w-full">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="col-span-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="md:col-span-3">
                   <p className="text-xs font-medium uppercase tracking-widest text-gray-400 border-b border-gray-100 pb-2 mb-4">
                     OSHA report
                   </p>
                 </div>
 
-                <div className="col-span-3">
+                <div className="md:col-span-3">
                   <div className="flex gap-3 bg-amber-50 border border-amber-200 rounded-lg p-3 mb-5">
                     <AlertTriangle size={16} className="text-amber-600 mt-0.5 shrink-0" />
                     <p className="text-sm text-amber-800">OSHA reports are treated as urgent and reviewed within 24 hours.</p>
@@ -799,7 +805,7 @@ export default function ContactHR() {
                   </div>
                 ) : null}
 
-                <div className={oshaForm.incidentType === 'other' ? undefined : 'col-span-2'}>
+                <div className={oshaForm.incidentType === 'other' ? undefined : 'md:col-span-2'}>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Location *
                   </label>
@@ -816,7 +822,7 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Incident Date *
@@ -846,7 +852,7 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Description of Incident * (min. 50 characters)
@@ -882,7 +888,7 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Witnesses/Employees Involved - Optional
@@ -918,7 +924,7 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Reported To (Name) *
@@ -956,7 +962,7 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-red-700 hover:bg-red-800 text-white px-6 py-2 rounded-md disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
+                className="w-full sm:w-auto min-h-[40px] bg-red-700 hover:bg-red-800 text-white px-6 py-2.5 rounded-md font-medium disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit OSHA Report'}
               </button>
@@ -965,8 +971,8 @@ export default function ContactHR() {
           {/* Incident Report Tab */}
           {activeTab === 'incident' && (
             <form onSubmit={handleIncidentSubmit} className="space-y-6 w-full">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="col-span-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="md:col-span-3">
                   <p className="text-xs font-medium uppercase tracking-widest text-gray-400 border-b border-gray-100 pb-2 mb-4">
                     Incident report
                   </p>
@@ -1029,7 +1035,7 @@ export default function ContactHR() {
                   </select>
                 </div>
 
-                <div className={incidentForm.incidentType === 'other' ? 'col-span-3' : undefined}>
+                <div className={incidentForm.incidentType === 'other' ? 'md:col-span-3' : undefined}>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Location *
                   </label>
@@ -1046,7 +1052,7 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Incident Date *
@@ -1082,7 +1088,7 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Incident Description *
@@ -1122,7 +1128,7 @@ export default function ContactHR() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                     Immediate Actions Taken *
@@ -1165,7 +1171,7 @@ export default function ContactHR() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-brand-accent text-white px-6 py-2 rounded-md hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
+                className="w-full sm:w-auto min-h-[40px] bg-brand-accent text-white px-6 py-2.5 rounded-md font-medium hover:bg-brand-primary disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit Incident Report'}
               </button>
@@ -1174,63 +1180,75 @@ export default function ContactHR() {
         </div>
       </Card>
 
-      <div className="mt-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-4">My Submissions</h2>
-
-        {isLoadingReqs ? (
-          <PageSkeleton variant="submissions" bare />
-        ) : reqError ? (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
-            {reqError}
+      <Card padding="none" className="overflow-hidden border border-gray-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between gap-4 border-b border-gray-200 px-5 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-gray-900">My submissions</h2>
+            <p className="mt-0.5 text-xs text-gray-500">Track updates and responses from HR.</p>
           </div>
-        ) : myRequests.length === 0 ? (
-          <div className="text-center py-8">
-            <Inbox size={28} className="text-gray-300 mx-auto mb-2" />
-            <p className="text-sm text-gray-400">No requests submitted yet</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {myRequests.map((req) => (
-              <div key={req._id} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-                <div
-                  className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
-                  onClick={() => setExpandedId(expandedId === req._id ? null : req._id)}
-                >
-                  <div className="flex items-center gap-3">
-                    <span className={`text-xs font-semibold px-2 py-1 rounded-full ${
-                      req.status === 'approved' ? 'bg-green-100 text-green-800'
-                      : req.status === 'rejected' ? 'bg-red-100 text-red-800'
-                      : req.status === 'reviewed' ? 'bg-blue-100 text-blue-800'
-                      : 'bg-yellow-100 text-yellow-800'
-                    }`}>
-                      {req.status || 'pending'}
-                    </span>
-                    <div>
-                      <p className="text-sm font-medium text-gray-800">{req.subject}</p>
-                      <p className="text-xs text-gray-400">
-                        {req.type} · {new Date(req.createdAt).toLocaleDateString()}
-                      </p>
-                    </div>
-                  </div>
-                  {expandedId === req._id ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                </div>
+          {!isLoadingReqs && !reqError && myRequests.length > 0 && (
+            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">
+              {myRequests.length} {myRequests.length === 1 ? 'request' : 'requests'}
+            </span>
+          )}
+        </div>
 
-                {expandedId === req._id ? (
-                  <div className="px-4 pb-4 border-t border-gray-100 pt-3">
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{req.message}</p>
-                    {req.adminNote ? (
-                      <div className="mt-3 bg-blue-50 border border-blue-100 rounded-lg p-3">
-                        <p className="text-xs font-semibold text-blue-700 mb-1">HR Response</p>
-                        <p className="text-sm text-blue-800">{req.adminNote}</p>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
+        <div className="p-4 sm:p-5">
+          {isLoadingReqs ? (
+            <PageSkeleton variant="submissions" bare />
+          ) : reqError ? (
+            <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">
+              {reqError}
+            </div>
+          ) : myRequests.length === 0 ? (
+            <div className="py-8 text-center">
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-brand-accent">
+                <Inbox size={20} />
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+              <p className="text-sm font-medium text-gray-900">No requests submitted yet</p>
+              <p className="mt-1 text-xs text-gray-500">Your submitted HR requests will appear here.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {myRequests.map((req) => (
+                <div key={req._id} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-4 p-4 text-left hover:bg-gray-50"
+                    onClick={() => setExpandedId(expandedId === req._id ? null : req._id)}
+                    aria-expanded={expandedId === req._id}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <StatusBadge status={req.status || 'pending'} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-gray-800">{req.subject}</p>
+                        <p className="mt-0.5 text-xs capitalize text-gray-400">
+                          {req.type} · {new Date(req.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="flex-shrink-0 text-gray-400">
+                      {expandedId === req._id ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                    </span>
+                  </button>
+
+                  {expandedId === req._id ? (
+                    <div className="border-t border-gray-100 bg-gray-50/50 px-4 pb-4 pt-3">
+                      <p className="whitespace-pre-wrap text-sm leading-6 text-gray-700">{req.message}</p>
+                      {req.adminNote ? (
+                        <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3">
+                          <p className="mb-1 text-xs font-semibold text-blue-700">HR response</p>
+                          <p className="text-sm text-blue-800">{req.adminNote}</p>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
     </div>
   );
 }

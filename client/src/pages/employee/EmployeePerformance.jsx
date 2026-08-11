@@ -658,7 +658,7 @@ function SectionGroup({ group, children, subtotalCurrent, subtotalMax }) {
   return (
     <div className="rounded-xl border border-gray-200 overflow-hidden shadow-sm">
       {/* group header */}
-      <div className={`bg-gradient-to-r ${pal.header} px-5 py-3 flex items-center justify-between`}>
+      <div className={`bg-gradient-to-r ${pal.header} px-4 sm:px-5 py-3 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between`}>
         <div className="flex items-center gap-3">
           <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center">
             <Icon size={15} className="text-white" />
@@ -668,7 +668,7 @@ function SectionGroup({ group, children, subtotalCurrent, subtotalMax }) {
             <p className="text-[11px] text-white/60 mt-0.5">{group.subtitle}</p>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col items-start gap-1 sm:items-end">
           <span className="text-[13px] font-bold text-white">
             {subtotalCurrent}
             <span className="text-white/50 font-normal text-[11px]"> / {subtotalMax} pts</span>
@@ -1710,7 +1710,7 @@ export default function EmployeePerformance() {
   if (loading) return <PageSkeleton variant="performance" />;
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="employee-performance-page w-full px-4 py-4 sm:px-6 sm:py-5 flex flex-col gap-4">
       {/* Page header */}
       <div>
         <PageHeader
@@ -1718,7 +1718,7 @@ export default function EmployeePerformance() {
           subtitle="View your evaluation history and submit ratings."
         />
 
-        <div className="flex items-center gap-3 mt-2">
+        <div className="flex flex-wrap items-center gap-3 mt-2">
           <div className="flex items-center bg-gray-50 rounded-md shadow-sm p-1">
             <button
               className={`px-3 py-2 rounded text-sm ${activeTab === 'evaluations' ? 'bg-white border' : 'text-gray-600'}`}
@@ -1761,7 +1761,7 @@ export default function EmployeePerformance() {
             <>
               {/* Summary metrics */}
               {assignedEvaluatorPes.length > 0 && (
-                <div className="grid grid-cols-5 gap-4 mb-3">
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-3">
                   <div className="bg-white border border-gray-200 rounded-lg p-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Total</div>
                     <div className="text-2xl font-bold text-gray-900 mt-2">{assignedEvaluatorPes.length}</div>
@@ -1823,7 +1823,7 @@ export default function EmployeePerformance() {
                   {/* Search */}
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
-                    <div className="relative">
+                    <div className="relative w-full sm:w-auto">
                       <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
                         <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                           <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
@@ -1835,7 +1835,7 @@ export default function EmployeePerformance() {
                         placeholder="Search employee or evaluator..."
                         value={assignedSearch}
                         onChange={(e) => setAssignedSearch(e.target.value)}
-                        className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        className="w-full sm:w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
                       />
                     </div>
                   </div>
@@ -1893,9 +1893,9 @@ export default function EmployeePerformance() {
                   <p className="text-[13px] text-gray-500">No evaluations match your filters.</p>
                 </div>
               ) : (
-                <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+                <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
                   {/* Table header */}
-                  <div className="grid grid-cols-12 gap-4 px-4 py-3 bg-gray-50 border-b border-gray-200 font-semibold text-xs text-gray-700 uppercase tracking-wide">
+                  <div className="grid min-w-[1000px] grid-cols-12 gap-4 px-4 py-3 bg-gray-50 border-b border-gray-200 font-semibold text-xs text-gray-700 uppercase tracking-wide">
                     <div className="col-span-3">Employee</div>
                     <div className="col-span-2">Type</div>
                     <div className="col-span-2">Status</div>
@@ -1915,7 +1915,7 @@ export default function EmployeePerformance() {
                     const isOverdue = ape.status === 'self-rating' && new Date(ape.dueDate) < new Date();
                     
                     return (
-                      <div key={ape._id} className="grid grid-cols-12 gap-4 px-4 py-4 border-b border-gray-100 items-center text-sm hover:bg-gray-50 transition">
+                      <div key={ape._id} className="grid min-w-[1000px] grid-cols-12 gap-4 px-4 py-4 border-b border-gray-100 items-center text-sm hover:bg-gray-50 transition">
                         {/* Employee name + email */}
                         <div className="col-span-3">
                           <div className="font-semibold text-gray-900">{empName}</div>
@@ -2156,7 +2156,7 @@ export default function EmployeePerformance() {
         closeOnBackdropClick={false}
         headerRight={
           (selectedPE?.status === 'self-rating' || selectedPE?.status === 'supervisor-rating' || selectedPE?.status === 'evaluator2-review' || selectedPE?.status === 'evaluator3-review') ? (
-            <>
+            <div className="hidden sm:block">
               {autoSaveStatus === 'saving' && (
                 <div className="flex items-center gap-2 text-sm text-gray-500">
                   <LoadingSpinner size="sm" />
@@ -2175,7 +2175,7 @@ export default function EmployeePerformance() {
                   <span>Save failed</span>
                 </div>
               )}
-            </>
+            </div>
           ) : null
         }
       >
@@ -2184,7 +2184,7 @@ export default function EmployeePerformance() {
             <LoadingSpinner size="md" />
           </div>
         ) : selectedPE ? (
-          <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
+          <div className="performance-detail-mobile space-y-4 sm:space-y-5 text-[14px] leading-relaxed text-gray-700">
 
             {/* ── SLA Banner ── */}
             {(() => {
@@ -2265,7 +2265,7 @@ export default function EmployeePerformance() {
             })()}
 
             {/* ── header info ── */}
-            <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-4 shadow-sm">
+            <div className="rounded-xl border border-gray-200 bg-white p-3 sm:p-4 space-y-4 shadow-sm">
               <StepperProgress steps={buildPESteps(selectedPE)} orientation="horizontal" />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-gray-50 rounded-lg border border-gray-100">
@@ -2445,7 +2445,7 @@ export default function EmployeePerformance() {
                               <p className="text-[13px] font-bold text-white">{group.label}</p>
                               <p className="text-[11px] text-white/70">{group.subtitle}</p>
                             </div>
-                            <div className={`grid gap-3 p-3 bg-gray-50 ${isThreeColumnGroup ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                            <div className={`grid grid-cols-1 gap-3 p-3 bg-gray-50 ${isThreeColumnGroup ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                               {groupFactorKeys.map((fk) => renderSupervisorSummaryRow(selectedPE, fk))}
                             </div>
                           </div>
@@ -2745,7 +2745,7 @@ export default function EmployeePerformance() {
                 })}
 
                 {/* ── Grand total bar ── */}
-                <div className="rounded-xl bg-[#1a3a5c] px-5 py-4 flex items-center justify-between shadow-md">
+                <div className="rounded-xl bg-[#1a3a5c] px-4 sm:px-5 py-4 flex flex-col items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between shadow-md">
                   <div>
                     <p className="text-[14px] font-bold text-white">Your Total Score</p>
                     <p className="text-[12px] text-blue-300 mt-0.5">
@@ -2761,7 +2761,7 @@ export default function EmployeePerformance() {
                       })()}
                     </p>
                     {/* mini progress bar */}
-                    <div className="mt-2 w-48 h-1.5 bg-white/20 rounded-full overflow-hidden">
+                    <div className="mt-2 w-full sm:w-48 h-1.5 bg-white/20 rounded-full overflow-hidden">
                       <div
                         className="h-1.5 bg-white rounded-full transition-all duration-300"
                         style={{ width: `${Math.min(100, Math.round((displayTotal / 100) * 100))}%` }}
@@ -2844,7 +2844,7 @@ export default function EmployeePerformance() {
                           <p className="text-[13px] font-bold text-white">{group.label}</p>
                           <p className="text-[11px] text-white/70">{group.subtitle}</p>
                         </div>
-                        <div className={`grid gap-3 p-3 bg-gray-50 ${isThreeColumnGroup ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                        <div className={`grid grid-cols-1 gap-3 p-3 bg-gray-50 ${isThreeColumnGroup ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                           {groupFactorKeys.map((key) => {
                             const factor = PE_CRITERIA[key];
                             const scores = selectedPE.scores?.[key];
@@ -3045,7 +3045,7 @@ export default function EmployeePerformance() {
                 <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
                   <div className="space-y-3">
                     {/* Discussion request indicator */}
-                    <div className="flex items-start justify-between gap-4">
+                    <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                       <div className="flex-1">
                         <p className="text-[13px] font-bold text-brand-primary mb-1">Discussion Request</p>
                         <p className="text-[12px] text-gray-600 leading-relaxed">
@@ -3058,7 +3058,7 @@ export default function EmployeePerformance() {
                         onClick={() => setDiscussionConfirm({ peId: selectedPE._id })}
                         disabled={Boolean(selectedPE?.discussionRequestedAt) || requestingDiscussion || selectedPE?.scores?.adherenceCRR?.hr == null}
                         title={selectedPE?.scores?.adherenceCRR?.hr == null ? 'HR must rate adherenceCRR first' : selectedPE?.discussionRequestedAt ? 'Discussion request already sent' : 'Request a discussion meeting'}
-                        className={`flex-shrink-0 h-[32px] px-4 border rounded-md text-[12px] font-semibold transition ${
+                        className={`w-full sm:w-auto flex-shrink-0 min-h-[36px] px-4 border rounded-md text-[12px] font-semibold transition ${
                           selectedPE?.discussionRequestedAt || requestingDiscussion || selectedPE?.scores?.adherenceCRR?.hr == null
                             ? 'bg-gray-100 text-gray-400 border-gray-300 cursor-not-allowed'
                             : 'bg-white text-blue-600 border-blue-300 hover:bg-blue-50'
@@ -3084,7 +3084,7 @@ export default function EmployeePerformance() {
 
             {selectedStatus === 'under-review' && selectedIsEvaluator1 && selectedPE?.discussionRequestedAt && !selectedPE?.discussionDoneAt ? (
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   <div className="flex-1">
                     <p className="text-[13px] font-bold text-brand-primary mb-1">Discussion Requested</p>
                     <p className="text-[12px] text-gray-600 leading-relaxed">
@@ -3094,7 +3094,7 @@ export default function EmployeePerformance() {
                   <button
                     onClick={handleMarkDiscussionDone}
                     disabled={submitting}
-                    className="flex-shrink-0 h-[32px] px-4 border border-blue-300 rounded-md text-[12px] font-semibold bg-white text-blue-600 hover:bg-blue-50 transition disabled:bg-gray-100 disabled:text-gray-400 disabled:border-gray-300 disabled:cursor-not-allowed"
+                    className="w-full sm:w-auto flex-shrink-0 min-h-[36px] px-4 border border-blue-300 rounded-md text-[12px] font-semibold bg-white text-blue-600 hover:bg-blue-50 transition disabled:bg-gray-100 disabled:text-gray-400 disabled:border-gray-300 disabled:cursor-not-allowed"
                   >
                     {submitting ? 'Saving...' : 'Mark Discussion Done'}
                   </button>
@@ -3106,7 +3106,7 @@ export default function EmployeePerformance() {
             {selectedStatus === 'deliberation' && !selectedIsEvaluator && !selectedPE?.deliberationAcknowledgedAt && !selectedPE?.deliberationDiscussionRequestedAt && selectedPE?.deliberationScore != null ? (
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
                 <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                     <div className="flex-1">
                       <p className="text-[13px] font-bold text-brand-primary mb-1">Request Deliberation Discussion</p>
                       <p className="text-[12px] text-gray-600 leading-relaxed">
@@ -3116,7 +3116,7 @@ export default function EmployeePerformance() {
                     <button
                       onClick={() => setDeliberationDiscussionConfirm({ peId: selectedPE._id })}
                       disabled={requestingDeliberationDiscussion}
-                      className={`flex-shrink-0 h-[32px] px-4 border rounded-md text-[12px] font-semibold transition ${
+                      className={`w-full sm:w-auto flex-shrink-0 min-h-[36px] px-4 border rounded-md text-[12px] font-semibold transition ${
                         requestingDeliberationDiscussion
                           ? 'bg-gray-100 text-gray-400 border-gray-300 cursor-not-allowed'
                           : 'bg-white text-blue-600 border-blue-300 hover:bg-blue-50'
@@ -3138,17 +3138,17 @@ export default function EmployeePerformance() {
                     Please review and acknowledge this change.
                   </p>
                 </div>
-                <div className="flex gap-2 justify-end">
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <button
                     onClick={() => setShowDetailModal(false)}
-                    className="h-[32px] px-4 border border-gray-200 rounded-md text-[13px] bg-white hover:bg-gray-50"
+                    className="w-full sm:w-auto min-h-[36px] px-4 border border-gray-200 rounded-md text-[13px] bg-white hover:bg-gray-50"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={() => setDeliberationAcknowledgmentConfirm({ peId: selectedPE._id })}
                     disabled={submitting}
-                    className="h-[32px] px-4 border border-orange-300 rounded-md text-[13px] bg-orange-600 text-white hover:bg-orange-700 disabled:bg-orange-300 disabled:cursor-not-allowed"
+                    className="w-full sm:w-auto min-h-[36px] px-4 border border-orange-300 rounded-md text-[13px] bg-orange-600 text-white hover:bg-orange-700 disabled:bg-orange-300 disabled:cursor-not-allowed"
                   >
                     {submitting ? 'Acknowledging...' : 'Acknowledge'}
                   </button>
@@ -3159,7 +3159,7 @@ export default function EmployeePerformance() {
             {/* ── Non-Regular: Acknowledged status - Acknowledge button to complete ── */}
             {selectedStatus === 'acknowledged' && !selectedIsEvaluator && !isRegular ? (
               <div className="rounded-xl border border-green-200 bg-green-50 p-5 shadow-sm">
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   <div className="flex-1">
                     <p className="text-[13px] font-bold text-brand-primary mb-1">Acknowledge Evaluation</p>
                     <p className="text-[12px] text-gray-600 leading-relaxed">
@@ -3169,7 +3169,7 @@ export default function EmployeePerformance() {
                   <button
                     onClick={() => setAcknowledgmentConfirm({ peId: selectedPE._id })}
                     disabled={submitting}
-                    className={`flex-shrink-0 h-[32px] px-4 border rounded-md text-[12px] font-semibold transition ${
+                    className={`w-full sm:w-auto flex-shrink-0 min-h-[36px] px-4 border rounded-md text-[12px] font-semibold transition ${
                       submitting
                         ? 'bg-gray-100 text-gray-400 border-gray-300 cursor-not-allowed'
                         : 'bg-white text-green-600 border-green-300 hover:bg-green-50'
@@ -3196,7 +3196,7 @@ export default function EmployeePerformance() {
                 READ-ONLY SCORES VIEW (completed / acknowledged / under-review)
             ══════════════════════════════════════════════════════════ */}
             {scoresVisible ? (
-              <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+              <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-3 sm:p-5 shadow-sm">
                 <p className="text-[14px] font-bold text-brand-primary">Section A — Evaluation Scores & Details</p>
 
                 {/* grouped read-only view */}
@@ -3536,7 +3536,7 @@ export default function EmployeePerformance() {
                 })}
 
                 {/* summary row */}
-                <div className="mt-2 grid grid-cols-3 gap-3">
+                <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-center min-h-[80px] flex flex-col justify-center">
                       <p className="text-[10px] font-semibold uppercase text-blue-600 mb-1">Evaluated Total Score</p>
                     <p className="text-[22px] font-bold text-blue-900">

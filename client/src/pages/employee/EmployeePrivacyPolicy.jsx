@@ -136,7 +136,7 @@ export default function EmployeePrivacyPolicy() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
       <PageHeader title="Privacy Policy" subtitle="Review the active policy and your consent history." />
 
       {toastMessage && (
@@ -151,7 +151,7 @@ export default function EmployeePrivacyPolicy() {
             Active privacy policy you have consented to.
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-2 px-5 py-3 border-b border-gray-100">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 sm:px-5 py-3 border-b border-gray-100">
           {[
             { label: 'Version', value: currentPolicy?.version || '—' },
             { label: 'Effective date', value: formatDate(currentPolicy?.effectiveDate) },
@@ -187,7 +187,7 @@ export default function EmployeePrivacyPolicy() {
             </div>
           ) : (
             myConsents.map((consent, idx) => (
-              <div key={idx} className="flex items-center gap-3 py-3">
+              <div key={idx} className="flex items-start gap-3 py-3">
                 <div className="w-8 h-8 rounded-full bg-green-50 flex items-center justify-center flex-shrink-0">
                   <span className="text-green-600 text-[12px]">✓</span>
                 </div>

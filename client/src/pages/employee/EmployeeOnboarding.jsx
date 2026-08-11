@@ -188,7 +188,7 @@ export default function EmployeeOnboarding() {
   };
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="w-full px-4 py-4 sm:px-6 sm:py-5 flex flex-col gap-4">
       <PageHeader
         title="Onboarding"
         subtitle="Track your onboarding progress after hire."
@@ -252,7 +252,7 @@ export default function EmployeeOnboarding() {
                 { key: 'post-onboarding', label: 'Post-Onboarding', status: getPhaseStatus('post-onboarding', checklist, phase) },
               ];
               return (
-                <div className="grid grid-cols-3 border border-gray-200 rounded-lg overflow-hidden">
+                <div className="grid grid-cols-1 sm:grid-cols-3 border border-gray-200 rounded-lg overflow-hidden">
                   {phaseSteps.map((step, i) => {
                     const isDone = step.status === 'completed';
                     const isActive = step.status === 'current';

@@ -37,10 +37,38 @@ const STATUS = {
 
 export default function StepperProgress({ steps = [], orientation = 'horizontal' }) {
   const isH = orientation === 'horizontal';
+  const currentIndex = Math.max(
+    0,
+    steps.findIndex((step) => step.status === 'current') >= 0
+      ? steps.findIndex((step) => step.status === 'current')
+      : steps.reduce((lastCompleted, step, index) => step.status === 'completed' ? index : lastCompleted, 0)
+  );
+  const currentStep = steps[currentIndex];
+  const progress = steps.length ? Math.round(((currentIndex + 1) / steps.length) * 100) : 0;
 
   if (isH) {
     return (
-      <div className="w-full px-6">
+      <div className="w-full">
+        <div className="sm:hidden rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-3" aria-label={`Step ${currentIndex + 1} of ${steps.length}: ${currentStep?.label || 'Evaluation progress'}`}>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-600">Current stage</p>
+              <p className="mt-0.5 truncate text-sm font-semibold text-brand-primary">{currentStep?.label || 'Evaluation progress'}</p>
+            </div>
+            <span className="flex-shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-accent border border-blue-100">
+              {steps.length ? `${currentIndex + 1} of ${steps.length}` : '—'}
+            </span>
+          </div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-blue-100" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}>
+            <div className="h-full rounded-full bg-brand-accent transition-all" style={{ width: `${progress}%` }} />
+          </div>
+          {steps[currentIndex + 1] ? (
+            <p className="mt-2 text-[11px] text-gray-500">Next: {steps[currentIndex + 1].label}</p>
+          ) : null}
+        </div>
+
+        <div className="hidden sm:block overflow-x-auto pb-2 scrollbar-hide">
+        <div className="min-w-[760px] px-6">
         {/* Circles + connectors row */}
         <div className="flex items-center">
           {steps.map((step, idx) => {
@@ -49,8 +77,8 @@ export default function StepperProgress({ steps = [], orientation = 'horizontal'
             const prevDone = idx > 0 && steps[idx - 1].status === 'completed';
             return (
               <React.Fragment key={step.key}>
-                <div className="flex flex-col items-center flex-shrink-0">
-                  <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-[11px] font-bold transition-all ${cfg.circle}`}>
+                <div className="flex w-[78px] max-w-[120px] flex-shrink-0 flex-col items-center">
+                  <div className={`h-11 w-11 rounded-full border-2 flex items-center justify-center text-[15px] font-bold transition-all ${cfg.circle}`}>
                     {cfg.icon ?? <span>{idx + 1}</span>}
                   </div>
                 </div>
@@ -68,8 +96,8 @@ export default function StepperProgress({ steps = [], orientation = 'horizontal'
             const isLast = idx === steps.length - 1;
             return (
               <React.Fragment key={step.key}>
-                <div className="flex flex-col items-center flex-shrink-0 min-w-[60px] max-w-[80px]">
-                  <span className={`text-[11px] leading-tight text-center ${cfg.label}`}>
+                <div className="flex w-[78px] max-w-[120px] flex-shrink-0 flex-col items-center">
+                  <span className={`text-[14px] leading-tight text-center ${cfg.label}`}>
                     {step.label}
                   </span>
                 </div>
@@ -77,6 +105,8 @@ export default function StepperProgress({ steps = [], orientation = 'horizontal'
               </React.Fragment>
             );
           })}
+        </div>
+        </div>
         </div>
       </div>
     );

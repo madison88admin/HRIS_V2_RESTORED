@@ -9,6 +9,7 @@ const sizes = {
   xl:   'max-w-2xl',
   '2xl':'max-w-4xl',
   '3xl':'max-w-6xl',
+  '4xl':'max-w-[1440px]',
 };
 
 export default function Modal({
@@ -22,6 +23,7 @@ export default function Modal({
   zIndexClass = 'z-[60]',
   closeOnBackdropClick = true,
   headerRight = null, // custom content to display in header (right side)
+  bodyClassName = '',
 }) {
   // resolves which handler to call when user attempts to close
   const handleCloseRequest = onCloseRequest ?? onClose;
@@ -92,12 +94,12 @@ export default function Modal({
 
   return (
     <div
-      className={`fixed inset-0 bg-black/50 flex items-center justify-center ${zIndexClass} p-4`}
-      onClick={closeOnBackdropClick ? onClose : undefined}
+      className={`fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center ${zIndexClass} p-0 sm:p-4`}
+      onClick={closeOnBackdropClick ? handleCloseRequest : undefined}
     >
       <div
         ref={dialogRef}
-        className={`bg-white rounded-xl shadow-modal ${sizes[size]} w-full max-h-[90vh] flex flex-col`}
+        className={`bg-white rounded-xl shadow-modal ${sizes[size]} w-full max-h-[94vh] flex flex-col`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
         role="dialog"
@@ -105,13 +107,14 @@ export default function Modal({
         aria-labelledby="modal-title"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-gray-100">
-          <h2 id="modal-title" className="text-lg font-semibold text-brand-primary">
+        <div className="flex items-center justify-between px-4 sm:px-6 pt-5 pb-4 border-b border-gray-100">
+          <h2 id="modal-title" className="min-w-0 break-words pr-2 text-base sm:text-lg font-semibold text-brand-primary">
             {title}
           </h2>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-shrink-0 items-center gap-3">
             {headerRight}
             <button
+              type="button"
               onClick={handleCloseRequest}
               className="text-gray-400 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent rounded"
               aria-label="Close"
@@ -124,13 +127,13 @@ export default function Modal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-4">
+        <div className={`min-h-0 flex-1 overflow-y-auto px-4 sm:px-6 py-4 ${bodyClassName}`}>
           {children}
         </div>
 
         {/* Footer */}
         {footer && (
-          <div className="px-6 pb-5 pt-4 border-t border-gray-100 flex justify-end gap-2">
+          <div className="px-4 sm:px-6 pb-5 pt-4 border-t border-gray-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             {footer}
           </div>
         )}

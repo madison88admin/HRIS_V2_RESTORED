@@ -16,12 +16,12 @@ export default function PageHeader({ title, subtitle, action = null, breadcrumb 
           ))}
         </nav>
       )}
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <h1 className={compact ? 'text-xl font-bold text-brand-primary' : 'text-2xl font-bold text-brand-primary'}>{title}</h1>
           {subtitle && <p className={compact ? 'text-sm text-gray-500 mt-0.5' : 'text-sm text-gray-500 mt-1'}>{subtitle}</p>}
         </div>
-        {action && <div className="flex items-center gap-2">{action}</div>}
+        {action && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">{action}</div>}
       </div>
     </div>
   );

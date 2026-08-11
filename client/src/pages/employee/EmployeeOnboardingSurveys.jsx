@@ -117,7 +117,7 @@ export default function EmployeeOnboardingSurveys() {
   if (loading) return <PageSkeleton variant="surveys" />;
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="w-full px-4 py-4 sm:px-6 sm:py-5 flex flex-col gap-4">
       <PageHeader
         title="Onboarding Surveys"
         subtitle="Complete your assigned onboarding surveys on time"
