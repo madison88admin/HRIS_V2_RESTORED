@@ -7,7 +7,7 @@ import { logger } from '../../utils/logger.js'
 export const getEvaluators = async () => {
   try {
     const evaluators = await User.find({ isEvaluator: true })
-      .select('_id email personalInfo employmentInfo positionTitle department evaluatorAssignment isActive isEvaluator')
+      .select('_id email personalInfo employmentInfo positionTitle department evaluatorAssignment isActive isEvaluator isLeadershipRole')
       .lean()
     
     return evaluators
@@ -79,6 +79,42 @@ export const addEvaluator = async (userId) => {
 }
 
 /**
+ * Set the explicit leadership-role override for an evaluator.
+ *
+ * @param {string} userId
+ * @param {boolean|null} isLeadershipRole - true = Leadership KPI on next PE,
+ *   false = standard factors, null = auto-detect (evaluator pool => leadership)
+ */
+export const updateEvaluatorLeadership = async (userId, isLeadershipRole) => {
+  try {
+    const user = await User.findById(userId)
+
+    if (!user) {
+      throw Object.assign(
+        new Error('User not found'),
+        { status: 404 }
+      )
+    }
+
+    if (!user.isEvaluator) {
+      throw Object.assign(
+        new Error('User is not marked as an evaluator'),
+        { status: 409 }
+      )
+    }
+
+    user.isLeadershipRole = isLeadershipRole === null ? null : !!isLeadershipRole
+    await user.save()
+
+    return user
+  } catch (error) {
+    logger.error('Error updating evaluator leadership:', error)
+    throw error
+  }
+}
+
+
+/**
  * Remove evaluator status from a user
  */
 export const removeEvaluator = async (userId) => {
@@ -100,10 +136,16 @@ export const removeEvaluator = async (userId) => {
     }
     
     user.isEvaluator = false
-    user.evaluatorAssignment = { slot1: null, slot2: null, slot3: null }
+    // Reset the leadership pin to Auto: once out of the pool the pin is
+    // meaningless, and a stale true would silently add the Leadership KPI to
+    // the next PE even after re-adding the user later.
+    user.isLeadershipRole = null
+    // Keep the user's own evaluatorAssignment intact: leaving the pool as an
+    // evaluator is unrelated to who evaluates them, and wiping it would break
+    // the auto-populate of their own next PE (evaluator1Id required).
     await user.save()
     
-    // Clear this evaluator from all employee assignments
+    // Clear this evaluator from all other employee assignments
     await User.updateMany(
       { 
         'evaluatorAssignment.slot1': userId 

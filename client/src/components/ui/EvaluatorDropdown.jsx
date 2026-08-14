@@ -23,7 +23,8 @@ export default function EvaluatorDropdown({
     const query = searchQuery.toLowerCase();
     const fullName = EMPLOYEE_FIELDS.fullName(evaluator).toLowerCase();
     const position = (evaluator.positionTitle || '').toLowerCase();
-    return fullName.includes(query) || position.includes(query);
+    const department = EMPLOYEE_FIELDS.department(evaluator).toLowerCase();
+    return fullName.includes(query) || position.includes(query) || department.includes(query);
   });
 
   // Add "None" option if allowed (always shown regardless of search)
@@ -43,8 +44,10 @@ export default function EvaluatorDropdown({
     return `${fullName} — ${position}`;
   };
 
-  // Show search input when list > 50 items
-  const showSearch = optionsWithNone.length > 50;
+  // Show search input when the evaluator pool is large (> 50). Based on the
+  // RAW pool size, not the filtered list, so the input does not unmount the
+  // moment typing narrows the visible results below 50.
+  const showSearch = evaluators.length + (allowNone ? 1 : 0) > 50;
 
   // Close dropdown when clicking outside
   useEffect(() => {
