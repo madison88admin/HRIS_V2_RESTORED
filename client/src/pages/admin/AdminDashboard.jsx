@@ -7,17 +7,11 @@ import { LoadingSpinner, StatusBadge, Card, NotificationBell, StatCard,
   AdminTrainingList, AdminRegularizationList, AdminWorkforceSnapshot } from '../../components/ui';
 import { useAuthStore } from '../../store/authStore';
 import { ActionItemRow, PendingActionsCard } from '../../components/ui/PendingActionsWidget';
+import { classifyPerformanceSummary } from '../../utils/performanceSummary';
+import { DUE_SOON_WINDOW_DAYS } from '@shared/dashboardWindows';
 
 // Constants 
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
-const SURVEY_TYPES = ['pre-joining', 'week-1', '30-day', '90-day', '120-day'];
-const SURVEY_OFFSETS = {
-  'pre-joining': -1,
-  'week-1': 7,
-  '30-day': 30,
-  '90-day': 90,
-  '120-day': 120,
-};
 
 //  Helpers 
 const getTimeOfDay = () => {
@@ -84,7 +78,6 @@ const getChecklistDaysRemaining = (item) => {
 
 const toNumber = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 const firstNumeric = (vals) => { for (const v of vals) { const n = toNumber(v); if (n !== null) return n; } return null; };
-const toPercent = (part, whole) => (!whole || whole <= 0 ? 0 : Math.round((part / whole) * 100));
 const initialsFrom = (value = 'Admin') => {
   const text = String(value || '').trim();
   if (!text) return 'AD';
@@ -108,8 +101,10 @@ const toValidDate = (value) => {
 
 const formatMonthYearRange = (startDate, endDate) => {
   const options = { month: 'short', year: 'numeric' };
-  const startLabel = `January ${endDate.getFullYear()}`;
-  return `${startLabel} – ${endDate.toLocaleDateString('en-US', options)}`;
+  if (!toValidDate(startDate) || !toValidDate(endDate)) return '';
+  const startLabel = startDate.toLocaleDateString('en-US', options);
+  const endLabel = endDate.toLocaleDateString('en-US', options);
+  return `${startLabel} – ${endLabel}`;
 };
 
 // Main Component 
@@ -121,16 +116,16 @@ export default function AdminDashboard() {
   const [perfData, setPerfData] = useState([]);
   const [onboardingSummary, setOnboardingSummary] = useState(null);
   const [preEmpData, setPreEmpData] = useState([]);
-  const [employeesData, setEmployeesData] = useState([]);
   const [requestsData, setRequestsData] = useState([]);
   const [interviewsData, setInterviewsData] = useState([]);
   const [inquiriesData, setInquiriesData] = useState([]);
   const [announcementsData, setAnnouncementsData] = useState([]);
   const [offboardingData, setOffboardingData] = useState([]);
-  const [surveyAssignmentsData, setSurveyAssignmentsData] = useState([]);
+  const [peNeedsCreateData, setPeNeedsCreateData] = useState(null);
   const [performanceGroup, setPerformanceGroup] = useState('all');
   const [atsPeriodMode, setAtsPeriodMode] = useState('monthly');
   const [atsPeriodValue, setAtsPeriodValue] = useState(getMonthKey(new Date()));
+  const [urgentExpanded, setUrgentExpanded] = useState(false);
   const [loadingPrimary, setLoadingPrimary] = useState(true);
   const [loadingSecondary, setLoadingSecondary] = useState(true);
   const [error, setError] = useState('');
@@ -200,10 +195,9 @@ export default function AdminDashboard() {
           setLoadingSecondary(true);
         }
 
-        const [onboardingOverviewRes, employeesRes, trainingRes, perfRes, preEmpRes, requestsRes, interviewsRes, inquiriesRes, announcementsRes, offboardingRes, surveysRes] =
+        const [onboardingOverviewRes, trainingRes, perfRes, preEmpRes, requestsRes, interviewsRes, inquiriesRes, announcementsRes, offboardingRes, peNeedsCreateRes] =
           await Promise.allSettled([
             api.get('/onboarding', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
-            api.get('/employees', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/training', { params: { limit: 200, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/performance', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/pre-employment', { params: refreshToken ? { _t: refreshToken } : undefined }),
@@ -212,7 +206,7 @@ export default function AdminDashboard() {
             api.get('/inquiries', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/announcements', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
             api.get('/offboarding', { params: { limit: 100, ...(refreshToken ? { _t: refreshToken } : {}) } }),
-            api.get('/onboarding/surveys', { params: { limit: 1000, ...(refreshToken ? { _t: refreshToken } : {}) } }),
+            api.get('/performance/needs-create', { params: refreshToken ? { _t: refreshToken } : undefined }),
           ]);
 
         if (cancelledRef.current) return;
@@ -220,11 +214,6 @@ export default function AdminDashboard() {
         if (onboardingOverviewRes.status === 'fulfilled') {
           const raw = onboardingOverviewRes.value?.data?.data || onboardingOverviewRes.value?.data || [];
           setOnboardingOverview(Array.isArray(raw) ? raw : []);
-        }
-
-        if (employeesRes.status === 'fulfilled') {
-          const raw = employeesRes.value?.data?.data?.employees || employeesRes.value?.data?.employees || employeesRes.value?.data?.data || employeesRes.value?.data || [];
-          setEmployeesData(Array.isArray(raw) ? raw : []);
         }
 
         if (trainingRes.status === 'fulfilled') {
@@ -288,9 +277,9 @@ export default function AdminDashboard() {
           setOffboardingData(Array.isArray(raw) ? raw : []);
         }
 
-        if (surveysRes.status === 'fulfilled') {
-          const raw = surveysRes.value?.data?.data || surveysRes.value?.data || [];
-          setSurveyAssignmentsData(Array.isArray(raw) ? raw : []);
+        if (peNeedsCreateRes.status === 'fulfilled') {
+          const raw = peNeedsCreateRes.value?.data?.data || peNeedsCreateRes.value?.data || null;
+          setPeNeedsCreateData(raw && typeof raw === 'object' ? raw : null);
         }
       } finally {
         if (!cancelledRef.current && !silent) {
@@ -309,9 +298,11 @@ export default function AdminDashboard() {
       if (refreshInFlight || cancelledRef.current) return;
       refreshInFlight = true;
       try {
-        await fetchPrimary({ silent: true, fresh: true });
+        // Silent refreshes hit the server's 60s cache instead of busting it:
+        // the server keys on a stable versioned query, so no `_t` is sent here.
+        await fetchPrimary({ silent: true });
         if (!cancelledRef.current) {
-          await fetchSecondary({ silent: true, fresh: true });
+          await fetchSecondary({ silent: true });
         }
       } finally {
         refreshInFlight = false;
@@ -328,8 +319,7 @@ export default function AdminDashboard() {
   const pipDueCutoff = new Date(now);
   pipDueCutoff.setDate(pipDueCutoff.getDate() + 7);
   const statsSafe = stats || {};
-  const totalApplications = statsSafe.applications?.total || 0;
-  const totalJobs = (statsSafe.jobs?.active || 0) + (statsSafe.jobs?.draft || 0) + (statsSafe.jobs?.closed || 0);
+
 
   const normalTraining = useMemo(() => trainingData.map((r) => ({
     ...r,
@@ -374,20 +364,6 @@ export default function AdminDashboard() {
     _overallStatus: String(r.overallStatus || r.status || '').toLowerCase(),
     _due: r.dueDate || r.periodTo || r.periodEnd || null,
   })), [preEmpData]);
-
-  const normalEmployees = useMemo(() => employeesData.map((employee) => ({
-    ...employee,
-    _hiredAt:
-      employee?.employmentInfo?.dateOfEmployment
-      || employee?.employmentInfo?.hireDate
-      || employee?.employmentInfo?.dateHired
-      || employee?.employmentInfo?.startDate
-      || employee?.hireDate
-      || employee?.dateOfEmployment
-      || employee?.createdAt
-      || employee?.user?.hiredAt
-      || null,
-  })), [employeesData]);
 
   const normalRequests = useMemo(() => requestsData.map((r) => ({
     ...r,
@@ -439,27 +415,24 @@ export default function AdminDashboard() {
     _checklist: Array.isArray(e?.checklist) ? e.checklist : Array.isArray(e?.onboardingChecklist) ? e.onboardingChecklist : [],
   })), [onboardingOverview]);
 
-  const onboardingChecklistDueSoonCount = normalOnboarding.reduce((count, emp) => {
-    const dueSoonItems = emp._checklist.filter((item) => {
+  // Count EMPLOYEES with any overdue/due-soon checklist item (cases), not line items.
+  const onboardingChecklistDueSoonCount = normalOnboarding.filter((emp) =>
+    emp._checklist.some((item) => {
       const status = String(item?.status || '').toLowerCase();
       if (status === 'completed') return false;
       const d = getChecklistDaysRemaining(item);
-      if (!Number.isFinite(d)) return false;
-      return d >= 1 && d <= 3;
-    });
-    return count + dueSoonItems.length;
-  }, 0);
+      return Number.isFinite(d) && d >= 1 && d <= DUE_SOON_WINDOW_DAYS;
+    }),
+  ).length;
 
-  const onboardingChecklistOverdueCount = normalOnboarding.reduce((count, emp) => {
-    const overdueItems = emp._checklist.filter((item) => {
+  const onboardingChecklistOverdueCount = normalOnboarding.filter((emp) =>
+    emp._checklist.some((item) => {
       const status = String(item?.status || '').toLowerCase();
       if (status === 'completed') return false;
       const d = getChecklistDaysRemaining(item);
-      if (!Number.isFinite(d)) return false;
-      return d <= 0;
-    });
-    return count + overdueItems.length;
-  }, 0);
+      return Number.isFinite(d) && d <= 0;
+    }),
+  ).length;
 
   const expired = normalTraining.filter((r) => r._expiresAt && new Date(r._expiresAt) < now).length;
   const expiring1d = normalTraining.filter((r) => { const d = daysUntil(r._expiresAt); return d !== null && d >= 0 && d <= 1; }).length;
@@ -472,7 +445,7 @@ export default function AdminDashboard() {
   }).length;
   const trainingDueSoonCount = normalTraining.filter((r) => {
     const d = daysUntil(r._expiresAt);
-    return d !== null && d >= 0 && d <= 3;
+    return d !== null && d >= 0 && d <= DUE_SOON_WINDOW_DAYS;
   }).length;
 
   const preEmpPending = normalPreEmp.filter((r) => r._overallStatus !== 'approved').length;
@@ -491,7 +464,7 @@ export default function AdminDashboard() {
     const isActive = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
     if (!isMonthType || !isActive) return false;
     const d = daysUntil(p._due);
-    return d !== null && d >= 0 && d <= 3;
+    return d !== null && d >= 0 && d <= DUE_SOON_WINDOW_DAYS;
   }).length;
 
   const pendingPEOverdueCount = normalPerf.filter((p) => {
@@ -509,112 +482,19 @@ export default function AdminDashboard() {
     return dueDate <= pipDueCutoff;
   }).length;
 
-  const isSurveyChecklistItem = (item) => {
-    const bucket = [
-      item?.type,
-      item?.category,
-      item?.itemType,
-      item?.key,
-      item?.stepKey,
-      item?.title,
-      item?.name,
-    ]
-      .map((v) => String(v || '').toLowerCase())
-      .join(' ');
-    return bucket.includes('survey');
-  };
+  // Survey counts come only from the server APIs (real assignments). The old
+  // derivation assumed every employee owes all 5 survey windows, fabricating
+  // hundreds of "overdue" surveys when no assignments exist.
+  const surveyOverdueCount = firstNumeric([
+    normalOnboardingSummary.surveyOverdue,
+    statsSafe.onboarding?.surveysOverdue,
+  ]) || 0;
 
-  const derivedSurveyOverdue = normalOnboarding.reduce((count, emp) => {
-    const overdueItems = emp._checklist.filter((item) => {
-      const status = String(item?.status || '').toLowerCase();
-      const dueDate = item?.dueDate || item?.deadline || null;
-      if (!dueDate) return false;
-      return isSurveyChecklistItem(item) && status !== 'completed' && new Date(dueDate) < now;
-    });
-    return count + overdueItems.length;
-  }, 0);
-
-  const derivedSurveyDueSoon = normalOnboarding.reduce((count, emp) => {
-    const dueSoonItems = emp._checklist.filter((item) => {
-      const status = String(item?.status || '').toLowerCase();
-      const dueDate = item?.dueDate || item?.deadline || null;
-      if (!dueDate) return false;
-      const days = daysUntil(dueDate);
-      return isSurveyChecklistItem(item) && status !== 'completed' && days !== null && days >= 0 && days <= 3;
-    });
-    return count + dueSoonItems.length;
-  }, 0);
-
-  const derivedSurveyWindowCounts = useMemo(() => {
-    const latestSurveyByKey = new Map();
-    surveyAssignmentsData.forEach((survey) => {
-      const employeeKey = String(survey?.employeeId?._id ?? survey?.employeeId ?? '');
-      const surveyType = String(survey?.surveyType || '');
-      if (!employeeKey || !surveyType) return;
-      const mapKey = `${employeeKey}:${surveyType}`;
-      const existing = latestSurveyByKey.get(mapKey);
-      if (!existing) {
-        latestSurveyByKey.set(mapKey, survey);
-        return;
-      }
-      const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
-      const currentTime = new Date(survey.updatedAt || survey.createdAt || 0).getTime();
-      if (currentTime >= existingTime) {
-        latestSurveyByKey.set(mapKey, survey);
-      }
-    });
-
-    let overdue = 0;
-    let dueSoon = 0;
-    const nowMs = new Date().getTime();
-    const soonMs = nowMs + (3 * 24 * 60 * 60 * 1000);
-
-    normalEmployees.forEach((emp) => {
-      const hireDate = emp?._hiredAt;
-      if (!hireDate) return;
-
-      SURVEY_TYPES.forEach((type) => {
-        const dueDate = new Date(hireDate);
-        if (Number.isNaN(dueDate.getTime())) return;
-        dueDate.setDate(dueDate.getDate() + SURVEY_OFFSETS[type]);
-        const dueMs = dueDate.getTime();
-
-        let dueStatus = 'upcoming';
-        if (dueMs < nowMs) dueStatus = 'overdue';
-        else if (dueMs < soonMs) dueStatus = 'due-soon';
-        if (dueStatus === 'upcoming') return;
-
-        const mapKey = `${String(emp?._id || '')}:${type}`;
-        const survey = latestSurveyByKey.get(mapKey);
-        const isResolved = String(survey?.status || '').toLowerCase() === 'submitted';
-        if (isResolved) return;
-
-        if (dueStatus === 'overdue') overdue += 1;
-        else dueSoon += 1;
-      });
-    });
-
-    return { overdue, dueSoon };
-  }, [normalEmployees, surveyAssignmentsData]);
-
-  const surveyOverdueCount = Math.max(
-    firstNumeric([
-      normalOnboardingSummary.surveyOverdue,
-      statsSafe.onboarding?.surveysOverdue,
-    ]) || 0,
-    derivedSurveyOverdue,
-    derivedSurveyWindowCounts.overdue,
-  );
-
-  const surveyDueSoonCount = Math.max(
-    firstNumeric([
-      onboardingSummary?.surveys?.dueSoon,
-      onboardingSummary?.surveyDueSoon,
-      statsSafe.onboarding?.surveysDueSoon,
-    ]) || 0,
-    derivedSurveyDueSoon,
-    derivedSurveyWindowCounts.dueSoon,
-  );
+  const surveyDueSoonCount = firstNumeric([
+    onboardingSummary?.surveys?.dueSoon,
+    onboardingSummary?.surveyDueSoon,
+    statsSafe.onboarding?.surveysDueSoon,
+  ]) || 0;
 
   const requestPendingCount = normalRequests.filter((r) => ['pending', 'reviewed'].includes(r._status)).length;
   const requestsPending = requestPendingCount > 0
@@ -663,6 +543,17 @@ export default function AdminDashboard() {
     return ['initiated', 'in-progress'].includes(status);
   }).length;
 
+  // --- PE needs-create (employees overdue for a new PE) ---
+  // Server returns { items, summary } from /performance/needs-create;
+  // only actionable windows (overdue + due-soon) count as pending actions.
+  const needsCreateSummary = peNeedsCreateData?.summary;
+  const needsCreateOverdue = Number(needsCreateSummary?.byUrgency?.overdue) || 0;
+  const needsCreateDueSoon = Number(needsCreateSummary?.byUrgency?.['due-soon']) || 0;
+  const performanceNeedsCreateCount = needsCreateOverdue + needsCreateDueSoon;
+  const needsCreateSubtitle = performanceNeedsCreateCount > 0
+    ? `${needsCreateOverdue} overdue, ${needsCreateDueSoon} due soon`
+    : 'Employees without a PE for their current window';
+
   const urgentItems = useMemo(() => [
     { singular: 'request approval', plural: 'request approvals', count: requestsPending },
     { singular: 'draft job', plural: 'draft jobs', count: draftJobsCount },
@@ -673,22 +564,13 @@ export default function AdminDashboard() {
     { singular: 'interview needs scheduling', plural: 'interviews need scheduling', count: needsSchedulingInterviewsDerivedCount },
     { singular: 'PE overdue', plural: 'PE overdue', count: pendingPEOverdueCount },
     { singular: 'PE due soon', plural: 'PE due soon', count: pendingPEDueSoonCount },
+    { singular: 'PE needs creating', plural: 'PEs need creating', count: performanceNeedsCreateCount },
     { singular: 'PIP due', plural: 'PIP due', count: pipDueCount },
     { singular: 'survey overdue', plural: 'surveys overdue', count: surveyOverdueCount },
     { singular: 'survey due soon', plural: 'surveys due soon', count: surveyDueSoonCount },
     { singular: 'inquiry pending', plural: 'inquiries pending', count: inquiriesPendingCount },
     { singular: 'urgent announcement', plural: 'urgent announcements', count: urgentAnnouncementsCount },
     { singular: 'active offboarding', plural: 'active offboarding', count: offboardingActiveCount },
-    {
-      singular: 'probationary PE pending',
-      plural: 'probationary PEs pending',
-      count: normalPerf.filter((p) => {
-        const peType = p._type || '';
-        const isMonthType = ['1st-month', '3rd-month', '5th-month'].includes(peType);
-        const isActiveStatus = !['completed', 'acknowledged', 'passed', 'failed'].includes(p._status);
-        return isMonthType && isActiveStatus;
-      }).length,
-    },
     {
       singular: 'onboarding checklist overdue',
       plural: 'onboarding checklist overdue',
@@ -715,12 +597,32 @@ export default function AdminDashboard() {
     inquiriesPendingCount,
     urgentAnnouncementsCount,
     offboardingActiveCount,
-    normalPerf,
     onboardingChecklistDueSoonCount,
     onboardingChecklistOverdueCount,
+    performanceNeedsCreateCount,
   ]);
+
   const urgentTotal = urgentItems.reduce((sum, item) => sum + item.count, 0);
-  const urgentBreakdownText = useMemo(() => urgentItems
+  // Banner shows the biggest backlogs first, capped at URGENT_VISIBLE_MAX with a "+N more" expander.
+  const URGENT_VISIBLE_MAX = 5;
+  // Survey rows are pinned: they're driven by real assignments now, so they always
+  // surface alongside the biggest backlogs instead of being buried under the cap.
+  const URGENT_PINNED_KEYS = new Set(['survey overdue', 'survey due soon']);
+  const urgentItemsSorted = useMemo(
+    () => [...urgentItems].sort((a, b) => b.count - a.count),
+    [urgentItems],
+  );
+  const urgentVisibleItems = useMemo(() => {
+    if (urgentExpanded) return urgentItemsSorted;
+    const pinned = urgentItemsSorted.filter((item) => URGENT_PINNED_KEYS.has(item.singular));
+    const rest = urgentItemsSorted.filter((item) => !URGENT_PINNED_KEYS.has(item.singular));
+    return [...rest.slice(0, URGENT_VISIBLE_MAX), ...pinned];
+  }, [urgentItemsSorted, urgentExpanded]);
+  const urgentHiddenCount = useMemo(() => {
+    const restCount = urgentItemsSorted.filter((item) => !URGENT_PINNED_KEYS.has(item.singular)).length;
+    return Math.max(0, restCount - URGENT_VISIBLE_MAX);
+  }, [urgentItemsSorted]);
+  const urgentBreakdownText = useMemo(() => urgentVisibleItems
     .map((item) => {
       if (item.singular === 'survey overdue') {
         return `${item.count} overdue ${item.count === 1 ? 'survey' : 'surveys'}`;
@@ -730,7 +632,7 @@ export default function AdminDashboard() {
       }
       return `${item.count} ${item.count === 1 ? item.singular : item.plural}`;
     })
-    .join(' · '), [urgentItems]);
+    .join(' · '), [urgentVisibleItems]);
 
   const dueStatusSummary = useMemo(() => {
     const overdue = onboardingChecklistOverdueCount + expired + pendingPEOverdueCount;
@@ -749,32 +651,28 @@ export default function AdminDashboard() {
     {
       label: 'Total Employees',
       value: statsSafe.employees?.total || 0,
-      subLabel: `${statsSafe.employees?.active || 0} active this month`,
-      delta: firstNumeric([statsSafe.employees?.deltaPct, statsSafe.employees?.delta]) ??
-        toPercent(statsSafe.employees?.newHiresThisMonth || 0, statsSafe.employees?.total || 0),
+      subLabel: `${statsSafe.employees?.active || 0} active`,
+      delta: statsSafe.employees?.deltaPct ?? 0,
     },
     {
       label: 'Open Jobs',
       value: statsSafe.jobs?.active || 0,
       subLabel: `${statsSafe.jobs?.draft || 0} drafts`,
-      delta: firstNumeric([statsSafe.jobs?.deltaPct, statsSafe.jobs?.delta]) ??
-        toPercent(statsSafe.jobs?.active || 0, totalJobs),
+      delta: statsSafe.jobs?.deltaPct ?? 0,
     },
     {
       label: 'Applications',
       value: statsSafe.applications?.total || 0,
-      subLabel: `${statsSafe.applications?.byStage?.hired || 0} hired this month`,
-      delta: firstNumeric([statsSafe.applications?.deltaPct, statsSafe.applications?.delta]) ??
-        toPercent(statsSafe.applications?.byStage?.hired || 0, totalApplications),
+      subLabel: `${statsSafe.applications?.byStage?.hired || 0} hired total`,
+      delta: statsSafe.applications?.deltaPct ?? 0,
     },
     {
       label: 'Upcoming Interviews',
       value: statsSafe.interviews?.upcoming || 0,
-      subLabel: 'Scheduled this week',
-      delta: firstNumeric([statsSafe.interviews?.deltaPct, statsSafe.interviews?.delta]) ??
-        toPercent(statsSafe.interviews?.upcoming || 0, (statsSafe.interviews?.upcoming || 0) + (statsSafe.interviews?.completed || 0)),
+      subLabel: 'All future scheduled',
+      delta: statsSafe.interviews?.deltaPct ?? 0,
     },
-  ], [statsSafe, totalApplications, totalJobs]);
+  ], [statsSafe]);
 
   const kpiRow2 = useMemo(() => [
     {
@@ -923,9 +821,8 @@ export default function AdminDashboard() {
     }).length;
 
     // --- Tier 3 counts ---
-    // TODO: wire statsSafe?.pendingLeaves when API exposes it
-    const leaveRequestsCount = statsSafe?.pendingLeaves ?? 0;
     // draftJobsCount, activePIPs, surveyOverdueCount already computed above
+    // (Leave Requests was removed: no leave-request flow exists, so it was always 0)
 
     // --- Subtitles ---
     const urgentReqCount = statsSafe?.urgentRequests;
@@ -973,11 +870,13 @@ export default function AdminDashboard() {
       onboardingChecklistDueSoonCount,
       onboardingChecklistOverdueCount,
       trainingDueSoonCount,
-      leaveRequestsCount,
       draftJobsCount,
       activePipsCount: activePIPs,
       surveysOverdueCount: surveyOverdueCount,
       surveysDueSoonCount: surveyDueSoonCount,
+      performanceNeedsCreateCount,
+      performanceNeedsCreateOverdueCount: needsCreateOverdue,
+      performanceNeedsCreateDueSoonCount: needsCreateDueSoon,
       subtitles: {
         pendingRequests: pendingRequestsSubtitle,
         expiredTrainings: 'Certifications past expiry date',
@@ -986,25 +885,26 @@ export default function AdminDashboard() {
         unreadInquiries: 'From public contact form',
         overdueOffboarding: 'Clearance checklists stalled',
         preEmployment: preEmpSubtitle,
-        performanceEvaluationsDueSoon: 'Probationary evaluations due within 3 days',
+        performanceEvaluationsDueSoon: `Probationary evaluations due within ${DUE_SOON_WINDOW_DAYS} days`,
         performanceEvaluationsOverdue: 'Probationary evaluations past due date',
-        onboardingChecklistsDueSoon: 'Checklist items due within 3 days',
-        onboardingChecklistsOverdue: 'Checklist items past due date',
-        trainingDueSoon: 'Certifications expiring within 3 days',
+        performanceEvaluationsCreate: needsCreateSubtitle,
+        onboardingChecklistsDueSoon: `Employees with checklist items due within ${DUE_SOON_WINDOW_DAYS} days`,
+        onboardingChecklistsOverdue: 'Employees with checklist items past due date',
+        trainingDueSoon: `Certifications expiring within ${DUE_SOON_WINDOW_DAYS} days`,
         surveysOverdue: 'Surveys past due date',
-        surveysDueSoon: 'Surveys due within 3 days',
+        surveysDueSoon: `Surveys due within the next ${DUE_SOON_WINDOW_DAYS} days`,
       },
     };
   }, [
     statsSafe, requestsPending, pendingRequestTypes, expired, inquiriesPendingCount,
     offboardingData, normalPreEmp, preEmpPending, activePIPs, surveyOverdueCount, draftJobsCount,
     surveyDueSoonCount,
-    surveyAssignmentsData,
     missedInterviewsDerivedCount, missedInterviewsRows, needsSchedulingInterviewsDerivedCount,
     needsSchedulingInterviewsRows, normalPerf,
     pendingPEDueSoonCount, pendingPEOverdueCount,
     onboardingChecklistDueSoonCount, onboardingChecklistOverdueCount,
-    trainingDueSoonCount,
+    trainingDueSoonCount, peNeedsCreateData, needsCreateOverdue, needsCreateDueSoon,
+    performanceNeedsCreateCount, needsCreateSubtitle,
   ]);
 
   const recentApps = statsSafe.recentApplications || [];
@@ -1057,18 +957,14 @@ export default function AdminDashboard() {
     };
   }), [normalOnboarding]);
 
-  const passCount = performanceSummaryPerf.filter((p) => {
-    if (['acknowledged', 'completed', 'regularized', 'pass', 'next-pe'].includes(p._status)) return true;
-    return ['pass', 'regularize', 'next-pe', 'regularized'].includes(p._disposition);
-  }).length;
-  const failCount = performanceSummaryPerf.filter((p) => {
-    if (['pip', 'failed', 'terminated', 'fail'].includes(p._status)) return true;
-    return ['fail', 'failed', 'terminated', 'pip'].includes(p._disposition);
-  }).length;
-  const pendingCount = Math.max(0, performanceSummaryPerf.length - passCount - failCount);
-  const hasPEData = performanceSummaryPerf.length > 0;
-  const perfTotal = Math.max(1, passCount + failCount + pendingCount);
-  const compliancePct = performanceSummaryPerf.length > 0 ? Math.round((passCount / performanceSummaryPerf.length) * 100) : 0;
+  const {
+    passCount,
+    failCount,
+    pendingCount,
+    hasPEData,
+    perfTotal,
+    compliancePct,
+  } = classifyPerformanceSummary(performanceSummaryPerf);
 
   const regularizationFromPE = normalPerf
     .filter((p) => {
@@ -1172,6 +1068,15 @@ export default function AdminDashboard() {
         <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 text-[11px] text-warning-text">
           <span className="font-semibold">{urgentTotal} items need your attention</span>
           <span className="ml-1">{urgentBreakdownText}</span>
+          {urgentHiddenCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => setUrgentExpanded((v) => !v)}
+              className="ml-1 font-semibold underline decoration-dotted underline-offset-2 hover:opacity-80"
+            >
+              {urgentExpanded ? 'show less' : `+${urgentHiddenCount} more`}
+            </button>
+          ) : null}
         </div>
       ) : null}
 

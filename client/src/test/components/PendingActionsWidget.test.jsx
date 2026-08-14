@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect } from 'vitest';
-import { PendingActionsCard, ActionItemRow } from '../components/ui/PendingActionsWidget';
+import { PendingActionsCard, ActionItemRow } from '../../components/ui/PendingActionsWidget';
 
 // Helper: build a zero-count data object
 const zeroData = {
@@ -12,10 +12,17 @@ const zeroData = {
   unreadInquiriesCount: 0,
   overdueOffboardingCount: 0,
   preEmploymentCount: 0,
-  leaveRequestsCount: 0,
   draftJobsCount: 0,
   activePipsCount: 0,
   surveysOverdueCount: 0,
+  needsSchedulingInterviewsCount: 0,
+  trainingDueSoonCount: 0,
+  onboardingChecklistOverdueCount: 0,
+  onboardingChecklistDueSoonCount: 0,
+  pendingPEOverdueCount: 0,
+  pendingPEDueSoonCount: 0,
+  performanceNeedsCreateCount: 0,
+  surveysDueSoonCount: 0,
   subtitles: {
     pendingRequests: 'Awaiting approval',
     expiredTrainings: 'Certifications past expiry date',
@@ -64,7 +71,7 @@ describe('6.3 Tier 1 only', () => {
   it('renders only Tier 1 section when only Tier 1 counts are non-zero', () => {
     const data = {
       ...zeroData,
-      pendingRequestsCount: 3,
+      expiredTrainingsCount: 3,
     };
     renderCard(data);
     expect(screen.getByText('Needs immediate attention')).toBeInTheDocument();
@@ -92,7 +99,7 @@ describe('6.5 Mixed tiers', () => {
   it('renders both Tier 1 and Tier 2 sections when both have non-zero items', () => {
     const data = {
       ...zeroData,
-      pendingRequestsCount: 1,
+      expiredTrainingsCount: 1,
       unreadInquiriesCount: 2,
     };
     renderCard(data);
@@ -104,25 +111,21 @@ describe('6.5 Mixed tiers', () => {
 
 // 6.6 Tier 3 chip strip — all Tier 3 counts = 0
 describe('6.6 Tier 3 chip strip', () => {
-  it('renders all four chips when all Tier 3 counts are 0', () => {
+  it('renders all chips when all Tier 3 counts are 0', () => {
     // Need at least one Tier 1/2 item so we don't get all-clear banner
     const data = {
       ...zeroData,
       pendingRequestsCount: 1,
     };
     renderCard(data);
-    expect(screen.getByText('Leave Requests')).toBeInTheDocument();
     expect(screen.getByText('Draft Jobs')).toBeInTheDocument();
     expect(screen.getByText('Active PIPs')).toBeInTheDocument();
-    expect(screen.getByText('Surveys Overdue')).toBeInTheDocument();
   });
 
-  it('renders all four chips even in all-clear state (all counts zero)', () => {
+  it('renders all chips even in all-clear state (all counts zero)', () => {
     renderCard(zeroData);
-    expect(screen.getByText('Leave Requests')).toBeInTheDocument();
     expect(screen.getByText('Draft Jobs')).toBeInTheDocument();
     expect(screen.getByText('Active PIPs')).toBeInTheDocument();
-    expect(screen.getByText('Surveys Overdue')).toBeInTheDocument();
   });
 });
 
@@ -137,9 +140,7 @@ describe('6.7 Partial Tier 3', () => {
     renderCard(data);
     expect(screen.queryByText('Draft Jobs')).not.toBeInTheDocument();
     // Other chips still present
-    expect(screen.getByText('Leave Requests')).toBeInTheDocument();
     expect(screen.getByText('Active PIPs')).toBeInTheDocument();
-    expect(screen.getByText('Surveys Overdue')).toBeInTheDocument();
   });
 });
 
@@ -314,10 +315,17 @@ const makeData = ({
   unreadInquiriesCount = 0,
   overdueOffboardingCount = 0,
   preEmploymentCount = 0,
-  leaveRequestsCount = 0,
   draftJobsCount = 0,
   activePipsCount = 0,
   surveysOverdueCount = 0,
+  needsSchedulingInterviewsCount = 0,
+  trainingDueSoonCount = 0,
+  onboardingChecklistOverdueCount = 0,
+  onboardingChecklistDueSoonCount = 0,
+  pendingPEOverdueCount = 0,
+  pendingPEDueSoonCount = 0,
+  performanceNeedsCreateCount = 0,
+  surveysDueSoonCount = 0,
   subtitles = {},
 } = {}) => ({
   pendingRequestsCount,
@@ -326,10 +334,17 @@ const makeData = ({
   unreadInquiriesCount,
   overdueOffboardingCount,
   preEmploymentCount,
-  leaveRequestsCount,
   draftJobsCount,
   activePipsCount,
   surveysOverdueCount,
+  needsSchedulingInterviewsCount,
+  trainingDueSoonCount,
+  onboardingChecklistOverdueCount,
+  onboardingChecklistDueSoonCount,
+  pendingPEOverdueCount,
+  pendingPEDueSoonCount,
+  performanceNeedsCreateCount,
+  surveysDueSoonCount,
   subtitles: {
     pendingRequests: 'Awaiting approval',
     expiredTrainings: 'Certifications past expiry date',
@@ -356,7 +371,7 @@ const natArb = fc.nat(999);
 // ---------------------------------------------------------------------------
 // Feature: pending-actions-widget, Property 1: count derivation with nullish fallback
 describe('Property 1: count derivation with nullish fallback', () => {
-  it('all 10 derived counts equal expected value or 0 for any stats/offboarding/preEmp input', () => {
+  it('all 9 derived counts equal expected value or 0 for any stats/offboarding/preEmp input', () => {
     // We test the derivation logic directly (not via render) because the
     // component receives already-derived counts. The property verifies that
     // the derivation expressions used in pendingActionsData useMemo always
@@ -373,7 +388,6 @@ describe('Property 1: count derivation with nullish fallback', () => {
             fc.record({ missed: fc.oneof(fc.constant(null), fc.constant(undefined), natArb) }),
           ),
           unreadInquiries: fc.oneof(fc.constant(null), fc.constant(undefined), natArb),
-          pendingLeaves: fc.oneof(fc.constant(null), fc.constant(undefined), natArb),
           draftJobs: fc.oneof(fc.constant(null), fc.constant(undefined), natArb),
           activePips: fc.oneof(fc.constant(null), fc.constant(undefined), natArb),
           surveysOverdue: fc.oneof(fc.constant(null), fc.constant(undefined), natArb),
@@ -446,7 +460,6 @@ describe('Property 1: count derivation with nullish fallback', () => {
           ).length;
           const preEmploymentCount = normalPreEmpInProgress + normalPreEmpNotStarted;
 
-          const leaveRequestsCount = statsSafe?.pendingLeaves ?? 0;
           const draftJobsCount = statsSafe?.draftJobs ?? 0;
           const activePipsCount = statsSafe?.activePips ?? 0;
           const surveysOverdueCount = statsSafe?.surveysOverdue ?? 0;
@@ -458,13 +471,12 @@ describe('Property 1: count derivation with nullish fallback', () => {
             unreadInquiriesCount,
             overdueOffboardingCount,
             preEmploymentCount,
-            leaveRequestsCount,
             draftJobsCount,
             activePipsCount,
             surveysOverdueCount,
           ];
 
-          // All 10 counts must be non-negative integers
+          // All 9 counts must be non-negative integers
           return counts.every((c) => Number.isInteger(c) && c >= 0);
         },
       ),
@@ -531,25 +543,21 @@ describe('Property 3: tier 2 visibility', () => {
 // Feature: pending-actions-widget, Property 4: tier 3 chip strip exclusion
 describe('Property 4: tier 3 chip strip exclusion', () => {
   it('chips rendered = items with count === 0; no chip for count > 0', () => {
-    const tier3Labels = ['Leave Requests', 'Draft Jobs', 'Active PIPs', 'Surveys Overdue'];
+    const tier3Labels = ['Draft Jobs', 'Active PIPs'];
     fc.assert(
       fc.property(
-        natArb, // leaveRequestsCount
         natArb, // draftJobsCount
         natArb, // activePipsCount
-        natArb, // surveysOverdueCount
-        (leaveRequestsCount, draftJobsCount, activePipsCount, surveysOverdueCount) => {
+        (draftJobsCount, activePipsCount) => {
           // Use a non-zero Tier 1 count so we don't accidentally trigger all-clear
           const data = makeData({
-            pendingRequestsCount: 1,
-            leaveRequestsCount,
+            expiredTrainingsCount: 1,
             draftJobsCount,
             activePipsCount,
-            surveysOverdueCount,
           });
           const { unmount } = renderCardInRouter(data);
 
-          const counts = [leaveRequestsCount, draftJobsCount, activePipsCount, surveysOverdueCount];
+          const counts = [draftJobsCount, activePipsCount];
           let pass = true;
           for (let i = 0; i < tier3Labels.length; i++) {
             const chipEl = screen.queryByText(tier3Labels[i]);
@@ -645,7 +653,7 @@ describe('Property 6: action item structure', () => {
 // Feature: pending-actions-widget, Property 7: count color by tier
 describe('Property 7: count color by tier', () => {
   it('count element has text-red-600 for Tier 1 and text-amber-600 for Tier 2', () => {
-    const tier1Keys = ['pendingRequests', 'expiredTrainings', 'missedInterviews'];
+    const tier1Keys = ['expiredTrainings', 'missedInterviews', 'onboardingChecklistOverdue'];
     const tier2Keys = ['unreadInquiries', 'overdueOffboarding', 'preEmployment'];
 
     fc.assert(
@@ -725,7 +733,7 @@ describe('Property 8: no emoji icons', () => {
 // Feature: pending-actions-widget, Property 9: icon container styling by tier
 describe('Property 9: icon container styling by tier', () => {
   it('Tier 1 icon container has bg-red-50 and SVG stroke #a32d2d', () => {
-    const tier1Keys = ['pendingRequests', 'expiredTrainings', 'missedInterviews'];
+    const tier1Keys = ['expiredTrainings', 'missedInterviews', 'onboardingChecklistOverdue'];
     fc.assert(
       fc.property(
         fc.constantFrom(...tier1Keys),

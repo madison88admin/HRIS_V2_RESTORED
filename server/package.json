@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
-    "dev": "nodemon --watch src --ext js,json --ignore logs/** --delay 300ms src/server.js",
+    "dev": "nodemon --watch src --watch ../shared --ext js,json --ignore logs/** --delay 300ms src/server.js",
     "start": "node src/server.js",
     "health:db": "node src/scripts/dbHealthCheck.js",
     "migrate:interviews": "node --experimental-vm-modules src/scripts/migrateInterviews.js",

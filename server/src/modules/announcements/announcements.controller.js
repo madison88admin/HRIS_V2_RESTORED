@@ -4,7 +4,7 @@ import Announcement from './announcement.model.js';
 import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { logActivity } from '../../middleware/activityLogger.js';
-import { getCache, setCache, clearCache } from '../../utils/cache.js';
+import { getCache, setCache, clearCache, buildCacheKey } from '../../utils/cache.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -14,7 +14,7 @@ const createError = (status, message) => {
 
 export const getAnnouncementsController = async (req, res, next) => {
   try {
-    const cacheKey = `announcements:list:${JSON.stringify(req.query)}`;
+    const cacheKey = buildCacheKey('announcements:list', req.query);
     const cached = getCache(cacheKey);
     if (cached) return res.status(200).json(cached);
 

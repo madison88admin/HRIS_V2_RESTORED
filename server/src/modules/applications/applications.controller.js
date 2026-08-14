@@ -8,7 +8,7 @@ import {
   createNotification,
   createBulkNotifications,
 } from '../notifications/notification.service.js';
-import { getCache, setCache, clearCache } from '../../utils/cache.js';
+import { getCache, setCache, clearCache, buildCacheKey } from '../../utils/cache.js';
 
 const createError = (status, message) => {
   const err = new Error(message);
@@ -222,7 +222,7 @@ export const submitApplicationController = async (req, res, next) => {
 // GET /api/applications — Get all applications (admin only)
 export const getApplicationsController = async (req, res, next) => {
   try {
-    const cacheKey = `applications:admin:all:${JSON.stringify(req.query)}`;
+    const cacheKey = buildCacheKey('applications:admin:all', req.query);
     const cached = getCache(cacheKey);
     if (cached) return res.status(200).json(cached);
 

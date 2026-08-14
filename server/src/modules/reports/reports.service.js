@@ -9,6 +9,15 @@ import { logger } from '../../utils/logger.js';
 
 const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'];
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Percentage change month-over-month. Returns 0 when there is no prior period
+// to compare against instead of producing a misleading division result.
+const monthOverMonthPct = (current, previous) => {
+  if (previous <= 0) return current > 0 ? 100 : 0;
+  return Math.round(((current - previous) / previous) * 100);
+};
+
 const maybeDecrypt = (value) => {
   if (!value || typeof value !== 'string') return value;
   return value.includes(':') ? decrypt(value) : value;
@@ -208,6 +217,7 @@ export const getDashboardStats = async (filters = {}) => {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const sixMonthsAgo = new Date(now);
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
     const employeeBaseFilter = {
@@ -279,6 +289,59 @@ export const getDashboardStats = async (filters = {}) => {
       },
     });
 
+    // Headcount as of the previous month start — used for a real MoM delta on
+    // the "Total Employees" KPI instead of an invented share-of-total ratio.
+    const employeeTotalAtLastMonthStartQuery = User.countDocuments({
+      role: 'employee',
+      ...(filters.department ? { department: filters.department } : {}),
+      $expr: {
+        $lt: [employeeHireDateExpr, lastMonthStart],
+      },
+    });
+
+    // No leave-request flow exists (the request module's type enum is
+    // meeting/talent/incident), so there is no pending-leaves count to report.
+    // 'on-leave' is a real employee status, so that count is kept.
+    const employeesOnLeaveQuery = User.countDocuments({ role: 'employee', status: 'on-leave' });
+
+    // Real month-over-month deltas: activity in the current month vs the previous.
+    const jobsCreatedThisMonthQuery = Job.countDocuments({
+      createdAt: { $gte: monthStart, $lt: nextMonthStart },
+    });
+    const jobsCreatedLastMonthQuery = Job.countDocuments({
+      createdAt: { $gte: lastMonthStart, $lt: monthStart },
+    });
+    const applicationsThisMonthQuery = Applicant.countDocuments({
+      createdAt: { $gte: monthStart, $lt: nextMonthStart },
+    });
+    const applicationsLastMonthQuery = Applicant.countDocuments({
+      createdAt: { $gte: lastMonthStart, $lt: monthStart },
+    });
+    const interviewsScheduledThisMonthQuery = InterviewSchedule.countDocuments({
+      scheduledAt: { $gte: monthStart, $lt: nextMonthStart },
+    });
+    const interviewsScheduledLastMonthQuery = InterviewSchedule.countDocuments({
+      scheduledAt: { $gte: lastMonthStart, $lt: monthStart },
+    });
+    const interviewsCompletedQuery = InterviewSchedule.countDocuments({ status: 'completed' });
+
+    // Upcoming regularization: employees whose 150-day mark lands in the next 30
+    // days (or passed within the last 7), i.e. hire date in [now-157d, now-120d].
+    const REGULARIZATION_DAYS = 150;
+    const regularizationWindowStart = new Date(now.getTime() - (REGULARIZATION_DAYS + 7) * DAY_MS);
+    const regularizationWindowEnd = new Date(now.getTime() - (REGULARIZATION_DAYS - 30) * DAY_MS);
+    const regularizationUpcomingQuery = User.find({
+      role: 'employee',
+      $expr: {
+        $and: [
+          { $gte: [employeeHireDateExpr, regularizationWindowStart] },
+          { $lte: [employeeHireDateExpr, regularizationWindowEnd] },
+        ],
+      },
+    })
+      .select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email department employmentInfo.department employmentInfo.hireDate dateOfEmployment createdAt')
+      .lean();
+
     const jobsTotalQuery = Job.countDocuments({});
     const jobsActiveQuery = Job.countDocuments({ status: 'active' });
     const jobsDraftQuery = Job.countDocuments({ status: 'draft' });
@@ -314,6 +377,16 @@ export const getDashboardStats = async (filters = {}) => {
       jobsClosed,
       newHiresThisMonth,
       newHiresLast6Months,
+      employeeTotalAtLastMonthStart,
+      employeesOnLeave,
+      jobsCreatedThisMonth,
+      jobsCreatedLastMonth,
+      applicationsThisMonth,
+      applicationsLastMonth,
+      interviewsScheduledThisMonth,
+      interviewsScheduledLastMonth,
+      interviewsCompleted,
+      rawRegularization,
       applicationsTotal,
       ...rest
     ] = await Promise.all([
@@ -325,6 +398,16 @@ export const getDashboardStats = async (filters = {}) => {
       jobsClosedQuery,
       newHiresThisMonthQuery,
       newHiresLast6MonthsQuery,
+      employeeTotalAtLastMonthStartQuery,
+      employeesOnLeaveQuery,
+      jobsCreatedThisMonthQuery,
+      jobsCreatedLastMonthQuery,
+      applicationsThisMonthQuery,
+      applicationsLastMonthQuery,
+      interviewsScheduledThisMonthQuery,
+      interviewsScheduledLastMonthQuery,
+      interviewsCompletedQuery,
+      regularizationUpcomingQuery,
       applicationsTotalQuery,
       ...stageCountQueries,
       upcomingInterviewsQuery,
@@ -352,6 +435,28 @@ export const getDashboardStats = async (filters = {}) => {
       return acc;
     }, {});
 
+    const regularizationUpcoming = (Array.isArray(rawRegularization) ? rawRegularization : [])
+      .map((row) => {
+        const hireDate = row?.employmentInfo?.hireDate || row?.dateOfEmployment || row?.createdAt;
+        if (!hireDate) return null;
+        const regularizationDate = new Date(hireDate);
+        if (Number.isNaN(regularizationDate.getTime())) return null;
+        regularizationDate.setDate(regularizationDate.getDate() + REGULARIZATION_DAYS);
+        const daysRemaining = Math.ceil((regularizationDate.getTime() - now.getTime()) / DAY_MS);
+        const name = row?.personalInfo?.fullName
+          || [row?.personalInfo?.firstName, row?.personalInfo?.lastName].filter(Boolean).join(' ')
+          || row?.email
+          || 'Employee';
+        return {
+          _id: row._id,
+          name,
+          department: row?.department || row?.employmentInfo?.department || '-',
+          daysRemaining,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.daysRemaining - b.daysRemaining);
+
     let recentActivity = [];
     try {
       const Log = mongoose.models.Log || mongoose.model('Log');
@@ -370,19 +475,28 @@ export const getDashboardStats = async (filters = {}) => {
         inactive: employeeInactive,
         newHiresThisMonth,
         newHiresLast6Months,
+        onLeave: employeesOnLeave,
+        deltaPct: monthOverMonthPct(employeeTotal, employeeTotalAtLastMonthStart),
       },
       jobs: {
         total: jobsTotal,
         active: jobsActive,
         draft: jobsDraft,
         closed: jobsClosed,
+        deltaPct: monthOverMonthPct(jobsCreatedThisMonth, jobsCreatedLastMonth),
       },
       applications: {
         total: applicationsTotal,
         byStage,
+        deltaPct: monthOverMonthPct(applicationsThisMonth, applicationsLastMonth),
       },
       interviews: {
         upcoming: upcomingInterviews,
+        completed: interviewsCompleted,
+        deltaPct: monthOverMonthPct(interviewsScheduledThisMonth, interviewsScheduledLastMonth),
+      },
+      regularization: {
+        upcoming: regularizationUpcoming,
       },
       byDepartment,
       hiringTrend,

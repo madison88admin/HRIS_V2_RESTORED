@@ -2,6 +2,7 @@ import * as interviewService from './interviews.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { logActivity } from '../../middleware/activityLogger.js';
 import { logger } from '../../utils/logger.js';
+import { clearCache } from '../../utils/cache.js';
 import Applicant from '../applications/applicant.model.js';
 import InterviewSchedule from './interview.model.js';
 
@@ -63,6 +64,7 @@ export const createInterviewController = async (req, res, next) => {
 
     logActivity(req, `Interview scheduled for: ${interview.candidateName ?? interview._id}`, 'interview', interview._id);
 
+    clearCache();
     res.status(201).json({
       success: true,
       message: 'Interview booked successfully',
@@ -96,6 +98,7 @@ export const updateInterviewStatusController = async (req, res, next) => {
 
     logActivity(req, `Interview status changed to ${status}: ${id}`, 'interview', id);
 
+    clearCache();
     res.status(200).json({
       success: true,
       message: 'Interview status updated successfully',
@@ -118,6 +121,7 @@ export const scheduleInterviewController = async (req, res, next) => {
       notes,
     });
 
+    clearCache();
     res.status(200).json({
       success: true,
       message: 'Interview scheduled successfully',

@@ -3,6 +3,7 @@ import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { logger } from '../../utils/logger.js';
+import { clearCache } from '../../utils/cache.js';
 
 // Smart GET /api/jobs — Returns all jobs if admin, active jobs if public
 export const getSmartJobsController = async (req, res, next) => {
@@ -96,6 +97,7 @@ export const createJobController = async (req, res, next) => {
       )
       .catch((err) => logger.error(`Job create notification failed: ${err.message}`));
 
+    clearCache();
     res.status(201).json({
       success: true,
       message: 'Job posting created successfully',
@@ -229,6 +231,7 @@ export const updateJobController = async (req, res, next) => {
       )
       .catch((err) => logger.error(`Job update notification failed: ${err.message}`));
 
+    clearCache();
     res.status(200).json({
       success: true,
       message: 'Job updated successfully',
@@ -275,6 +278,7 @@ export const deleteJobController = async (req, res, next) => {
       )
       .catch((err) => logger.error(`Job delete notification failed: ${err.message}`));
 
+    clearCache();
     res.status(200).json({
       success: true,
       message: 'Job deleted successfully',
@@ -309,6 +313,7 @@ export const updateJobStatusController = async (req, res, next) => {
       // Never allow logging to break the request
     }
 
+    clearCache();
     res.status(200).json({
       success: true,
       message: `Job status updated to ${status}`,
