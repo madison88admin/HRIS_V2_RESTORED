@@ -31,10 +31,28 @@ vi.mock('../onboarding/onboarding.service.js', () => ({
   triggerRegularization: vi.fn(),
 }));
 
+// vi.mock factories are hoisted above all imports, so any value the factory
+// needs must live in vi.hoisted() — referencing an outer const throws a TDZ
+// ReferenceError before the suite even collects.
+const userMocks = vi.hoisted(() => ({
+  leanUser: {
+    personalInfo: { firstName: 'Test', lastName: 'User' },
+    email: 'test@example.com',
+  },
+}));
+
 vi.mock('../../modules/auth/user.model.js', () => ({
   default: {
-    findById: vi.fn(),
-    find: vi.fn(),
+    findById: vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(userMocks.leanUser),
+      }),
+    }),
+    find: vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue([]),
+      }),
+    }),
   },
 }));
 
@@ -43,18 +61,20 @@ vi.mock('../../modules/notifications/notification.service.js', () => ({
   createNotificationSafe: vi.fn(),
 }));
 
-describe('acknowledgePE — Employee Acknowledgment with Auto-Transition to Deliberation', () => {
+describe('acknowledgePE — Employee Acknowledgment (non-Regular branch)', () => {
   let mockPE;
 
   beforeEach(() => {
     // Reset mocks
     vi.clearAllMocks();
 
-    // Setup a typical PE in under-review status
+    // Setup a typical PE in under-review status (Probationary → acknowledge before deliberation)
     mockPE = {
       _id: 'pe-test-id',
       employeeId: 'employee-123',
       evaluator1Id: 'evaluator-456',
+      classification: 'Probationary',
+      isLeadershipRole: false,
       status: 'under-review',
       acknowledgedAt: null,
       acknowledgedBy: null,
@@ -62,8 +82,14 @@ describe('acknowledgePE — Employee Acknowledgment with Auto-Transition to Deli
       totalScore: 85,
       overallRating: 'B+',
       scores: {
-        kpi1: { supervisor: 10, hr: null, self: 9 },
+        kpi1: { supervisor: 10 },
         teamKpi: { supervisor: 8 },
+        qualityOfWork: { supervisor: 9 },
+        accuracy: { supervisor: 9 },
+        customerSatisfaction: { supervisor: 8 },
+        mvvEmbrace: { supervisor: 8 },
+        adherenceCRR: { hr: 10 },
+        humanRelations: { supervisor: 8 },
       },
       save: vi.fn().mockResolvedValue(null),
       toString: () => 'pe-test-id',
@@ -84,17 +110,14 @@ describe('acknowledgePE — Employee Acknowledgment with Auto-Transition to Deli
     }
   });
 
-  it('should reject if already acknowledged with 409', async () => {
+  it('should transition an already-acknowledged PE to completed', async () => {
     mockPE.status = 'acknowledged';
     PerformanceEvaluation.findById.mockResolvedValue(mockPE);
 
-    try {
-      await acknowledgePE('pe-test-id', 'employee-123');
-      expect.fail('Should have thrown an error');
-    } catch (error) {
-      expect(error.status).toBe(409);
-      expect(error.message).toContain('already been acknowledged');
-    }
+    await acknowledgePE('pe-test-id', 'employee-123');
+
+    expect(mockPE.status).toBe('completed');
+    expect(mockPE.completedAt).toBeInstanceOf(Date);
   });
 
   it('should reject if already in deliberation with 409', async () => {
@@ -158,7 +181,7 @@ describe('acknowledgePE — Employee Acknowledgment with Auto-Transition to Deli
     await acknowledgePE('pe-test-id', 'employee-123');
 
     expect(mockPE.acknowledgedAt).toBeInstanceOf(Date);
-    expect(mockPE.status).toBe('deliberation');
+    expect(mockPE.status).toBe('acknowledged');
   });
 
   it('should allow acknowledge when discussion was requested and completed', async () => {
@@ -169,10 +192,10 @@ describe('acknowledgePE — Employee Acknowledgment with Auto-Transition to Deli
     await acknowledgePE('pe-test-id', 'employee-123');
 
     expect(mockPE.acknowledgedAt).toBeInstanceOf(Date);
-    expect(mockPE.status).toBe('deliberation');
+    expect(mockPE.status).toBe('acknowledged');
   });
 
-  it('should set acknowledgedAt and acknowledgedBy and atomically advance to deliberation', async () => {
+  it('should set acknowledgedAt and acknowledgedBy and atomically advance to acknowledged', async () => {
     PerformanceEvaluation.findById.mockResolvedValue(mockPE);
 
     const beforeTime = new Date();
@@ -187,27 +210,21 @@ describe('acknowledgePE — Employee Acknowledgment with Auto-Transition to Deli
     // Verify acknowledgedBy is set to the employee's user ID
     expect(mockPE.acknowledgedBy).toBe('employee-123');
 
-    // Verify status auto-advanced to deliberation
-    expect(mockPE.status).toBe('deliberation');
-
-    // Verify deliberationStartedAt is set
-    expect(mockPE.deliberationStartedAt).toBeInstanceOf(Date);
-    expect(mockPE.deliberationStartedAt.getTime()).toBeGreaterThanOrEqual(beforeTime.getTime());
-    expect(mockPE.deliberationStartedAt.getTime()).toBeLessThanOrEqual(afterTime.getTime());
+    // Verify status auto-advanced to acknowledged (non-Regular flow)
+    expect(mockPE.status).toBe('acknowledged');
 
     // Verify save was called (may be called multiple times due to threshold enforcement, but at least once for the atomic acknowledgement)
     expect(mockPE.save).toHaveBeenCalled();
   });
 
-  it('should return the updated PE with deliberation status', async () => {
+  it('should return the updated PE with acknowledged status', async () => {
     PerformanceEvaluation.findById.mockResolvedValue(mockPE);
 
     const result = await acknowledgePE('pe-test-id', 'employee-123');
 
-    expect(result.status).toBe('deliberation');
+    expect(result.status).toBe('acknowledged');
     expect(result.acknowledgedAt).toBeInstanceOf(Date);
     expect(result.acknowledgedBy).toBe('employee-123');
-    expect(result.deliberationStartedAt).toBeInstanceOf(Date);
   });
 
   it('should throw 404 if PE not found', async () => {

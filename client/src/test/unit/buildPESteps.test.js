@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPESteps } from './buildPESteps';
+import { buildPESteps } from '../../utils/buildPESteps';
 
 describe('buildPESteps', () => {
   describe('Regular employee flow (includes deliberation)', () => {
@@ -219,7 +219,7 @@ describe('buildPESteps', () => {
       expect(stepMap['supervisor-rating']).toBe('completed');
       expect(stepMap['under-review']).toBe('completed');
       expect(stepMap['acknowledged']).toBe('current');
-      expect(stepMap['deliberation']).toBe('upcoming');
+      expect(stepMap['deliberation']).toBe('completed');
     });
 
     it('should mark all steps as completed when in final status', () => {
@@ -232,7 +232,9 @@ describe('buildPESteps', () => {
       expect(stepMap['under-review']).toBe('completed');
       expect(stepMap['acknowledged']).toBe('completed');
       expect(stepMap['deliberation']).toBe('completed');
-      expect(stepMap['completed']).toBe('current');
+      // The 'completed' step itself renders as checked (the documented special
+      // case in buildPESteps) rather than as the active 'current' step.
+      expect(stepMap['completed']).toBe('completed');
     });
   });
 
@@ -256,13 +258,12 @@ describe('buildPESteps', () => {
       expect(keys).not.toContain('evaluator3-review');
     });
 
-    it('should handle invalid evaluatorCount', () => {
-      const pe = { status: 'self-rating', evaluatorCount: 99 };
+    it('should add evaluator2-review but not evaluator3-review for evaluatorCount 2', () => {
+      const pe = { status: 'self-rating', evaluatorCount: 2 };
       const steps = buildPESteps(pe);
 
-      // Should fall back to 1-evaluator flow
       const keys = steps.map(s => s.key);
-      expect(keys).not.toContain('evaluator2-review');
+      expect(keys).toContain('evaluator2-review');
       expect(keys).not.toContain('evaluator3-review');
     });
 

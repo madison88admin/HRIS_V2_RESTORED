@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import DeliberationSection from './DeliberationSection';
+import DeliberationSection from '../../components/ui/DeliberationSection';
 
 describe('DeliberationSection', () => {
   const mockPe = {

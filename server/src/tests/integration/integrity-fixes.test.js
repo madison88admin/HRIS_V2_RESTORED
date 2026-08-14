@@ -370,68 +370,73 @@ describe('Fix 3: Duplicate PE Prevention', () => {
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
 
-    // Create first PE
+    // Create first PE (starts in self-rating, i.e. active)
     const pe1 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
-      evaluationType: 'annual',
+      evaluationType: '1st-half',
       periodFrom: new Date('2026-01-01'),
-      periodTo: new Date('2026-12-31'),
+      periodTo: new Date('2026-06-30'),
       adminId,
     });
 
     expect(pe1).toBeDefined();
-    expect(pe1.evaluationType).toBe('annual');
+    expect(pe1.evaluationType).toBe('1st-half');
 
-    // Try to create duplicate PE of same type
+    // Try to create another PE (same type, non-overlapping period) while the first is active
     try {
       await createPerformanceEvaluationTracked({
         employeeId: employee._id,
         evaluatorId: evaluator._id,
-        evaluationType: 'annual',
-        periodFrom: new Date('2026-01-01'),
-        periodTo: new Date('2026-12-31'),
+        evaluationType: '1st-half',
+        periodFrom: new Date('2027-01-01'),
+        periodTo: new Date('2027-06-30'),
         adminId,
       });
       expect.fail('Should have thrown 409 error');
     } catch (err) {
       expect(err.status).toBe(409);
-      expect(err.message).toContain('already exists');
+      expect(err.message).toContain('still active');
     }
   });
 
-  it('should allow PE of different type for same employee', async () => {
-    const employee = await createTestUser({ classification: 'Probationary' });
+  it('should allow a PE of a different type after the previous is acknowledged', async () => {
+    const employee = await createTestUser();
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
 
-    // Create 1st-month PE
+    // Create 1st-half PE and acknowledge it
     const pe1 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
-      evaluationType: '1st-month',
+      evaluationType: '1st-half',
       periodFrom: new Date('2026-01-01'),
-      periodTo: new Date('2026-01-31'),
+      periodTo: new Date('2026-06-30'),
       adminId,
     });
 
     expect(pe1).toBeDefined();
 
-    // Create different type PE for same employee (should succeed)
+    await PerformanceEvaluation.findByIdAndUpdate(
+      pe1._id,
+      { status: 'acknowledged' }
+    );
+
+    // A different type with a non-overlapping period should succeed
     const pe2 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
-      evaluationType: '3rd-month',
-      periodFrom: new Date('2026-03-01'),
-      periodTo: new Date('2026-03-31'),
+      evaluationType: '2nd-half',
+      periodFrom: new Date('2026-07-01'),
+      periodTo: new Date('2026-12-31'),
       adminId,
     });
 
     expect(pe2).toBeDefined();
-    expect(pe2.evaluationType).toBe('3rd-month');
+    expect(pe2.evaluationType).toBe('2nd-half');
   });
 
-  it('should allow new PE of same type after previous is acknowledged', async () => {
+  it('should block a new PE of the same type even after the previous is acknowledged', async () => {
     const employee = await createTestUser();
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
@@ -440,9 +445,9 @@ describe('Fix 3: Duplicate PE Prevention', () => {
     const pe1 = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
-      evaluationType: 'annual',
+      evaluationType: '1st-half',
       periodFrom: new Date('2026-01-01'),
-      periodTo: new Date('2026-12-31'),
+      periodTo: new Date('2026-06-30'),
       adminId,
     });
 
@@ -455,18 +460,21 @@ describe('Fix 3: Duplicate PE Prevention', () => {
 
     expect(acknowledged.status).toBe('acknowledged');
 
-    // Create new PE of same type (should succeed)
-    const pe2 = await createPerformanceEvaluationTracked({
-      employeeId: employee._id,
-      evaluatorId: evaluator._id,
-      evaluationType: 'annual',
-      periodFrom: new Date('2027-01-01'),
-      periodTo: new Date('2027-12-31'),
-      adminId,
-    });
-
-    expect(pe2).toBeDefined();
-    expect(pe2.evaluationType).toBe('annual');
+    // Same type is still blocked (one PE of each type per employee)
+    try {
+      await createPerformanceEvaluationTracked({
+        employeeId: employee._id,
+        evaluatorId: evaluator._id,
+        evaluationType: '1st-half',
+        periodFrom: new Date('2027-01-01'),
+        periodTo: new Date('2027-06-30'),
+        adminId,
+      });
+      expect.fail('Should have thrown 409 error');
+    } catch (err) {
+      expect(err.status).toBe(409);
+      expect(err.message).toContain('already exists');
+    }
   }, 20000);
 });
 
@@ -479,7 +487,7 @@ describe('Fix 4: PE Classification Validation', () => {
     await clearCollections();
   });
 
-  it('should block annual PE for probationary employee', async () => {
+  it('should block 2nd-half PE for probationary employee', async () => {
     const employee = await createTestUser({ classification: 'Probationary' });
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
@@ -488,15 +496,15 @@ describe('Fix 4: PE Classification Validation', () => {
       await createPerformanceEvaluationTracked({
         employeeId: employee._id,
         evaluatorId: evaluator._id,
-        evaluationType: 'annual',
-        periodFrom: new Date('2026-01-01'),
+        evaluationType: '2nd-half',
+        periodFrom: new Date('2026-07-01'),
         periodTo: new Date('2026-12-31'),
         adminId,
       });
       expect.fail('Should have thrown 400 error');
     } catch (err) {
       expect(err.status).toBe(400);
-      expect(err.message).toContain('does not match employee classification');
+      expect(err.message).toContain('Probationary employees can only have');
     }
   });
 
@@ -571,11 +579,11 @@ describe('Fix 4: PE Classification Validation', () => {
       expect.fail('Should have thrown 400 error');
     } catch (err) {
       expect(err.status).toBe(400);
-      expect(err.message).toContain('does not match employee classification');
+      expect(err.message).toContain('Regular employees can only have');
     }
   });
 
-  it('should allow annual PE for regular employee', async () => {
+  it('should allow 2nd-half PE for regular employee', async () => {
     const employee = await createTestUser({ classification: 'Regular' });
     const evaluator = await createTestUser();
     const adminId = new mongoose.Types.ObjectId();
@@ -583,14 +591,14 @@ describe('Fix 4: PE Classification Validation', () => {
     const pe = await createPerformanceEvaluationTracked({
       employeeId: employee._id,
       evaluatorId: evaluator._id,
-      evaluationType: 'annual',
-      periodFrom: new Date('2026-01-01'),
+      evaluationType: '2nd-half',
+      periodFrom: new Date('2026-07-01'),
       periodTo: new Date('2026-12-31'),
       adminId,
     });
 
     expect(pe).toBeDefined();
-    expect(pe.evaluationType).toBe('annual');
+    expect(pe.evaluationType).toBe('2nd-half');
   });
 });
 

@@ -23,7 +23,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.stubEnv('VITE_TIMEZONE', 'Asia/Manila');
 
 // Import after stubbing so the module-level constant picks up the stubbed value.
-const { formatDate, formatDateTime } = await import('./formatDate.js');
+const { formatDate, formatDateTime } = await import('../../utils/formatDate');
 
 // ---------------------------------------------------------------------------
 // formatDate

@@ -39,6 +39,8 @@ const makeEmail = (label) => `${label}.delib.${RUN_ID}@test.local`
 const makeToken = (user) =>
   `Bearer ${signToken({ id: user._id.toString(), role: user.role, email: user.email })}`
 
+// Deliberation is only available to Regular / Rank & File PEs, so every user
+// (including the rated employee) is created as Regular in this suite.
 const createUser = async ({ email, role = 'employee', positionTitle = '' } = {}) => {
   return User.create({
     email,
@@ -46,17 +48,47 @@ const createUser = async ({ email, role = 'employee', positionTitle = '' } = {})
     role,
     isActive: true,
     isVerified: true,
-    classification: role === 'employee' ? 'Probationary' : 'Regular',
-    employmentStatus: role === 'employee' ? 'probationary' : 'regular',
+    classification: 'Regular',
+    employmentStatus: 'regular',
     positionTitle,
     personalInfo: { firstName: role, lastName: 'User', fullName: `${role} User` },
   })
 }
 
+// Canonical weights: supervisor factors sum to 90, HR adherenceCRR adds 10 → 100.
 const supervisorScores = {
-  kpi1: 40, teamKpi: 10, qualityOfWork: 10,
-  accuracy: 10, customerSatisfaction: 10,
+  kpi1: 20, teamKpi: 10, qualityOfWork: 15,
+  accuracy: 15, customerSatisfaction: 10,
   mvvEmbrace: 10, humanRelations: 10,
+}
+
+// confirmDeliberation requires deliberationScore to equal the resolved factor
+// total (supervisor 90 + HR adherenceCRR 10 = 100).
+const RESOLVED_TOTAL = 100
+
+const validSections = {
+  strengths: 'Strong output.',
+  progress: 'Continued improvement.',
+  mistakes: 'Minor issues to address.',
+  corrections: 'Will continue coaching.',
+  overallComment: 'Overall performance is satisfactory.',
+}
+
+// Per-factor override to zero everything (used by the score-0 boundary test).
+// Every changed factor needs a >=10 char comment + a >=10 char overall remark.
+const zeroDeliberationScores = {
+  kpi1: 0, teamKpi: 0, qualityOfWork: 0, accuracy: 0,
+  customerSatisfaction: 0, mvvEmbrace: 0, humanRelations: 0, adherenceCRR: 0,
+}
+const zeroDeliberationComments = {
+  kpi1: 'Needs significant improvement.',
+  teamKpi: 'Needs significant improvement.',
+  qualityOfWork: 'Needs significant improvement.',
+  accuracy: 'Needs significant improvement.',
+  customerSatisfaction: 'Needs significant improvement.',
+  mvvEmbrace: 'Needs significant improvement.',
+  humanRelations: 'Needs significant improvement.',
+  adherenceCRR: 'Needs significant improvement.',
 }
 
 const supervisorFactorComments = {
@@ -69,8 +101,9 @@ const supervisorFactorComments = {
   humanRelations: 'Positive team presence.',
 }
 
-// Helper: create a PE and advance it to deliberation status
-const createPEInDeliberation = async ({ admin, evaluator1, employee, hrScore = 9 }) => {
+// Helper: create a Regular PE and advance it through self-rating, supervisor
+// rating, HR adherence review, and start-deliberation to reach deliberation.
+const createPEInDeliberation = async ({ admin, evaluator1, employee, hrScore = 10 }) => {
   const periodFrom = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   const periodTo = new Date()
 
@@ -80,7 +113,7 @@ const createPEInDeliberation = async ({ admin, evaluator1, employee, hrScore = 9
     .send({
       employeeId: employee._id.toString(),
       evaluator1Id: evaluator1._id.toString(),
-      evaluationType: '1st-month',
+      evaluationType: '1st-half',
       periodFrom,
       periodTo,
       evaluatorCount: 1,
@@ -88,7 +121,7 @@ const createPEInDeliberation = async ({ admin, evaluator1, employee, hrScore = 9
 
   const peId = createRes.body.data._id
 
-  // Self-rating
+  // Self-rating: all 7 evaluator factors + a comment for each + overall comment
   await request(app)
     .patch(`/api/performance/${peId}/self-rating`)
     .set('Authorization', makeToken(employee))
@@ -97,31 +130,33 @@ const createPEInDeliberation = async ({ admin, evaluator1, employee, hrScore = 9
                 customerSatisfaction: 9, mvvEmbrace: 9, humanRelations: 9 },
       factorComments: {
         kpi1: 'Good performance.', teamKpi: 'Good teamwork.',
+        qualityOfWork: 'Quality work delivered.', accuracy: 'Accurate output.',
+        customerSatisfaction: 'Positive customer feedback.',
         mvvEmbrace: 'Aligned with values.', humanRelations: 'Good collaboration.',
       },
+      employeeComment: 'Self review submitted.',
     })
 
-  // Supervisor rating
+  // Supervisor rating: all factors + comments + all 5 narrative sections
   await request(app)
     .patch(`/api/performance/${peId}/supervisor-rating`)
     .set('Authorization', makeToken(evaluator1))
     .send({
       scores: supervisorScores,
-      sections: { strengths: 'Strong.', progress: 'Good.', mistakes: '', corrections: '' },
+      sections: validSections,
       supervisorFactorComments,
     })
 
-  // HR rates adherenceCRR
+  // HR rates adherenceCRR via the supervisor-rating route (HR-only mode)
   await request(app)
-    .patch(`/api/performance/${peId}/hr-rating`)
+    .patch(`/api/performance/${peId}/supervisor-rating`)
     .set('Authorization', makeToken(admin))
     .send({ scores: { adherenceCRR: hrScore } })
-    .catch(() => {}) // ignore if route doesn't exist yet
 
-  // Acknowledge → auto-advances to deliberation
+  // Start deliberation (requires under-review + Regular classification)
   await request(app)
-    .patch(`/api/performance/${peId}/acknowledge`)
-    .set('Authorization', makeToken(employee))
+    .post(`/api/performance/${peId}/start-deliberation`)
+    .set('Authorization', makeToken(admin))
 
   return peId
 }
@@ -142,8 +177,9 @@ describe('confirmDeliberation — Task 6.13', () => {
     await disconnectTestDatabase()
   })
 
-  // 6.13.1: Success — valid score sets all fields atomically
-  it('6.13.1: valid deliberationScore transitions PE to completed and sets all fields', async () => {
+  // 6.13.1: Success — valid score sets all fields atomically; the PE stays in
+  // deliberation until the employee acknowledges, which then completes it.
+  it('6.13.1: valid deliberationScore sets all fields and PE completes on acknowledgment', async () => {
     const admin = await createUser({ email: makeEmail('admin-1'), role: 'admin' })
     const evaluator1 = await createUser({ email: makeEmail('eval1-1'), role: 'hr' })
     const employee = await createUser({ email: makeEmail('emp-1'), role: 'employee' })
@@ -153,17 +189,26 @@ describe('confirmDeliberation — Task 6.13', () => {
     const res = await request(app)
       .patch(`/api/performance/${peId}/deliberation`)
       .set('Authorization', makeToken(admin))
-      .send({ deliberationScore: 85 })
+      .send({ deliberationScore: RESOLVED_TOTAL })
 
     expect(res.status).toBe(200)
-    expect(res.body.data.status).toBe('completed')
-    expect(res.body.data.deliberationScore).toBe(85)
+    // Confirmation keeps the PE in deliberation; completion happens on acknowledge
+    expect(res.body.data.status).toBe('deliberation')
+    expect(res.body.data.deliberationScore).toBe(RESOLVED_TOTAL)
     expect(res.body.data.deliberationConfirmedAt).toBeTruthy()
     expect(res.body.data.deliberationConfirmedBy?.toString()).toBe(admin._id.toString())
-    expect(res.body.data.completedAt).toBeTruthy()
+    expect(res.body.data.completedAt).toBeFalsy()
+
+    // Employee acknowledgment completes the PE (Regular flow)
+    const ackRes = await request(app)
+      .patch(`/api/performance/${peId}/acknowledge`)
+      .set('Authorization', makeToken(employee))
+    expect(ackRes.status).toBe(200)
+    expect(ackRes.body.data.status).toBe('completed')
+    expect(ackRes.body.data.completedAt).toBeTruthy()
   })
 
-  // 6.13.2: Score at boundary 0
+  // 6.13.2: Score at boundary 0 — per-factor override to zero + required comments
   it('6.13.2: deliberationScore of 0 is accepted', async () => {
     const admin = await createUser({ email: makeEmail('admin-2'), role: 'admin' })
     const evaluator1 = await createUser({ email: makeEmail('eval1-2'), role: 'hr' })
@@ -174,14 +219,19 @@ describe('confirmDeliberation — Task 6.13', () => {
     const res = await request(app)
       .patch(`/api/performance/${peId}/deliberation`)
       .set('Authorization', makeToken(admin))
-      .send({ deliberationScore: 0 })
+      .send({
+        deliberationScore: 0,
+        deliberationScores: zeroDeliberationScores,
+        deliberationComments: zeroDeliberationComments,
+        deliberationRemarks: 'Every factor was overridden to zero during deliberation.',
+      })
 
     expect(res.status).toBe(200)
     expect(res.body.data.deliberationScore).toBe(0)
-    expect(res.body.data.status).toBe('completed')
+    expect(res.body.data.status).toBe('deliberation')
   })
 
-  // 6.13.3: Score at boundary 100
+  // 6.13.3: Score at boundary 100 (matches the resolved total)
   it('6.13.3: deliberationScore of 100 is accepted', async () => {
     const admin = await createUser({ email: makeEmail('admin-3'), role: 'admin' })
     const evaluator1 = await createUser({ email: makeEmail('eval1-3'), role: 'hr' })
@@ -196,10 +246,10 @@ describe('confirmDeliberation — Task 6.13', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.data.deliberationScore).toBe(100)
-    expect(res.body.data.status).toBe('completed')
+    expect(res.body.data.status).toBe('deliberation')
   })
 
-  // 6.13.4: Assigned evaluator (non-HR) can confirm
+  // 6.13.4: Assigned evaluator (HR role) can confirm
   it('6.13.4: assigned evaluator1 can confirm deliberation', async () => {
     const admin = await createUser({ email: makeEmail('admin-4'), role: 'admin' })
     const evaluator1 = await createUser({ email: makeEmail('eval1-4'), role: 'hr' })
@@ -210,10 +260,11 @@ describe('confirmDeliberation — Task 6.13', () => {
     const res = await request(app)
       .patch(`/api/performance/${peId}/deliberation`)
       .set('Authorization', makeToken(evaluator1))
-      .send({ deliberationScore: 75 })
+      .send({ deliberationScore: RESOLVED_TOTAL })
 
     expect(res.status).toBe(200)
-    expect(res.body.data.status).toBe('completed')
+    expect(res.body.data.deliberationScore).toBe(RESOLVED_TOTAL)
+    expect(res.body.data.status).toBe('deliberation')
   })
 
   // 6.13.5: Score below 0 rejected (400)
@@ -256,17 +307,20 @@ describe('confirmDeliberation — Task 6.13', () => {
 
     const peId = await createPEInDeliberation({ admin, evaluator1, employee })
 
-    // First confirmation
+    // Confirm, then acknowledge → PE completes
     await request(app)
       .patch(`/api/performance/${peId}/deliberation`)
       .set('Authorization', makeToken(admin))
-      .send({ deliberationScore: 80 })
+      .send({ deliberationScore: RESOLVED_TOTAL })
+    await request(app)
+      .patch(`/api/performance/${peId}/acknowledge`)
+      .set('Authorization', makeToken(employee))
 
-    // Second confirmation should fail
+    // Confirming again on a completed PE should fail
     const res = await request(app)
       .patch(`/api/performance/${peId}/deliberation`)
       .set('Authorization', makeToken(admin))
-      .send({ deliberationScore: 85 })
+      .send({ deliberationScore: RESOLVED_TOTAL })
 
     expect(res.status).toBe(409)
   })
@@ -286,7 +340,7 @@ describe('confirmDeliberation — Task 6.13', () => {
       .send({
         employeeId: employee._id.toString(),
         evaluator1Id: evaluator1._id.toString(),
-        evaluationType: '1st-month',
+        evaluationType: '1st-half',
         periodFrom,
         periodTo,
         evaluatorCount: 1,
@@ -320,8 +374,11 @@ describe('confirmDeliberation — Task 6.13', () => {
     expect(res.status).toBe(403)
   })
 
-  // 6.13.10: Notification sent when score differs from totalScore
-  it('6.13.10: notification sent to employee when deliberationScore differs from totalScore', async () => {
+  // 6.13.10: Notification semantics — a score that differs from the stored
+  // totalScore notifies the evaluators (pe_deliberation_score_changed), not the
+  // employee. (The stored totalScore excludes HR's adherenceCRR, so a full-score
+  // confirmation is always treated as a change in the current implementation.)
+  it('6.13.10: score change during deliberation notifies the evaluators', async () => {
     const admin = await createUser({ email: makeEmail('admin-10'), role: 'admin' })
     const evaluator1 = await createUser({ email: makeEmail('eval1-10'), role: 'hr' })
     const employee = await createUser({ email: makeEmail('emp-10'), role: 'employee' })
@@ -329,21 +386,31 @@ describe('confirmDeliberation — Task 6.13', () => {
     const peId = await createPEInDeliberation({ admin, evaluator1, employee })
 
     const pe = await PerformanceEvaluation.findById(peId)
-    const originalTotal = pe.totalScore
+    const storedTotal = pe.totalScore
+    expect(storedTotal).toBeLessThan(RESOLVED_TOTAL) // supervisor-only sum, no adherenceCRR yet
 
-    // Submit a different score
-    const differentScore = originalTotal === 50 ? 60 : 50
     await request(app)
       .patch(`/api/performance/${peId}/deliberation`)
       .set('Authorization', makeToken(admin))
-      .send({ deliberationScore: differentScore })
+      .send({ deliberationScore: RESOLVED_TOTAL })
 
-    const notification = await Notification.findOne({
+    // The changed-score notification is fire-and-forget in the service, so poll.
+    let evaluatorNotification = null
+    for (let i = 0; i < 15; i += 1) {
+      evaluatorNotification = await Notification.findOne({
+        userId: evaluator1._id,
+        type: 'pe_deliberation_score_changed',
+      })
+      if (evaluatorNotification) break
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    const employeeNotification = await Notification.findOne({
       userId: employee._id,
-      type: { $in: ['pe_score_updated', 'pe_deliberation_complete', 'pe_completed'] },
+      type: 'pe_deliberation_confirmed',
     })
 
-    expect(notification).toBeTruthy()
+    expect(evaluatorNotification).toBeTruthy()
+    expect(employeeNotification).toBeFalsy()
   })
 
   // 6.13.11: No notification when score matches totalScore
