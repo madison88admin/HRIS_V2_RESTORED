@@ -199,7 +199,7 @@ html {
   line-height: 1.1;
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   .evaluation-modal-body {
     overflow: hidden;
     display: flex;
@@ -269,6 +269,83 @@ html {
     flex: 1 1 0%;
     min-height: 0;
     overflow: hidden;
+  }
+}
+
+/* Evaluation workspaces contain dense, side-by-side forms. Windows display
+   scaling reduces the available CSS viewport even on a high-resolution screen,
+   so use a denser type scale when vertical space is limited. This is scoped to
+   the active workspace and does not override browser zoom or global text size. */
+@media (min-width: 640px) and (max-height: 1050px) {
+  .evaluation-density-responsive .evaluation-side-by-side__grid {
+    gap: 1rem;
+  }
+
+  .evaluation-density-responsive .evaluation-side-by-side__content {
+    padding: 0.85rem !important;
+  }
+
+  .evaluation-density-responsive .evaluation-rating-form > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.75rem;
+  }
+
+  .evaluation-density-responsive .evaluation-rating-form > :first-child,
+  .evaluation-density-responsive .supervisor-sections {
+    padding: 0.75rem !important;
+  }
+
+  .evaluation-density-responsive [class*="text-[14px]"] {
+    font-size: 13px !important;
+  }
+
+  .evaluation-density-responsive [class*="text-[15px]"] {
+    font-size: 13px !important;
+  }
+
+  .evaluation-density-responsive [class*="text-[16px]"] {
+    font-size: 14px !important;
+  }
+
+  .evaluation-density-responsive [class*="text-[17px]"] {
+    font-size: 14px !important;
+  }
+
+  .evaluation-density-responsive [class*="text-[18px]"],
+  .evaluation-density-responsive [class*="text-[19px]"] {
+    font-size: 15px !important;
+  }
+
+  .evaluation-density-responsive [class*="text-[22px]"] {
+    font-size: 18px !important;
+  }
+
+  .evaluation-density-responsive [class*="text-[24px]"] {
+    font-size: 20px !important;
+  }
+
+  .evaluation-density-responsive [class*="text-[26px]"],
+  .evaluation-density-responsive [class*="text-[28px]"] {
+    font-size: 22px !important;
+  }
+
+  .evaluation-density-responsive .evaluation-reference-panel section > div:first-child p:first-child {
+    font-size: 14px !important;
+  }
+
+  .evaluation-density-responsive .evaluation-reference-panel section > div:first-child p:last-child,
+  .evaluation-density-responsive .evaluation-reference-panel section > div:nth-child(2) > div > div:first-child p:nth-child(2),
+  .evaluation-density-responsive .evaluation-reference-panel section > div:nth-child(2) > div > div:last-child p {
+    font-size: 12px !important;
+  }
+
+  .evaluation-density-responsive .evaluation-reference-panel section > div:nth-child(2) > div > div:first-child p:first-child,
+  .evaluation-density-responsive .evaluation-reference-panel section > div:nth-child(2) > div > div:last-child p:last-child {
+    font-size: 13px !important;
+  }
+
+  .evaluation-density-responsive .evaluation-reference-panel .evaluation-score-cards--compact > div:nth-child(1) p:last-child,
+  .evaluation-density-responsive .evaluation-reference-panel .evaluation-score-cards--compact > div:nth-child(2) p:last-child {
+    font-size: 22px !important;
   }
 }
 

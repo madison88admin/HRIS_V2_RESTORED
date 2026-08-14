@@ -28,6 +28,8 @@ export function formatDate(date) {
   if (date == null) return '';
 
   const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+
   const timeZone = getTimeZone();
 
   const formatter = new Intl.DateTimeFormat('en-US', {
@@ -62,6 +64,8 @@ export function formatDateTime(date) {
   if (date == null) return '';
 
   const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+
   const timeZone = getTimeZone();
 
   const datePart = formatDate(d);

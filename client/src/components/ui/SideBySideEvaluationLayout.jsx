@@ -39,12 +39,12 @@ const SideBySideEvaluationLayout = ({
   return (
     <div className="evaluation-side-by-side flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {/* Wide desktop: keep the reference compact and give the form priority. */}
-      <div className={`evaluation-side-by-side__grid hidden min-h-0 h-full flex-1 xl:grid xl:h-full xl:grid-cols-[minmax(460px,0.95fr)_minmax(700px,1.25fr)] xl:items-stretch xl:gap-6 ${nested ? 'xl:h-[68vh]' : ''}`}>
+      <div className={`evaluation-side-by-side__grid hidden min-h-0 h-full flex-1 lg:grid lg:h-full lg:grid-cols-[minmax(360px,0.95fr)_minmax(520px,1.25fr)] lg:items-stretch lg:gap-6 ${nested ? 'lg:h-[68vh]' : ''}`}>
         {/* Left Panel - Summary */}
         <div className="evaluation-side-by-side__panel flex min-w-0 min-h-0 flex-col">
           {showTitles ? <h3 className="mb-2 text-[17px] font-semibold text-gray-800">{summaryTitle}</h3> : null}
           <div ref={summaryScrollRef} className="evaluation-side-by-side__scroll min-h-0 h-full flex-1 overflow-y-scroll rounded-lg border border-gray-200 bg-gray-50 overscroll-contain">
-            <div className="p-5">
+            <div className="evaluation-side-by-side__content p-5">
               {summaryPanel}
             </div>
           </div>
@@ -54,7 +54,7 @@ const SideBySideEvaluationLayout = ({
         <div className="evaluation-side-by-side__panel flex min-w-0 min-h-0 flex-col">
           {showTitles ? <h3 className="mb-2 text-[17px] font-semibold text-brand-primary">{formTitle}</h3> : null}
           <div className="evaluation-side-by-side__scroll min-w-0 min-h-0 h-full flex-1 overflow-y-scroll rounded-lg border border-gray-200 bg-white">
-            <div className="p-5">
+            <div className="evaluation-side-by-side__content p-5">
               {formPanel}
             </div>
           </div>
@@ -62,12 +62,12 @@ const SideBySideEvaluationLayout = ({
       </div>
 
       {/* Smaller screens: stack rather than compressing two complex panels. */}
-      <div className="space-y-5 xl:hidden">
+      <div className="space-y-5 lg:hidden">
         {/* Summary Panel */}
         <div className="flex flex-col">
           {showTitles ? <h3 className="mb-2 text-[17px] font-semibold text-gray-800">{summaryTitle}</h3> : null}
           <div className="overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
-            <div className="p-4">
+            <div className="evaluation-side-by-side__content p-4">
               {summaryPanel}
             </div>
           </div>
@@ -77,7 +77,7 @@ const SideBySideEvaluationLayout = ({
         <div className="flex flex-col">
           {showTitles ? <h3 className="mb-2 text-[17px] font-semibold text-brand-primary">{formTitle}</h3> : null}
           <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-            <div className="p-4">
+            <div className="evaluation-side-by-side__content p-4">
               {formPanel}
             </div>
           </div>

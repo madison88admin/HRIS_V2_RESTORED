@@ -19,6 +19,7 @@ export { default as StatusBadge } from './StatusBadge';
 export { default as FiltersBar } from './FiltersBar';
 export { default as PaginationBar } from './PaginationBar';
 export { default as StepperProgress } from './StepperProgress';
+export { default as EvaluationHeaderStrip } from './EvaluationHeaderStrip';
 export { default as FileUpload } from './FileUpload';
 export { default as ScoreInput } from './ScoreInput';
 export { default as ConfirmDialog } from './ConfirmDialog';

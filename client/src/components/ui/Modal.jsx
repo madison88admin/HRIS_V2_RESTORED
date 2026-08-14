@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import LoadingSpinner from './LoadingSpinner';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -24,6 +25,7 @@ export default function Modal({
   closeOnBackdropClick = true,
   headerRight = null, // custom content to display in header (right side)
   bodyClassName = '',
+  closing = false, // when true, the close button becomes a spinner and Escape is ignored
 }) {
   // resolves which handler to call when user attempts to close
   const handleCloseRequest = onCloseRequest ?? onClose;
@@ -41,11 +43,11 @@ export default function Modal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') handleCloseRequest();
+      if (e.key === 'Escape' && !closing) handleCloseRequest();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, handleCloseRequest]);
+  }, [isOpen, handleCloseRequest, closing]);
 
   // Body scroll lock
   useEffect(() => {
@@ -99,7 +101,7 @@ export default function Modal({
     >
       <div
         ref={dialogRef}
-        className={`bg-white rounded-xl shadow-modal ${sizes[size]} w-full max-h-[94vh] flex flex-col`}
+        className={`bg-white rounded-xl shadow-modal ${sizes[size]} w-full max-h-[94vh] sm:max-h-[calc(100vh-2rem)] flex flex-col`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
         role="dialog"
@@ -115,18 +117,26 @@ export default function Modal({
             {headerRight}
             <button
               type="button"
-              onClick={handleCloseRequest}
-              className="text-gray-400 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent rounded"
-              aria-label="Close"
+              onClick={closing ? undefined : handleCloseRequest}
+              disabled={closing}
+              aria-label={closing ? 'Closing — saving changes' : 'Close'}
+              aria-busy={closing || undefined}
+              className="text-gray-400 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent rounded disabled:cursor-wait disabled:opacity-60"
             >
-              <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-              </svg>
+              {closing ? (
+                <LoadingSpinner size="sm" />
+              ) : (
+                <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+                </svg>
+              )}
             </button>
           </div>
         </div>
 
-        {/* Body */}
+        {/* Body — flex-1 min-h-0 makes the body fill whatever height remains after
+            the header/footer inside the max-h-capped dialog, so the modal always
+            fits the viewport without fixed vh values or internal overflow. */}
         <div className={`min-h-0 flex-1 overflow-y-auto px-4 sm:px-6 py-4 ${bodyClassName}`}>
           {children}
         </div>

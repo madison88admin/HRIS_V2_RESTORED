@@ -3,11 +3,11 @@ import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel, EvaluationDetailSkeleton } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, EvaluationHeaderStrip, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel, EvaluationDetailSkeleton } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import SLABanner from '../../components/ui/SLABanner';
 import { buildPESteps } from '../../utils/buildPESteps';
+import { getPositionLevelForEmployee, resolveLeadershipKPI } from '../../utils/positionUtils';
 import { debounce } from '../../utils/debounce';
 import { formatDateTime } from '../../utils/formatDate';
 import { hasMeaningfulDraftData, shouldRestoreDraft } from '../../utils/peDraftUtils';
@@ -499,6 +499,7 @@ export default function AdminPerformance() {
   const [hasUserInput, setHasUserInput] = useState(false);
   const [lastAutoSaveAt, setLastAutoSaveAt] = useState(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const [isClosingModal, setIsClosingModal] = useState(false); // X pressed, flushing draft before close
   const isSavingRef = useRef(false); // Guard against concurrent save requests
   const deliberationPanelRef = useRef(null);
   const evaluator2PanelRef = useRef(null);
@@ -575,11 +576,15 @@ export default function AdminPerformance() {
   const [activeTab, setActiveTab] = useState('evaluations');
   const [peSearch, setPeSearch] = useState('');
   const [peDepartment, setPeDepartment] = useState('');
+  const [peRole, setPeRole] = useState('');
+  const [peClassification, setPeClassification] = useState('');
   const [allEmployees, setAllEmployees] = useState([]);
   const [allEmployeesLoading, setAllEmployeesLoading] = useState(false);
   const [allEmployeesSearch, setAllEmployeesSearch] = useState('');
   const [allEmployeesDepartment, setAllEmployeesDepartment] = useState('');
   const [allEmployeesStatus, setAllEmployeesStatus] = useState('');
+  const [allEmployeesRole, setAllEmployeesRole] = useState('');
+  const [allEmployeesClassification, setAllEmployeesClassification] = useState('');
   const [allEmployeesPage, setAllEmployeesPage] = useState(1);
   const [employeeDrawer, setEmployeeDrawer] = useState(null);
   const [employeeEvalHistory, setEmployeeEvalHistory] = useState([]);
@@ -649,12 +654,12 @@ export default function AdminPerformance() {
 
   const filteredPes = React.useMemo(() => {
     // Determine source data based on filters
+    const hasRoleFilter = !!peRole;
+    const hasClassFilter = !!peClassification;
     let sourceData;
-    if (peDepartment) {
-      // If department is selected, use server-filtered data (pes) for pagination
-      sourceData = pes;
-    } else if (peSearch) {
-      // If search is active without department, use allPes for full search
+    if (peDepartment || hasRoleFilter || hasClassFilter || peSearch) {
+      // Client-side filters (department, role, classification, search) need
+      // the full record set to filter over.
       sourceData = allPes;
     } else {
       // No filters, use paginated data
@@ -662,15 +667,28 @@ export default function AdminPerformance() {
     }
 
     // Apply search filter if active
-    if (!peSearch) return sourceData;
     const q = String(peSearch).toLowerCase().trim();
     return sourceData.filter((p) => {
       const emp = p.employeeId?.personalInfo?.fullName || p.employeeId?.name || p.employeeId?.email || '';
       const evaluator = p.evaluatorId?.personalInfo?.fullName || p.evaluatorId?.name || p.evaluatorId?.email || '';
       const type = formatEvaluationTypeLabel(p.evaluationType || '');
-      return [emp, evaluator, type].some((s) => String(s || '').toLowerCase().includes(q));
+      const matchesSearch = !q || [emp, evaluator, type].some((s) => String(s || '').toLowerCase().includes(q));
+
+      const empRecord = p.employeeId || {};
+      const roleLevel = getPositionLevelForEmployee(
+        empRecord,
+        empRecord.positionTitle || empRecord.employmentInfo?.position || ''
+      );
+      const matchesRole = !peRole || roleLevel === peRole;
+
+      const classification = String(p.classification || empRecord.classification || empRecord.employmentInfo?.classification || '');
+      const matchesClassification =
+        !peClassification
+        || (peClassification === 'Regular' ? classification === 'Regular' : classification !== 'Regular');
+
+      return matchesSearch && matchesRole && matchesClassification;
     });
-  }, [pes, allPes, peSearch, peDepartment]);
+  }, [pes, allPes, peSearch, peDepartment, peRole, peClassification]);
 
   // Get allowed evaluation types based on employee classification
 
@@ -755,12 +773,16 @@ export default function AdminPerformance() {
       setShowDetailModal(false);
       return;
     }
+    // Prevent re-entry while a flush is already in progress
+    if (isClosingModal) return;
     const activeStatuses = ['self-rating', 'supervisor-rating', 'under-review', 'evaluator2-review', 'evaluator3-review', 'deliberation'];
     const isActivelyEditing = activeStatuses.includes(selectedPEStatus);
     const shouldFlushDraftOnClose = ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPEStatus);
 
     // For supervisor-rating, evaluator review states, and deliberation overrides, flush pending save before closing
     if (shouldFlushDraftOnClose) {
+      // Show a loading state on the close button while the draft is flushed
+      setIsClosingModal(true);
       if (selectedPEStatus === 'deliberation') {
         const success = await deliberationPanelRef.current?.flushDraft?.();
         if (success) {
@@ -768,6 +790,7 @@ export default function AdminPerformance() {
         } else if (isFormDirty) {
           setToast({ message: 'Closed without saving your last changes.', type: 'warning' });
         }
+        setIsClosingModal(false);
         setShowDetailModal(false);
         return;
       }
@@ -778,6 +801,7 @@ export default function AdminPerformance() {
         } else if (isFormDirty) {
           setToast({ message: 'Closed without saving your last changes.', type: 'warning' });
         }
+        setIsClosingModal(false);
         setShowDetailModal(false);
         return;
       }
@@ -788,6 +812,7 @@ export default function AdminPerformance() {
         } else if (isFormDirty) {
           setToast({ message: 'Closed without saving your last changes.', type: 'warning' });
         }
+        setIsClosingModal(false);
         setShowDetailModal(false);
         return;
       }
@@ -825,6 +850,7 @@ export default function AdminPerformance() {
       }
       // If not dirty and no saved state, close silently
 
+      setIsClosingModal(false);
       setShowDetailModal(false);
       return;
     }
@@ -2216,9 +2242,17 @@ export default function AdminPerformance() {
       const matchesDepartment = !allEmployeesDepartment || department === allEmployeesDepartment;
       const matchesStatus = !allEmployeesStatus || status === allEmployeesStatus;
 
+      const roleLevel = getPositionLevelForEmployee(emp, emp.positionTitle || emp.employmentInfo?.position);
+      const matchesRole = !allEmployeesRole || roleLevel === allEmployeesRole;
+
+      const classification = String(emp.classification || emp.employmentInfo?.classification || '');
+      const matchesClassification =
+        !allEmployeesClassification
+        || (allEmployeesClassification === 'Regular' ? classification === 'Regular' : classification !== 'Regular');
+
       const matchesNeedsPE = !filterNeedsPE || needsCreateUrgentByEmployeeId.has(String(emp._id));
 
-      return matchesSearch && matchesDepartment && matchesStatus && matchesNeedsPE;
+      return matchesSearch && matchesDepartment && matchesStatus && matchesRole && matchesClassification && matchesNeedsPE;
     })
     .map((emp) => {
       const resolvedHireDate = getEmploymentStartDateValue(emp);
@@ -2309,15 +2343,24 @@ export default function AdminPerformance() {
     {
       key: 'roleType',
       label: 'Role',
-      render: (row) => (
-        <span className={`px-2 py-1 rounded-full text-[11px] font-medium ${
-          row.isLeadershipRole 
-            ? 'bg-purple-100 text-purple-700' 
-            : 'bg-gray-100 text-gray-700'
-        }`}>
-          {row.isLeadershipRole ? 'Managerial' : 'Rank & File'}
-        </span>
-      ),
+      render: (row) => {
+        const level = getPositionLevelForEmployee(
+          row.employeeId,
+          row.employeeId?.positionTitle ||
+          row.employeeId?.employmentInfo?.position ||
+          row.positionTitle ||
+          ''
+        );
+        return (
+          <span className={`px-2 py-1 rounded-full text-[11px] font-medium ${
+            level === 'Managerial'
+              ? 'bg-purple-100 text-purple-700'
+              : 'bg-gray-100 text-gray-700'
+          }`}>
+            {level}
+          </span>
+        );
+      },
     },
     {
       key: 'evaluationTypeLabel',
@@ -2588,6 +2631,7 @@ export default function AdminPerformance() {
           setHasUserInput(false);
           setAutoSaveStatus('idle');
           setLastAutoSaveAt(null);
+          setIsClosingModal(false);
           setFetchingDetail(false);
         };
 
@@ -2978,6 +3022,8 @@ export default function AdminPerformance() {
           setStatusFilter('');
           setTypeFilter('');
           setPeDepartment('');
+          setPeRole('');
+          setPeClassification('');
           setPage(1);
         }}
         onRefresh={() => fetchPEs()}
@@ -3048,6 +3094,42 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         </div>
 
         <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Role</span>
+          <Select
+            label=""
+            name="peRole"
+            value={peRole}
+            onChange={(e) => {
+              setPeRole(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All Roles' },
+              { value: 'Managerial', label: 'Managerial' },
+              { value: 'Rank & File', label: 'Rank & File' },
+            ]}
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Classification</span>
+          <Select
+            label=""
+            name="peClassification"
+            value={peClassification}
+            onChange={(e) => {
+              setPeClassification(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All Classifications' },
+              { value: 'Regular', label: 'Regular' },
+              { value: 'Non-Regular', label: 'Non-Regular' },
+            ]}
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
           <span className="text-sm text-gray-500">Type</span>
           <Select
             label=""
@@ -3099,6 +3181,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               setAllEmployeesSearch('');
               setAllEmployeesDepartment('');
               setAllEmployeesStatus('');
+              setAllEmployeesRole('');
+              setAllEmployeesClassification('');
               setFilterNeedsPE(false);
               setAllEmployeesPage(1);
             }}
@@ -3148,6 +3232,42 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   { value: '', label: 'All Statuses' },
                   { value: 'active', label: 'Active' },
                   { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Role</span>
+              <Select
+                label=""
+                name="allEmpRole"
+                value={allEmployeesRole}
+                onChange={(e) => {
+                  setAllEmployeesRole(e.target.value);
+                  setAllEmployeesPage(1);
+                }}
+                options={[
+                  { value: '', label: 'All Roles' },
+                  { value: 'Managerial', label: 'Managerial' },
+                  { value: 'Rank & File', label: 'Rank & File' },
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Classification</span>
+              <Select
+                label=""
+                name="allEmpClass"
+                value={allEmployeesClassification}
+                onChange={(e) => {
+                  setAllEmployeesClassification(e.target.value);
+                  setAllEmployeesPage(1);
+                }}
+                options={[
+                  { value: '', label: 'All Classifications' },
+                  { value: 'Regular', label: 'Regular' },
+                  { value: 'Non-Regular', label: 'Non-Regular' },
                 ]}
               />
             </div>
@@ -3457,14 +3577,14 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     const cleanLastName = removeEmail(lastName);
                     const displayName = [cleanFirstName, cleanLastName].filter(Boolean).join(' ').trim();
                     const baseName = displayName || 'Unknown Employee';
-                    return emp.isEvaluator ? `${baseName} (Managerial)` : baseName;
+                    return resolveLeadershipKPI(emp) ? `${baseName} (Managerial)` : baseName;
                   })()}
                 </option>
               ))}
             </select>
             {(() => {
               const selectedEmployee = allEmployees.find((emp) => emp._id === createForm.employeeId) || employees.find((emp) => emp._id === createForm.employeeId);
-              if (selectedEmployee?.isEvaluator) {
+              if (resolveLeadershipKPI(selectedEmployee)) {
                 return (
                   <div className="mt-2 rounded-md border border-purple-200 bg-purple-50 px-3 py-2 text-[12px] text-purple-700">
                     <div className="flex items-center gap-2">
@@ -3754,10 +3874,12 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           ''
         }`}
         size="3xl"
-        bodyClassName="h-[78vh]"
+        bodyClassName=""
         closeOnBackdropClick={false}
+        closing={isClosingModal}
         headerRight={
-          ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPE?.status) ? (
+          ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPE?.status) && !isClosingModal ? (
+            // Hidden while closing — the close-button spinner is the single loading indicator
             <>
               {autoSaveStatus === 'saving' && (
                 <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -3785,76 +3907,59 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           <EvaluationDetailSkeleton />
         ) : selectedPE ? (
           <div className="h-full space-y-6 overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
-            {/* ── SLA Banner ── */}
-            {(() => {
-              // Admins/HR can see all SLA stages for monitoring purposes
-              let slaStage = null;
-              let slaStatus = null;
-              let slaDueDate = null;
-              let slaStartDate = null;
-              let remainingHours = null;
-              let overdueHours = null;
+            {/* ── Compact header strip (SLA visible for monitoring) ── */}
+            <EvaluationHeaderStrip
+              key={selectedPE?._id}
+              steps={buildPESteps(selectedPE)}
+              status={selectedPE.status}
+              typeLabel={formatEvaluationTypeLabel(selectedPE.evaluationType)}
+              periodText={selectedPE.periodFrom && selectedPE.periodTo
+                ? `${new Date(selectedPE.periodFrom).toLocaleDateString('en-US')} - ${new Date(selectedPE.periodTo).toLocaleDateString('en-US')}`
+                : '—'}
+              sla={(() => {
+                // Admins/HR can see all SLA stages for monitoring purposes
+                let slaStatus = null;
+                let slaDueDate = null;
+                let slaStartDate = null;
+                let remainingHours = null;
+                let overdueHours = null;
 
-              if (selectedPE.status === 'self-rating') {
-                slaStage = 'self-rating';
-                slaStatus = selectedPE.slaStatusSelfRating;
-                slaDueDate = selectedPE.slaDueSelfRating;
-                slaStartDate = selectedPE.slaStartSelfRating;
-                if (slaDueDate && slaStartDate) {
+                const deriveSla = (due, start) => {
+                  if (!due || !start) return;
                   const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
+                  const dueDate = new Date(due);
+                  const diffMs = dueDate.getTime() - now.getTime();
                   remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
                   overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              } else if (selectedPE.status === 'supervisor-rating') {
-                slaStage = 'supervisor-rating';
-                slaStatus = selectedPE.slaStatusSupervisorRating;
-                slaDueDate = selectedPE.slaDueSupervisorRating;
-                slaStartDate = selectedPE.slaStartSupervisorRating;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              } else if (selectedPE.status === 'evaluator2-review') {
-                slaStage = 'evaluator2';
-                slaStatus = selectedPE.slaStatusEvaluator2;
-                slaDueDate = selectedPE.slaDueEvaluator2;
-                slaStartDate = selectedPE.slaStartEvaluator2;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              } else if (selectedPE.status === 'evaluator3-review') {
-                slaStage = 'evaluator3';
-                slaStatus = selectedPE.slaStatusEvaluator3;
-                slaDueDate = selectedPE.slaDueEvaluator3;
-                slaStartDate = selectedPE.slaStartEvaluator3;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              }
+                };
 
-              return slaStage && slaStatus ? (
-                <SLABanner
-                  status={slaStatus}
-                  dueDate={slaDueDate}
-                  stage={slaStage}
-                  remainingHours={remainingHours}
-                  overdueHours={overdueHours}
-                />
-              ) : null;
-            })()}
+                if (selectedPE.status === 'self-rating') {
+                  slaStatus = selectedPE.slaStatusSelfRating;
+                  slaDueDate = selectedPE.slaDueSelfRating;
+                  slaStartDate = selectedPE.slaStartSelfRating;
+                  deriveSla(slaDueDate, slaStartDate);
+                } else if (selectedPE.status === 'supervisor-rating') {
+                  slaStatus = selectedPE.slaStatusSupervisorRating;
+                  slaDueDate = selectedPE.slaDueSupervisorRating;
+                  slaStartDate = selectedPE.slaStartSupervisorRating;
+                  deriveSla(slaDueDate, slaStartDate);
+                } else if (selectedPE.status === 'evaluator2-review') {
+                  slaStatus = selectedPE.slaStatusEvaluator2;
+                  slaDueDate = selectedPE.slaDueEvaluator2;
+                  slaStartDate = selectedPE.slaStartEvaluator2;
+                  deriveSla(slaDueDate, slaStartDate);
+                } else if (selectedPE.status === 'evaluator3-review') {
+                  slaStatus = selectedPE.slaStatusEvaluator3;
+                  slaDueDate = selectedPE.slaDueEvaluator3;
+                  slaStartDate = selectedPE.slaStartEvaluator3;
+                  deriveSla(slaDueDate, slaStartDate);
+                }
+
+                return slaStatus
+                  ? { status: slaStatus, dueDate: slaDueDate, remainingHours, overdueHours }
+                  : null;
+              })()}
+            />
 
             {/* Evaluators Section */}
             <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -3968,31 +4073,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               </div>
             ) : null}
 
-            <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-4 shadow-sm">
-              <StepperProgress
-                steps={buildPESteps(selectedPE)}
-                orientation="horizontal"
-              />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4 bg-gray-50 rounded-lg border border-gray-100">
-                <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Type</div>
-                <div className="text-[14px] text-gray-700 mt-1">{formatEvaluationTypeLabel(selectedPE.evaluationType)}</div>
-                </div>
-                <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Status</div>
-                <div className="mt-1"><StatusBadge status={selectedPE.status} /></div>
-                </div>
-                <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Period</div>
-                <div className="text-[14px] text-gray-700 mt-1">
-                  {selectedPE.periodFrom && selectedPE.periodTo
-                    ? `${new Date(selectedPE.periodFrom).toLocaleDateString('en-US')} - ${new Date(selectedPE.periodTo).toLocaleDateString('en-US')}`
-                    : '—'}
-                </div>
-                </div>
-              </div>
-            </div>
 
             {isHRAdmin ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-gray-50 rounded-lg border border-gray-100">
