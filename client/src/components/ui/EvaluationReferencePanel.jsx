@@ -51,13 +51,24 @@ const getEvaluatorTwoValue = (pe, key) => {
 
 const getReferenceValue = (pe, key, mode) => {
   if (mode === 'self') {
-    const selfScore = pe?.scores?.[key]?.self;
     const factor = PE_CRITERIA[key];
+    // HR-only factors (e.g. adherenceCRR) are never self-rated, but once HR has
+    // scored them they belong in the employee's self-rating review — the panel
+    // must reflect the HR rating and comment instead of 'HR will rate this'.
+    if (factor?.hrOnly) {
+      const hrScore = pe?.scores?.[key]?.hr;
+      return {
+        score: hrScore != null ? Number(hrScore) : null,
+        source: hrScore != null ? 'HR' : 'HR-rated only',
+        comment: hrScore != null ? (pe?.hrFactorComments?.[key] || '') : 'HR will rate this factor.',
+      };
+    }
+    const selfScore = pe?.scores?.[key]?.self;
     if (selfScore == null) {
       return {
         score: null,
-        source: factor?.hrOnly ? 'HR-rated only' : 'Not rated',
-        comment: factor?.hrOnly ? 'HR will rate this factor.' : '',
+        source: 'Not rated',
+        comment: '',
       };
     }
     return {
@@ -107,7 +118,17 @@ const EvaluationReferencePanel = ({
     (sum, key) => sum + (Number(getReferenceValue(pe, key, mode).score) || 0),
     0,
   );
-  const equivalentRank = getOverallGrade(total);
+  // Grade the total on the same scale it is measured on: only factors that have
+  // a value right now count toward the denominator. The HR-only adherence factor
+  // is excluded from the max until HR has rated it — otherwise a perfect
+  // self-rating (90/90) is graded as 90/100 (A-) instead of S.
+  const totalMax = factorKeys.reduce((sum, key) => {
+    const value = getReferenceValue(pe, key, mode);
+    if (value.score == null) return sum;
+    return sum + getFactorMax(PE_CRITERIA[key], pe?.isLeadershipRole);
+  }, 0);
+  const scaledTotal = totalMax > 0 ? (total / totalMax) * 100 : total;
+  const equivalentRank = getOverallGrade(scaledTotal);
 
   return (
     <div className={`evaluation-reference-panel space-y-4 ${workspaceStyle ? 'evaluation-reference-workspace' : ''}`}>
@@ -148,31 +169,33 @@ const EvaluationReferencePanel = ({
 
                 return (
                   <div key={key} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-                    <div className="flex items-start justify-between gap-3 px-3 py-3">
+                    <div className="flex items-start justify-between gap-3 px-3 py-2.5">
                       <div className="min-w-0">
                         <p className="text-[14px] font-semibold text-brand-primary">{factor.label}</p>
                         <p className="mt-0.5 text-[12px] text-gray-500">{factor.description}</p>
                       </div>
                       <div className="flex flex-shrink-0 items-center gap-2">
-                        {option && (
+                        {hasScore ? (
                           <span
-                            className="inline-flex items-center rounded border px-1.5 py-0.5 text-[12px] font-bold"
-                            style={{ background: color?.bg, color: color?.text, borderColor: color?.border }}
+                            className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] font-bold"
+                            style={color ? { background: color.bg, color: color.text, borderColor: color.border } : undefined}
                           >
-                            {option.grade}
+                            <span>{option ? option.grade : '—'}</span>
+                            <span className="font-semibold tabular-nums">{value.score}/{max}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-[12px] font-semibold text-gray-400">
+                            — / {max}
                           </span>
                         )}
-                        <span className="text-[16px] font-bold text-blue-700">
-                          {hasScore ? value.score : '—'}<span className="ml-1 text-[12px] font-normal text-gray-400">/ {max}</span>
-                        </span>
                       </div>
                     </div>
-                    <div className="border-t border-gray-100 bg-gray-50 px-3 py-2">
+                    <div className="border-t border-gray-100 px-3 py-3">
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{value.source}</p>
                       {value.comment ? (
-                        <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-gray-700">{value.comment}</p>
+                        <p className="mt-1.5 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-gray-800">{value.comment}</p>
                       ) : (
-                        <p className="mt-1 text-[12px] italic text-gray-400">No comment provided</p>
+                        <p className="mt-1.5 text-[13px] italic text-gray-400">No comment provided</p>
                       )}
                     </div>
                   </div>
