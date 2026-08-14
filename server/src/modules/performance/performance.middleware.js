@@ -1,4 +1,5 @@
 import PerformanceEvaluation from './performanceEvaluation.model.js'
+import User from '../auth/user.model.js'
 
 export const hasAdminOrHrRole = (user) => {
   const normalizedRole = String(user?.role ?? '').trim().toLowerCase()
@@ -99,12 +100,20 @@ export const requireAnyAssignedEvaluator = async (req, res, next) => {
   }
 }
 
-export const requireDiscussionRole = (req, res, next) => {
+export const requireDiscussionRole = async (req, res, next) => {
   try {
     const isAdmin = hasAdminOrHrRole(req.user)
-    const positionTitle = req.user?.positionTitle ?? ''
 
-    if (isAdmin || isSupervisorOrManagerTitle(positionTitle)) {
+    // The JWT only carries { id, role, email } — positionTitle is not a token
+    // claim, so load the user from the DB to check the title (matches the
+    // service-level check in scheduleDiscussion).
+    let isSupervisorOrManager = false
+    if (!isAdmin) {
+      const user = await User.findById(req.user?.id).select('positionTitle').lean()
+      isSupervisorOrManager = isSupervisorOrManagerTitle(user?.positionTitle)
+    }
+
+    if (isAdmin || isSupervisorOrManager) {
       return next()
     }
 

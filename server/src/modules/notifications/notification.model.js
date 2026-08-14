@@ -23,8 +23,9 @@ const notificationSchema = new mongoose.Schema(
         'pe_under_review', 'pe_under_review_employee', 'pe_assigned', 'pe_evaluator2_assigned', 'pe_evaluator3_assigned',
         'pe_evaluator3_review', 'pe_hr_review_complete',
         'pe_discussion_scheduled', 'pe_discussion_done', 'pe_disposition',
-        'pe_evaluator_override', 'pe_deliberation_override', 'pe_evaluator2_completed',
+        'pe_evaluator_override', 'pe_deliberation_override', 'pe_evaluator2_completed', 'pe_evaluator2_completed_evaluator1',
         'pe_discussion_requested', 'pe_deliberation_discussion_requested',
+        'pe_deliberation_started', 'pe_deliberation_score_changed',
         'supervisor_rating_reminder', 'evaluator2_rating_reminder', 'evaluator3_rating_reminder',
         // SLA notifications
         'pe_sla_warning_self_rating', 'pe_sla_warning_supervisor_rating',

@@ -42,7 +42,7 @@ import { logger } from '../../utils/logger.js'
 import { sendEmail } from '../../utils/email.js'
 import { createNotificationSafe } from '../notifications/notification.service.js'
 import { logActivity } from '../../middleware/activityLogger.js'
-import { getCache, setCache, clearCache } from '../../utils/cache.js'
+import { getCache, setCache, clearCache, buildCacheKey } from '../../utils/cache.js'
 import { formatDate, formatDateTime } from '../../utils/formatDate.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -1051,7 +1051,7 @@ export const updateRemarksController =
 export const listPEController =
   async (req, res, next) => {
     try {
-      const cacheKey = `performance:list:${JSON.stringify(req.query)}`
+      const cacheKey = buildCacheKey('performance:list', req.query)
       const cached = getCache(cacheKey)
       if (cached) return res.status(200).json(cached)
 
@@ -2390,7 +2390,7 @@ export const saveDraftController =
         return res.status(400).json({ error: 'formType and data are required' })
       }
 
-      const result = await saveDraft(id, formType, data, userId)
+      const result = await saveDraft(id, formType, data, userId, req.user.role)
 
       // Handle warning case (status changed)
       if (result.warning) {

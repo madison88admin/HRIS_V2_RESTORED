@@ -3,11 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Button, StepperProgress, FiltersBar, Select, PageHeader, PageSkeleton, Evaluator2RatingPanel, Evaluator3RatingPanel, SideBySideEvaluationLayout, EvaluationReferencePanel, EvaluationDetailSkeleton } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Button, EvaluationHeaderStrip, FiltersBar, Select, PageHeader, PageSkeleton, Evaluator2RatingPanel, Evaluator3RatingPanel, SideBySideEvaluationLayout, EvaluationReferencePanel, EvaluationDetailSkeleton } from '../../components/ui';
 import { Card } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import SLABanner from '../../components/ui/SLABanner';
 import { buildPESteps } from '../../utils/buildPESteps';
 import { formatDateTime } from '../../utils/formatDate';
 import { debounce } from '../../utils/debounce';
@@ -49,7 +48,24 @@ const computeSelfRatingTotal = (pe) => {
   const keys = pe?.isLeadershipRole
     ? SCORING_FACTOR_KEYS
     : SCORING_FACTOR_KEYS.filter((key) => key !== 'leadership');
-  return keys.reduce((sum, key) => sum + (Number(pe?.scores?.[key]?.self) || 0), 0);
+  return keys.reduce((sum, key) => {
+    const self = Number(pe?.scores?.[key]?.self) || 0;
+    // Include HR's submitted rating for HR-only factors when available.
+    // Never fall back to the supervisor's provisional score.
+    const hr = PE_CRITERIA[key]?.hrOnly ? (Number(pe?.scores?.[key]?.hr) || 0) : 0;
+    return sum + self + hr;
+  }, 0);
+};
+
+const computeSelfRatingMax = (pe) => {
+  const keys = pe?.isLeadershipRole
+    ? SCORING_FACTOR_KEYS
+    : SCORING_FACTOR_KEYS.filter((key) => key !== 'leadership');
+  return keys.reduce((sum, key) => {
+    const factor = PE_CRITERIA[key];
+    const max = factor?.getMaxForRole?.(pe?.isLeadershipRole) ?? factor?.max ?? 0;
+    return sum + max;
+  }, 0);
 };
 
 const isSameDay = (d1, d2) => {
@@ -799,6 +815,64 @@ export default function EmployeePerformance() {
   const selectedIsEvaluator2 = Boolean(selectedPE && isEvaluator2ForOtherEmployee(selectedPE));
   const selectedIsEvaluator3 = Boolean(selectedPE && isEvaluator3ForOtherEmployee(selectedPE));
 
+  // SLA chip for the compact header strip — only the person responsible for the
+  // current stage sees its SLA (admins see it on the admin page instead).
+  const slaChip = (() => {
+    if (!selectedPE) return null;
+    let slaStage = null;
+    let slaStatus = null;
+    let slaDueDate = null;
+    let slaStartDate = null;
+    let remainingHours = null;
+    let overdueHours = null;
+
+    const deriveSla = (due, start) => {
+      if (!due || !start) return;
+      const now = new Date();
+      const dueDate = new Date(due);
+      const diffMs = dueDate.getTime() - now.getTime();
+      remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
+      overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
+    };
+
+    // Employee can only see self-rating SLA
+    if (isOwnEvaluation(selectedPE) && selectedPE.status === 'self-rating') {
+      slaStage = 'self-rating';
+      slaStatus = selectedPE.slaStatusSelfRating;
+      slaDueDate = selectedPE.slaDueSelfRating;
+      slaStartDate = selectedPE.slaStartSelfRating;
+      deriveSla(slaDueDate, slaStartDate);
+    }
+    // Evaluator 1 can only see supervisor-rating SLA
+    else if (selectedIsEvaluator1 && selectedPE.status === 'supervisor-rating') {
+      slaStage = 'supervisor-rating';
+      slaStatus = selectedPE.slaStatusSupervisorRating;
+      slaDueDate = selectedPE.slaDueSupervisorRating;
+      slaStartDate = selectedPE.slaStartSupervisorRating;
+      deriveSla(slaDueDate, slaStartDate);
+    }
+    // Evaluator 2 can only see evaluator2 SLA
+    else if (selectedIsEvaluator2 && selectedPE.status === 'evaluator2-review') {
+      slaStage = 'evaluator2';
+      slaStatus = selectedPE.slaStatusEvaluator2;
+      slaDueDate = selectedPE.slaDueEvaluator2;
+      slaStartDate = selectedPE.slaStartEvaluator2;
+      deriveSla(slaDueDate, slaStartDate);
+    }
+    // Evaluator 3 can only see evaluator3 SLA
+    else if (selectedIsEvaluator3 && selectedPE.status === 'evaluator3-review') {
+      slaStage = 'evaluator3';
+      slaStatus = selectedPE.slaStatusEvaluator3;
+      slaDueDate = selectedPE.slaDueEvaluator3;
+      slaStartDate = selectedPE.slaStartEvaluator3;
+      deriveSla(slaDueDate, slaStartDate);
+    }
+
+    return slaStage && slaStatus
+      ? { status: slaStatus, dueDate: slaDueDate, remainingHours, overdueHours }
+      : null;
+  })();
+
   const isAssignedEvaluator = selectedIsEvaluator && [
     'self-rating',
     'supervisor-rating',
@@ -976,6 +1050,7 @@ export default function EmployeePerformance() {
   const [hasUserInput, setHasUserInput] = useState(false);
   const [lastAutoSaveAt, setLastAutoSaveAt] = useState(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const [isClosingModal, setIsClosingModal] = useState(false); // X pressed, flushing draft before close
   const isSavingRef = useRef(false); // Guard against concurrent save requests
   const savePromiseRef = useRef(null);
   const evaluator2Ref = useRef(null);
@@ -1116,6 +1191,13 @@ export default function EmployeePerformance() {
       return;
     }
 
+    // Prevent re-entry while a flush is already in progress
+    if (isClosingModal) return;
+
+    // Show a loading state on the close button while the draft is flushed, so
+    // the user knows the modal is finishing a save rather than being stuck.
+    setIsClosingModal(true);
+
     // For self-rating and supervisor-rating, flush pending save before closing
     if (selectedPE?.status === 'self-rating' || selectedPE?.status === 'supervisor-rating') {
       // Cancel pending debounce timer
@@ -1130,9 +1212,18 @@ export default function EmployeePerformance() {
         if (selectedPE?.status === 'self-rating') {
           formType = 'self-rating';
           data = { scores: selfScores, comments: selfComments, overallComment: comment };
-        } else {
+        } else if (selectedIsEvaluator1 && (selectedPE?.status === 'supervisor-rating' || (selectedPE?.status === 'under-review' && editingSupervisorRating))) {
+          // Only flush the supervisor form when the current user owns it for
+          // this PE — never push stale shared state into another PE.
           formType = 'supervisor-rating';
           data = { scores: supervisorScores, factorComments: supervisorComments, sections: supervisorSections };
+        } else {
+          // No form owned by this user in this PE; close without flushing.
+          setShowDetailModal(false);
+          setEditingSupervisorRating(false);
+          setEvaluatorWorkspaceMode(false);
+          setIsClosingModal(false);
+          return;
         }
 
         // Show saving state if this might take time
@@ -1149,6 +1240,7 @@ export default function EmployeePerformance() {
         if (!success) {
           // Never close while the latest draft is not safely persisted.
           setToast({ message: 'Draft could not be saved. Please try again before closing.', type: 'error' });
+          setIsClosingModal(false);
           return;
         } else {
           // Immediate save succeeded - show success message
@@ -1169,6 +1261,7 @@ export default function EmployeePerformance() {
         }
         if (success !== true) {
           setToast({ message: 'Draft could not be saved. Please try again before closing.', type: 'error' });
+          setIsClosingModal(false);
           return;
         }
       }
@@ -1182,6 +1275,7 @@ export default function EmployeePerformance() {
         }
         if (success !== true) {
           setToast({ message: 'Draft could not be saved. Please try again before closing.', type: 'error' });
+          setIsClosingModal(false);
           return;
         }
       }
@@ -1190,6 +1284,7 @@ export default function EmployeePerformance() {
     setShowDetailModal(false);
     setEditingSupervisorRating(false);
     setEvaluatorWorkspaceMode(false);
+    setIsClosingModal(false);
   };
 
   const handleOpenDetail = async (pe) => {
@@ -1203,8 +1298,10 @@ export default function EmployeePerformance() {
     setIsFormDirty(false);
     setAutoSaveStatus('idle');
     setLastAutoSaveAt(null);
+    setIsClosingModal(false);
     setEvaluatorActionTaken(false); // Reset action taken state
     setShowSupervisorRatingForm(false); // Reset supervisor rating form state
+    setAcknowledgmentComment(''); // Reset shared acknowledgment comment so it can never pre-fill another PE's modal
     try {
       const res = await api.get(`/performance/${pe._id}`);
       const full = res.data?.data ?? res.data ?? pe;
@@ -1218,6 +1315,18 @@ export default function EmployeePerformance() {
       // restoring a supervisor draft in the shared parent.
       if (isEvaluator1ForOtherEmployee(full)) {
         initSupervisorState(full);
+      } else {
+        // Data-integrity guard: reset the shared supervisor form state whenever
+        // the opened PE is not one where the current user is Evaluator 1. A
+        // draft left in memory from rating another employee (e.g. April rating
+        // Earl) must never render or flush into this PE's supervisor rating.
+        setSupervisorScores({});
+        setSupervisorComments({});
+        setSupervisorSections({ strengths: '', progress: '', mistakes: '', corrections: '', overallComment: '' });
+        setIsFormDirty(false);
+        setHasUserInput(false);
+        setAutoSaveStatus('idle');
+        setLastAutoSaveAt(null);
       }
       // Reset auto-save state for Evaluator 2/3
       if (full.status === 'evaluator2-review' || full.status === 'evaluator3-review') {
@@ -1792,9 +1901,10 @@ export default function EmployeePerformance() {
     return s + (Number(selfScores[k]) || 0);
   }, 0);
   
-  // Add HR-rated factors to total when HR has rated them
+  // Add HR-rated factors to total when HR has rated them (only the real HR score,
+  // never the supervisor's provisional score)
   const hrRatedTotal = FACTOR_KEYS.filter(k => PE_CRITERIA[k]?.hrOnly).reduce((s, k) => {
-    const hrScore = selectedPE?.scores?.[k]?.hr ?? selectedPE?.scores?.[k]?.supervisor;
+    const hrScore = selectedPE?.scores?.[k]?.hr;
     return s + (Number(hrScore) || 0);
   }, 0);
   
@@ -1809,7 +1919,6 @@ export default function EmployeePerformance() {
   const ratedSelfFactorCount = currentSelfFactorKeys.filter(
     (key) => selfScores[key] !== null && selfScores[key] !== '' && selfScores[key] !== undefined
   ).length;
-  const totalScoringFactorCount = SCORING_FACTOR_KEYS.length;
   const selectedComputedTotal = selectedPE ? computeEmployeeTotal(selectedPE) : null;
   const selectedDisplayTotal = selectedComputedTotal ?? selectedPE?.totalScore ?? null;
   const selectedEquivalentRank = selectedDisplayTotal != null ? gradeLabel(selectedDisplayTotal) : '—';
@@ -2328,10 +2437,13 @@ export default function EmployeePerformance() {
         onCloseRequest={handleDetailCloseRequest}
         title={`Performance Evaluation — ${selectedPE?.evaluationType?.replace(/-/g, ' ') || ''}`}
         size={usesWideEvaluationModal ? '4xl' : '3xl'}
-        bodyClassName={`h-[78vh]${usesWideEvaluationModal ? ` evaluation-modal-body${evaluatorWorkspaceMode ? ' evaluation-modal-workspace' : ''}` : ''}`}
+        bodyClassName={`${usesWideEvaluationModal ? ` evaluation-modal-body${evaluatorWorkspaceMode ? ' evaluation-modal-workspace' : ''}` : ''}`}
         closeOnBackdropClick={false}
+        closing={isClosingModal}
         headerRight={
-          (selectedPE?.status === 'self-rating' || selectedPE?.status === 'supervisor-rating' || selectedPE?.status === 'evaluator2-review' || selectedPE?.status === 'evaluator3-review') ? (
+          (selectedPE?.status === 'self-rating' || selectedPE?.status === 'supervisor-rating' || selectedPE?.status === 'evaluator2-review' || selectedPE?.status === 'evaluator3-review') && !isClosingModal ? (
+            // Hidden while the modal is closing: the close-button spinner is the
+            // single loading indicator during the final draft flush.
             <div className="block">
               {autoSaveStatus === 'saving' && (
                 <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -2358,135 +2470,50 @@ export default function EmployeePerformance() {
         {fetchingDetail ? (
           <EvaluationDetailSkeleton />
         ) : selectedPE ? (
-          <div className="evaluation-content-root performance-detail-mobile space-y-4 sm:space-y-5 text-[14px] leading-relaxed text-gray-700">
+          <div className={`evaluation-content-root performance-detail-mobile space-y-4 text-[14px] leading-relaxed text-gray-700 ${usesWideEvaluationModal ? 'evaluation-density-responsive sm:space-y-2' : 'sm:space-y-5'}`}>
 
-            {/* ── SLA Banner ── */}
-            {(() => {
-              // Only show SLA banner to the person responsible for the current stage
-              let slaStage = null;
-              let slaStatus = null;
-              let slaDueDate = null;
-              let slaStartDate = null;
-              let remainingHours = null;
-              let overdueHours = null;
+            {/* ── Compact header strip ── */}
+            <EvaluationHeaderStrip
+              key={selectedPE?._id}
+              steps={buildPESteps(selectedPE)}
+              status={selectedPE.status}
+              periodText={selectedPE.periodFrom && selectedPE.periodTo
+                ? `${new Date(selectedPE.periodFrom).toLocaleDateString('en-PH')} — ${new Date(selectedPE.periodTo).toLocaleDateString('en-PH')}`
+                : '—'}
+              sla={slaChip}
+              dense={usesWideEvaluationModal}
+            />
 
-              // Employee can only see self-rating SLA
-              if (isOwnEvaluation(selectedPE) && selectedPE.status === 'self-rating') {
-                slaStage = 'self-rating';
-                slaStatus = selectedPE.slaStatusSelfRating;
-                slaDueDate = selectedPE.slaDueSelfRating;
-                slaStartDate = selectedPE.slaStartSelfRating;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              }
-              // Evaluator 1 can only see supervisor-rating SLA
-              else if (selectedIsEvaluator1 && selectedPE.status === 'supervisor-rating') {
-                slaStage = 'supervisor-rating';
-                slaStatus = selectedPE.slaStatusSupervisorRating;
-                slaDueDate = selectedPE.slaDueSupervisorRating;
-                slaStartDate = selectedPE.slaStartSupervisorRating;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              }
-              // Evaluator 2 can only see evaluator2 SLA
-              else if (selectedIsEvaluator2 && selectedPE.status === 'evaluator2-review') {
-                slaStage = 'evaluator2';
-                slaStatus = selectedPE.slaStatusEvaluator2;
-                slaDueDate = selectedPE.slaDueEvaluator2;
-                slaStartDate = selectedPE.slaStartEvaluator2;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              }
-              // Evaluator 3 can only see evaluator3 SLA
-              else if (selectedIsEvaluator3 && selectedPE.status === 'evaluator3-review') {
-                slaStage = 'evaluator3';
-                slaStatus = selectedPE.slaStatusEvaluator3;
-                slaDueDate = selectedPE.slaDueEvaluator3;
-                slaStartDate = selectedPE.slaStartEvaluator3;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              }
+            {/* status hints */}
+            {selectedPE.status === 'supervisor-rating' && !selectedIsEvaluator && (
+              <p className="text-[12px] text-gray-500">Your supervisor is completing their rating</p>
+            )}
+            {selectedPE.status === 'acknowledged' && !selectedPE?.acknowledgedAt && !isRegular && !selectedIsEvaluator && (
+              <p className="text-[12px] text-gray-500">Waiting for your acknowledgment</p>
+            )}
+            {selectedPE.status === 'acknowledged' && !selectedPE?.deliberationAcknowledgedAt && isRegular && !selectedIsEvaluator && (
+              <p className="text-[12px] text-gray-500">Waiting for your acknowledgment</p>
+            )}
 
-              return slaStage && slaStatus ? (
-                <SLABanner
-                  status={slaStatus}
-                  dueDate={slaDueDate}
-                  stage={slaStage}
-                  remainingHours={remainingHours}
-                  overdueHours={overdueHours}
-                />
-              ) : null;
-            })()}
-
-            {/* ── header info ── */}
-            <div className="rounded-xl border border-gray-200 bg-white p-3 sm:p-4 space-y-3 shadow-sm">
-              <StepperProgress steps={buildPESteps(selectedPE)} orientation="horizontal" />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-gray-50 rounded-lg border border-gray-100">
-                <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
-                  <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Period</div>
-                  <div className="text-[14px] text-gray-700 mt-1">
-                    {selectedPE.periodFrom && selectedPE.periodTo
-                      ? `${new Date(selectedPE.periodFrom).toLocaleDateString('en-PH')} — ${new Date(selectedPE.periodTo).toLocaleDateString('en-PH')}`
-                      : '—'}
-                  </div>
-                </div>
-                <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
-                  <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Status</div>
-                  <div className="mt-1"><StatusBadge status={selectedPE.status} size="lg" /></div>
-                  {selectedPE.status === 'supervisor-rating' && !selectedIsEvaluator && (
-                    <p className="mt-1 text-[13px] text-gray-500">Your supervisor is completing their rating</p>
-                  )}
-                  {selectedPE.status === 'acknowledged' && !selectedPE?.acknowledgedAt && !isRegular && !selectedIsEvaluator && (
-                    <p className="mt-1 text-[12px] text-gray-500">Waiting for your acknowledgment</p>
-                  )}
-                  {selectedPE.status === 'acknowledged' && !selectedPE?.deliberationAcknowledgedAt && isRegular && !selectedIsEvaluator && (
-                    <p className="mt-1 text-[12px] text-gray-500">Waiting for your acknowledgment</p>
-                  )}
-                  {selectedPE.status === 'under-review' && null}
-                </div>
+            {/* ── Acknowledgement & Discussion Info ── */}
+            {(selectedPE.acknowledgedAt || selectedPE.discussionDoneAt) && (
+              <div className="rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 space-y-0.5 text-[12px] text-purple-800">
+                {selectedPE.acknowledgedAt && (
+                  <p><strong>Acknowledged on:</strong> {formatDateTime(selectedPE.acknowledgedAt)}</p>
+                )}
+                {selectedPE.discussionDoneAt && (
+                  <>
+                    <p><strong>Discussion held:</strong> {formatDateTime(selectedPE.discussionDoneAt)}</p>
+                    <p><strong>Location:</strong> {selectedPE.discussionLocation || '—'}</p>
+                  </>
+                )}
+                {selectedPE.deliberationDiscussionDoneAt && (
+                  <>
+                    <p><strong>Deliberation Discussion held:</strong> {formatDateTime(selectedPE.deliberationDiscussionDoneAt)}</p>
+                  </>
+                )}
               </div>
-
-              {/* ── Acknowledgement & Discussion Info ── */}
-              {(selectedPE.acknowledgedAt || selectedPE.discussionDoneAt) && (
-                <div className="rounded-lg border border-purple-200 bg-purple-50 p-4 space-y-1 text-[13px] text-purple-800">
-                  {selectedPE.acknowledgedAt && (
-                    <p><strong>Acknowledged on:</strong> {formatDateTime(selectedPE.acknowledgedAt)}</p>
-                  )}
-                  {selectedPE.discussionDoneAt && (
-                    <>
-                      <p><strong>Discussion held:</strong> {formatDateTime(selectedPE.discussionDoneAt)}</p>
-                      <p><strong>Location:</strong> {selectedPE.discussionLocation || '—'}</p>
-                    </>
-                  )}
-                  {selectedPE.deliberationDiscussionDoneAt && (
-                    <>
-                      <p><strong>Deliberation Discussion held:</strong> {formatDateTime(selectedPE.deliberationDiscussionDoneAt)}</p>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
+            )}
 
             {/* ══════════════════════════════════════════════════════════
                 EVALUATOR WAITING / SUPERVISOR RATING / EMPLOYEE SELF-RATING
@@ -2631,7 +2658,7 @@ export default function EmployeePerformance() {
                   />
                 }
                 formPanel={
-                  <div className="space-y-4">
+                  <div className="evaluation-rating-form space-y-4">
                     <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-4 text-[14px] text-amber-800">
                       <p className="text-[16px] font-semibold mb-1">Supervisor Rating Guidelines</p>
                       <p className="text-[14px] leading-relaxed">Rate the applicable supervisor factors below and add comments for each selected score. Be objective and specific in your assessments.</p>
@@ -2728,39 +2755,41 @@ export default function EmployeePerformance() {
                       const supervisorGrade = gradeLabel(supervisorDisplayTotal);
 
                       return (
-                        <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 shadow-sm">
-                          <div className="flex items-center justify-between gap-4">
-                            <div>
-                              <p className="text-[12px] font-semibold uppercase tracking-wide text-blue-700">Supervisor Rating Total</p>
-                              <p className="mt-1 text-[26px] font-bold leading-none text-blue-900">
-                                {supervisorDisplayTotal}<span className="ml-1 text-[12px] font-normal text-blue-700">points</span>
-                              </p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-[12px] font-semibold uppercase tracking-wide text-blue-700">Equivalent Grade</p>
-                              <span
-                                className="mt-1 inline-flex rounded-lg px-2.5 py-1 text-[17px] font-bold"
-                                style={{
-                                  background: (GRADE_COLORS_8[supervisorGrade] || GRADE_COLORS[supervisorGrade])?.bg,
-                                  color: (GRADE_COLORS_8[supervisorGrade] || GRADE_COLORS[supervisorGrade])?.text,
-                                }}
-                              >
-                                {supervisorGrade}
-                              </span>
+                        <div className="mt-4 rounded-xl bg-[#1a3a5c] px-4 sm:px-5 py-5 flex flex-col items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between shadow-md">
+                          <div>
+                            <p className="text-[16px] font-bold text-white">Supervisor Rating Total</p>
+                            <p className="text-[13px] text-blue-300 mt-0.5">
+                              {(() => {
+                                const totalScoring = supervisorRateableKeys.length;
+                                const supervisorCount = supervisorRateableKeys.filter((k) => !PE_CRITERIA[k].hrOnly).length;
+                                const hrKeys = supervisorRateableKeys.filter((k) => PE_CRITERIA[k].hrOnly);
+                                const supKeys = supervisorRateableKeys.filter((k) => PE_CRITERIA[k].supervisorOnly);
+                                const parts = [];
+                                if (hrKeys.length) parts.push(`HR: ${hrKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
+                                if (supKeys.length) parts.push(`You rate: ${supKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
+                                return `Supervisor-rated ${supervisorCount} of ${totalScoring} factors${parts.length ? ' · ' + parts.join(' · ') : ''}`;
+                              })()}
+                            </p>
+                            {/* mini progress bar */}
+                            <div className="mt-2 w-full sm:w-48 h-2 bg-white/20 rounded-full overflow-hidden">
+                              <div
+                                className="h-2 bg-white rounded-full transition-all duration-300"
+                                style={{ width: `${Math.min(100, Math.round((supervisorDisplayTotal / 100) * 100))}%` }}
+                              />
                             </div>
                           </div>
-                          <p className="mt-3 border-t border-blue-200 pt-2 text-[12px] leading-relaxed text-blue-700">
-                            {(() => {
-                              const totalScoring = SCORING_FACTOR_KEYS.length;
-                              const supervisorCount = SCORING_FACTOR_KEYS.filter((k) => !PE_CRITERIA[k].hrOnly).length;
-                              const hrKeys = SCORING_FACTOR_KEYS.filter((k) => PE_CRITERIA[k].hrOnly);
-                              const supKeys = SCORING_FACTOR_KEYS.filter((k) => PE_CRITERIA[k].supervisorOnly);
-                              const parts = [];
-                              if (hrKeys.length) parts.push(`HR: ${hrKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
-                              if (supKeys.length) parts.push(`You rate: ${supKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
-                              return `Supervisor-rated ${supervisorCount} of ${totalScoring} factors${parts.length ? ' · ' + parts.join(' · ') : ''}`;
-                            })()}
-                          </p>
+                          <div className="flex items-center gap-3">
+                            <span className="text-[34px] font-bold text-white leading-none">{supervisorDisplayTotal}</span>
+                            <span
+                              className="text-[17px] font-bold px-2.5 py-1 rounded-lg"
+                              style={{
+                                background: (GRADE_COLORS_8[supervisorGrade] || GRADE_COLORS[supervisorGrade])?.bg,
+                                color: (GRADE_COLORS_8[supervisorGrade] || GRADE_COLORS[supervisorGrade])?.text,
+                              }}
+                            >
+                              {supervisorGrade}
+                            </span>
+                          </div>
                         </div>
                       );
                     })()}
@@ -2974,11 +3003,11 @@ export default function EmployeePerformance() {
                       <div className="mt-3 grid grid-cols-2 gap-3 text-[14px] text-gray-600">
                         <div>
                           <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Current Total</p>
-                          <p className="mt-0.5 text-[18px] font-bold text-brand-primary">{displayTotal}<span className="ml-1 text-[13px] font-medium text-gray-500">/ 100 pts</span></p>
+                          <p className="mt-0.5 text-[18px] font-bold text-brand-primary">{displayTotal}<span className="ml-1 text-[13px] font-medium text-gray-500">/ {computeSelfRatingMax(selectedPE)} pts</span></p>
                         </div>
                         <div>
                           <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Factors Rated</p>
-                          <p className="mt-0.5 text-[18px] font-bold text-gray-800">{ratedSelfFactorCount}<span className="ml-1 text-[13px] font-medium text-gray-500">of {totalScoringFactorCount}</span></p>
+                          <p className="mt-0.5 text-[18px] font-bold text-gray-800">{ratedSelfFactorCount}<span className="ml-1 text-[13px] font-medium text-gray-500">of {currentSelfFactorKeys.length}</span></p>
                         </div>
                       </div>
                     </div>
@@ -3064,19 +3093,18 @@ export default function EmployeePerformance() {
                     {/* ── Grand total bar ── */}
                     <div className="rounded-xl bg-[#1a3a5c] px-4 sm:px-5 py-5 flex flex-col items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between shadow-md">
                       <div>
-                        <p className="text-[16px] font-bold text-white">Your Total Score</p>
-                        <p className="text-[13px] text-blue-300 mt-0.5">
-                          {(() => {
-                            const totalScoring = SCORING_FACTOR_KEYS.length;
-                            const selfCount = ratedSelfFactorCount;
-                            const hrKeys = SCORING_FACTOR_KEYS.filter((k) => PE_CRITERIA[k].hrOnly);
-                            const supKeys = SCORING_FACTOR_KEYS.filter((k) => PE_CRITERIA[k].supervisorOnly);
-                            const parts = [];
-                            if (hrKeys.length) parts.push(`HR: ${hrKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
-                            if (supKeys.length) parts.push(`Your supervisor will also rate: ${supKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
-                            return `Self-rated ${selfCount} of ${totalScoring} factors${parts.length ? ' · ' + parts.join(' · ') : ''}`;
-                          })()}
-                        </p>
+                        <p className="text-[16px] font-bold text-white">Your Total Score</p>                            <p className="text-[13px] text-blue-300 mt-0.5">
+                              {(() => {
+                                const totalScoring = currentSelfFactorKeys.length;
+                                const selfCount = ratedSelfFactorCount;
+                                const hrKeys = currentSelfFactorKeys.filter((k) => PE_CRITERIA[k].hrOnly);
+                                const supKeys = currentSelfFactorKeys.filter((k) => PE_CRITERIA[k].supervisorOnly);
+                                const parts = [];
+                                if (hrKeys.length) parts.push(`HR: ${hrKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
+                                if (supKeys.length) parts.push(`Your supervisor will also rate: ${supKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
+                                return `Self-rated ${selfCount} of ${totalScoring} factors${parts.length ? ' · ' + parts.join(' · ') : ''}`;
+                              })()}
+                            </p>
                         {/* mini progress bar */}
                         <div className="mt-2 w-full sm:w-48 h-2 bg-white/20 rounded-full overflow-hidden">
                           <div
@@ -3291,7 +3319,15 @@ export default function EmployeePerformance() {
                     </p>
                     <p className="text-[32px] font-bold leading-none text-brand-primary">
                       {computeSelfRatingTotal(selectedPE)}
-                      <span className="text-[16px] font-medium text-gray-500"> / 100 pts</span>
+                      <span className="text-[16px] font-medium text-gray-500"> / {computeSelfRatingMax(selectedPE)} pts</span>
+                    </p>
+                    <p className="mt-2 text-[12px] leading-relaxed text-gray-500">
+                      {(() => {
+                        const hrScore = Number(selectedPE?.scores?.adherenceCRR?.hr);
+                        return Number.isFinite(hrScore) && hrScore > 0
+                          ? `Includes HR-rated Adherence (${hrScore}/${PE_CRITERIA.adherenceCRR.max} pts)`
+                          : 'HR-rated Adherence not yet available';
+                      })()}
                     </p>
                   </div>
                   {selectedPE?.employeeComment && (

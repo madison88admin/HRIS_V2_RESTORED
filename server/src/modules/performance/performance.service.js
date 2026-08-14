@@ -4223,7 +4223,7 @@ export const listPerformanceEvaluations = async (
       .populate('employeeId',
         'personalInfo.fullName personalInfo.firstName ' +
         'personalInfo.lastName email department ' +
-        'positionTitle employmentInfo.hireDate dateOfEmployment'
+        'positionTitle employmentInfo.hireDate dateOfEmployment isLeadershipRole'
       )
       .populate('evaluator1Id',
         'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'
@@ -4858,7 +4858,7 @@ export const getAllowedDraftStatuses = (formType) => {
   }
 }
 
-export const saveDraft = async (peId, formType, data, userId) => {
+export const saveDraft = async (peId, formType, data, userId, userRole) => {
   return withOptimisticRetry(async () => {
     const pe = await PerformanceEvaluation.findById(peId)
     if (!pe) throw Object.assign(new Error('PE not found'), { status: 404 })
@@ -4879,6 +4879,52 @@ export const saveDraft = async (peId, formType, data, userId) => {
       logger.error(`Invalid form type received: "${formType}". PE status: "${pe.status}". PE ID: ${peId}`)
       throw Object.assign(new Error('Invalid form type'), { status: 400 })
     }
+
+    // Ownership guard: only the user who owns the form may save its draft,
+    // mirroring the submit endpoints' guards. Previously the draft route
+    // accepted any authenticated user, which allowed a cross-PE draft leak
+    // (e.g. an evaluator's supervisor draft being flushed into another PE).
+    const isHRAdmin = ['admin', 'super-admin', 'hr'].includes(userRole)
+    const primaryEvaluatorId = getPrimaryEvaluatorId(pe)
+    const isPrimaryEvaluator = primaryEvaluatorId && String(primaryEvaluatorId) === String(userId)
+    const userIdStr = String(userId)
+    const deny = (message) => {
+      throw Object.assign(new Error(message), { status: 403 })
+    }
+
+    if (formType === 'self-rating') {
+      // Only the employee can save their own self-rating draft.
+      if (!pe.employeeId || String(pe.employeeId) !== userIdStr) {
+        deny('Only the employee can save the self-rating draft')
+      }
+    } else if (formType === 'supervisor-rating') {
+      // Evaluator 1 may save any supervisor factors. HR may save HR-only
+      // factors (e.g. adherenceCRR pre-rating) even when not assigned as
+      // Evaluator 1 — but never evaluator-rateable factors.
+      const evaluatorRateableFactors = pe.isLeadershipRole
+        ? ['kpi1', 'teamKpi', 'leadership', 'qualityOfWork', 'accuracy', 'customerSatisfaction', 'mvvEmbrace', 'humanRelations']
+        : ['kpi1', 'teamKpi', 'qualityOfWork', 'accuracy', 'customerSatisfaction', 'mvvEmbrace', 'humanRelations']
+      const savingEvaluatorScores = Object.keys(data.scores || {}).some((factor) =>
+        evaluatorRateableFactors.includes(factor)
+      )
+      const canRateHROnly = isHRAdmin && !isPrimaryEvaluator && !savingEvaluatorScores
+      if (!isHRAdmin && !isPrimaryEvaluator) deny('Forbidden')
+      if (savingEvaluatorScores && !isPrimaryEvaluator) {
+        deny('Only Evaluator 1 can save supervisor rating scores')
+      }
+      if (!isPrimaryEvaluator && !canRateHROnly) deny('Forbidden')
+    } else if (formType === 'evaluator2-rating') {
+      if (!pe.evaluator2Id || String(pe.evaluator2Id) !== userIdStr) deny('Forbidden')
+    } else if (formType === 'evaluator3-rating') {
+      if (!pe.evaluator3Id || String(pe.evaluator3Id) !== userIdStr) deny('Forbidden')
+    } else if (formType === 'deliberation') {
+      // Mirror requireAnyAssignedEvaluator: HR admin or any assigned evaluator.
+      const assignedEvaluators = [pe.evaluator1Id, pe.evaluator2Id, pe.evaluator3Id]
+        .filter(Boolean)
+        .map(String)
+      if (!isHRAdmin && !assignedEvaluators.includes(userIdStr)) deny('Forbidden')
+    }
+
     if (!allowedStatuses.includes(pe.status)) {
       // Return success with warning instead of error (non-blocking)
       return {
