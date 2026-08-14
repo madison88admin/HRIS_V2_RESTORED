@@ -41,6 +41,8 @@ import evaluatorRoutes from './modules/evaluators/evaluator.routes.js';
 import { startTrainingExpiryJob } from './jobs/trainingExpiryJob.js';
 import { startPerformanceReminderJob } from './jobs/performanceReminderJob.js';
 import { startSLAMonitoringJob } from './jobs/slaMonitoringJob.js';
+// Survey auto-assignment is disabled until the survey process is finalized.
+// import { startSurveyAssignmentJob } from './jobs/surveyAssignmentJob.js';
 import { startOnboardingPEScheduler } from './modules/onboarding/onboardingPEScheduler.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -95,6 +97,10 @@ connectDB()
     startTrainingExpiryJob();
     startPerformanceReminderJob();
     startSLAMonitoringJob();
+    // Survey auto-assignment is DISABLED until the survey process is finalized.
+    // The job (src/jobs/surveyAssignmentJob.js) is kept on disk for later; it
+    // silently pre-fills the 5 survey windows for new hires. Re-enable with:
+    // startSurveyAssignmentJob();
     startOnboardingPEScheduler();
     // Initialize default privacy policy if none exists
     try {

@@ -273,6 +273,8 @@ describe('Onboarding API', () => {
     await PerformanceEvaluation.create({
       employeeId: peEmployee._id,
       evaluatorId: admin._id,
+      evaluator1Id: admin._id,
+      evaluatorCount: 1,
       evaluationType: '1st-month',
       periodFrom: pastDate,
       periodTo: new Date(),
@@ -375,24 +377,31 @@ describe('Onboarding API', () => {
       onboardingChecklist: checklist,
     });
 
+    // Fixture must be in the real pre-acknowledgment state: Probationary PEs
+    // acknowledge from under-review (HR must have rated adherenceCRR), which
+    // transitions the PE to 'acknowledged' — the exact state the checklist gate
+    // requires before completing the pe-1st-month step.
     const pe = await PerformanceEvaluation.create({
       employeeId: peEmployee._id,
       evaluatorId: admin._id,
+      evaluator1Id: admin._id,
+      evaluatorCount: 1,
       evaluationType: '1st-month',
       periodFrom: pastDate,
       periodTo: new Date(),
-      classification: 'Rank & File',
-      status: 'completed',
+      classification: 'Probationary',
+      status: 'under-review',
       scores: {
-        productivity: { supervisor: 20 },
-        quality: { supervisor: 20 },
+        kpi1: { supervisor: 20 },
+        teamKpi: { supervisor: 10 },
+        qualityOfWork: { supervisor: 20 },
+        accuracy: { supervisor: 15 },
+        customerSatisfaction: { supervisor: 15 },
         mvvEmbrace: { supervisor: 10 },
-        initiative: { supervisor: 10 },
-        attendance: { supervisor: 18 },
-        adherenceCRR: { supervisor: 12 },
+        adherenceCRR: { supervisor: 10, hr: 10 },
         humanRelations: { supervisor: 10 },
       },
-      totalScore: 100,
+      totalScore: 110,
       overallRating: 'S',
       meetsStandard: true,
       disposition: 'next-pe',

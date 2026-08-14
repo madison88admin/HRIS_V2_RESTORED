@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
+import { DUE_SOON_WINDOW_MS } from '@shared/dashboardWindows';
 import api from '../../lib/api';
 import {
   Button,
@@ -34,7 +35,7 @@ const getStatus = (dueDateValue, submittedAt) => {
   const dueDate = new Date(dueDateValue);
   if (Number.isNaN(dueDate.getTime())) return 'pending';
   const now = new Date();
-  const soon = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+  const soon = new Date(now.getTime() + DUE_SOON_WINDOW_MS);
   if (dueDate < now) return 'overdue';
   if (dueDate < soon) return 'due-soon';
   return 'upcoming';
