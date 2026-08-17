@@ -150,6 +150,15 @@ const formatDiscussionDate = (value) => {
   });
 };
 
+const resolveFactorScore = (row, key) => {
+  const evaluatorCount = Math.min(3, Math.max(1, Number(row?.evaluatorCount) || 1))
+  return evaluatorCount >= 3
+    ? (row?.evaluator3Scores?.[key] ?? row?.evaluator2Scores?.[key] ?? row?.scores?.[key]?.hr ?? row?.scores?.[key]?.supervisor ?? 0)
+    : evaluatorCount >= 2
+      ? (row?.evaluator2Scores?.[key] ?? row?.scores?.[key]?.hr ?? row?.scores?.[key]?.supervisor ?? 0)
+      : (row?.scores?.[key]?.hr ?? row?.scores?.[key]?.supervisor ?? 0)
+}
+
 const computeManagerTotal = (row) => {
   try {
     // If HR has set a deliberation score (override), use that instead of recalculating
@@ -4109,9 +4118,16 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       const subtotalCurrent = groupFactorKeys.reduce((sum, key) => {
                         const factor = PE_CRITERIA[key];
                         if (factor?.futureOnly) return sum;
-                        const currentValue = Number(scoreForm[key])
-                          || Number(selectedPE?.scores?.[key]?.hr ?? selectedPE?.scores?.[key]?.supervisor ?? 0)
-                          || 0;
+                        // Live-edited value wins only when it differs from the loaded
+                        // score (scoreForm is pre-loaded with the supervisor's scores);
+                        // otherwise use the latest resolved score (evaluator 3 →
+                        // evaluator 2 → HR → supervisor) so the group subtotals
+                        // reconcile with the overall total.
+                        const edited = Number(scoreForm[key]);
+                        const loaded = Number(selectedPE?.scores?.[key]?.hr ?? selectedPE?.scores?.[key]?.supervisor ?? 0);
+                        const currentValue = (edited && edited !== loaded)
+                          ? edited
+                          : (Number(resolveFactorScore(selectedPE, key)) || 0);
                         return sum + currentValue;
                       }, 0);
                       const subtotalMax = groupFactorKeys.reduce((sum, key) => {
@@ -4133,7 +4149,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             const selfVal = selectedPE?.scores?.[key]?.self ?? null;
                             const hrVal = selectedPE?.scores?.[key]?.hr ?? null;
                             const supervisorVal = selectedPE?.scores?.[key]?.supervisor ?? null;
-                            if (isHRSummaryView && !factor.hrOnly) {
+                            if (isHRSummaryView && !factor.hrOnly && !factor.futureOnly) {
                               return (
                                 <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
                                   <div className="grid grid-cols-2 gap-4 items-start bg-brand-primary px-4 py-3">
@@ -4562,6 +4578,31 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           {group.factors.map((key) => {
                             const factor = PE_CRITERIA[key];
                             if (!factor) return null; // Skip if factor not found
+                            // Future-only KPIs are not scored this period — show a
+                            // placeholder instead of rendering fake "Max X pts" rows
+                            // with inherited dash columns that inflate the scale.
+                            if (factor.futureOnly) {
+                              return (
+                                <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                                  <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
+                                    <div>
+                                      <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
+                                      <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
+                                    </div>
+                                    <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Next Evaluation Period</span>
+                                  </div>
+                                  <div className="px-4 py-4 bg-blue-50 border-t border-blue-100">
+                                    <div className="flex items-center gap-2 mb-2">
+                                      <span className="text-[14px]">🔄</span>
+                                      <p className="text-[13px] text-blue-700 font-medium">Next Evaluation Period</p>
+                                    </div>
+                                    <p className="text-[13px] text-blue-600">
+                                      This KPI will be specified for the next evaluation period.
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            }
                             const scores = selectedPE.scores?.[key];
                             const selfScore = scores?.self;
                             const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
@@ -5234,6 +5275,31 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     <div className="space-y-3">
                       {FACTOR_KEYS.map((key) => {
                         const factor = PE_CRITERIA[key];
+                        if (!factor) return null;
+                        // Future-only KPIs are not scored this period — show a
+                        // placeholder instead of inherited dash columns.
+                        if (factor.futureOnly) {
+                          return (
+                            <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                              <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
+                                <div>
+                                  <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
+                                  <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
+                                </div>
+                                <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Next Evaluation Period</span>
+                              </div>
+                              <div className="px-4 py-4 bg-blue-50 border-t border-blue-100">
+                                <div className="flex items-center gap-2 mb-2">
+                                  <span className="text-[14px]">🔄</span>
+                                  <p className="text-[13px] text-blue-700 font-medium">Next Evaluation Period</p>
+                                </div>
+                                <p className="text-[13px] text-blue-600">
+                                  This KPI will be specified for the next evaluation period.
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        }
                         const scores = selectedPE.scores?.[key];
                         const selfScore = scores?.self;
                         const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
