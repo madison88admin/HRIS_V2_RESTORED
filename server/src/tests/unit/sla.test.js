@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   calculateSLAStatus,
   calculateSLADueDate,
@@ -7,19 +7,50 @@ import {
   getSLAHoursForStage
 } from '../../utils/sla.js';
 
+/**
+ * SLA utils add SLA hours to a start date while skipping weekends and
+ * enforcing a minimum 9:00 AM due time (see addHoursSkipWeekends in sla.js).
+ *
+ * These tests pin "now" to a fixed weekday (Wednesday 2024-01-03 12:00 local)
+ * so the status calculations are deterministic regardless of when they run.
+ */
+
+// Fixed "now": Wednesday 2024-01-03 12:00:00 local time
+const NOW = new Date(2024, 0, 3, 12, 0, 0);
+const hoursAgo = (hours) => new Date(NOW.getTime() - hours * 60 * 60 * 1000);
+
 describe('SLA Utils', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   describe('calculateSLADueDate', () => {
     it('should calculate due date correctly for 24 hours', () => {
-      const startDate = new Date('2024-01-01T00:00:00Z');
+      // Monday 2024-01-01 00:00 local + 24h → Tuesday 00:00, floored to 9:00 AM
+      const startDate = new Date(2024, 0, 1, 0, 0);
       const dueDate = calculateSLADueDate(startDate, 24);
-      const expected = new Date('2024-01-02T00:00:00Z');
+      const expected = new Date(2024, 0, 2, 9, 0);
       expect(dueDate.getTime()).toBe(expected.getTime());
     });
 
     it('should calculate due date correctly for 72 hours', () => {
-      const startDate = new Date('2024-01-01T00:00:00Z');
+      // Monday 2024-01-01 00:00 local + 72h = 3 business days → Thursday, floored to 9:00 AM
+      const startDate = new Date(2024, 0, 1, 0, 0);
       const dueDate = calculateSLADueDate(startDate, 72);
-      const expected = new Date('2024-01-04T00:00:00Z');
+      const expected = new Date(2024, 0, 4, 9, 0);
+      expect(dueDate.getTime()).toBe(expected.getTime());
+    });
+
+    it('should skip weekends when counting business days', () => {
+      // Friday 2024-01-05 00:00 local + 24h → next business day is Monday 2024-01-08
+      const startDate = new Date(2024, 0, 5, 0, 0);
+      const dueDate = calculateSLADueDate(startDate, 24);
+      const expected = new Date(2024, 0, 8, 9, 0);
       expect(dueDate.getTime()).toBe(expected.getTime());
     });
 
@@ -31,8 +62,8 @@ describe('SLA Utils', () => {
 
   describe('calculateSLAStatus', () => {
     it('should return completed if completedDate is provided', () => {
-      const startDate = new Date('2024-01-01T00:00:00Z');
-      const completedDate = new Date('2024-01-01T12:00:00Z');
+      const startDate = hoursAgo(2);
+      const completedDate = hoursAgo(1);
       const status = calculateSLAStatus(startDate, 24, completedDate);
       expect(status).toBe('completed');
     });
@@ -43,19 +74,21 @@ describe('SLA Utils', () => {
     });
 
     it('should return on-track when within 75% of SLA', () => {
-      const startDate = new Date();
+      const startDate = new Date(); // now
       const status = calculateSLAStatus(startDate, 24, null);
       expect(status).toBe('on-track');
     });
 
     it('should return warning when past 75% but before due date', () => {
-      const startDate = new Date(Date.now() - 19 * 60 * 60 * 1000); // 19 hours ago
+      // 20h ago: warning threshold (18h) passed, 24h due date still ahead
+      const startDate = hoursAgo(20);
       const status = calculateSLAStatus(startDate, 24, null);
       expect(status).toBe('warning');
     });
 
     it('should return breached when past due date', () => {
-      const startDate = new Date(Date.now() - 25 * 60 * 60 * 1000); // 25 hours ago
+      // 30h ago: 24h due date passed (floored to 9:00 AM the same day)
+      const startDate = hoursAgo(30);
       const status = calculateSLAStatus(startDate, 24, null);
       expect(status).toBe('breached');
     });

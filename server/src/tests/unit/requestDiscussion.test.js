@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { requestDiscussion } from '../performance.service.js'
+import { requestDiscussion } from '../../modules/performance/performance.service.js'
 
 /**
  * Unit tests for requestDiscussion function
@@ -16,14 +16,49 @@ import { requestDiscussion } from '../performance.service.js'
  */
 
 // Mock PerformanceEvaluation model
-vi.mock('../performanceEvaluation.model.js', () => ({
+vi.mock('../../modules/performance/performanceEvaluation.model.js', () => ({
   default: {
     findById: vi.fn()
   }
 }))
 
+vi.mock('../../modules/notifications/notification.service.js', () => ({
+  notifyUsersWithEmail: vi.fn().mockResolvedValue(undefined),
+  createNotification: vi.fn().mockResolvedValue(undefined),
+  createNotificationSafe: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('../../modules/auth/user.model.js', () => ({
+  default: { findById: vi.fn(), findOne: vi.fn(), find: vi.fn() },
+}))
+
+vi.mock('../../utils/logger.js', () => ({
+  logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
+}))
+
+vi.mock('../../modules/onboarding/onboarding.service.js', () => ({
+  triggerPIP: vi.fn(),
+  triggerRegularization: vi.fn(),
+}))
+
 // Import after mocking
-import PerformanceEvaluation from '../performanceEvaluation.model.js'
+import PerformanceEvaluation from '../../modules/performance/performanceEvaluation.model.js'
+
+// findById() now returns a query that supports .populate() chains and
+// resolves to the supplied PE document when awaited. The resolved value
+// must NOT carry the thenable itself or Promise adoption loops forever.
+const mockFindById = (pe) => {
+  const resolved = pe === null ? null : { populate: vi.fn().mockReturnThis(), ...pe }
+  const query = {
+    populate: vi.fn().mockReturnThis(),
+    then: (resolve) => {
+      resolve(resolved)
+      return Promise.resolve()
+    },
+  }
+  PerformanceEvaluation.findById.mockReturnValue(query)
+  return pe
+}
 
 describe('requestDiscussion', () => {
   let mockPE
@@ -71,7 +106,7 @@ describe('requestDiscussion', () => {
 
   describe('Success cases', () => {
     it('should set discussionRequestedAt when employee requests discussion in under-review status', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
 
       const updated = await requestDiscussion(mockPE._id.toString(), employeeId)
 
@@ -86,7 +121,7 @@ describe('requestDiscussion', () => {
         employeeId: { _id: employeeId, personalInfo: { firstName: 'Test' } },
         evaluator1Id: { _id: evaluator1Id, personalInfo: { firstName: 'Eval' } },
       }
-      PerformanceEvaluation.findById.mockResolvedValue(populatedPE)
+      mockFindById(populatedPE)
 
       const updated = await requestDiscussion(mockPE._id.toString(), employeeId)
 
@@ -95,7 +130,7 @@ describe('requestDiscussion', () => {
     })
 
     it('should NOT change PE status when discussion is requested', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
       const originalStatus = mockPE.status
 
       const updated = await requestDiscussion(mockPE._id.toString(), employeeId)
@@ -114,7 +149,7 @@ describe('requestDiscussion', () => {
           discussionRequestedAt: new Date()
         })
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peSelfRating)
+      mockFindById(peSelfRating)
 
       const updated = await requestDiscussion(peSelfRating._id, employeeId)
 
@@ -132,7 +167,7 @@ describe('requestDiscussion', () => {
           discussionRequestedAt: new Date()
         })
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peSupervisorRating)
+      mockFindById(peSupervisorRating)
 
       const updated = await requestDiscussion(peSupervisorRating._id, employeeId)
 
@@ -150,7 +185,7 @@ describe('requestDiscussion', () => {
           discussionRequestedAt: timestamp1
         })
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peWithTimestamp)
+      mockFindById(peWithTimestamp)
 
       const updated1 = await requestDiscussion(peWithTimestamp._id, employeeId)
       const updated2 = await requestDiscussion(peWithTimestamp._id, employeeId)
@@ -168,7 +203,7 @@ describe('requestDiscussion', () => {
           discussionNotes: reason
         })
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peWithNotes)
+      mockFindById(peWithNotes)
 
       const updated = await requestDiscussion(peWithNotes._id, employeeId, reason)
 
@@ -185,7 +220,7 @@ describe('requestDiscussion', () => {
           discussionNotes: 'Some reason with spaces'
         })
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peWithNotes)
+      mockFindById(peWithNotes)
 
       const updated = await requestDiscussion(peWithNotes._id, employeeId, reason)
 
@@ -195,7 +230,7 @@ describe('requestDiscussion', () => {
 
   describe('Permission errors (403)', () => {
     it('should reject with 403 when non-employee user requests discussion', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
 
       try {
         await requestDiscussion(mockPE._id.toString(), userId)
@@ -207,7 +242,7 @@ describe('requestDiscussion', () => {
     })
 
     it('should reject with 403 when evaluator1 requests discussion', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
 
       try {
         await requestDiscussion(mockPE._id.toString(), evaluator1Id)
@@ -224,7 +259,7 @@ describe('requestDiscussion', () => {
         ...mockPE,
         status: 'acknowledged'
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peAcknowledged)
+      mockFindById(peAcknowledged)
 
       try {
         await requestDiscussion(peAcknowledged._id, employeeId)
@@ -240,7 +275,7 @@ describe('requestDiscussion', () => {
         ...mockPE,
         status: 'deliberation'
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peDeliberation)
+      mockFindById(peDeliberation)
 
       try {
         await requestDiscussion(peDeliberation._id, employeeId)
@@ -256,7 +291,7 @@ describe('requestDiscussion', () => {
         ...mockPE,
         status: 'completed'
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peCompleted)
+      mockFindById(peCompleted)
 
       try {
         await requestDiscussion(peCompleted._id, employeeId)
@@ -270,7 +305,7 @@ describe('requestDiscussion', () => {
 
   describe('Resource not found errors (404)', () => {
     it('should reject with 404 when PE does not exist', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(null)
+      mockFindById(null)
 
       try {
         await requestDiscussion('507f1f77bcf86cd799439999', employeeId)
@@ -284,7 +319,7 @@ describe('requestDiscussion', () => {
 
   describe('Requirement validation', () => {
     it('validates Requirement 6.1 - Employee can request discussion before acknowledgment', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
 
       const updated = await requestDiscussion(mockPE._id.toString(), employeeId)
 
@@ -292,7 +327,7 @@ describe('requestDiscussion', () => {
     })
 
     it('validates Requirement 6.1 - Discussion request does NOT block acknowledgment flow', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
 
       const updated = await requestDiscussion(mockPE._id.toString(), employeeId)
 
@@ -300,7 +335,7 @@ describe('requestDiscussion', () => {
     })
 
     it('validates Requirement 13.7 - Reject if user is not assigned employee (403)', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
 
       try {
         await requestDiscussion(mockPE._id.toString(), userId)
@@ -315,7 +350,7 @@ describe('requestDiscussion', () => {
         ...mockPE,
         status: 'acknowledged'
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peAck)
+      mockFindById(peAck)
 
       try {
         await requestDiscussion(peAck._id, employeeId)
@@ -335,7 +370,7 @@ describe('requestDiscussion', () => {
           discussionRequestedAt: timestamp1
         })
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peWithTimestamp)
+      mockFindById(peWithTimestamp)
 
       const result1 = await requestDiscussion(peWithTimestamp._id, employeeId)
       const result2 = await requestDiscussion(peWithTimestamp._id, employeeId)
@@ -344,7 +379,7 @@ describe('requestDiscussion', () => {
     })
 
     it('validates Requirement 13.7 - Do NOT change PE status', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
       const originalStatus = mockPE.status
 
       const updated = await requestDiscussion(mockPE._id.toString(), employeeId)
@@ -363,7 +398,7 @@ describe('requestDiscussion', () => {
           discussionNotes: ''
         })
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peWithEmptyReason)
+      mockFindById(peWithEmptyReason)
 
       const updated = await requestDiscussion(peWithEmptyReason._id, employeeId, '')
 
@@ -379,7 +414,7 @@ describe('requestDiscussion', () => {
           discussionNotes: ''
         })
       }
-      PerformanceEvaluation.findById.mockResolvedValue(peWithNullReason)
+      mockFindById(peWithNullReason)
 
       const updated = await requestDiscussion(peWithNullReason._id, employeeId, null)
 
@@ -387,7 +422,7 @@ describe('requestDiscussion', () => {
     })
 
     it('should preserve other PE fields when setting discussionRequestedAt', async () => {
-      PerformanceEvaluation.findById.mockResolvedValue(mockPE)
+      mockFindById(mockPE)
 
       const updated = await requestDiscussion(mockPE._id.toString(), employeeId)
 

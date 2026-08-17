@@ -59,15 +59,21 @@ const createUser = async ({
   });
 };
 
+// Self/evaluator-rateable factors for a non-leadership employee. adherenceCRR is
+// HR-only (not rateable here) and leadership does not apply to this role.
 const fullScores = {
-  productivity: 20,
-  quality: 20,
+  kpi1: 20,
+  teamKpi: 20,
+  qualityOfWork: 20,
+  accuracy: 18,
+  customerSatisfaction: 20,
   mvvEmbrace: 10,
-  initiative: 10,
-  attendance: 18,
-  adherenceCRR: 12,
   humanRelations: 10,
 };
+
+const fullFactorComments = Object.fromEntries(
+  Object.keys(fullScores).map((factor) => [factor, 'Consistently meets expectations'])
+);
 
 const waitForChecklistStatus = async ({
   userId,
@@ -89,6 +95,7 @@ const waitForChecklistStatus = async ({
 
 describe('E2E: Hire to Regularization (happy path)', () => {
   let admin;
+  let hrUser;
   let applicantUser;
   let job;
 
@@ -107,6 +114,11 @@ describe('E2E: Hire to Regularization (happy path)', () => {
 
     admin = await createUser({ email: makeEmail('admin'), role: 'admin' });
     createdUserIds.add(admin._id.toString());
+
+    // A separate HR user rates the HR-only adherenceCRR factor — the assigned
+    // supervisor (admin) cannot rate it.
+    hrUser = await createUser({ email: makeEmail('hr'), role: 'admin' });
+    createdUserIds.add(hrUser._id.toString());
 
     applicantUser = await createUser({
       email: makeEmail('applicant'),
@@ -217,10 +229,18 @@ describe('E2E: Hire to Regularization (happy path)', () => {
     const employeeId = hiredApplicant.userId.toString();
     createdUserIds.add(employeeId);
 
-    // Ensure tenure gates are satisfied (set employment start in the past)
+    // Ensure tenure gates are satisfied (set employment start in the past).
+    // The hire endpoint stamps employmentInfo.hireDate, which takes precedence
+    // in the tenure gate, so all hire-date fields must be backdated.
     const pastStart = new Date();
     pastStart.setDate(pastStart.getDate() - 200);
-    await User.findByIdAndUpdate(employeeId, { dateOfEmployment: pastStart });
+    await User.findByIdAndUpdate(employeeId, {
+      dateOfEmployment: pastStart,
+      hireDate: pastStart,
+      'employmentInfo.hireDate': pastStart,
+      'employmentInfo.startDate': pastStart,
+      'employmentInfo.dateOfEmployment': pastStart,
+    });
 
     // 5) Complete pre-onboarding steps
     const preOnboardingKeys = ONBOARDING_WORKFLOW_TEMPLATE
@@ -332,12 +352,14 @@ describe('E2E: Hire to Regularization (happy path)', () => {
 
       expect(createRes.status).toBe(201);
       const peId = createRes.body.data?._id;
-      expect(peId).toBeTruthy();
-
-      const selfRes = await request(app)
-        .patch(`/api/performance/${peId}/self-rating`)
-        .set('Authorization', makeToken({ _id: employeeId, role: 'employee', email: applicantUser.email }))
-        .send({ scores: fullScores });
+      expect(peId).toBeTruthy();    const selfRes = await request(app)
+      .patch(`/api/performance/${peId}/self-rating`)
+      .set('Authorization', makeToken({ _id: employeeId, role: 'employee', email: applicantUser.email }))
+      .send({
+        scores: fullScores,
+        employeeComment: 'I believe I have performed well this period.',
+        factorComments: fullFactorComments,
+      });
       expect(selfRes.status).toBe(200);
 
       const supRes = await request(app)
@@ -348,17 +370,37 @@ describe('E2E: Hire to Regularization (happy path)', () => {
           sections: {
             strengths: 'Strong performance',
             progress: 'Steady improvement',
-            mistakes: '',
-            corrections: '',
+            mistakes: 'No significant issues',
+            corrections: 'Continue current trajectory',
+            overallComment: 'Solid performance overall',
           },
+          supervisorFactorComments: fullFactorComments,
         });
       expect(supRes.status).toBe(200);
-      expect(supRes.body.data?.status).toBe('completed');
+      expect(supRes.body.data?.status).toBe('under-review');
+
+      // HR rates the HR-only adherenceCRR factor (required before acknowledgment)
+      const hrRateRes = await request(app)
+        .patch(`/api/performance/${peId}/supervisor-rating`)
+        .set('Authorization', makeToken(hrUser))
+        .send({ scores: { adherenceCRR: 12 } });
+      expect(hrRateRes.status).toBe(200);
 
       const ackRes = await request(app)
         .patch(`/api/performance/${peId}/acknowledge`)
         .set('Authorization', makeToken({ _id: employeeId, role: 'employee', email: applicantUser.email }));
       expect(ackRes.status).toBe(200);
+
+      // Non-regular employees pass through two acknowledgments: the first moves
+      // under-review → acknowledged (which completes the onboarding checklist
+      // step); the second moves acknowledged → completed and runs threshold
+      // enforcement, which triggers regularization on the 5th-month milestone.
+      if (evaluationType === '5th-month') {
+        const finalAckRes = await request(app)
+          .patch(`/api/performance/${peId}/acknowledge`)
+          .set('Authorization', makeToken({ _id: employeeId, role: 'employee', email: applicantUser.email }));
+        expect(finalAckRes.status).toBe(200);
+      }
 
       const checklistStep = await waitForChecklistStatus({
         userId: employeeId,
@@ -372,7 +414,7 @@ describe('E2E: Hire to Regularization (happy path)', () => {
     await runPeCycle('5th-month', 'pe-5th-month');
 
     const finalEmployee = await User.findById(employeeId).lean();
-    expect(finalEmployee?.employmentStatus).toBe('regular');
+    expect(finalEmployee?.status).toBe('regular');
   }, 30000);
 });
 

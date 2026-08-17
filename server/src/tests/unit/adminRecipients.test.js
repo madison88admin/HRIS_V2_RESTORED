@@ -371,7 +371,7 @@ describe('Admin Notification Scoping', () => {
         return { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(map[String(id)] ?? null) }
       })
 
-      await scheduleDiscussion(fakePeId, '2026-07-01T10:00:00Z', 'Room 101', 'Review discussion', fakeCreatorId)
+      await scheduleDiscussion(fakePeId, '2027-01-01T10:00:00Z', 'Room 101', 'Review discussion', fakeCreatorId)
       await new Promise((resolve) => setTimeout(resolve, 500))
 
       const personalNotifUserIds = createNotificationSafe.mock.calls

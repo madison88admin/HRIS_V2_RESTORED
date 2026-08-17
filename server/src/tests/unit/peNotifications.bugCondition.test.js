@@ -138,6 +138,7 @@ const makeFakePE = (overrides = {}) => ({
     kpi1: {}, teamKpi: {}, qualityOfWork: {}, accuracy: {},
     customerSatisfaction: {}, mvvEmbrace: {}, adherenceCRR: {}, humanRelations: {},
   },
+  save: vi.fn().mockResolvedValue(true),
   ...overrides,
 })
 

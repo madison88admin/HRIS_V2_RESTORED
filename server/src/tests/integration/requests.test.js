@@ -99,7 +99,7 @@ describe('Requests API', () => {
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('required');
+    expect(res.body.message).toContain('required');
   });
 
   it('GET /api/requests/my returns employee requests', async () => {

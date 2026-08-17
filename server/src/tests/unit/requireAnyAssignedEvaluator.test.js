@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { requireAnyAssignedEvaluator, hasAdminOrHrRole } from '../performance.middleware.js'
-import PerformanceEvaluation from '../performanceEvaluation.model.js'
+import { requireAnyAssignedEvaluator, hasAdminOrHrRole } from '../../modules/performance/performance.middleware.js'
+import PerformanceEvaluation from '../../modules/performance/performanceEvaluation.model.js'
 
 // Mock the PerformanceEvaluation model
-vi.mock('../performanceEvaluation.model.js')
+vi.mock('../../modules/performance/performanceEvaluation.model.js')
 
 describe('requireAnyAssignedEvaluator Middleware', () => {
   let req, res, next

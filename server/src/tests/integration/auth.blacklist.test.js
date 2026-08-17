@@ -97,7 +97,7 @@ describe('Auth Token Blacklist', () => {
       .set('Authorization', makeBearer(token));
 
     expect(reusedRes.status).toBe(401);
-    expect(reusedRes.body.error).toBe('Session expired. Please log in again.');
+    expect(reusedRes.body.message).toBe('Session expired. Please log in again.');
   });
 
   it('allows old token without jti (backward compatibility)', async () => {

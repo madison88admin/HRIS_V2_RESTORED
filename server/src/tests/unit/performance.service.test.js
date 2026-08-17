@@ -175,7 +175,7 @@ describe('resolveNextStatus', () => {
 
 describe('getAllowedDraftStatuses', () => {
   it('should allow supervisor-rating drafts to save during HR review and later review stages', () => {
-    expect(getAllowedDraftStatuses('supervisor-rating')).toEqual(['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'])
+    expect(getAllowedDraftStatuses('supervisor-rating')).toEqual(['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'])
   })
 
   it('should keep evaluator draft statuses scoped to their review phases', () => {
@@ -369,7 +369,7 @@ describe('computeScoreWithFallback', () => {
     expect(result).toBe(98)
   })
 
-  it('should fallback to evaluator1Scores.supervisor when evaluator2Scores is missing a key', () => {
+  it('should fallback to evaluator1Scores.hr (then supervisor) when evaluator2Scores is missing a key', () => {
     const evaluatorNScores = {
       kpi1: 10,
       teamKpi: 15,
@@ -386,7 +386,8 @@ describe('computeScoreWithFallback', () => {
     const evaluator2Scores = null
 
     const result = computeScoreWithFallback(evaluatorNScores, evaluator1Scores, evaluator2Scores)
-    expect(result).toBe(98)
+    // Cascade prefers evaluator1Scores.hr (12) over supervisor (11): 87 + 12 = 99
+    expect(result).toBe(99)
   })
 
   it('should fallback to 0 when all sources are missing a key', () => {
@@ -466,7 +467,8 @@ describe('computeScoreWithFallback', () => {
     const evaluator2Scores = null
 
     const result = computeScoreWithFallback(evaluatorNScores, evaluator1Scores, evaluator2Scores)
-    expect(result).toBe(98)
+    // Cascade prefers evaluator1Scores.hr over supervisor for every key: sum of hr = 106
+    expect(result).toBe(106)
   })
 
   it('should return a number type', () => {

@@ -90,7 +90,7 @@ describe('Inquiries API', () => {
       .send({ name: 'Only Name' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('required');
+    expect(res.body.message).toContain('required');
   });
 
   it('GET /api/inquiries lists inquiries for admin', async () => {
