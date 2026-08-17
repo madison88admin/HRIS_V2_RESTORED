@@ -177,7 +177,7 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
     if (draftSavedAt && (!finalRatedAt || new Date(draftSavedAt) > new Date(finalRatedAt))) {
       // Draft is newer or no final submission exists - restore it
       initialDraftData = {
-        scores: { ...evaluator1Scores, ...(pe?.draftEvaluator3Scores || {}) },
+        scores: { ...resolvedScores, ...(pe?.draftEvaluator3Scores || {}) },
         comments: { ...pe?.evaluator3FactorComments, ...(pe?.draftEvaluator3Comments || {}) },
         overallComment: pe?.draftEvaluator3OverallComment || '',
       };

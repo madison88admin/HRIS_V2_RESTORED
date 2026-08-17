@@ -52,9 +52,15 @@ const getEvaluatorTwoValue = (pe, key) => {
       comment: pe?.hrFactorComments?.[key] || '',
     };
   }
+  // Evaluator 2's ratings live in the top-level evaluator2Scores object (the
+  // shape the server writes on evaluator2-rating submit). Fall back to the
+  // nested scores[key].evaluator2 shape for legacy records, then to Evaluator 1
+  // — otherwise an E2 override is silently replaced by the supervisor's score
+  // and the panel's total disagrees with the PE total.
+  const evaluator2Score = pe?.evaluator2Scores?.[key] ?? score?.evaluator2;
   return {
-    score: Number(score?.evaluator2 ?? score?.supervisor ?? score?.self) || 0,
-    source: score?.evaluator2 != null ? 'Evaluator 2' : 'Evaluator 1',
+    score: Number(evaluator2Score ?? score?.supervisor ?? score?.self) || 0,
+    source: evaluator2Score != null ? 'Evaluator 2' : 'Evaluator 1',
     comment: pe?.evaluator2FactorComments?.[key] || pe?.supervisorFactorComments?.[key] || pe?.factorComments?.[key] || '',
   };
 };
