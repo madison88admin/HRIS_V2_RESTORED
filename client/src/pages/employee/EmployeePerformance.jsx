@@ -3757,9 +3757,10 @@ export default function EmployeePerformance() {
                                 // ORIGINAL MULTI-COLUMN LAYOUT (for other statuses or evaluator view)
                                 <div
                                   className="grid items-stretch gap-2 p-3 bg-gray-50"
-                                  style={{ gridTemplateColumns: `repeat(${2 + (selectedHasEvaluator2 ? 1 : 0) + (selectedHasEvaluator3 ? 1 : 0)}, minmax(0, 1fr))` }}
+                                  style={{ gridTemplateColumns: `repeat(${(factor.hrOnly ? 1 : 2) + ((!factor.hrOnly && selectedHasEvaluator2) ? 1 : 0) + ((!factor.hrOnly && selectedHasEvaluator3) ? 1 : 0)}, minmax(0, 1fr))` }}
                                 >
-                                  {/* self */}
+                                  {!factor.hrOnly ? (
+                                  /* self */
                                    <div className="flex min-w-0 h-full flex-col">
                                     <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                       {selectedIsEvaluator ? 'Employee Rating' : 'Your Rating'}
@@ -3797,8 +3798,9 @@ export default function EmployeePerformance() {
                                       <p className="text-[12px] text-gray-500">—</p>
                                     )}
                                   </div>
+                                ) : null}
 
-                                  {/* supervisor */}
+                                {/* supervisor */}
                                  <div className="flex min-w-0 h-full flex-col">
                                   <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                     {factor.hrOnly ? 'HR Rating' : 'Supervisor Rating'}
@@ -3837,7 +3839,7 @@ export default function EmployeePerformance() {
                                   )}
                                 </div>
 
-                                {selectedHasEvaluator2 ? (
+                                {!factor.hrOnly && selectedHasEvaluator2 ? (
                                    <div className="flex min-w-0 h-full flex-col">
                                     <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                       Evaluator 2
@@ -3878,7 +3880,7 @@ export default function EmployeePerformance() {
                                   </div>
                                 ) : null}
 
-                                {selectedHasEvaluator3 ? (
+                                {!factor.hrOnly && selectedHasEvaluator3 ? (
                                    <div className="flex min-w-0 h-full flex-col">
                                     <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                       Evaluator 3

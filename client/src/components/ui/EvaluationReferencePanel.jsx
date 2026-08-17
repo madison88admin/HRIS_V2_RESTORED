@@ -42,6 +42,16 @@ const getEvaluatorOneValue = (pe, key) => {
 
 const getEvaluatorTwoValue = (pe, key) => {
   const score = pe?.scores?.[key] ?? {};
+  // HR-only factors (e.g. adherenceCRR) are never rated by evaluators 2/3, but
+  // once HR has scored them the HR rating and comment belong in the reference
+  // panel — otherwise they are counted as 0 and the evaluator 3 total is wrong.
+  if (score?.hr != null) {
+    return {
+      score: Number(score.hr) || 0,
+      source: 'HR',
+      comment: pe?.hrFactorComments?.[key] || '',
+    };
+  }
   return {
     score: Number(score?.evaluator2 ?? score?.supervisor ?? score?.self) || 0,
     source: score?.evaluator2 != null ? 'Evaluator 2' : 'Evaluator 1',
