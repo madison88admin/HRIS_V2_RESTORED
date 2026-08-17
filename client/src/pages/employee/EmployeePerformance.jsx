@@ -15,6 +15,7 @@ import { Download, Users, Star, Heart, BookOpen, ChevronRight, Bell, CheckCircle
 import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, EMPLOYEE_RATEABLE_KEYS, getSelfRateableKeys, GRADE_COLORS, GRADE_COLORS_8, GRADE_DESCRIPTIONS, OVERALL_GRADE_SCALE, getOverallGrade, getGradeWithDescription } from '../../constants/peCriteria';
 import { getResolvedTotalScore, getOriginalResolvedTotalScore, getResolvedFactorScore, getResolvedFactorComment } from '../../utils/peScoreUtils';
 import { isLeadershipRole } from '../../utils/positionUtils';
+import { EMPLOYEE_FIELDS } from '../../utils/employeeFields';
 import EvaluationScoreSummaryCards from '../../components/ui/EvaluationScoreSummaryCards';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -1792,7 +1793,7 @@ export default function EmployeePerformance() {
       const res = await api.get(`/performance/${peId}/export`, { responseType: 'blob' });
       const evaluation = pes.find((item) => item._id === peId) || selectedPE;
       const emp = evaluation?.employeeId || {};
-      const nameSource = emp?.personalInfo?.firstName || emp?.personalInfo?.fullName || emp?.firstName || emp?.name || 'Employee';
+      const nameSource = EMPLOYEE_FIELDS.fullName(emp) || emp?.name || 'Employee';
       const cleanName = nameSource.replace(/\s+/g, '_');
       const cleanType = evaluation?.evaluationType?.replace(/-/g, '_') || 'Evaluation';
       const filename = `PE_${cleanName}_${cleanType}_${new Date().getFullYear()}.pdf`;
@@ -1904,12 +1905,10 @@ export default function EmployeePerformance() {
   
   const displayTotal = selfGrandTotal + hrRatedTotal;
   const selfGrade = gradeLabel(displayTotal);
-  // Keep progress counts limited to the factors that belong to this evaluation.
-  // Future KPI placeholders are present in state for draft compatibility but are
-  // not part of the current score, and leadership is not applicable to rank-and-file roles.
-  const currentSelfFactorKeys = SCORING_FACTOR_KEYS.filter(
-    (key) => selectedPE?.isLeadershipRole || key !== 'leadership'
-  );
+  // Keep progress counts limited to the factors the employee must actually rate.
+  // HR-only factors (adherenceCRR) are locked and never part of self-rating, and
+  // leadership is not applicable to rank-and-file roles.
+  const currentSelfFactorKeys = getSelfRateableKeys(selectedPE?.isLeadershipRole);
   const ratedSelfFactorCount = currentSelfFactorKeys.filter(
     (key) => selfScores[key] !== null && selfScores[key] !== '' && selfScores[key] !== undefined
   ).length;
@@ -1952,7 +1951,7 @@ export default function EmployeePerformance() {
     if (assignedSearch) {
       const q = assignedSearch.toLowerCase().trim();
       filtered = filtered.filter((pe) => {
-        const empName = (pe.employeeId?.personalInfo?.fullName || '').toLowerCase();
+        const empName = EMPLOYEE_FIELDS.fullName(pe.employeeId).toLowerCase();
         const empEmail = (pe.employeeId?.email || '').toLowerCase();
         return empName.includes(q) || empEmail.includes(q);
       });
@@ -2169,7 +2168,7 @@ export default function EmployeePerformance() {
 
                   {/* Table body */}
                   {filteredAssignedPes.map((ape) => {
-                    const empName = ape.employeeId?.personalInfo?.fullName || ape.employeeId?.email || 'Employee';
+                    const empName = EMPLOYEE_FIELDS.fullName(ape.employeeId) || ape.employeeId?.email || 'Employee';
                     const empEmail = ape.employeeId?.email || '—';
                     const evalType = ape.evaluationType ?? '—';
                     const status = ape.status || 'pending';
@@ -2429,7 +2428,7 @@ export default function EmployeePerformance() {
         isOpen={showDetailModal}
         onClose={() => { setShowDetailModal(false); setEditingSupervisorRating(false); setEvaluatorWorkspaceMode(false); }}
         onCloseRequest={handleDetailCloseRequest}
-        title={`Performance Evaluation — ${selectedPE?.evaluationType?.replace(/-/g, ' ') || ''}`}
+        title={`Performance Evaluation — ${EMPLOYEE_FIELDS.fullName(selectedPE?.employeeId) || selectedPE?.employeeId?.email || ''}${selectedPE?.evaluationType ? ` — ${selectedPE.evaluationType.replace(/-/g, ' ')}` : ''}`}
         size={usesWideEvaluationModal ? '4xl' : '3xl'}
         bodyClassName={`${usesWideEvaluationModal ? ` evaluation-modal-body${evaluatorWorkspaceMode ? ' evaluation-modal-workspace' : ''}` : ''}`}
         closeOnBackdropClick={false}
@@ -3091,8 +3090,10 @@ export default function EmployeePerformance() {
                               {(() => {
                                 const totalScoring = currentSelfFactorKeys.length;
                                 const selfCount = ratedSelfFactorCount;
-                                const hrKeys = currentSelfFactorKeys.filter((k) => PE_CRITERIA[k].hrOnly);
-                                const supKeys = currentSelfFactorKeys.filter((k) => PE_CRITERIA[k].supervisorOnly);
+                                // The HR/supervisor notes span all scoring factors (including
+                                // HR-only adherenceCRR) even though they are not rateable here.
+                                const hrKeys = SCORING_FACTOR_KEYS.filter((k) => PE_CRITERIA[k].hrOnly);
+                                const supKeys = SCORING_FACTOR_KEYS.filter((k) => PE_CRITERIA[k].supervisorOnly);
                                 const parts = [];
                                 if (hrKeys.length) parts.push(`HR: ${hrKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
                                 if (supKeys.length) parts.push(`Your supervisor will also rate: ${supKeys.map((k) => PE_CRITERIA[k].label).join(', ')}`);
