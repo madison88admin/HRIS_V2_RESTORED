@@ -1079,6 +1079,23 @@ export const createPerformanceEvaluation = async (data) => {
       )
     }
 
+    // Guard: every provided evaluator ID must be a valid MongoDB ObjectId.
+    // Rejects corrupted values (e.g. the literal string "null") that would otherwise
+    // be stored as truthy and treated as an assigned evaluator.
+    const evaluatorSlots = [
+      ['evaluator1Id', primaryEvaluatorId],
+      ['evaluator2Id', finalEvaluator2Id],
+      ['evaluator3Id', finalEvaluator3Id],
+    ]
+    for (const [slotName, slotValue] of evaluatorSlots) {
+      if (slotValue && !mongoose.Types.ObjectId.isValid(slotValue)) {
+        throw Object.assign(
+          new Error(`${slotName} must be a valid evaluator ID. Received: ${JSON.stringify(slotValue)}`),
+          { status: 400 }
+        )
+      }
+    }
+
     // Change 3a: Validate evaluatorCount range (1–3) — must come before count-match check
     if (normalizedEvaluatorCount < 1 || normalizedEvaluatorCount > 3) {
       throw Object.assign(
