@@ -4232,6 +4232,7 @@ export const listPerformanceEvaluations = async (
         'employeeId evaluator1Id evaluator2Id evaluator3Id evaluatorCount evaluationType status dueDate lastReminderSentAt ' +
         'scores totalScore overallRating disposition strengths progress mistakes corrections overallComment ' +
         'remarks developmentNotes employeeComment factorComments supervisorFactorComments ' +
+        'evaluator2Scores evaluator3Scores evaluator2FactorComments evaluator3FactorComments ' +
         'underReviewAt discussionScheduledAt discussionScheduledBy discussionLocation discussionNotes ' +
         'discussionDoneAt discussionDoneBy scoresLockedAt selfRatedAt supervisorRatedAt acknowledgedAt acknowledgedBy ' +
         'deliberationScore deliberationScores deliberationComments deliberationRemarks deliberationAcknowledgedAt ' +

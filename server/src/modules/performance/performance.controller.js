@@ -1755,8 +1755,10 @@ export const exportPEPdfController =
 
       // Productivity section - dynamic based on leadership role
       const isLeadership = pe.isLeadershipRole || false
-      const productivityMax = isLeadership ? 60 : 40
       const kpi1Max = isLeadership ? 10 : 30
+      // Productivity = KPI 1 + (Leadership for leadership roles) + Team KPI.
+      // Regular: 30 + 0 + 10 = 40 · Leadership: 10 + 20 + 10 = 40
+      const productivityMax = kpi1Max + (isLeadership ? 20 : 0) + 10
       
       criteriaRow('Productivity', productivityMax, '', '', { group: true, bold: true })
       criteriaRow(`Individual KPI 1 (Job completed as per JD) - Max: ${kpi1Max}`, null, scoreSelf('kpi1'), getPDFFactorScore(pe, 'kpi1'), { sub: true })
