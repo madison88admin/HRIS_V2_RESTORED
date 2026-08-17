@@ -222,6 +222,10 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
       return; // Let parent handle validation error display
     }
 
+    if (changedFactors.size === 0) {
+      return; // Nothing changed — overrides only apply to changed factors
+    }
+
     const changedData = {};
     const changedComments = {};
 
@@ -497,7 +501,12 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
           <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[14px] text-blue-800">
             <span className="font-semibold">{changedFactors.size}</span> factor{changedFactors.size !== 1 ? 's' : ''} changed
           </p>
-        ) : null}
+        ) : (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[14px] text-amber-800">
+            No scores changed. If you agree with the current ratings, use{' '}
+            <span className="font-semibold">Agree with Scores</span> instead — overrides are only for changing scores.
+          </p>
+        )}
       </div>
 
       <div className="flex items-center gap-2 justify-end pt-4 border-t border-gray-200">
@@ -508,7 +517,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
           size="md"
           variant="primary"
           onClick={() => setSubmitConfirm(true)}
-          isDisabled={hasValidationErrors}
+          isDisabled={hasValidationErrors || changedFactors.size === 0}
         >
           {submitLabel}
         </Button>
