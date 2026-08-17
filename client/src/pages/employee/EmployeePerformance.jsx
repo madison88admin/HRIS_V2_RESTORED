@@ -2701,8 +2701,8 @@ export default function EmployeePerformance() {
                               selfScore={selectedPE?.scores?.[fk]?.self ?? selectedPE?.scores?.[fk]?.self}
                               score={supervisorScores[fk]}
                               evaluator1Score={selectedPE?.scores?.[fk]?.supervisor}
-                              evaluator2Score={selectedPE?.scores?.[fk]?.evaluator2}
-                              evaluator3Score={selectedPE?.scores?.[fk]?.evaluator3}
+                              evaluator2Score={selectedPE?.evaluator2Scores?.[fk] ?? selectedPE?.scores?.[fk]?.evaluator2}
+                              evaluator3Score={selectedPE?.evaluator3Scores?.[fk] ?? selectedPE?.scores?.[fk]?.evaluator3}
                               hrScore={selectedPE?.scores?.[fk]?.hr ?? selectedPE?.scores?.[fk]?.hr}
                               comment={supervisorComments[fk]}
                               onScoreChange={(val) => {

@@ -220,4 +220,72 @@ describe('saveDraft ownership guards', () => {
     )
     expect(result.success).toBe(true)
   })
+
+  it.each([
+    ['self-rating', 'self-rating', {}],
+    ['supervisor-rating', 'supervisor-rating', {}],
+    ['evaluator2-rating', 'evaluator2-review', { evaluator2Id: new mongoose.Types.ObjectId() }],
+    ['evaluator3-rating', 'evaluator3-review', { evaluator3Id: new mongoose.Types.ObjectId() }],
+  ])('rejects a %s draft whose score value is a nested object (no nested evaluator keys can be stored)',
+    async (formType, status, overrides) => {
+      const pe = await createEvaluation({ status, ...overrides })
+      const caller = formType === 'self-rating'
+        ? pe.employeeId.toString()
+        : formType === 'supervisor-rating'
+          ? pe.evaluator1Id.toString()
+          : formType === 'evaluator2-rating'
+            ? pe.evaluator2Id.toString()
+            : pe.evaluator3Id.toString()
+
+      await expect(saveDraft(
+        pe._id, formType,
+        { scores: { kpi1: { evaluator2: 19 } }, comments: {}, overallComment: '' },
+        caller, 'employee'
+      )).rejects.toMatchObject({ status: 400 })
+    }
+  )
+
+  it('persists drafts only into draft* fields — live scores never gain nested evaluator keys', async () => {
+    // Supervisor draft (writes near the nested scores shape) and Evaluator 3 draft (top-level flat shape).
+    const supPE = await createEvaluation({ status: 'supervisor-rating' })
+    const e3PE = await createEvaluation({ status: 'evaluator3-review', evaluator3Id: new mongoose.Types.ObjectId() })
+
+    await saveDraft(
+      supPE._id, 'supervisor-rating',
+      { scores: { kpi1: 21 }, factorComments: { kpi1: 'comment' }, sections: {} },
+      supPE.evaluator1Id.toString(), 'employee'
+    )
+    await saveDraft(
+      e3PE._id, 'evaluator3-rating',
+      { scores: { kpi1: 27 }, comments: { kpi1: 'comment' }, overallComment: '' },
+      e3PE.evaluator3Id.toString(), 'employee'
+    )
+
+    const sup = await PerformanceEvaluation.findById(supPE._id).lean()
+    const e3 = await PerformanceEvaluation.findById(e3PE._id).lean()
+
+    // Values landed in the draft fields only.
+    expect(sup.draftSupervisorScores.kpi1).toBe(21)
+    expect(sup.draftSupervisorFactorComments.kpi1).toBe('comment')
+    expect(e3.draftEvaluator3Scores.kpi1).toBe(27)
+    expect(e3.draftEvaluator3Comments.kpi1).toBe('comment')
+
+    // The live nested scores may only ever carry self/supervisor/hr keys.
+    const factorKeys = new Set(Object.values(sup.scores || {}).flatMap((o) => Object.keys(o || {})))
+    expect([...factorKeys].sort()).toEqual(['hr', 'self', 'supervisor'])
+    // Drafts never populate the top-level evaluator score objects.
+    expect(sup.evaluator2Scores?.kpi1 ?? null).toBeNull()
+    expect(sup.evaluator3Scores?.kpi1 ?? null).toBeNull()
+    expect(e3.evaluator2Scores?.kpi1 ?? null).toBeNull()
+    expect(e3.evaluator3Scores?.kpi1 ?? null).toBeNull()
+
+    // Even a direct write of a nested evaluator key is stripped by the strict schema.
+    const doc = await PerformanceEvaluation.findById(supPE._id)
+    doc.scores.kpi1.evaluator2 = 19
+    doc.scores.kpi1.evaluator3 = 27
+    await doc.save()
+    const again = await PerformanceEvaluation.findById(supPE._id).lean()
+    expect(Object.keys(again.scores.kpi1)).not.toContain('evaluator2')
+    expect(Object.keys(again.scores.kpi1)).not.toContain('evaluator3')
+  })
 })
