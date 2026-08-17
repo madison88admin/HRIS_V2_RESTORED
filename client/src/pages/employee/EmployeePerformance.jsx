@@ -1560,16 +1560,10 @@ export default function EmployeePerformance() {
       message: 'Are you sure you want to override the Evaluator 1 & 2 scores? This will replace their ratings with your submission. Once submitted, this action cannot be undone.',
       onConfirm: () => {
         setEvaluator3OverrideConfirm(null);
-        // First enter edit mode, then submit override
+        // Enter edit mode only; submission happens when the evaluator clicks Submit Override
         if (evaluator3Ref.current?.enterEditMode) {
           evaluator3Ref.current.enterEditMode();
         }
-        // After entering edit mode, submit the override
-        setTimeout(() => {
-          if (evaluator3Ref.current?.submitOverride) {
-            evaluator3Ref.current.submitOverride();
-          }
-        }, 100);
       },
       onCancel: () => setEvaluator3OverrideConfirm(null),
     });
