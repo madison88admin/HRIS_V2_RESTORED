@@ -63,15 +63,30 @@ const makePeriod = (days = 30) => {
 
 const baseSupervisorScores = {
   kpi1: 20,
-  kpi2: 20,
-  kpi3: 20,
   teamKpi: 10,
-  qualityOfWork: 18,
-  accuracy: 18,
-  customerSatisfaction: 18,
+  qualityOfWork: 15,
+  accuracy: 15,
+  customerSatisfaction: 10,
   mvvEmbrace: 10,
   humanRelations: 10,
 }
+
+// Convert flat factor scores to the per-factor DB schema ({ kpi1: { supervisor: 20 } })
+const supervisorShape = (flat) =>
+  Object.fromEntries(
+    Object.entries(flat).map(([key, value]) => [key, { supervisor: value }])
+  )
+
+// Fully-resolved non-leadership scores summing to 100 (deliberation fixtures)
+const RESOLVED_SCORES_100 = supervisorShape({ ...baseSupervisorScores, adherenceCRR: 0 })
+RESOLVED_SCORES_100.adherenceCRR = { hr: 10 }
+
+const RESOLVED_SCORES_ZERO = Object.fromEntries(
+  [
+    'kpi1', 'teamKpi', 'qualityOfWork', 'accuracy',
+    'customerSatisfaction', 'mvvEmbrace', 'adherenceCRR', 'humanRelations',
+  ].map((key) => [key, { supervisor: 0, hr: 0 }])
+)
 
 describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => {
   beforeAll(async () => {
@@ -235,14 +250,15 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       expect(res.body.message).toMatch(/distinct|duplicate|different/i)
     })
 
-    it('rejects if evaluator2 without supervisor/manager/admin title (400)', async () => {
+    it('accepts evaluator2 without a supervisor/manager/admin title (201)', async () => {
+      // The title gate was removed in favor of the evaluator pool; any active user may serve as evaluator2
       const admin = await createUser({ email: makeEmail('admin-badtitle2'), role: 'admin' })
       const evaluator1 = await createUser({ email: makeEmail('eval1-badtitle2'), role: 'hr' })
       const evaluator2 = await createUser({
         email: makeEmail('eval2-badtitle2'),
         role: 'employee',
         positionTitle: 'Staff',
-      }) // Not supervisor/manager/admin
+      })
       const employee = await createUser({ email: makeEmail('emp-badtitle2'), role: 'employee' })
 
       const { periodFrom, periodTo } = makePeriod(30)
@@ -259,11 +275,12 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
           periodTo,
         })
 
-      expect(res.status).toBe(400)
-      expect(res.body.message).toMatch(/Evaluator 2.*Supervisor|Manager|Admin/i)
+      expect(res.status).toBe(201)
+      expect(res.body.data._id).toBeDefined()
+      expect(res.body.data.evaluator2Id.toString()).toBe(evaluator2._id.toString())
     })
 
-    it('rejects if evaluator3 without supervisor/manager/admin title (400)', async () => {
+    it('accepts evaluator3 without a supervisor/manager/admin title (201)', async () => {
       const admin = await createUser({ email: makeEmail('admin-badtitle3'), role: 'admin' })
       const evaluator1 = await createUser({ email: makeEmail('eval1-badtitle3'), role: 'hr' })
       const evaluator2 = await createUser({
@@ -275,7 +292,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         email: makeEmail('eval3-badtitle3'),
         role: 'employee',
         positionTitle: 'Coordinator',
-      }) // Not supervisor/manager/admin
+      })
       const employee = await createUser({ email: makeEmail('emp-badtitle3'), role: 'employee' })
 
       const { periodFrom, periodTo } = makePeriod(30)
@@ -293,8 +310,9 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
           periodTo,
         })
 
-      expect(res.status).toBe(400)
-      expect(res.body.message).toMatch(/Evaluator 3.*Supervisor|Manager|Admin/i)
+      expect(res.status).toBe(201)
+      expect(res.body.data._id).toBeDefined()
+      expect(res.body.data.evaluator3Id.toString()).toBe(evaluator3._id.toString())
     })
 
     it('validates evaluatorCount matches non-null IDs', async () => {
@@ -340,8 +358,6 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const employee = await createUser({ 
         email: makeEmail('emp-e2-valid'), 
         role: 'employee',
-        classification: 'Probationary',
-        employmentStatus: 'probationary'
       })
 
       const { periodFrom, periodTo } = makePeriod(30)
@@ -362,7 +378,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       // Advance to evaluator2-review
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator2-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
       })
 
       const res = await request(app)
@@ -373,6 +389,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
           comments: {
             kpi1: 'Changed assessment of performance',
           },
+          overallComment: 'Evaluator 2 confirms the baseline assessment overall.'
         })
 
       expect(res.status).toBe(200)
@@ -398,8 +415,6 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const employee = await createUser({ 
         email: makeEmail('emp-e2-reject'), 
         role: 'employee',
-        classification: 'Probationary',
-        employmentStatus: 'probationary'
       })
 
       const { periodFrom, periodTo } = makePeriod(30)
@@ -425,6 +440,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({
           scores: baseSupervisorScores,
           comments: {},
+          overallComment: 'Not the assigned evaluator two.'
         })
 
       expect(res.status).toBe(403)
@@ -496,17 +512,18 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       // Set evaluator1 scores first
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator2-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
       })
 
       const res = await request(app)
         .patch(`/api/performance/${peId}/evaluator2-rating`)
         .set('Authorization', makeToken(evaluator2))
         .send({
-          scores: { kpi1: 25, ...baseSupervisorScores }, // Changed kpi1 from 20 to 25
+          scores: { ...baseSupervisorScores, kpi1: 25 }, // Changed kpi1 from 20 to 25
           comments: {
             kpi1: 'Short', // Less than 10 chars
           },
+          overallComment: 'Evaluator 2 applies a changed factor without a comment.'
         })
 
       expect(res.status).toBe(400)
@@ -540,7 +557,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const peId = peRes.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator2-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
       })
 
       const res = await request(app)
@@ -548,9 +565,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .set('Authorization', makeToken(evaluator2))
         .send({
           scores: {
-            kpi1: 30, // Increase that will exceed 110
-            kpi2: 30,
-            kpi3: 30,
+            kpi1: 30, // Increase that will exceed 100
             teamKpi: 30,
             qualityOfWork: 30,
             accuracy: 30,
@@ -560,8 +575,6 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
           },
           comments: {
             kpi1: 'High performance',
-            kpi2: 'High performance',
-            kpi3: 'High performance',
             teamKpi: 'High performance',
             qualityOfWork: 'High performance',
             accuracy: 'High performance',
@@ -569,6 +582,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
             mvvEmbrace: 'High performance',
             humanRelations: 'High performance',
           },
+          overallComment: 'These scores far exceed the allowed maximum.'
         })
 
       expect(res.status).toBe(400)
@@ -603,7 +617,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const customScores = { ...baseSupervisorScores, kpi1: 25 }
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator2-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
       })
 
       const res = await request(app)
@@ -612,6 +626,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({
           scores: customScores,
           comments: { kpi1: 'Different assessment needed' },
+          overallComment: 'Evaluator 2 adjusts the KPI score after review.'
         })
 
       expect(res.status).toBe(200)
@@ -647,7 +662,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const testComment = 'This represents my management level assessment with additional insights'
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator2-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
       })
 
       const res = await request(app)
@@ -656,6 +671,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({
           scores: baseSupervisorScores,
           comments: { kpi1: testComment },
+          overallComment: 'Evaluator 2 documents the factor comments for the record.'
         })
 
       expect(res.status).toBe(200)
@@ -664,7 +680,99 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
     })
   })
   // ============================================================================
-  // SECTION 3: PATCH /:id/evaluator3-rating (Similar to Evaluator 2)
+  // SECTION 3: PATCH /:id/supervisor-rating (Ownership Guard)
+  // ============================================================================
+  describe('PATCH /:id/supervisor-rating - ownership guard', () => {
+    const completePayload = () => ({
+      scores: baseSupervisorScores,
+      supervisorFactorComments: {
+        kpi1: 'Consistently exceeds the expected work output',
+        teamKpi: 'Contributes strongly to the team',
+        qualityOfWork: 'Delivers high quality results',
+        accuracy: 'Work is consistently accurate',
+        customerSatisfaction: 'Handles customers effectively',
+        mvvEmbrace: 'Embodies the company values',
+        humanRelations: 'Maintains good working relationships',
+      },
+      sections: {
+        strengths: 'Reliable performer with strong attention to detail.',
+        progress: 'Improved speed and accuracy over the period.',
+        mistakes: 'Occasional delays on high-volume days.',
+        corrections: 'Prioritize tasks and communicate early on bottlenecks.',
+        overallComment: 'A solid performer who meets the standard expectations.',
+      },
+    })
+
+    const makePE = async (admin, evaluator1, employee) => {
+      const { periodFrom, periodTo } = makePeriod(30)
+      const peRes = await request(app)
+        .post('/api/performance')
+        .set('Authorization', makeToken(admin))
+        .send({
+          employeeId: employee._id.toString(),
+          evaluator1Id: evaluator1._id.toString(),
+          evaluatorCount: 1,
+          evaluationType: '1st-half',
+          periodFrom,
+          periodTo,
+        })
+      const peId = peRes.body.data._id
+      await PerformanceEvaluation.findByIdAndUpdate(peId, { status: 'supervisor-rating' })
+      return peId
+    }
+
+    it('rejects an HR admin who is not Evaluator 1 with 403 even for a complete valid payload', async () => {
+      const admin = await createUser({ email: makeEmail('admin-sup-reject'), role: 'admin' })
+      const evaluator1 = await createUser({ email: makeEmail('eval1-sup-reject'), role: 'hr' })
+      const otherHr = await createUser({ email: makeEmail('otherhr-sup-reject'), role: 'hr' })
+      const employee = await createUser({ email: makeEmail('emp-sup-reject'), role: 'employee' })
+
+      const peId = await makePE(admin, evaluator1, employee)
+
+      const res = await request(app)
+        .patch(`/api/performance/${peId}/supervisor-rating`)
+        .set('Authorization', makeToken(otherHr))
+        .send(completePayload())
+
+      expect(res.status).toBe(403)
+      expect(res.body.message || res.body.error).toMatch(/Only Evaluator 1|Evaluator 1/i)
+    })
+
+    it('rejects an unrelated employee with 403 even for a complete valid payload', async () => {
+      const admin = await createUser({ email: makeEmail('admin-sup-emp'), role: 'admin' })
+      const evaluator1 = await createUser({ email: makeEmail('eval1-sup-emp'), role: 'hr' })
+      const unrelated = await createUser({ email: makeEmail('other-sup-emp'), role: 'employee' })
+      const employee = await createUser({ email: makeEmail('emp-sup-emp'), role: 'employee' })
+
+      const peId = await makePE(admin, evaluator1, employee)
+
+      const res = await request(app)
+        .patch(`/api/performance/${peId}/supervisor-rating`)
+        .set('Authorization', makeToken(unrelated))
+        .send(completePayload())
+
+      expect(res.status).toBe(403)
+    })
+
+    it('accepts the exact same payload from the assigned Evaluator 1 (200) — proving the payload is valid', async () => {
+      const admin = await createUser({ email: makeEmail('admin-sup-ok'), role: 'admin' })
+      const evaluator1 = await createUser({ email: makeEmail('eval1-sup-ok'), role: 'hr' })
+      const employee = await createUser({ email: makeEmail('emp-sup-ok'), role: 'employee' })
+
+      const peId = await makePE(admin, evaluator1, employee)
+
+      const res = await request(app)
+        .patch(`/api/performance/${peId}/supervisor-rating`)
+        .set('Authorization', makeToken(evaluator1))
+        .send(completePayload())
+
+      expect(res.status).toBe(200)
+      expect(res.body.data.supervisorRatedAt).toBeDefined()
+      expect(res.body.data.scores.kpi1.supervisor).toBe(20)
+    })
+  })
+  // ============================================================================
+  // SECTION 4: PATCH /:id/evaluator3-rating (Similar to Evaluator 2)
   // ============================================================================
   describe('PATCH /:id/evaluator3-rating - Evaluator 3 access control', () => {
     it('accepts if user is evaluator3 (200)', async () => {
@@ -701,7 +809,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       // Set evaluator1 and evaluator2 scores before advancing to evaluator3-review
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator3-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
         evaluator2Scores: baseSupervisorScores,
       })
 
@@ -711,6 +819,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({
           scores: baseSupervisorScores,
           comments: {},
+          overallComment: 'Evaluator 3 confirms the baseline assessment overall.'
         })
 
       expect(res.status).toBe(200)
@@ -808,9 +917,12 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({
           scores: baseSupervisorScores,
           comments: {},
+          overallComment: 'This should be rejected before any checks.'
         })
 
-      expect(res.status).toBe(409)
+      // Current contract returns 400 when the PE is not in evaluator3-review
+      expect(res.status).toBe(400)
+      expect(res.body.message || res.body.error).toMatch(/evaluator3-review|not open|status/i)
     })
 
     it('rejects if required comment < 10 chars for changed factor (400)', async () => {
@@ -847,7 +959,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       // Set evaluator2 scores first
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator3-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
         evaluator2Scores: baseSupervisorScores,
       })
 
@@ -855,10 +967,11 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .patch(`/api/performance/${peId}/evaluator3-rating`)
         .set('Authorization', makeToken(evaluator3))
         .send({
-          scores: { kpi1: 25, ...baseSupervisorScores }, // Changed kpi1 from 20 to 25
+          scores: { ...baseSupervisorScores, kpi1: 25 }, // Changed kpi1 from 20 to 25
           comments: {
             kpi1: 'Short', // Less than 10 chars
           },
+          overallComment: 'Evaluator 3 applies a changed factor without a comment.'
         })
 
       expect(res.status).toBe(400)
@@ -898,7 +1011,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const peId = peRes.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator3-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
         evaluator2Scores: baseSupervisorScores,
       })
 
@@ -907,9 +1020,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .set('Authorization', makeToken(evaluator3))
         .send({
           scores: {
-            kpi1: 30, // Increase that will exceed 110
-            kpi2: 30,
-            kpi3: 30,
+            kpi1: 30, // Increase that will exceed 100
             teamKpi: 30,
             qualityOfWork: 30,
             accuracy: 30,
@@ -919,8 +1030,6 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
           },
           comments: {
             kpi1: 'High performance',
-            kpi2: 'High performance',
-            kpi3: 'High performance',
             teamKpi: 'High performance',
             qualityOfWork: 'High performance',
             accuracy: 'High performance',
@@ -928,6 +1037,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
             mvvEmbrace: 'High performance',
             humanRelations: 'High performance',
           },
+          overallComment: 'These scores far exceed the allowed maximum.'
         })
 
       expect(res.status).toBe(400)
@@ -967,7 +1077,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const peId = peRes.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator3-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
         evaluator2Scores: baseSupervisorScores,
       })
 
@@ -977,6 +1087,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({
           scores: baseSupervisorScores,
           comments: {},
+          overallComment: 'Evaluator 3 moves the evaluation into final review.'
         })
 
       expect(res.status).toBe(200)
@@ -1018,7 +1129,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const customScores = { ...baseSupervisorScores, kpi1: 25 }
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator3-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
         evaluator2Scores: baseSupervisorScores,
       })
 
@@ -1028,6 +1139,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({
           scores: customScores,
           comments: { kpi1: 'Different assessment needed' },
+          overallComment: 'Evaluator 3 adjusts the KPI score after review.'
         })
 
       expect(res.status).toBe(200)
@@ -1069,7 +1181,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const testComment = 'This represents higher level assessment with updated guidance'
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'evaluator3-review',
-        scores: { supervisor: baseSupervisorScores },
+        scores: supervisorShape(baseSupervisorScores),
         evaluator2Scores: baseSupervisorScores,
       })
 
@@ -1079,6 +1191,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({
           scores: baseSupervisorScores,
           comments: { kpi1: testComment },
+          overallComment: 'Evaluator 3 documents the factor comments for the record.'
         })
 
       expect(res.status).toBe(200)
@@ -1109,22 +1222,24 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         })
 
       const peId = peRes.body.data._id
-      // Manually advance to deliberation
+      // Manually advance to deliberation with fully-resolved scores (sum 100)
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 100,
+        scores: RESOLVED_SCORES_100,
+        deliberationStartedAt: new Date(),
       })
 
       const res = await request(app)
         .patch(`/api/performance/${peId}/deliberation`)
         .set('Authorization', makeToken(admin))
         .send({
-          deliberationScore: 80,
+          deliberationScore: 100,
         })
 
       expect(res.status).toBe(200)
-      expect(res.body.data.deliberationScore).toBe(80)
-      expect(res.body.data.status).toBe('completed')
+      expect(res.body.data.deliberationScore).toBe(100)
+      expect(res.body.data.status).toBe('deliberation')
       expect(res.body.data.deliberationConfirmedBy).toBeDefined()
       expect(res.body.data.deliberationConfirmedAt).toBeDefined()
     })
@@ -1150,18 +1265,19 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const peId = peRes.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 100,
+        scores: RESOLVED_SCORES_100,
       })
 
       const res = await request(app)
         .patch(`/api/performance/${peId}/deliberation`)
         .set('Authorization', makeToken(evaluator1))
         .send({
-          deliberationScore: 82,
+          deliberationScore: 100,
         })
 
       expect(res.status).toBe(200)
-      expect(res.body.data.deliberationScore).toBe(82)
+      expect(res.body.data.deliberationScore).toBe(100)
     })
 
     it('rejects non-assigned user (403)', async () => {
@@ -1231,7 +1347,7 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         })
 
       expect(res.status).toBe(400)
-      expect(res.body.message).toMatch(/range|0.*110|outside/i)
+      expect(res.body.message).toMatch(/range|0.*100|outside|between 0 and 100/i)
     })
 
     it('rejects if PE already completed (409)', async () => {
@@ -1371,7 +1487,11 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
 
     it('non-HR user sees only PEs where they are assigned evaluator (200)', async () => {
       const admin = await createUser({ email: makeEmail('admin-delib-restricted'), role: 'admin' })
-      const eval1a = await createUser({ email: makeEmail('eval1a-delib-restricted'), role: 'hr' })
+      const eval1a = await createUser({
+        email: makeEmail('eval1a-delib-restricted'),
+        role: 'employee',
+        positionTitle: 'Supervisor',
+      })
       const eval1b = await createUser({
         email: makeEmail('eval1b-delib-restricted'),
         role: 'employee',
@@ -1725,6 +1845,11 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         })
 
       const peId = peRes.body.data._id
+      // Discussion requires the PE finalized (under-review) with HR-rated adherence
+      await PerformanceEvaluation.findByIdAndUpdate(peId, {
+        status: 'under-review',
+        scores: { adherenceCRR: { hr: 10 } },
+      })
 
       const futureDate = new Date()
       futureDate.setHours(futureDate.getHours() + 2)
@@ -1759,6 +1884,10 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         })
 
       const peId = peRes.body.data._id
+      await PerformanceEvaluation.findByIdAndUpdate(peId, {
+        status: 'under-review',
+        scores: { adherenceCRR: { hr: 10 } },
+      })
 
       const futureDate = new Date()
       futureDate.setHours(futureDate.getHours() + 2)
@@ -1937,12 +2066,12 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .set('Authorization', makeToken(admin))
 
       expect(res.status).toBe(200)
-      const supUser = res.body.find(
-        (u) => u.personalInfo?.fullName === supervisor.personalInfo.fullName
-      )
+      // fullName is not a stored field — identify the user by positionTitle
+      const supUser = res.body.find((u) => u.positionTitle === 'Supervisor')
       expect(supUser).toBeDefined()
       expect(supUser._id).toBeDefined()
-      expect(supUser.personalInfo.fullName).toBeDefined()
+      expect(supUser.personalInfo.firstName).toBeDefined()
+      expect(supUser.personalInfo.lastName).toBeDefined()
       expect(supUser.positionTitle).toBe('Supervisor')
       expect(supUser.department).toBe('Operations')
       expect(supUser.role).toBeDefined()
@@ -2039,14 +2168,15 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
 
       const peId = peRes.body.data._id
 
-      // Advance PE to deliberation status
+      // Advance PE to deliberation status with fully-resolved scores (sum 100)
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 100,
+        scores: RESOLVED_SCORES_100,
         deliberationStartedAt: new Date(),
       })
 
-      const deliberationScore = 82
+      const deliberationScore = 100
       const res = await request(app)
         .patch(`/api/performance/${peId}/deliberation`)
         .set('Authorization', makeToken(admin))
@@ -2057,13 +2187,13 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       expect(res.body.success).toBe(true)
       expect(res.body.data).toBeDefined()
 
-      // Verify all fields set atomically
+      // Verify all fields set atomically; confirm stays in deliberation (employee acknowledges next)
       const updated = await PerformanceEvaluation.findById(peId).lean()
       expect(updated.deliberationScore).toBe(deliberationScore)
       expect(updated.deliberationConfirmedAt).toBeTruthy()
       expect(updated.deliberationConfirmedBy.toString()).toBe(admin._id.toString())
-      expect(updated.status).toBe('completed')
-      expect(updated.completedAt).toBeTruthy()
+      expect(updated.status).toBe('deliberation')
+      expect(updated.completedAt).toBeNull()
     })
 
     // ========================================================================
@@ -2108,10 +2238,10 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({ deliberationScore: -5 })
 
       expect(res.status).toBe(400)
-      expect(res.body.message).toMatch(/range|0.*110|outside/i)
+      expect(res.body.message).toMatch(/range|0.*100|outside|between 0 and 100/i)
     })
 
-    it('rejects if deliberationScore > 110 (400)', async () => {
+    it('rejects if deliberationScore > 100 (400)', async () => {
       const admin = await createUser({
         email: makeEmail('admin-delib-high'),
         role: 'admin',
@@ -2150,10 +2280,10 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
         .send({ deliberationScore: 115 })
 
       expect(res.status).toBe(400)
-      expect(res.body.message).toMatch(/range|0.*110|outside/i)
+      expect(res.body.message).toMatch(/range|0.*100|outside|between 0 and 100/i)
     })
 
-    it('accepts boundary values 0 and 110', async () => {
+    it('accepts boundary values 0 and 100', async () => {
       const admin = await createUser({
         email: makeEmail('admin-delib-boundary'),
         role: 'admin',
@@ -2182,10 +2312,11 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
 
       const peId = peRes.body.data._id
 
-      // Test with 0
+      // Test with 0 (all resolved scores zero)
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 0,
+        scores: RESOLVED_SCORES_ZERO,
       })
 
       const res0 = await request(app)
@@ -2196,15 +2327,16 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       expect(res0.status).toBe(200)
       expect(res0.body.data.deliberationScore).toBe(0)
 
-      // Test with 110 on a new PE
+      // Test with 100 on a new PE (separate employee — the first PE is still active)
+      const employee2 = await createUser({ email: makeEmail('emp-delib-boundary2'), role: 'employee' })
       const pe2Res = await request(app)
         .post('/api/performance')
         .set('Authorization', makeToken(admin))
         .send({
-          employeeId: employee._id.toString(),
+          employeeId: employee2._id.toString(),
           evaluator1Id: evaluator1._id.toString(),
           evaluatorCount: 1,
-          evaluationType: '2nd-half',
+          evaluationType: '1st-half',
           periodFrom,
           periodTo,
         })
@@ -2212,16 +2344,17 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const pe2Id = pe2Res.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(pe2Id, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 100,
+        scores: RESOLVED_SCORES_100,
       })
 
-      const res110 = await request(app)
+      const res100 = await request(app)
         .patch(`/api/performance/${pe2Id}/deliberation`)
         .set('Authorization', makeToken(admin))
-        .send({ deliberationScore: 110 })
+        .send({ deliberationScore: 100 })
 
-      expect(res110.status).toBe(200)
-      expect(res110.body.data.deliberationScore).toBe(110)
+      expect(res100.status).toBe(200)
+      expect(res100.body.data.deliberationScore).toBe(100)
     })
 
     // ========================================================================
@@ -2357,16 +2490,17 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const peId = peRes.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 100,
+        scores: RESOLVED_SCORES_100,
       })
 
       const res = await request(app)
         .patch(`/api/performance/${peId}/deliberation`)
         .set('Authorization', makeToken(evaluator1))
-        .send({ deliberationScore: 82 })
+        .send({ deliberationScore: 100 })
 
       expect(res.status).toBe(200)
-      expect(res.body.data.deliberationScore).toBe(82)
+      expect(res.body.data.deliberationScore).toBe(100)
       expect(res.body.data.deliberationConfirmedBy).toBe(evaluator1._id.toString())
     })
 
@@ -2406,16 +2540,17 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const peId = peRes.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 100,
+        scores: RESOLVED_SCORES_100,
       })
 
       const res = await request(app)
         .patch(`/api/performance/${peId}/deliberation`)
         .set('Authorization', makeToken(evaluator2))
-        .send({ deliberationScore: 88 })
+        .send({ deliberationScore: 100 })
 
       expect(res.status).toBe(200)
-      expect(res.body.data.deliberationScore).toBe(88)
+      expect(res.body.data.deliberationScore).toBe(100)
       expect(res.body.data.deliberationConfirmedBy).toBe(evaluator2._id.toString())
     })
 
@@ -2461,16 +2596,17 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const peId = peRes.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 100,
+        scores: RESOLVED_SCORES_100,
       })
 
       const res = await request(app)
         .patch(`/api/performance/${peId}/deliberation`)
         .set('Authorization', makeToken(evaluator3))
-        .send({ deliberationScore: 87 })
+        .send({ deliberationScore: 100 })
 
       expect(res.status).toBe(200)
-      expect(res.body.data.deliberationScore).toBe(87)
+      expect(res.body.data.deliberationScore).toBe(100)
       expect(res.body.data.deliberationConfirmedBy).toBe(evaluator3._id.toString())
     })
 
@@ -2603,22 +2739,23 @@ describe('Performance Evaluation Routes Integration Tests — Task 8.11', () => 
       const peId = peRes.body.data._id
       await PerformanceEvaluation.findByIdAndUpdate(peId, {
         status: 'deliberation',
-        totalScore: 85,
+        totalScore: 100,
+        scores: RESOLVED_SCORES_100,
       })
 
       const res = await request(app)
         .patch(`/api/performance/${peId}/deliberation`)
         .set('Authorization', makeToken(admin))
-        .send({ deliberationScore: 80 })
+        .send({ deliberationScore: 100 })
 
       expect(res.status).toBe(200)
       const data = res.body.data
       expect(data._id).toBe(peId)
-      expect(data.deliberationScore).toBe(80)
+      expect(data.deliberationScore).toBe(100)
       expect(data.deliberationConfirmedAt).toBeTruthy()
       expect(data.deliberationConfirmedBy).toBeTruthy()
-      expect(data.status).toBe('completed')
-      expect(data.completedAt).toBeTruthy()
+      expect(data.status).toBe('deliberation')
+      expect(data.completedAt).toBeNull()
     })
   })
 })

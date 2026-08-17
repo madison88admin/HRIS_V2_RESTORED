@@ -1,5 +1,6 @@
 import cron from 'node-cron';
 import User from '../auth/user.model.js';
+import { DUE_SOON_WINDOW_DAYS } from '../../../../shared/dashboardWindows.mjs';
 import PerformanceEvaluation from '../performance/performanceEvaluation.model.js';
 import { createPerformanceEvaluation } from '../performance/performance.service.js';
 import { createNotification } from '../notifications/notification.service.js';
@@ -68,7 +69,7 @@ const checkPEDueSoon = async () => {
   try {
     logger.info('Running PE due-soon check...');
 
-    const dueSoonPEs = await getPEsDueInDays(3);
+    const dueSoonPEs = await getPEsDueInDays(DUE_SOON_WINDOW_DAYS);
 
     for (const pe of dueSoonPEs) {
       const employee = pe.employeeId;
@@ -123,15 +124,15 @@ const checkOnboardingSurveyReminders = async () => {
         const dueDate = new Date(startDate.getTime() + survey.dueInDays * DAY_MS);
         const dueInDays = Math.ceil((dueDate.getTime() - now.getTime()) / DAY_MS);
 
-        if (dueInDays === 3) {
+        if (dueInDays === DUE_SOON_WINDOW_DAYS) {
           const eventKey = `survey_due_soon_${employee._id}_${survey.key}`;
 
           try {
             await createNotification(
               employee._id,
               'survey_due_soon',
-              'Survey Due in 3 Days',
-              `Your ${survey.key.replace(/-/g, ' ')} is due in 3 days. Please complete it to stay on track.`,
+              `Survey Due in ${DUE_SOON_WINDOW_DAYS} Days`,
+              `Your ${survey.key.replace(/-/g, ' ')} is due in ${DUE_SOON_WINDOW_DAYS} days. Please complete it to stay on track.`,
               '/employee/onboarding',
               eventKey
             );

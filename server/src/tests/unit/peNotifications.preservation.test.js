@@ -125,6 +125,7 @@ const makeFakePE = (overrides = {}) => ({
     kpi1: {}, teamKpi: {}, qualityOfWork: {}, accuracy: {},
     customerSatisfaction: {}, mvvEmbrace: {}, adherenceCRR: {}, humanRelations: {},
   },
+  save: vi.fn().mockResolvedValue(true),
   ...overrides,
 })
 
@@ -216,7 +217,7 @@ describe('PE Notification Preservation Tests', () => {
   // =========================================================================
   // Test 2B — No pe_assigned notification when evaluatorId is absent (requirement 3.1)
   // =========================================================================
-  it('2B: no pe_assigned notification sent when PE is created without evaluatorId', async () => {
+  it('2B: PE creation without an evaluator is rejected (evaluator1Id required)', async () => {
     // Arrange
     User.findOne.mockImplementation(() => ({
       select: vi.fn().mockReturnThis(),
@@ -228,22 +229,20 @@ describe('PE Notification Preservation Tests', () => {
       lean: vi.fn().mockResolvedValue(null),
     }))
 
-    // PE created without evaluatorId
-    PerformanceEvaluation.create.mockResolvedValue(makeFakePE({ evaluatorId: null }))
+    // Act — a PE can no longer be created without an evaluator; the service
+    // rejects it before any PE exists, so no pe_assigned notification fires.
+    await expect(
+      createPerformanceEvaluation({
+        employeeId: fakeEmployeeId,
+        evaluatorId: null, // no evaluator set
+        evaluationType: '1st-month',
+        periodFrom: '2024-01-01',
+        periodTo: '2024-01-31',
+        adminId: fakeAdminId,
+      })
+    ).rejects.toThrow('evaluator1Id is required')
 
-    // Act
-    await createPerformanceEvaluation({
-      employeeId: fakeEmployeeId,
-      evaluatorId: null,  // no evaluator set
-      evaluationType: '1st-month',
-      periodFrom: '2024-01-01',
-      periodTo: '2024-01-31',
-      adminId: fakeAdminId,
-    })
-
-    await new Promise(resolve => setTimeout(resolve, 50))
-
-    // Assert — pe_assigned must NOT be sent since there's no evaluator
+    // Assert — no pe_assigned notification is ever sent
     const peAssignedCalls = createNotification.mock.calls.filter(
       (call) => call[1] === 'pe_assigned'
     )
@@ -277,10 +276,11 @@ describe('PE Notification Preservation Tests', () => {
 
     const selfScores = {
       kpi1: 10, teamKpi: 10, qualityOfWork: 10, accuracy: 10,
-      customerSatisfaction: 10, mvvEmbrace: 10, humanRelations: 10, adherenceCRR: 0,
+      customerSatisfaction: 10, mvvEmbrace: 10, humanRelations: 10,
     }
     const factorComments = {
       kpi1: 'Good', teamKpi: 'Good', mvvEmbrace: 'Good', humanRelations: 'Good',
+      qualityOfWork: 'Good', accuracy: 'Good', customerSatisfaction: 'Good',
     }
 
     // Act

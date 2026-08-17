@@ -266,6 +266,12 @@ export const EMPLOYEE_RATEABLE_KEYS = SCORING_FACTOR_KEYS.filter((key) => !PE_CR
 export const EVALUATOR_RATEABLE_KEYS = SCORING_FACTOR_KEYS.filter((key) => !PE_CRITERIA[key]?.hrOnly)
 export const HR_RATEABLE_KEYS = SCORING_FACTOR_KEYS.filter((key) => PE_CRITERIA[key]?.hrOnly)
 
+// Self-rating uses the same factor set as an evaluator. `supervisorOnly` is a
+// presentation flag for factors that the supervisor also rates; it must not
+// remove the A2 Quality factors from employee draft initialization/restoration.
+export const getSelfRateableKeys = (isLeadershipRole = false) =>
+  EVALUATOR_RATEABLE_KEYS.filter((key) => isLeadershipRole || key !== 'leadership')
+
 export const GRADE_COLORS = {
   'S': { bg: '#eef2ff', text: '#1a3a5c', border: '#c7d2fe' },
   'A': { bg: '#d1fae5', text: '#065f46', border: '#6ee7b7' },
@@ -298,6 +304,23 @@ export const GRADE_DESCRIPTIONS = {
   'D': 'Needs Improvement (PIP Required)',
   'E': 'Unsatisfactory (For Employment Review)',
 }
+
+// Overall performance grades are calculated from the combined 100-point score.
+// Keep the displayed ranges and grade calculation on this shared scale.
+export const OVERALL_GRADE_SCALE = [
+  { grade: 'S', min: 100, range: '100', description: GRADE_DESCRIPTIONS.S },
+  { grade: 'A+', min: 95, range: '95–99', description: GRADE_DESCRIPTIONS['A+'] },
+  { grade: 'A-', min: 90, range: '90–94', description: GRADE_DESCRIPTIONS['A-'] },
+  { grade: 'B+', min: 85, range: '85–89', description: GRADE_DESCRIPTIONS['B+'] },
+  { grade: 'B-', min: 80, range: '80–84', description: GRADE_DESCRIPTIONS['B-'] },
+  { grade: 'C', min: 75, range: '75–79', description: GRADE_DESCRIPTIONS.C },
+  { grade: 'D', min: 70, range: '70–74', description: GRADE_DESCRIPTIONS.D },
+  { grade: 'E', min: Number.NEGATIVE_INFINITY, range: 'Below 70', description: GRADE_DESCRIPTIONS.E },
+]
+
+export const getOverallGrade = (total) => (
+  OVERALL_GRADE_SCALE.find(({ min }) => total >= min)?.grade ?? 'E'
+)
 
 // Helper function to get grade with description
 export const getGradeWithDescription = (grade) => {

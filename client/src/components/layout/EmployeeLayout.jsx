@@ -210,7 +210,7 @@ export default function EmployeeLayout() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-h-0">
         {/* Top Navbar */}
-        <header className="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-6">
+        <header className="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-4 sm:px-6">
           {/* Left: Toggle & Page Title */}
           <div className="flex items-center gap-4">
             <button
@@ -229,13 +229,13 @@ export default function EmployeeLayout() {
           </div>
 
 
-          {/* Right: Bell, Avatar, Email */}
+          {/* Right: Bell, Email, Avatar */}
           <div className="flex items-center gap-3">
             <NotificationBell />
+            <p className="hidden sm:block text-[13px] text-gray-500">{user?.email}</p>
             <div className="w-8 h-8 rounded-full bg-brand-accent text-white text-xs flex items-center justify-center font-semibold">
               {initials}
             </div>
-            <p className="hidden sm:block text-[13px] text-gray-500">{user?.email}</p>
           </div>
         </header>
 

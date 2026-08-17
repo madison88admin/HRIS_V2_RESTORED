@@ -223,7 +223,7 @@ export const getEmployees = async (query = {}) => {
           '_id personalInfo.firstName personalInfo.lastName personalInfo.fullName ' +
           'email contactInfo.companyEmail companyEmail department positionTitle employmentType classification ' +
           'status isActive isVerified employmentStatus profilePicUrl avatarUrl dateOfEmployment employmentInfo createdAt terminatedAt nopa.regularizationDate ' +
-          'isEvaluator evaluatorAssignment'
+          'isEvaluator isLeadershipRole evaluatorAssignment'
         )
         // Never select password, govIds, or payroll in list view
         .sort({ [safeSortBy]: safeSortOrder })

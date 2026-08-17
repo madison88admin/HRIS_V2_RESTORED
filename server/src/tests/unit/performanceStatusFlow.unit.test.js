@@ -30,9 +30,9 @@ describe('resolveNextStatus', () => {
       ['draft', 'self-rating'],
       ['self-rating', 'supervisor-rating'],
       ['supervisor-rating', 'under-review'],
-      ['under-review', 'acknowledged'],
-      ['acknowledged', 'deliberation'],
-      ['deliberation', 'completed'],
+      ['under-review', 'deliberation'],
+      ['deliberation', 'acknowledged'],
+      ['acknowledged', 'completed'],
     ]
 
     it.each(flow1Expected)(
@@ -58,8 +58,8 @@ describe('resolveNextStatus', () => {
         'self-rating',
         'supervisor-rating',
         'under-review',
-        'acknowledged',
         'deliberation',
+        'acknowledged',
         'completed',
       ])
     })
@@ -100,8 +100,8 @@ describe('resolveNextStatus', () => {
         'supervisor-rating',
         'evaluator2-review',
         'under-review',
-        'acknowledged',
         'deliberation',
+        'acknowledged',
         'completed',
       ])
     })
@@ -154,8 +154,8 @@ describe('resolveNextStatus', () => {
         'evaluator2-review',
         'evaluator3-review',
         'under-review',
-        'acknowledged',
         'deliberation',
+        'acknowledged',
         'completed',
       ])
     })
@@ -237,16 +237,16 @@ describe('assertValidTransition', () => {
       expect(() => assertValidTransition('supervisor-rating', 'under-review', 1)).not.toThrow()
     })
 
-    it('allows under-review → acknowledged for 1-evaluator', () => {
-      expect(() => assertValidTransition('under-review', 'acknowledged', 1)).not.toThrow()
+    it('allows under-review → deliberation for 1-evaluator', () => {
+      expect(() => assertValidTransition('under-review', 'deliberation', 1)).not.toThrow()
     })
 
-    it('allows acknowledged → deliberation for 1-evaluator', () => {
-      expect(() => assertValidTransition('acknowledged', 'deliberation', 1)).not.toThrow()
+    it('allows deliberation → acknowledged for 1-evaluator', () => {
+      expect(() => assertValidTransition('deliberation', 'acknowledged', 1)).not.toThrow()
     })
 
-    it('allows deliberation → completed for 1-evaluator', () => {
-      expect(() => assertValidTransition('deliberation', 'completed', 1)).not.toThrow()
+    it('allows acknowledged → completed for 1-evaluator', () => {
+      expect(() => assertValidTransition('acknowledged', 'completed', 1)).not.toThrow()
     })
 
     it('allows supervisor-rating → evaluator2-review for 2-evaluator', () => {
@@ -308,8 +308,8 @@ describe('assertValidTransition', () => {
       expectConflict('acknowledged', 'under-review', 1)
     })
 
-    it('throws 409 for deliberation → acknowledged (1-evaluator)', () => {
-      expectConflict('deliberation', 'acknowledged', 1)
+    it('throws 409 for acknowledged → deliberation (1-evaluator)', () => {
+      expectConflict('acknowledged', 'deliberation', 1)
     })
 
     it('throws 409 for evaluator2-review → supervisor-rating (2-evaluator)', () => {

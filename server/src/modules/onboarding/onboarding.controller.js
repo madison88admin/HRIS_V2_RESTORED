@@ -28,7 +28,7 @@ import { logActivity } from '../../middleware/activityLogger.js';
 import User from '../auth/user.model.js';
 import { sendEmail } from '../../utils/email.js';
 import { logger } from '../../utils/logger.js';
-import { getCache, setCache, clearCache } from '../../utils/cache.js';
+import { getCache, setCache, clearCache, buildCacheKey } from '../../utils/cache.js';
 
 const invalidateOnboardingCache = () => clearCache();
 
@@ -153,7 +153,7 @@ export const remindOnboardingSurveyController = async (req, res, next) => {
  */
 export const getOnboardingOverviewController = async (req, res, next) => {
   try {
-    const cacheKey = `onboarding:overview:${JSON.stringify(req.query)}`;
+    const cacheKey = buildCacheKey('onboarding:overview', req.query);
     const cached = getCache(cacheKey);
     if (cached) return res.status(200).json(cached);
 
@@ -182,7 +182,7 @@ export const getOnboardingOverviewController = async (req, res, next) => {
  */
 export const getOnboardingSummaryController = async (req, res, next) => {
   try {
-    const CACHE_KEY = `onboarding:summary:${JSON.stringify(req.query)}`;
+    const CACHE_KEY = buildCacheKey('onboarding:summary', req.query);
     const cached = getCache(CACHE_KEY);
     if (cached) {
       return res.status(200).json(cached);

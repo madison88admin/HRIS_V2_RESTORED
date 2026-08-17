@@ -140,8 +140,8 @@ describe('Auth API (core flows)', () => {
       .post('/api/auth/login')
       .send({ email, password: 'Password123!' });
 
-    expect(res.status).toBe(401);
-    expect(res.body.error).toContain('pending approval');
+    expect(res.status).toBe(403);
+    expect(res.body.message).toContain('deactivated');
   });
 
   it('POST /api/auth/login blocks employee when isVerified=false', async () => {
@@ -152,8 +152,8 @@ describe('Auth API (core flows)', () => {
       .post('/api/auth/login')
       .send({ email, password: 'Password123!' });
 
-    expect(res.status).toBe(401);
-    expect(res.body.error).toContain('pending approval');
+    expect(res.status).toBe(403);
+    expect(res.body.message).toContain('pending approval');
   });
 
   it('GET /api/auth/me returns user profile for valid token', async () => {
@@ -221,7 +221,7 @@ describe('Auth API (core flows)', () => {
     const blocked = await request(app)
       .post('/api/auth/login')
       .send({ email, password: 'Password123!' });
-    expect(blocked.status).toBe(401);
+    expect(blocked.status).toBe(403);
 
     await User.findByIdAndUpdate(user._id, { isVerified: true, isActive: true });
 

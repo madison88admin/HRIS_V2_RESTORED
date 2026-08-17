@@ -48,3 +48,9 @@ Thumbs.db
 # Temporary
 tmp/
 temp/
+
+# Local recovery backups may contain employee data
+server/backups/
+
+# Freebuff local app data (sqlite DB + run doc) — never commit
+.freebuff/

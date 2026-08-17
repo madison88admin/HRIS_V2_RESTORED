@@ -1,9 +1,10 @@
 import { useState, useMemo, useRef, useImperativeHandle, forwardRef } from 'react';
-import { Button, FactorScoreOverrideForm, Modal } from './index';
+import { Button, EvaluationReferencePanel, FactorScoreOverrideForm, Modal, SideBySideEvaluationLayout } from './index';
 import { SCORING_FACTOR_KEYS, HR_RATEABLE_KEYS } from '../../constants/peCriteria';
 import { getResolvedFactorScore, getResolvedTotalScore } from '../../utils/peScoreUtils';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
+import { FEATURE_FLAGS } from '../../constants/featureFlags';
 
 const DeliberationPanel = forwardRef((props, ref) => {
   const {
@@ -133,25 +134,41 @@ const DeliberationPanel = forwardRef((props, ref) => {
       </div>
 
       {isOverrideMode ? (
-        <FactorScoreOverrideForm
-          ref={formRef}
-          pe={pe}
-          priorScores={resolvedScores}
-          priorLabel="Current Resolved Score"
-          readOnlyKeys={HR_RATEABLE_KEYS}
-          viewerIsHR={isHRAdmin}
-          onSubmit={(data) => { setPendingOverrideData(data); setSubmitOverrideConfirm(true); }}
-          onCancel={handleCancel}
-          submitLabel="Submit Override"
-          cancelLabel="Cancel"
-          showOverallComment={true}
-          onDirtyChange={onDirtyChange}
-          initialDraftData={initialDraftData}
-          onAutoSave={(toast) => onError?.(toast.message)}
-          formType="deliberation"
-          peId={pe._id}
-          onAutoSaveStatusChange={onAutoSaveStatusChange}
-          submitting={submitting}
+        <SideBySideEvaluationLayout
+          enabled={FEATURE_FLAGS.ENABLE_SIDE_BY_SIDE_OVERRIDE}
+          resetKey={`${pe?._id}-${pe?.status}-${isOverrideMode}`}
+          summaryTitle="Resolved Evaluation Reference"
+          formTitle="Management Override Form"
+          summaryPanel={
+            <EvaluationReferencePanel
+              pe={pe}
+              mode="deliberation"
+              title="Current Scores & Comments"
+              description="Review the final evaluator chain before agreeing with or overriding the resolved evaluation."
+            />
+          }
+          formPanel={
+            <FactorScoreOverrideForm
+              ref={formRef}
+              pe={pe}
+              priorScores={resolvedScores}
+              priorLabel="Current Resolved Score"
+              readOnlyKeys={HR_RATEABLE_KEYS}
+              viewerIsHR={isHRAdmin}
+              onSubmit={(data) => { setPendingOverrideData(data); setSubmitOverrideConfirm(true); }}
+              onCancel={handleCancel}
+              submitLabel="Submit Override"
+              cancelLabel="Cancel"
+              showOverallComment={true}
+              onDirtyChange={onDirtyChange}
+              initialDraftData={initialDraftData}
+              onAutoSave={(toast) => onError?.(toast.message)}
+              formType="deliberation"
+              peId={pe._id}
+              onAutoSaveStatusChange={onAutoSaveStatusChange}
+              submitting={submitting}
+            />
+          }
         />
       ) : (
         <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-2">

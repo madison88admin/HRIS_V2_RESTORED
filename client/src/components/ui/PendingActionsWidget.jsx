@@ -11,6 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import LoadingSpinner from './LoadingSpinner';
+import { DUE_SOON_WINDOW_DAYS } from '@shared/dashboardWindows';
 
 export const ICON_COMPONENTS = {
   requests: MessageSquare,
@@ -93,8 +94,9 @@ export function PendingActionsCard({ data, isLoading }) {
       ? 'due-soon'
       : null;
 
+  // Note: 'Leave Requests' was removed — no leave-request flow exists (the request
+  // module's type enum is meeting/talent/incident), so the old chip was always 0.
   const tier3Items = [
-    { key: 'leaveRequests', label: 'Leave Requests', count: data.leaveRequestsCount },
     { key: 'draftJobs', label: 'Draft Jobs', count: data.draftJobsCount },
     { key: 'activePips', label: 'Active PIPs', count: data.activePipsCount },
   ].filter((item) => item.count === 0);
@@ -102,7 +104,6 @@ export function PendingActionsCard({ data, isLoading }) {
   const allSystemsClear =
     !hasTier1Items &&
     !hasTier2Items &&
-    data.leaveRequestsCount === 0 &&
     data.draftJobsCount === 0 &&
     data.activePipsCount === 0 &&
     data.performanceNeedsCreateCount === 0 &&
@@ -134,9 +135,9 @@ export function PendingActionsCard({ data, isLoading }) {
     {
       key: 'onboardingChecklistOverdue',
       label: 'Overdue Checklists',
-      subtitle: 'Checklist items past due date',
+      subtitle: 'Employees with checklist items past due date',
       count: data.onboardingChecklistOverdueCount,
-      href: '/admin/onboarding',
+      href: '/admin/onboarding?overdue=1',
       iconBg: 'bg-red-50',
       iconStroke: '#a32d2d',
       icon: 'onboarding',
@@ -158,7 +159,7 @@ export function PendingActionsCard({ data, isLoading }) {
       label: 'Surveys Overdue',
       subtitle: data.subtitles.surveysOverdue || 'Surveys past due date',
       count: data.surveysOverdueCount,
-      href: '/admin/onboarding-surveys',
+      href: '/admin/onboarding-surveys?status=overdue',
       iconBg: 'bg-red-50',
       iconStroke: '#a32d2d',
       icon: 'onboarding',
@@ -264,9 +265,9 @@ export function PendingActionsCard({ data, isLoading }) {
     {
       key: 'surveysDueSoon',
       label: 'Surveys Due Soon',
-      subtitle: data.subtitles.surveysDueSoon || 'Surveys due within 3 days',
+      subtitle: data.subtitles.surveysDueSoon || `Surveys due within the next ${DUE_SOON_WINDOW_DAYS} days`,
       count: data.surveysDueSoonCount,
-      href: '/admin/onboarding-surveys',
+      href: '/admin/onboarding-surveys?status=due-soon',
       iconBg: 'bg-amber-50',
       iconStroke: '#854f0b',
       icon: 'onboarding',

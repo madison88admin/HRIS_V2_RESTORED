@@ -3,6 +3,7 @@ import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { sendEmail } from '../../utils/email.js';
 import { createNotification } from '../notifications/notification.service.js';
+import { deriveSurveyDueDate } from '../onboarding/onboarding.service.js';
 
 const SURVEY_LABELS = {
   'pre-joining': 'Pre-Joining',
@@ -11,6 +12,14 @@ const SURVEY_LABELS = {
   '90-day': '90-Day',
   '120-day': '120-Day',
 };
+
+/**
+ * The five onboarding survey windows assigned automatically to a newly hired
+ * employee by the daily surveyAssignmentJob. Due dates come from the same
+ * canonical offsets used by deriveSurveyDueDate (pre-joining = hire − 1 day,
+ * week-1 = hire + 7, 30/90/120-day = hire + N days).
+ */
+export const AUTO_ASSIGN_SURVEY_TYPES = ['pre-joining', 'week-1', '30-day', '90-day', '120-day'];
 
 const buildNotificationEventKey = (type, recordId, suffix = '') => {
   const base = `${type}_${recordId}`;
@@ -89,6 +98,76 @@ export const assignSurvey = async ({ employeeId, surveyType, dueDate }) => {
     return survey;
   } catch (error) {
     logger.error(`assignSurvey error: ${error.message}`);
+    throw error;
+  }
+};
+
+/**
+ * Create the full set of onboarding survey assignments for a newly hired
+ * employee. Idempotent: existing assignments for that employee are left
+ * untouched (the unique {employeeId, surveyType} index is the backstop), so
+ * re-runs and multiple cron passes are no-ops. Runs silently on purpose — the
+ * manual assignSurvey path keeps its per-survey notification/email, but an
+ * automatic hire should not blast five emails at once.
+ *
+ * @param {String} employeeId - User _id of the hired employee
+ * @returns {Promise<{employeeId: String, created: Number, skipped: Number}>}
+ */
+export const autoAssignHiredEmployeeSurveys = async (employeeId) => {
+  try {
+    const employee = await User.findById(employeeId)
+      .select([
+        'personalInfo.fullName',
+        'email',
+        'dateOfEmployment',
+        'hireDate',
+        'employmentInfo.hireDate',
+        'employmentInfo.dateOfEmployment',
+        'employmentInfo.startDate',
+        'createdAt',
+      ])
+      .lean();
+
+    if (!employee) {
+      logger.warn(`autoAssignHiredEmployeeSurveys: employee ${employeeId} not found`);
+      return { employeeId, created: 0, skipped: AUTO_ASSIGN_SURVEY_TYPES.length };
+    }
+
+    const existing = await OnboardingSurvey.find({
+      employeeId,
+      surveyType: { $in: AUTO_ASSIGN_SURVEY_TYPES },
+    })
+      .select('surveyType')
+      .lean();
+    const have = new Set(existing.map((survey) => survey.surveyType));
+
+    const docs = [];
+    for (const surveyType of AUTO_ASSIGN_SURVEY_TYPES) {
+      if (have.has(surveyType)) continue;
+      const dueDate = deriveSurveyDueDate(surveyType, employee);
+      if (!dueDate) continue;
+      docs.push({
+        employeeId,
+        surveyType,
+        dueDate,
+        status: 'pending',
+      });
+    }
+
+    if (docs.length > 0) {
+      await OnboardingSurvey.insertMany(docs, { ordered: false });
+      logger.info(
+        `Auto-assigned ${docs.length} onboarding surveys to ${employee.personalInfo?.fullName || employee.email || employeeId}`
+      );
+    }
+
+    return {
+      employeeId,
+      created: docs.length,
+      skipped: AUTO_ASSIGN_SURVEY_TYPES.length - docs.length,
+    };
+  } catch (error) {
+    logger.error(`autoAssignHiredEmployeeSurveys error: ${error.message}`);
     throw error;
   }
 };

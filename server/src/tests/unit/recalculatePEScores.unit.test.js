@@ -27,10 +27,10 @@ const SCORING_KEYS = [
 function makeE1Scores(supervisorValues) {
   const scores = {}
   for (const key of SCORING_KEYS) {
+    // Only set the supervisor sub-field. The service resolves `hr ?? supervisor`,
+    // so an explicit hr: 0 here would shadow every supervisor value.
     scores[key] = {
       supervisor: supervisorValues[key] ?? 0,
-      hr:         0,
-      self:       0,
     }
   }
   return scores

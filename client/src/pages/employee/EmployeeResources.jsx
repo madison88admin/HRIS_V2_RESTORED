@@ -103,7 +103,7 @@ export default function EmployeeResources() {
   };
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="w-full px-4 py-4 sm:px-6 sm:py-5 flex flex-col gap-4">
       <PageHeader
         title="Resources"
         description="Access company resources, policies, and documentation"
@@ -121,7 +121,7 @@ export default function EmployeeResources() {
           value={searchTerm}
           onChange={(e) => handleSearch(e.target.value)}
           disabled={loading}
-          className="min-w-[200px]"
+          className="w-full sm:min-w-[200px]"
         />
         <Select
           label=""
@@ -146,8 +146,8 @@ export default function EmployeeResources() {
           <p className="text-sm text-slate-500">Check back later for new resources</p>
         </Card>
       ) : (
-        <Card elevation="sm" className="overflow-hidden rounded-xl">
-          <table className="w-full text-sm">
+        <Card elevation="sm" className="overflow-x-auto rounded-xl">
+          <table className="w-full min-w-[980px] text-sm">
             <thead className="bg-slate-50 border-b">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">Category</th>
@@ -302,11 +302,11 @@ export default function EmployeeResources() {
                   </div>
                 </div>
                 <div className="grid gap-3">
-                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-gray-50 px-3 py-3">
+                  <div className="flex flex-col items-start gap-1 rounded-2xl border border-gray-100 bg-gray-50 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                     <span className="text-xs font-medium text-gray-500">File name:</span>
                     <span className="text-sm font-semibold text-gray-900 truncate">{detailResource.fileName}</span>
                   </div>
-                  <div className="flex items-end justify-between gap-3 rounded-2xl border border-gray-100 bg-gray-50 px-3 py-3">
+                  <div className="flex flex-col items-stretch gap-3 rounded-2xl border border-gray-100 bg-gray-50 px-3 py-3 sm:flex-row sm:items-end sm:justify-between">
                     <div className="space-y-1">
                       <p className="text-xs font-medium text-gray-500">Valid until:</p>
                       <p className={`text-sm font-semibold ${isExpired(detailResource.validUntil) ? 'text-rose-600' : isDueSoon(detailResource.validUntil) ? 'text-amber-600' : 'text-gray-900'}`}>

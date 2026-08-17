@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
 import { Modal, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, Input } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import { Bell } from 'lucide-react';
 import StatCard from '../../components/ui/StatCard';
+import { DUE_SOON_WINDOW_MS } from '@shared/dashboardWindows';
 
 const getStatValueColor = (title) => {
   const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
@@ -111,7 +112,7 @@ const getStatus = (dueDate) => {
   if (Number.isNaN(d.getTime())) return 'no-date';
   const now = new Date();
   if (d < now) return 'overdue';
-  const soon = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+  const soon = new Date(now.getTime() + DUE_SOON_WINDOW_MS);
   if (d < soon) return 'due-soon';
   return 'upcoming';
 };
@@ -141,7 +142,10 @@ export default function AdminOnboardingSurveys() {
   const [allSurveys, setAllSurveys] = useState([]);
   const [surveysLoading, setSurveysLoading] = useState(false);
   const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [searchParams] = useSearchParams();
+  // Deep links (e.g. the dashboard's "Surveys Overdue / Due Soon" pending
+  // actions) can pre-filter this page via ?status=overdue|due-soon|pending|submitted.
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
   const [typeFilter, setTypeFilter] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [employees, setEmployees] = useState([]);
@@ -357,10 +361,11 @@ export default function AdminOnboardingSurveys() {
   const filteredSurveys = useMemo(() => (
     allSurveys.filter((survey) => {
       const matchesType = !typeFilter || survey.surveyType === typeFilter;
+      const dueStatus = getStatus(survey.dueDate);
       const derivedStatus = survey.status === 'submitted'
         ? 'submitted'
-        : isOverdue(survey.dueDate)
-          ? 'overdue'
+        : dueStatus === 'overdue' || dueStatus === 'due-soon'
+          ? dueStatus
           : 'pending';
       const matchesStatus = !statusFilter || derivedStatus === statusFilter;
       return matchesType && matchesStatus;
@@ -1618,6 +1623,57 @@ export default function AdminOnboardingSurveys() {
               </p>
             </div>
             <Table columns={stageColumns} data={surveyStageRows} isLoading={surveysLoading} />
+
+            {/* Survey assignments list — deep-linkable from the dashboard's
+                "Surveys Overdue / Due Soon" pending actions via ?status=overdue|due-soon */}
+            <div className="mt-6 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
+              <p className="text-sm font-medium text-gray-900">All Survey Assignments</p>
+              <p className="mt-1 text-sm text-gray-500">
+                Filter by status or survey type to act on specific assignments.
+              </p>
+            </div>
+            <FiltersBar
+              onReset={() => { setStatusFilter(''); setTypeFilter(''); setPage(1); }}
+              onRefresh={() => fetchAllSurveysData()}
+              isLoading={surveysLoading}
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500 flex-shrink-0">Status</span>
+                <Select
+                  label=""
+                  name="surveyStatus"
+                  value={statusFilter}
+                  onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+                  options={[
+                    { value: '', label: 'All Statuses' },
+                    { value: 'overdue', label: 'Overdue' },
+                    { value: 'due-soon', label: 'Due Soon' },
+                    { value: 'pending', label: 'Pending' },
+                    { value: 'submitted', label: 'Submitted' },
+                  ]}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">Type</span>
+                <Select
+                  label=""
+                  name="surveyTypeFilter"
+                  value={typeFilter}
+                  onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
+                  options={[
+                    { value: '', label: 'All Types' },
+                    ...SURVEY_TYPES.map((t) => ({ value: t, label: formatSurveyTypeLabel(t) })),
+                  ]}
+                />
+              </div>
+            </FiltersBar>
+            <Table
+              columns={columns}
+              data={paginatedSurveys}
+              isLoading={surveysLoading}
+              emptyMessage="No survey assignments found"
+            />
+            <PaginationBar pagination={surveysPagination} onPageChange={setPage} compact />
           </>
         )}
 

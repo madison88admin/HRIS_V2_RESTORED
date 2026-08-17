@@ -19,6 +19,7 @@ export { default as StatusBadge } from './StatusBadge';
 export { default as FiltersBar } from './FiltersBar';
 export { default as PaginationBar } from './PaginationBar';
 export { default as StepperProgress } from './StepperProgress';
+export { default as EvaluationHeaderStrip } from './EvaluationHeaderStrip';
 export { default as FileUpload } from './FileUpload';
 export { default as ScoreInput } from './ScoreInput';
 export { default as ConfirmDialog } from './ConfirmDialog';
@@ -30,6 +31,9 @@ export { default as DeliberationPanel } from './DeliberationPanel';
 export { default as FactorScoreOverrideForm } from './FactorScoreOverrideForm';
 export { default as ScoreComparisonTable } from './ScoreComparisonTable';
 export { default as DeliberationSection } from './DeliberationSection';
+export { default as SideBySideEvaluationLayout } from './SideBySideEvaluationLayout';
+export { default as EvaluationReferencePanel } from './EvaluationReferencePanel';
+export { default as EvaluationDetailSkeleton } from './EvaluationDetailSkeleton';
 export { AdminKpiCard, AdminKpiCardDark, AdminAtsBars, AdminPendingActions,
   AdminRecentApps, AdminOnboardingHealth, AdminPerformanceSummary,
   AdminTrainingList, AdminRegularizationList, AdminWorkforceSnapshot } from './PageSkeleton';

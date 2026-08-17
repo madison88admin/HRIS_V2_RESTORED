@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import LoadingSpinner from './LoadingSpinner';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -9,6 +10,7 @@ const sizes = {
   xl:   'max-w-2xl',
   '2xl':'max-w-4xl',
   '3xl':'max-w-6xl',
+  '4xl':'max-w-[1440px]',
 };
 
 export default function Modal({
@@ -22,6 +24,8 @@ export default function Modal({
   zIndexClass = 'z-[60]',
   closeOnBackdropClick = true,
   headerRight = null, // custom content to display in header (right side)
+  bodyClassName = '',
+  closing = false, // when true, the close button becomes a spinner and Escape is ignored
 }) {
   // resolves which handler to call when user attempts to close
   const handleCloseRequest = onCloseRequest ?? onClose;
@@ -39,11 +43,11 @@ export default function Modal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') handleCloseRequest();
+      if (e.key === 'Escape' && !closing) handleCloseRequest();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, handleCloseRequest]);
+  }, [isOpen, handleCloseRequest, closing]);
 
   // Body scroll lock
   useEffect(() => {
@@ -92,12 +96,12 @@ export default function Modal({
 
   return (
     <div
-      className={`fixed inset-0 bg-black/50 flex items-center justify-center ${zIndexClass} p-4`}
-      onClick={closeOnBackdropClick ? onClose : undefined}
+      className={`fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center ${zIndexClass} p-0 sm:p-4`}
+      onClick={closeOnBackdropClick ? handleCloseRequest : undefined}
     >
       <div
         ref={dialogRef}
-        className={`bg-white rounded-xl shadow-modal ${sizes[size]} w-full max-h-[90vh] flex flex-col`}
+        className={`bg-white rounded-xl shadow-modal ${sizes[size]} w-full max-h-[94vh] sm:max-h-[calc(100vh-2rem)] flex flex-col`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
         role="dialog"
@@ -105,32 +109,41 @@ export default function Modal({
         aria-labelledby="modal-title"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-gray-100">
-          <h2 id="modal-title" className="text-lg font-semibold text-brand-primary">
+        <div className="flex items-center justify-between px-4 sm:px-6 pt-5 pb-4 border-b border-gray-100">
+          <h2 id="modal-title" className="min-w-0 break-words pr-2 text-base sm:text-lg font-semibold text-brand-primary">
             {title}
           </h2>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-shrink-0 items-center gap-3">
             {headerRight}
             <button
-              onClick={handleCloseRequest}
-              className="text-gray-400 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent rounded"
-              aria-label="Close"
+              type="button"
+              onClick={closing ? undefined : handleCloseRequest}
+              disabled={closing}
+              aria-label={closing ? 'Closing — saving changes' : 'Close'}
+              aria-busy={closing || undefined}
+              className="text-gray-400 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent rounded disabled:cursor-wait disabled:opacity-60"
             >
-              <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-              </svg>
+              {closing ? (
+                <LoadingSpinner size="sm" />
+              ) : (
+                <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+                </svg>
+              )}
             </button>
           </div>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-4">
+        {/* Body — flex-1 min-h-0 makes the body fill whatever height remains after
+            the header/footer inside the max-h-capped dialog, so the modal always
+            fits the viewport without fixed vh values or internal overflow. */}
+        <div className={`min-h-0 flex-1 overflow-y-auto px-4 sm:px-6 py-4 ${bodyClassName}`}>
           {children}
         </div>
 
         {/* Footer */}
         {footer && (
-          <div className="px-6 pb-5 pt-4 border-t border-gray-100 flex justify-end gap-2">
+          <div className="px-4 sm:px-6 pb-5 pt-4 border-t border-gray-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             {footer}
           </div>
         )}

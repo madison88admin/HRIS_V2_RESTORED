@@ -17,7 +17,7 @@ import { Clock, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
  * @param {number|null} props.remainingHours - Remaining hours until due date
  * @param {number|null} props.overdueHours - Overdue hours if breached
  */
-export default function SLABanner({ status, dueDate, stage, remainingHours, overdueHours }) {
+export default function SLABanner({ status, dueDate, stage, remainingHours, overdueHours, dense = false }) {
   if (!status || status === 'pending' || status === 'completed') {
     return null;
   }
@@ -84,29 +84,33 @@ export default function SLABanner({ status, dueDate, stage, remainingHours, over
     return 'Time remaining';
   };
 
+  const formattedDueDate = dueDate
+    ? new Date(dueDate).toLocaleString('en-PH', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })
+    : null;
+
   return (
-    <div className={`${config.bgColor} ${config.borderColor} border rounded-lg p-4 mb-4`}>
-      <div className="flex items-center gap-3">
-        <Icon className={`w-5 h-5 ${config.iconColor} flex-shrink-0`} />
+    <div className={`${config.bgColor} ${config.borderColor} border rounded-lg ${dense ? 'p-2.5' : 'p-4 mb-4'}`}>
+      <div className={`flex items-center ${dense ? 'gap-2' : 'gap-3'}`}>
+        <Icon className={`${dense ? 'h-4 w-4' : 'h-5 w-5'} ${config.iconColor} flex-shrink-0`} />
         <div className="flex-1">
           <div className="flex items-center justify-between">
-            <h3 className={`font-semibold ${config.textColor}`}>
+            <h3 className={`${dense ? 'text-xs' : ''} font-semibold ${config.textColor}`}>
               {config.title} — {stageLabel}
             </h3>
-            <span className={`text-sm font-medium ${config.textColor}`}>
+            <span className={`${dense ? 'text-xs' : 'text-sm'} font-medium ${config.textColor}`}>
               {getTimeDisplay()}
             </span>
           </div>
           {dueDate && (
-            <p className={`text-sm ${config.textColor} mt-1`}>
-              Due: {new Date(dueDate).toLocaleString('en-PH', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-                hour: 'numeric',
-                minute: '2-digit',
-                hour12: true
-              })}
+            <p className={`${dense ? 'mt-0.5 text-[11px]' : 'mt-1 text-sm'} ${config.textColor}`}>
+              Due: {formattedDueDate}
             </p>
           )}
         </div>

@@ -19,9 +19,17 @@ vi.mock('../../modules/performance/performanceEvaluation.model.js', () => ({
     findById: vi.fn(),
   },
 }));
-vi.mock('../../modules/auth/user.model.js', () => ({
-  default: { findById: vi.fn() },
-}));
+vi.mock('../../modules/auth/user.model.js', () => {
+  const chainable = (resolvedValue) => ({
+    select: vi.fn().mockReturnThis(),
+    lean: vi.fn().mockResolvedValue(resolvedValue),
+  });
+  return {
+    default: {
+      findById: vi.fn().mockImplementation(() => chainable(null)),
+    },
+  };
+});
 vi.mock('../../utils/email.js', () => ({ sendEmail: vi.fn().mockResolvedValue({}) }));
 vi.mock('../../modules/notifications/notification.service.js', () => ({
   createNotification: vi.fn().mockResolvedValue(null),
@@ -54,8 +62,14 @@ const makePE = (overrides = {}) => ({
   ...overrides,
 });
 
-const validScores = { kpi1: 27, teamKpi: 8, mvvEmbrace: 8, humanRelations: 8 };
-const validComments = { kpi1: 'Good', teamKpi: 'Solid', mvvEmbrace: 'Great', humanRelations: 'Fine' };
+const validScores = {
+  kpi1: 27, teamKpi: 8, mvvEmbrace: 8, humanRelations: 8,
+  qualityOfWork: 8, accuracy: 8, customerSatisfaction: 8,
+};
+const validComments = {
+  kpi1: 'Good', teamKpi: 'Solid', mvvEmbrace: 'Great', humanRelations: 'Fine',
+  qualityOfWork: 'Good', accuracy: 'Good', customerSatisfaction: 'Good',
+};
 
 describe('Bug 1 — PE Race: Bug Condition & Fix Verification', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -75,7 +89,7 @@ describe('Bug 1 — PE Race: Bug Condition & Fix Verification', () => {
     );
 
     await expect(
-      submitSelfRating('pe-001', validScores, '', validComments, 'user-001')
+      submitSelfRating('pe-001', validScores, 'Good overall performance', validComments, 'user-001')
     ).rejects.toThrow();
 
     // findById called 3 times (once per retry attempt)
@@ -98,7 +112,7 @@ describe('Bug 1 — PE Race: Bug Condition & Fix Verification', () => {
       }));
     });
 
-    const result = await submitSelfRating('pe-001', validScores, '', validComments, 'user-001');
+    const result = await submitSelfRating('pe-001', validScores, 'Good overall performance', validComments, 'user-001');
 
     expect(result).toBeDefined();
     expect(PerformanceEvaluation.findById).toHaveBeenCalledTimes(2);
@@ -111,7 +125,7 @@ describe('Bug 1 — PE Race: Bug Condition & Fix Verification', () => {
     PerformanceEvaluation.findById.mockResolvedValue(pe);
 
     await expect(
-      submitSelfRating('pe-001', validScores, '', validComments, 'user-001')
+      submitSelfRating('pe-001', validScores, 'Good overall performance', validComments, 'user-001')
     ).rejects.toThrow('Connection lost');
 
     // Only 1 attempt — non-VersionError is not retried

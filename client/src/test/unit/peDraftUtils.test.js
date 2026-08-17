@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldRestoreDraft } from '../../utils/peDraftUtils';
+import { hasMeaningfulDraftData, shouldRestoreDraft } from '../../utils/peDraftUtils';
 
 describe('shouldRestoreDraft', () => {
   it('restores a draft while the evaluation is still in the matching active status', () => {
@@ -39,5 +39,20 @@ describe('shouldRestoreDraft', () => {
     });
 
     expect(result).toBe(false);
+  });
+});
+
+describe('hasMeaningfulDraftData', () => {
+  it('rejects schema-default and legacy blank draft values', () => {
+    expect(hasMeaningfulDraftData(
+      { kpi1: null, leadership: 0 },
+      { kpi1: '   ' },
+      { overallComment: '' }
+    )).toBe(false);
+  });
+
+  it('accepts a real score or comment', () => {
+    expect(hasMeaningfulDraftData({ leadership: 16 })).toBe(true);
+    expect(hasMeaningfulDraftData({ overallComment: 'Actual supervisor note' })).toBe(true);
   });
 });

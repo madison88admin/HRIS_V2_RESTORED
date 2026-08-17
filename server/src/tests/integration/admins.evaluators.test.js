@@ -95,10 +95,10 @@ describe('GET /admins/evaluators', () => {
         .set('Authorization', makeToken(admin));
 
       expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(Array.isArray(res.body.data)).toBe(true);
+      // This endpoint returns a bare array (the client consumes res.data directly)
+      expect(Array.isArray(res.body)).toBe(true);
 
-      const data = res.body.data;
+      const data = res.body;
       expect(data.length).toBeGreaterThanOrEqual(3);
 
       // Check that required fields are present
@@ -136,9 +136,8 @@ describe('GET /admins/evaluators', () => {
         .set('Authorization', makeToken(admin));
 
       expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
 
-      const inactiveUser = res.body.data.find(u => u.email === makeEmail('inactive'));
+      const inactiveUser = res.body.find(u => u.email === makeEmail('inactive'));
       expect(inactiveUser).toBeUndefined();
     });
   });
@@ -170,16 +169,15 @@ describe('GET /admins/evaluators', () => {
         .set('Authorization', makeToken(admin));
 
       expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(Array.isArray(res.body.data)).toBe(true);
+      expect(Array.isArray(res.body)).toBe(true);
 
-      const supervisorInResults = res.body.data.find(
+      const supervisorInResults = res.body.find(
         u => u._id.toString() === supervisor._id.toString()
       );
       expect(supervisorInResults).toBeDefined();
       expect(supervisorInResults.positionTitle).toBe('Supervisor');
 
-      const regularInResults = res.body.data.find(
+      const regularInResults = res.body.find(
         u => u._id.toString() === regularEmployee._id.toString()
       );
       expect(regularInResults).toBeUndefined();
@@ -213,13 +211,13 @@ describe('GET /admins/evaluators', () => {
 
       expect(res.status).toBe(200);
 
-      const seniorMgrInResults = res.body.data.find(
+      const seniorMgrInResults = res.body.find(
         u => u._id.toString() === seniorManager._id.toString()
       );
       expect(seniorMgrInResults).toBeDefined();
       expect(seniorMgrInResults.positionTitle).toBe('Senior Manager');
 
-      const capitalMgrInResults = res.body.data.find(
+      const capitalMgrInResults = res.body.find(
         u => u._id.toString() === capitalManager._id.toString()
       );
       expect(capitalMgrInResults).toBeDefined();
@@ -246,7 +244,7 @@ describe('GET /admins/evaluators', () => {
 
       expect(res.status).toBe(200);
 
-      const adminInResults = res.body.data.find(
+      const adminInResults = res.body.find(
         u => u._id.toString() === adminUser._id.toString()
       );
       expect(adminInResults).toBeDefined();
@@ -286,9 +284,9 @@ describe('GET /admins/evaluators', () => {
 
       expect(res.status).toBe(200);
 
-      expect(res.body.data.some(u => u._id.toString() === userWithManager._id.toString())).toBe(true);
-      expect(res.body.data.some(u => u._id.toString() === userWithSupervisor._id.toString())).toBe(true);
-      expect(res.body.data.some(u => u._id.toString() === userWithAdmin._id.toString())).toBe(true);
+      expect(res.body.some(u => u._id.toString() === userWithManager._id.toString())).toBe(true);
+      expect(res.body.some(u => u._id.toString() === userWithSupervisor._id.toString())).toBe(true);
+      expect(res.body.some(u => u._id.toString() === userWithAdmin._id.toString())).toBe(true);
     });
 
     it('should not return users without manager/supervisor/admin in positionTitle', async () => {
@@ -317,8 +315,8 @@ describe('GET /admins/evaluators', () => {
 
       expect(res.status).toBe(200);
 
-      expect(res.body.data.some(u => u._id.toString() === developer._id.toString())).toBe(false);
-      expect(res.body.data.some(u => u._id.toString() === analyst._id.toString())).toBe(false);
+      expect(res.body.some(u => u._id.toString() === developer._id.toString())).toBe(false);
+      expect(res.body.some(u => u._id.toString() === analyst._id.toString())).toBe(false);
     });
 
     it('should return empty array when no users match the criteria', async () => {
@@ -345,11 +343,10 @@ describe('GET /admins/evaluators', () => {
         .set('Authorization', makeToken(admin));
 
       expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
 
       // Filter out system users and check if our test users are included
       const testEmails = [makeEmail('emp1'), makeEmail('emp2')];
-      const testUsers = res.body.data.filter(u => testEmails.includes(u.email));
+      const testUsers = res.body.filter(u => testEmails.includes(u.email));
       expect(testUsers.length).toBe(0);
     });
 
@@ -372,7 +369,7 @@ describe('GET /admins/evaluators', () => {
 
       expect(res.status).toBe(200);
 
-      const inactiveInResults = res.body.data.find(
+      const inactiveInResults = res.body.find(
         u => u._id.toString() === inactiveManager._id.toString()
       );
       expect(inactiveInResults).toBeUndefined();
@@ -398,7 +395,7 @@ describe('GET /admins/evaluators', () => {
 
       expect(res.status).toBe(200);
 
-      res.body.data.forEach((user) => {
+      res.body.forEach((user) => {
         expect(user).toHaveProperty('_id');
         expect(user).toHaveProperty('personalInfo');
         expect(typeof user.personalInfo).toBe('object');

@@ -6,6 +6,7 @@ import {
   addEvaluatorController,
   removeEvaluatorController,
   updateEvaluatorAssignmentController,
+  updateEvaluatorLeadershipController,
 } from './evaluator.controller.js'
 
 const router = express.Router()
@@ -32,6 +33,14 @@ router.get(
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
   getEmployeeEvaluatorAssignmentController
+)
+
+// PATCH /api/evaluators/:userId/leadership — Set leadership-role override (true/false/null)
+router.patch(
+  '/:userId/leadership',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  updateEvaluatorLeadershipController
 )
 
 // PATCH /api/evaluators/:userId — Update slot assignment

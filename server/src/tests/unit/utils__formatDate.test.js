@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { formatDate } from '../../../utils/formatDate.js';
+import { formatDate } from '../../utils/formatDate.js';
 
 describe('formatDate', () => {
   it('Property 13: Date Format Output', () => {

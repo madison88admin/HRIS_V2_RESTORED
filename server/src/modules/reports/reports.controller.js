@@ -1,7 +1,7 @@
 import { OshaReport, IncidentReport } from './reports.model.js';
 import { logger } from '../../utils/logger.js';
 import { logActivity } from '../../middleware/activityLogger.js';
-import { getCache, setCache, clearCache } from '../../utils/cache.js';
+import { getCache, setCache, clearCache, buildCacheKey } from '../../utils/cache.js';
 import { getDashboardStats, getHiringVelocityMetrics } from './reports.service.js';
 
 export const getHiringVelocityMetricsController = async (req, res, next) => {
@@ -27,7 +27,7 @@ export const getHiringVelocityMetricsController = async (req, res, next) => {
 
 export const getDashboardStatsController = async (req, res, next) => {
   try {
-    const CACHE_KEY = `dashboard:stats:${JSON.stringify(req.query)}`;
+    const CACHE_KEY = buildCacheKey('dashboard:stats', req.query);
     const cached = getCache(CACHE_KEY);
     if (cached) {
       return res.status(200).json(cached);

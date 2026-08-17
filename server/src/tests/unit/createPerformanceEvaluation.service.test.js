@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { createPerformanceEvaluation } from '../performance.service.js'
+import { createPerformanceEvaluation } from '../../modules/performance/performance.service.js'
 
 /**
  * Unit tests for createPerformanceEvaluation service function (Task 8.1)
@@ -9,50 +9,54 @@ import { createPerformanceEvaluation } from '../performance.service.js'
  * These tests verify that the createPerformanceEvaluation service validates:
  * - evaluator1Id is required (400 if absent)
  * - All provided evaluator IDs are distinct (400 if any two match)
- * - evaluator2/3 position titles contain supervisor/manager/admin (400 if not)
  * - evaluatorCount matches count of non-null evaluator IDs
  */
 
 // Mock dependencies
-vi.mock('../performanceEvaluation.model.js', () => ({
+vi.mock('../../modules/performance/performanceEvaluation.model.js', () => ({
   default: {
     create: vi.fn(),
+    findOne: vi.fn(() => ({ lean: vi.fn().mockResolvedValue(null) })),
   }
 }))
 
-vi.mock('../../auth/user.model.js', () => ({
+vi.mock('../../modules/offboarding/offboarding.model.js', () => ({
   default: {
-    findOne: vi.fn(() => ({
-      select: vi.fn(() => ({
-        lean: vi.fn(),
-      })),
-    })),
-    find: vi.fn(() => ({
-      select: vi.fn(() => ({
-        lean: vi.fn(),
-      })),
-    })),
-  }
+    findOne: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue(null) }),
+  },
 }))
 
-vi.mock('../../../utils/email.js', () => ({
+vi.mock('../../modules/auth/user.model.js', () => {
+  const chainable = (resolvedValue) => ({
+    select: vi.fn().mockReturnThis(),
+    lean: vi.fn().mockResolvedValue(resolvedValue),
+  })
+  return {
+    default: {
+      findOne: vi.fn().mockImplementation(() => chainable(null)),
+      find: vi.fn().mockImplementation(() => chainable([])),
+    },
+  }
+})
+
+vi.mock('../../utils/email.js', () => ({
   sendEmail: vi.fn().mockResolvedValue({}),
 }))
 
-vi.mock('../../notifications/notification.service.js', () => ({
+vi.mock('../../modules/notifications/notification.service.js', () => ({
   createNotification: vi.fn().mockResolvedValue({}),
   createNotificationSafe: vi.fn().mockResolvedValue({}),
 }))
 
-vi.mock('../../../utils/logger.js', () => ({
+vi.mock('../../utils/logger.js', () => ({
   logger: {
     error: vi.fn(),
     info: vi.fn(),
   },
 }))
 
-import PerformanceEvaluation from '../performanceEvaluation.model.js'
-import User from '../../auth/user.model.js'
+import PerformanceEvaluation from '../../modules/performance/performanceEvaluation.model.js'
+import User from '../../modules/auth/user.model.js'
 
 describe('createPerformanceEvaluation - Task 8.1 (POST /performance/)', () => {
   let mockEmployee
@@ -100,9 +104,17 @@ describe('createPerformanceEvaluation - Task 8.1 (POST /performance/)', () => {
       isActive: true,
     }
 
-    // Setup mock returns
-    User.findOne.mockResolvedValue(mockEmployee)
-    User.find.mockResolvedValue([mockEvaluator1, mockEvaluator2, mockEvaluator3])
+    // Setup mock returns (chainable queries so .select().lean() works)
+    const employeeQuery = () => ({
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue(mockEmployee),
+    })
+    const evaluatorsQuery = () => ({
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([mockEvaluator1, mockEvaluator2, mockEvaluator3]),
+    })
+    User.findOne.mockImplementation(employeeQuery)
+    User.find.mockImplementation(evaluatorsQuery)
     PerformanceEvaluation.create.mockResolvedValue({
       _id: '507f1f77bcf86cd799439999',
       employeeId: mockEmployee._id,
@@ -110,7 +122,9 @@ describe('createPerformanceEvaluation - Task 8.1 (POST /performance/)', () => {
       evaluator2Id: mockEvaluator2._id,
       evaluator3Id: mockEvaluator3._id,
       evaluatorCount: 3,
+      evaluationType: '1st-month',
       status: 'self-rating',
+      save: vi.fn().mockResolvedValue(true),
     })
   })
 
@@ -134,8 +148,14 @@ describe('createPerformanceEvaluation - Task 8.1 (POST /performance/)', () => {
     })
 
     it('should accept legacy evaluatorId field as fallback', async () => {
-      User.findOne.mockResolvedValueOnce(mockEmployee)
-      User.find.mockResolvedValueOnce([mockEvaluator1])
+      User.findOne.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue(mockEmployee),
+      }))
+      User.find.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue([mockEvaluator1]),
+      }))
 
       try {
         await createPerformanceEvaluation({
@@ -217,180 +237,6 @@ describe('createPerformanceEvaluation - Task 8.1 (POST /performance/)', () => {
     })
   })
 
-  describe('Requirement 12.8 - Evaluator 2 position title validation', () => {
-    it('should reject with 400 if evaluator2 positionTitle does not contain supervisor/manager/admin', async () => {
-      const invalidEvaluator2 = {
-        ...mockEvaluator2,
-        positionTitle: 'Senior Staff',
-      }
-      User.find.mockResolvedValueOnce([invalidEvaluator2])
-
-      try {
-        await createPerformanceEvaluation({
-          employeeId: mockEmployee._id,
-          evaluator1Id: mockEvaluator1._id,
-          evaluator2Id: invalidEvaluator2._id,
-          evaluatorCount: 2,
-          evaluationType: '1st-month',
-          periodFrom: new Date('2024-01-01'),
-          periodTo: new Date('2024-01-31'),
-          adminId: '507f1f77bcf86cd799439000',
-        })
-        expect.fail('Should have thrown error')
-      } catch (error) {
-        expect(error.status).toBe(400)
-        expect(error.message).toContain('Evaluator 2')
-        expect(error.message).toContain('Supervisor, Manager, or Admin')
-      }
-    })
-
-    it('should accept if evaluator2 positionTitle contains "Manager"', async () => {
-      User.findOne.mockResolvedValueOnce(mockEmployee)
-      User.find.mockResolvedValueOnce([mockEvaluator2])
-
-      // Mock PerformanceEvaluation.findOne to return null (no existing PE)
-      const mockPE = {
-        save: vi.fn().mockResolvedValue({}),
-      }
-      PerformanceEvaluation.create.mockResolvedValueOnce(mockPE)
-
-      try {
-        await createPerformanceEvaluation({
-          employeeId: mockEmployee._id,
-          evaluator1Id: mockEvaluator1._id,
-          evaluator2Id: mockEvaluator2._id,
-          evaluatorCount: 2,
-          evaluationType: '1st-month',
-          periodFrom: new Date('2024-01-01'),
-          periodTo: new Date('2024-01-31'),
-          adminId: '507f1f77bcf86cd799439000',
-        })
-      } catch (error) {
-        // Function may fail for other reasons, but position title validation should pass
-        if (error.message && error.message.includes('Evaluator 2')) {
-          expect.fail('Evaluator 2 with "Manager" title should be accepted')
-        }
-      }
-    })
-
-    it('should accept if evaluator2 positionTitle contains "Supervisor"', async () => {
-      const supervisorEval2 = {
-        ...mockEvaluator2,
-        positionTitle: 'Senior Supervisor',
-      }
-      User.find.mockResolvedValueOnce([supervisorEval2])
-
-      // Mock PerformanceEvaluation.findOne to return null
-      const mockPE = {
-        save: vi.fn().mockResolvedValue({}),
-      }
-      PerformanceEvaluation.create.mockResolvedValueOnce(mockPE)
-
-      try {
-        await createPerformanceEvaluation({
-          employeeId: mockEmployee._id,
-          evaluator1Id: mockEvaluator1._id,
-          evaluator2Id: supervisorEval2._id,
-          evaluatorCount: 2,
-          evaluationType: '1st-month',
-          periodFrom: new Date('2024-01-01'),
-          periodTo: new Date('2024-01-31'),
-          adminId: '507f1f77bcf86cd799439000',
-        })
-      } catch (error) {
-        if (error.message && error.message.includes('Evaluator 2')) {
-          expect.fail('Evaluator 2 with "Supervisor" title should be accepted')
-        }
-      }
-    })
-
-    it('should accept if evaluator2 positionTitle contains "Admin"', async () => {
-      const adminEval2 = {
-        ...mockEvaluator2,
-        positionTitle: 'Department Admin',
-      }
-      User.find.mockResolvedValueOnce([adminEval2])
-
-      const mockPE = {
-        save: vi.fn().mockResolvedValue({}),
-      }
-      PerformanceEvaluation.create.mockResolvedValueOnce(mockPE)
-
-      try {
-        await createPerformanceEvaluation({
-          employeeId: mockEmployee._id,
-          evaluator1Id: mockEvaluator1._id,
-          evaluator2Id: adminEval2._id,
-          evaluatorCount: 2,
-          evaluationType: '1st-month',
-          periodFrom: new Date('2024-01-01'),
-          periodTo: new Date('2024-01-31'),
-          adminId: '507f1f77bcf86cd799439000',
-        })
-      } catch (error) {
-        if (error.message && error.message.includes('Evaluator 2')) {
-          expect.fail('Evaluator 2 with "Admin" title should be accepted')
-        }
-      }
-    })
-  })
-
-  describe('Requirement 12.9 - Evaluator 3 position title validation', () => {
-    it('should reject with 400 if evaluator3 positionTitle does not contain supervisor/manager/admin', async () => {
-      const invalidEvaluator3 = {
-        ...mockEvaluator3,
-        positionTitle: 'Consultant',
-      }
-      User.find.mockResolvedValueOnce([invalidEvaluator3])
-
-      try {
-        await createPerformanceEvaluation({
-          employeeId: mockEmployee._id,
-          evaluator1Id: mockEvaluator1._id,
-          evaluator2Id: mockEvaluator2._id,
-          evaluator3Id: invalidEvaluator3._id,
-          evaluatorCount: 3,
-          evaluationType: '1st-month',
-          periodFrom: new Date('2024-01-01'),
-          periodTo: new Date('2024-01-31'),
-          adminId: '507f1f77bcf86cd799439000',
-        })
-        expect.fail('Should have thrown error')
-      } catch (error) {
-        expect(error.status).toBe(400)
-        expect(error.message).toContain('Evaluator 3')
-        expect(error.message).toContain('Supervisor, Manager, or Admin')
-      }
-    })
-
-    it('should accept if evaluator3 positionTitle contains valid role', async () => {
-      User.find.mockResolvedValueOnce([mockEvaluator3])
-
-      const mockPE = {
-        save: vi.fn().mockResolvedValue({}),
-      }
-      PerformanceEvaluation.create.mockResolvedValueOnce(mockPE)
-
-      try {
-        await createPerformanceEvaluation({
-          employeeId: mockEmployee._id,
-          evaluator1Id: mockEvaluator1._id,
-          evaluator2Id: mockEvaluator2._id,
-          evaluator3Id: mockEvaluator3._id,
-          evaluatorCount: 3,
-          evaluationType: '1st-month',
-          periodFrom: new Date('2024-01-01'),
-          periodTo: new Date('2024-01-31'),
-          adminId: '507f1f77bcf86cd799439000',
-        })
-      } catch (error) {
-        if (error.message && error.message.includes('Evaluator 3')) {
-          expect.fail('Evaluator 3 with valid title should be accepted')
-        }
-      }
-    })
-  })
-
   describe('evaluatorCount matching validation', () => {
     it('should reject if evaluatorCount does not match number of provided evaluators', async () => {
       try {
@@ -412,17 +258,85 @@ describe('createPerformanceEvaluation - Task 8.1 (POST /performance/)', () => {
     })
   })
 
+  describe('evaluator ID validity guard', () => {
+    it('should reject the literal string "null" as evaluator2Id', async () => {
+      try {
+        await createPerformanceEvaluation({
+          employeeId: mockEmployee._id,
+          evaluator1Id: mockEvaluator1._id,
+          evaluator2Id: 'null', // Corrupted value that is truthy but not a valid ObjectId
+          evaluatorCount: 2,
+          evaluationType: '1st-month',
+          periodFrom: new Date('2024-01-01'),
+          periodTo: new Date('2024-01-31'),
+          adminId: '507f1f77bcf86cd799439000',
+        })
+        expect.fail('Should have thrown error')
+      } catch (error) {
+        expect(error.status).toBe(400)
+        expect(error.message).toContain('evaluator2Id must be a valid evaluator ID')
+        expect(error.message).toContain('"null"')
+      }
+    })
+
+    it('should reject a non-ObjectId string as evaluator1Id', async () => {
+      try {
+        await createPerformanceEvaluation({
+          employeeId: mockEmployee._id,
+          evaluator1Id: 'not-an-object-id',
+          evaluatorCount: 1,
+          evaluationType: '1st-month',
+          periodFrom: new Date('2024-01-01'),
+          periodTo: new Date('2024-01-31'),
+          adminId: '507f1f77bcf86cd799439000',
+        })
+        expect.fail('Should have thrown error')
+      } catch (error) {
+        expect(error.status).toBe(400)
+        expect(error.message).toContain('evaluator1Id must be a valid evaluator ID')
+      }
+    })
+
+    it('should reject the literal string "undefined" as evaluator3Id', async () => {
+      try {
+        await createPerformanceEvaluation({
+          employeeId: mockEmployee._id,
+          evaluator1Id: mockEvaluator1._id,
+          evaluator2Id: mockEvaluator2._id,
+          evaluator3Id: 'undefined',
+          evaluatorCount: 3,
+          evaluationType: '1st-month',
+          periodFrom: new Date('2024-01-01'),
+          periodTo: new Date('2024-01-31'),
+          adminId: '507f1f77bcf86cd799439000',
+        })
+        expect.fail('Should have thrown error')
+      } catch (error) {
+        expect(error.status).toBe(400)
+        expect(error.message).toContain('evaluator3Id must be a valid evaluator ID')
+      }
+    })
+  })
+
   describe('Requirement validation summary', () => {
     it('validates all requirements pass for valid 1-evaluator PE', async () => {
-      User.findOne.mockResolvedValueOnce(mockEmployee)
-      User.find.mockResolvedValueOnce([mockEvaluator1])
+      User.findOne.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue(mockEmployee),
+      }))
+      User.find.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue([mockEvaluator1]),
+      }))
 
       const mockPE = {
         _id: '507f1f77bcf86cd799439999',
         employeeId: mockEmployee._id,
         evaluator1Id: mockEvaluator1._id,
         evaluatorCount: 1,
+        evaluationType: '1st-month',
         status: 'self-rating',
+        save: vi.fn().mockResolvedValue(true),
       }
       PerformanceEvaluation.create.mockResolvedValueOnce(mockPE)
 
@@ -442,8 +356,14 @@ describe('createPerformanceEvaluation - Task 8.1 (POST /performance/)', () => {
     })
 
     it('validates all requirements pass for valid 3-evaluator PE', async () => {
-      User.findOne.mockResolvedValueOnce(mockEmployee)
-      User.find.mockResolvedValueOnce([mockEvaluator1, mockEvaluator2, mockEvaluator3])
+      User.findOne.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue(mockEmployee),
+      }))
+      User.find.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue([mockEvaluator1, mockEvaluator2, mockEvaluator3]),
+      }))
 
       const mockPE = {
         _id: '507f1f77bcf86cd799439999',
@@ -452,7 +372,9 @@ describe('createPerformanceEvaluation - Task 8.1 (POST /performance/)', () => {
         evaluator2Id: mockEvaluator2._id,
         evaluator3Id: mockEvaluator3._id,
         evaluatorCount: 3,
+        evaluationType: '1st-month',
         status: 'self-rating',
+        save: vi.fn().mockResolvedValue(true),
       }
       PerformanceEvaluation.create.mockResolvedValueOnce(mockPE)
 

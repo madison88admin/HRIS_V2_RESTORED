@@ -15,8 +15,8 @@ export default function FiltersBar({
   className = '',
 }) {
   return (
-    <div className={`bg-white border border-gray-200 rounded-lg px-4 py-2.5 flex items-center gap-3 ${className}`}>
-      <div className="flex items-center gap-2 flex-1 min-w-0">
+    <div className={`bg-white border border-gray-200 rounded-lg px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center gap-3 ${className}`}>
+      <div className="flex w-full flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
         {filters.map((f) => (
           <Select
             key={f.key}
@@ -29,7 +29,7 @@ export default function FiltersBar({
         ))}
         {children}
       </div>
-      <div className="ml-auto flex flex-shrink-0 items-center gap-3">
+      <div className="flex w-full flex-wrap items-center justify-end gap-3 sm:ml-auto sm:w-auto sm:flex-shrink-0">
         {isLoading ? <LoadingSpinner size="sm" /> : null}
         {leftContent ? <div className="flex items-center gap-2">{leftContent}</div> : null}
         {onRefresh ? (

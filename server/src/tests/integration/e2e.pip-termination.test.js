@@ -61,18 +61,25 @@ const createUser = async ({
   });
 };
 
+// Self/evaluator-rateable factors for a non-leadership employee. adherenceCRR is
+// HR-only (rated separately below) and leadership does not apply to this role.
 const lowScores = {
-  productivity: 0,
-  quality: 0,
+  kpi1: 0,
+  teamKpi: 0,
+  qualityOfWork: 0,
+  accuracy: 0,
+  customerSatisfaction: 0,
   mvvEmbrace: 0,
-  initiative: 0,
-  attendance: 0,
-  adherenceCRR: 0,
   humanRelations: 0,
 };
 
+const lowFactorComments = Object.fromEntries(
+  Object.keys(lowScores).map((factor) => [factor, 'Needs significant improvement'])
+);
+
 describe('E2E: PIP failure → termination path', () => {
   let admin;
+  let hrUser;
   let applicantUser;
   let job;
 
@@ -92,6 +99,11 @@ describe('E2E: PIP failure → termination path', () => {
 
     admin = await createUser({ email: makeEmail('admin'), role: 'admin' });
     createdUserIds.add(admin._id.toString());
+
+    // A separate HR user rates the HR-only adherenceCRR factor — the assigned
+    // supervisor (admin) cannot rate it.
+    hrUser = await createUser({ email: makeEmail('hr'), role: 'admin' });
+    createdUserIds.add(hrUser._id.toString());
 
     applicantUser = await createUser({
       email: makeEmail('applicant'),
@@ -199,10 +211,18 @@ describe('E2E: PIP failure → termination path', () => {
     expect(employeeId).toBeTruthy();
     createdUserIds.add(employeeId);
 
-    // 4) Create 1st-month PE
-    const periodFrom = new Date();
-    periodFrom.setDate(periodFrom.getDate() - 30);
-    const periodTo = new Date();
+    // 4) Create 1st-month PE — the evaluation period must start on or after the
+    //    employee's hire date (the hire just happened, so derive the period from
+    //    the recorded dateOfEmployment instead of backdating it 30 days).
+    const hiredEmployeeRecord = await User.findById(employeeId).lean();
+    const hireDate = new Date(
+      hiredEmployeeRecord?.dateOfEmployment
+      || hiredEmployeeRecord?.employmentInfo?.hireDate
+      || new Date(),
+    );
+    const periodFrom = new Date(hireDate.getFullYear(), hireDate.getMonth(), hireDate.getDate());
+    const periodTo = new Date(periodFrom);
+    periodTo.setDate(periodTo.getDate() + 30);
 
     const createPeRes = await request(app)
       .post('/api/performance')
@@ -225,7 +245,11 @@ describe('E2E: PIP failure → termination path', () => {
     const selfRes = await request(app)
       .patch(`/api/performance/${peId}/self-rating`)
       .set('Authorization', makeToken({ _id: employeeId, role: 'employee', email: employeeUser.email }))
-      .send({ scores: lowScores });
+      .send({
+        scores: lowScores,
+        employeeComment: 'I recognize I need to improve significantly.',
+        factorComments: lowFactorComments,
+      });
     expect(selfRes.status).toBe(200);
 
     const supRes = await request(app)
@@ -234,14 +258,24 @@ describe('E2E: PIP failure → termination path', () => {
       .send({
         scores: lowScores,
         sections: {
-          strengths: '',
-          progress: '',
+          strengths: 'No strengths observed this period',
+          progress: 'None',
           mistakes: 'Multiple issues',
           corrections: 'Immediate improvement required',
+          overallComment: 'Performance is failing',
         },
+        supervisorFactorComments: lowFactorComments,
       });
     expect(supRes.status).toBe(200);
-    expect(supRes.body.data?.disposition).toBe('fail');
+
+    // 5a) HR rates the HR-only adherenceCRR factor (required before the
+    //     employee can acknowledge). Disposition is not set here — it is
+    //     derived at acknowledgment, which is what triggers the PIP.
+    const hrRateRes = await request(app)
+      .patch(`/api/performance/${peId}/supervisor-rating`)
+      .set('Authorization', makeToken(hrUser))
+      .send({ scores: { adherenceCRR: 0 } });
+    expect(hrRateRes.status).toBe(200);
 
     // 6) Acknowledge PE → PIP triggered
     const ackRes = await request(app)
@@ -265,11 +299,11 @@ describe('E2E: PIP failure → termination path', () => {
     expect(terminated?.isActive).toBe(false);
     expect(terminated?.terminatedAt).toBeTruthy();
 
-    // 8) Login blocked
+    // 8) Login blocked — deactivated accounts get 403 from the auth service
     const loginRes = await request(app)
       .post('/api/auth/login')
       .send({ email: employeeUser.email, password: 'Password123!' });
-    expect(loginRes.status).toBe(401);
+    expect(loginRes.status).toBe(403);
 
     // 9) Training assignment blocked
     const trainingRes = await request(app)

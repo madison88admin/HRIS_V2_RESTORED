@@ -4,6 +4,7 @@ import {
   addEvaluator,
   removeEvaluator,
   updateEvaluatorAssignment,
+  updateEvaluatorLeadership,
 } from './evaluator.service.js'
 
 export const getEvaluatorsController = async (req, res, next) => {
@@ -39,6 +40,17 @@ export const removeEvaluatorController = async (req, res, next) => {
   try {
     const { userId } = req.params
     const user = await removeEvaluator(userId)
+    res.json(user)
+  } catch (error) {
+    next(error)
+  }
+}
+
+export const updateEvaluatorLeadershipController = async (req, res, next) => {
+  try {
+    const { userId } = req.params
+    const { isLeadershipRole } = req.body
+    const user = await updateEvaluatorLeadership(userId, isLeadershipRole)
     res.json(user)
   } catch (error) {
     next(error)

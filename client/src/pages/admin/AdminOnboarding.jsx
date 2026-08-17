@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import api from '../../lib/api';
 import { PageHeader, Card, Toast, Input, Select, Button, FiltersBar, PaginationBar, StepperProgress, ConfirmDialog } from '../../components/ui';
 import StatCard from '../../components/ui/StatCard';
 import { Check } from 'lucide-react';
+import { DUE_SOON_WINDOW_DAYS } from '@shared/dashboardWindows';
 
 const getStatValueColor = (title) => {
   const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
@@ -101,6 +102,10 @@ const getProgressClass = (value) => {
 
 export default function AdminOnboarding() {
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  // Deep link from the dashboard's "Overdue Checklists" pending action
+  // (?overdue=1) opens an employee-level drill-down of past-due checklist items.
+  const overdueView = searchParams.get('overdue') === '1';
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -174,7 +179,7 @@ export default function AdminOnboarding() {
         if (normalizedStatus === 'completed' || normalizedStatus === 'done') return;
 
         const dueDaysRemaining = getChecklistDaysRemaining(item);
-        if (!Number.isFinite(dueDaysRemaining) || dueDaysRemaining > 3) return;
+        if (!Number.isFinite(dueDaysRemaining) || dueDaysRemaining > DUE_SOON_WINDOW_DAYS) return;
 
         if (dueDaysRemaining <= 0) overdue += 1;
         else dueSoon += 1;
@@ -186,6 +191,25 @@ export default function AdminOnboarding() {
       dueSoon,
       total: overdue + dueSoon,
     };
+  }, [rows, now]);
+
+  // Employee-level drill-down for the dashboard's "Overdue Checklists" pending
+  // action: which employees have at least one past-due checklist item, and
+  // exactly which items are overdue. Mirrors the dashboard's own count logic
+  // (non-completed item with dueInDaysRemaining <= 0) so the tallies agree.
+  const overdueChecklistEmployees = useMemo(() => {
+    return rows
+      .map((row) => {
+        const checklist = Array.isArray(row?.checklist) ? row.checklist : [];
+        const overdueItems = checklist.filter((item) => {
+          const normalizedStatus = String(item?.status || '').toLowerCase();
+          if (normalizedStatus === 'completed' || normalizedStatus === 'done') return false;
+          const dueDaysRemaining = getChecklistDaysRemaining(item);
+          return Number.isFinite(dueDaysRemaining) && dueDaysRemaining <= 0;
+        });
+        return { row, overdueItems };
+      })
+      .filter((entry) => entry.overdueItems.length > 0);
   }, [rows, now]);
 
   const attentionSummaryText = useMemo(() => {
@@ -253,7 +277,9 @@ export default function AdminOnboarding() {
     ...(status ? { status } : {}),
     ...(department ? { department } : {}),
     page,
-    limit: 10,
+    // The overdue drill-down evaluates every employee, so pull the full set
+    // (same as the dashboard does) instead of the paginated 10.
+    limit: overdueView ? 1000 : 10,
   });
 
   const fetchOverview = async () => {
@@ -500,7 +526,62 @@ export default function AdminOnboarding() {
         </div>
       </FiltersBar>
 
-      <Card className="border border-gray-200 overflow-hidden">
+      {overdueView ? (
+        <Card className="border border-gray-200 overflow-hidden">
+          <div className="border-b border-gray-200 bg-gray-50 px-4 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-gray-900">Overdue Checklist Drill-down</p>
+                <p className="mt-0.5 text-sm text-gray-500">
+                  Employees with at least one onboarding checklist item past its due date
+                </p>
+              </div>
+              <span className="flex-shrink-0 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-[11px] font-semibold text-danger-text">
+                {overdueChecklistEmployees.length} employee{overdueChecklistEmployees.length === 1 ? '' : 's'} affected
+              </span>
+            </div>
+          </div>
+          {isLoading ? (
+            <div className="p-6 text-[13px] text-gray-500">Loading overdue checklist items...</div>
+          ) : overdueChecklistEmployees.length === 0 ? (
+            <div className="p-6 text-[13px] text-gray-500">
+              No employees with overdue checklist items. All systems clear.
+            </div>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {overdueChecklistEmployees.map(({ row, overdueItems }) => (
+                <div key={row._id} className="p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-brand-primary truncate">{row.fullName}</p>
+                      <p className="text-[12px] text-gray-500 truncate">
+                        {row.email} · {row.department || '—'}
+                      </p>
+                    </div>
+                    <span className="flex-shrink-0 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-danger-text">
+                      {overdueItems.length} overdue
+                    </span>
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    {overdueItems.map((item) => (
+                      <div
+                        key={item.key}
+                        className="flex items-center justify-between gap-3 rounded-md border border-red-100 bg-red-50/60 px-3 py-1.5"
+                      >
+                        <span className="text-[12px] text-gray-800">{item.title || item.key}</span>
+                        <span className="flex-shrink-0 text-[11px] text-danger-text">
+                          {item.dueLabel || 'Past due'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      ) : (
+        <Card className="border border-gray-200 overflow-hidden">
         {isLoading ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -613,19 +694,22 @@ export default function AdminOnboarding() {
           <div className="p-6 text-[13px] text-gray-500">No onboarding records found.</div>
         )}
       </Card>
+      )}
 
-      <PaginationBar
-        pagination={{
-          page,
-          limit: 10,
-          total,
-          totalPages,
-          hasPrevPage: page > 1,
-          hasNextPage: page < totalPages,
-        }}
-        onPageChange={setPage}
-        compact
-      />
+      {!overdueView && (
+        <PaginationBar
+          pagination={{
+            page,
+            limit: 10,
+            total,
+            totalPages,
+            hasPrevPage: page > 1,
+            hasNextPage: page < totalPages,
+          }}
+          onPageChange={setPage}
+          compact
+        />
+      )}
 
       {selectedEmployee ? (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
@@ -724,7 +808,7 @@ export default function AdminOnboarding() {
                                 const isDueSoon = item.status !== 'completed'
                                   && Number.isFinite(dueDaysRemaining)
                                   && dueDaysRemaining >= 1
-                                  && dueDaysRemaining <= 3;
+                                  && dueDaysRemaining <= DUE_SOON_WINDOW_DAYS;
                                 const isReadyForHR = item.ownerRole === 'hr' && (isDueSoon || isOverdue);
 
                                 return (

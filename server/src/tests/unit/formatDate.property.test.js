@@ -11,7 +11,7 @@
 
 import { describe, it } from 'vitest';
 import fc from 'fast-check';
-import { formatDate } from '../../../utils/formatDate.js';
+import { formatDate } from '../../utils/formatDate.js';
 
 describe('formatDate — Property 13 (Date Format Output)', () => {
   it('should produce output matching /^[A-Z][a-z]{2}-\\d{2}-\\d{4}$/ for dates 2000–2099', () => {

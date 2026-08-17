@@ -1,8 +1,17 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      // Shared constants live outside client/ at the monorepo root (e.g. the
+      // dashboard's due-soon window), imported by both the Vite client and
+      // the Node server so they can never drift apart.
+      '@shared': fileURLToPath(new URL('../shared', import.meta.url)),
+    },
+  },
   server: {
     port: 5173,
     proxy: {

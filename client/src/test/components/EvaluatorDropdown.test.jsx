@@ -2,24 +2,24 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import EvaluatorDropdown from './EvaluatorDropdown';
+import EvaluatorDropdown from '../../components/ui/EvaluatorDropdown';
 
 const mockEvaluators = [
   {
     _id: '1',
-    personalInfo: { fullName: 'Juan Dela Cruz' },
+    personalInfo: { firstName: 'Juan', lastName: 'Dela Cruz' },
     positionTitle: 'Manager',
     department: 'Operations',
   },
   {
     _id: '2',
-    personalInfo: { fullName: 'Maria Santos' },
+    personalInfo: { firstName: 'Maria', lastName: 'Santos' },
     positionTitle: 'Supervisor',
     department: 'Sales',
   },
   {
     _id: '3',
-    personalInfo: { fullName: 'Pedro Reyes' },
+    personalInfo: { firstName: 'Pedro', lastName: 'Reyes' },
     positionTitle: 'Senior Manager',
     department: 'Finance',
   },
@@ -181,7 +181,7 @@ describe('EvaluatorDropdown', () => {
       const button = screen.getByRole('button');
       fireEvent.click(button);
 
-      const item = await screen.findByText('Juan Dela Cruz — Manager — Operations');
+      const item = await screen.findByText('Juan Dela Cruz — Manager');
       fireEvent.click(item);
 
       expect(onChange).toHaveBeenCalledWith('1');
@@ -199,11 +199,11 @@ describe('EvaluatorDropdown', () => {
       const button = screen.getByRole('button');
       fireEvent.click(button);
 
-      const item = await screen.findByText('Juan Dela Cruz — Manager — Operations');
+      const item = await screen.findByText('Juan Dela Cruz — Manager');
       fireEvent.click(item);
 
       await waitFor(() => {
-        expect(screen.queryByText('Maria Santos — Supervisor — Sales')).not.toBeInTheDocument();
+        expect(screen.queryByText('Maria Santos — Supervisor')).not.toBeInTheDocument();
       });
     });
 
@@ -220,7 +220,7 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        const juanItems = screen.getAllByText('Juan Dela Cruz — Manager — Operations');
+        const juanItems = screen.getAllByText('Juan Dela Cruz — Manager');
         const juanRow = juanItems[1].closest('li'); // Get the one in the dropdown (not the button)
         expect(juanRow.querySelector('svg')).toBeInTheDocument();
       });
@@ -242,7 +242,7 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        const juanRow = screen.getByText('Juan Dela Cruz — Manager — Operations').closest('li');
+        const juanRow = screen.getByText('Juan Dela Cruz — Manager').closest('li');
         expect(juanRow).toHaveClass('opacity-50', 'cursor-not-allowed');
       });
     });
@@ -261,7 +261,7 @@ describe('EvaluatorDropdown', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        const juanRow = screen.getByText('Juan Dela Cruz — Manager — Operations').closest('li');
+        const juanRow = screen.getByText('Juan Dela Cruz — Manager').closest('li');
         expect(juanRow).toHaveAttribute('title', 'Already assigned');
       });
     });
@@ -298,7 +298,7 @@ describe('EvaluatorDropdown', () => {
       const button = screen.getByRole('button');
       fireEvent.click(button);
 
-      const disabledItem = screen.getByText('Juan Dela Cruz — Manager — Operations');
+      const disabledItem = screen.getByText('Juan Dela Cruz — Manager');
       fireEvent.click(disabledItem);
 
       expect(onChange).not.toHaveBeenCalled();
@@ -317,11 +317,11 @@ describe('EvaluatorDropdown', () => {
       const button = screen.getByRole('button');
       fireEvent.click(button);
 
-      const disabledItem = screen.getByText('Juan Dela Cruz — Manager — Operations');
+      const disabledItem = screen.getByText('Juan Dela Cruz — Manager');
       fireEvent.click(disabledItem);
 
       await waitFor(() => {
-        expect(screen.getByText('Maria Santos — Supervisor — Sales')).toBeInTheDocument();
+        expect(screen.getByText('Maria Santos — Supervisor')).toBeInTheDocument();
       });
     });
   });
@@ -331,7 +331,7 @@ describe('EvaluatorDropdown', () => {
       // Create 51 evaluators
       const manyEvaluators = Array.from({ length: 51 }, (_, i) => ({
         _id: String(i),
-        personalInfo: { fullName: `Evaluator ${i}` },
+        personalInfo: { firstName: `Evaluator ${i}`, lastName: '' },
         positionTitle: 'Manager',
         department: 'Operations',
       }));
@@ -372,7 +372,7 @@ describe('EvaluatorDropdown', () => {
     it('should filter evaluators by name', async () => {
       const manyEvaluators = Array.from({ length: 51 }, (_, i) => ({
         _id: String(i),
-        personalInfo: { fullName: i === 0 ? 'Juan Dela Cruz' : `Evaluator ${i}` },
+        personalInfo: { firstName: i === 0 ? 'Juan Dela Cruz' : `Evaluator ${i}`, lastName: '' },
         positionTitle: 'Manager',
         department: 'Operations',
       }));
@@ -400,7 +400,7 @@ describe('EvaluatorDropdown', () => {
     it('should filter evaluators by department', async () => {
       const manyEvaluators = Array.from({ length: 51 }, (_, i) => ({
         _id: String(i),
-        personalInfo: { fullName: `Evaluator ${i}` },
+        personalInfo: { firstName: `Evaluator ${i}`, lastName: '' },
         positionTitle: 'Manager',
         department: i === 0 ? 'Finance' : 'Operations',
       }));
@@ -428,7 +428,7 @@ describe('EvaluatorDropdown', () => {
     it('should persist search when dropdown closed and reopened', async () => {
       const manyEvaluators = Array.from({ length: 51 }, (_, i) => ({
         _id: String(i),
-        personalInfo: { fullName: i === 0 ? 'Juan Dela Cruz' : `Evaluator ${i}` },
+        personalInfo: { firstName: i === 0 ? 'Juan Dela Cruz' : `Evaluator ${i}`, lastName: '' },
         positionTitle: 'Manager',
         department: 'Operations',
       }));
@@ -447,8 +447,11 @@ describe('EvaluatorDropdown', () => {
       const searchInput = await screen.findByPlaceholderText('Search by name or department...');
       await userEvent.type(searchInput, 'Juan');
 
-      // The search input should maintain its value after selection
-      expect(searchInput.value).toBe('Juan');
+      // The search text should persist in the input (re-query because the input
+      // node can be replaced by React while the filtered list re-renders).
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Search by name or department...').value).toBe('Juan');
+      });
     });
   });
 
@@ -473,7 +476,7 @@ describe('EvaluatorDropdown', () => {
     it('should show empty state message when search has no results', async () => {
       const manyEvaluators = Array.from({ length: 51 }, (_, i) => ({
         _id: String(i),
-        personalInfo: { fullName: `Evaluator ${i}` },
+        personalInfo: { firstName: `Evaluator ${i}`, lastName: '' },
         positionTitle: 'Manager',
         department: 'Operations',
       }));
@@ -532,7 +535,7 @@ describe('EvaluatorDropdown', () => {
       const incompleteEvaluators = [
         {
           _id: '1',
-          personalInfo: { fullName: 'Juan' },
+          personalInfo: { firstName: 'Juan', lastName: '' },
           // missing positionTitle and department
         },
         {
@@ -572,7 +575,7 @@ describe('EvaluatorDropdown', () => {
       const button = screen.getByRole('button');
       fireEvent.click(button);
 
-      const item = await screen.findByText('Juan Dela Cruz — Manager — Operations');
+      const item = await screen.findByText('Juan Dela Cruz — Manager');
       fireEvent.click(item);
 
       // Should not throw error and should call onChange
@@ -593,7 +596,7 @@ describe('EvaluatorDropdown', () => {
         ...mockEvaluators,
         {
           _id: '4',
-          personalInfo: { fullName: 'New Person' },
+          personalInfo: { firstName: 'New', lastName: 'Person' },
           positionTitle: 'Manager',
           department: 'HR',
         },

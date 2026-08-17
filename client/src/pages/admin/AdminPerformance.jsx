@@ -3,14 +3,14 @@ import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
 import api from '../../lib/api';
-import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, StepperProgress, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel } from '../../components/ui';
+import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, EvaluationHeaderStrip, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel, EvaluationDetailSkeleton } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import SLABanner from '../../components/ui/SLABanner';
 import { buildPESteps } from '../../utils/buildPESteps';
+import { getPositionLevelForEmployee, resolveLeadershipKPI } from '../../utils/positionUtils';
 import { debounce } from '../../utils/debounce';
 import { formatDateTime } from '../../utils/formatDate';
-import { shouldRestoreDraft } from '../../utils/peDraftUtils';
+import { hasMeaningfulDraftData, shouldRestoreDraft } from '../../utils/peDraftUtils';
 import StatCard from '../../components/ui/StatCard';
 import { Download, Bell, Star, Users, Heart, CheckCircle, AlertCircle } from 'lucide-react';
 
@@ -24,7 +24,7 @@ const getStatValueColor = (title) => {
   if (warningStats.includes(title)) return 'text-warning-text';
   return 'text-brand-primary';
 };
-import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, GRADE_COLORS, GRADE_COLORS_8, GRADE_DESCRIPTIONS, getGradeWithDescription, getAllowedEvaluationTypes, TYPE_LABEL_MAP, EVALUATION_TYPES_BY_CLASSIFICATION, CLASSIFICATION_LABELS } from '../../constants/peCriteria';
+import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, getSelfRateableKeys, GRADE_COLORS, GRADE_COLORS_8, GRADE_DESCRIPTIONS, getGradeWithDescription, getAllowedEvaluationTypes, TYPE_LABEL_MAP, EVALUATION_TYPES_BY_CLASSIFICATION, CLASSIFICATION_LABELS } from '../../constants/peCriteria';
 import { getOriginalResolvedTotalScore } from '../../utils/peScoreUtils';
 
 const getDisplayName = (user) => {
@@ -62,6 +62,7 @@ const getEmployeeDepartment = (employee) => {
 const getEmployeePosition = (employee) => {
   return employee?.positionTitle || employee?.employmentInfo?.position || '';
 };
+
 
 const isManagerOrSupervisor = (employee) => {
   const position = String(getEmployeePosition(employee) || '').toLowerCase();
@@ -148,6 +149,15 @@ const formatDiscussionDate = (value) => {
     year: 'numeric',
   });
 };
+
+const resolveFactorScore = (row, key) => {
+  const evaluatorCount = Math.min(3, Math.max(1, Number(row?.evaluatorCount) || 1))
+  return evaluatorCount >= 3
+    ? (row?.evaluator3Scores?.[key] ?? row?.evaluator2Scores?.[key] ?? row?.scores?.[key]?.hr ?? row?.scores?.[key]?.supervisor ?? 0)
+    : evaluatorCount >= 2
+      ? (row?.evaluator2Scores?.[key] ?? row?.scores?.[key]?.hr ?? row?.scores?.[key]?.supervisor ?? 0)
+      : (row?.scores?.[key]?.hr ?? row?.scores?.[key]?.supervisor ?? 0)
+}
 
 const computeManagerTotal = (row) => {
   try {
@@ -318,7 +328,7 @@ const getSectionGroups = (isLeadershipRole) => [
 
 const GROUP_PALETTE = {
   blue: {
-    header: 'from-gray-500 to-gray-700',
+    header: 'from-gray-600 to-gray-800',
     badge: 'bg-blue-100 text-blue-800 border-blue-200',
     subtotal: 'bg-blue-50 border-blue-200 text-blue-900',
     subtotalLabel: 'text-blue-600',
@@ -328,7 +338,7 @@ const GROUP_PALETTE = {
     commentLabel: 'text-blue-700',
   },
   emerald: {
-    header: 'from-gray-500 to-gray-700',
+    header: 'from-gray-600 to-gray-800',
     badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
     subtotal: 'bg-emerald-50 border-emerald-200 text-emerald-900',
     subtotalLabel: 'text-emerald-600',
@@ -338,7 +348,7 @@ const GROUP_PALETTE = {
     commentLabel: 'text-emerald-700',
   },
   purple: {
-    header: 'from-gray-500 to-gray-700',
+    header: 'from-gray-600 to-gray-800',
     badge: 'bg-purple-100 text-purple-800 border-purple-200',
     subtotal: 'bg-purple-50 border-purple-200 text-purple-900',
     subtotalLabel: 'text-purple-600',
@@ -356,7 +366,7 @@ function SectionGroup({ group, children, subtotalCurrent, subtotalMax }) {
 
   return (
     <div className="rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-      <div className={`bg-gradient-to-r ${pal.header} px-5 py-3 flex items-center justify-between`}>
+      <div className="bg-gradient-to-r from-gray-600 to-gray-800 px-5 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center">
             <Icon size={15} className="text-white" />
@@ -395,13 +405,18 @@ export default function AdminPerformance() {
   const { setFormDirty } = useUiStore();
   const location = useLocation();
   const [pes, setPes] = useState([]);
+  const [allPes, setAllPes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshingPEs, setRefreshingPEs] = useState(false);
+  const hasLoadedPEsRef = useRef(false);
   const [pagination, setPagination] = useState(null);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
+  const [fetchingDetail, setFetchingDetail] = useState(false);
+  const detailLoadIdRef = useRef(0);
   const [showSelfRatingModal, setShowSelfRatingModal] = useState(false);
   const [selectedPE, setSelectedPE] = useState(null);
   const [editingSupervisorRating, setEditingSupervisorRating] = useState(false);
@@ -435,6 +450,9 @@ export default function AdminPerformance() {
   const [verifyingPassword, setVerifyingPassword] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [savingReassignment, setSavingReassignment] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [deletingPE, setDeletingPE] = useState(false);
+  const [deletePasswordVerified, setDeletePasswordVerified] = useState(false);
   const [discussionForm, setDiscussionForm] = useState({
     scheduledAt: '',
     location: '',
@@ -490,6 +508,7 @@ export default function AdminPerformance() {
   const [hasUserInput, setHasUserInput] = useState(false);
   const [lastAutoSaveAt, setLastAutoSaveAt] = useState(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const [isClosingModal, setIsClosingModal] = useState(false); // X pressed, flushing draft before close
   const isSavingRef = useRef(false); // Guard against concurrent save requests
   const deliberationPanelRef = useRef(null);
   const evaluator2PanelRef = useRef(null);
@@ -565,11 +584,16 @@ export default function AdminPerformance() {
   const [updatingDisposition, setUpdatingDisposition] = useState(false);
   const [activeTab, setActiveTab] = useState('evaluations');
   const [peSearch, setPeSearch] = useState('');
+  const [peDepartment, setPeDepartment] = useState('');
+  const [peRole, setPeRole] = useState('');
+  const [peClassification, setPeClassification] = useState('');
   const [allEmployees, setAllEmployees] = useState([]);
   const [allEmployeesLoading, setAllEmployeesLoading] = useState(false);
   const [allEmployeesSearch, setAllEmployeesSearch] = useState('');
   const [allEmployeesDepartment, setAllEmployeesDepartment] = useState('');
   const [allEmployeesStatus, setAllEmployeesStatus] = useState('');
+  const [allEmployeesRole, setAllEmployeesRole] = useState('');
+  const [allEmployeesClassification, setAllEmployeesClassification] = useState('');
   const [allEmployeesPage, setAllEmployeesPage] = useState(1);
   const [employeeDrawer, setEmployeeDrawer] = useState(null);
   const [employeeEvalHistory, setEmployeeEvalHistory] = useState([]);
@@ -638,15 +662,42 @@ export default function AdminPerformance() {
   };
 
   const filteredPes = React.useMemo(() => {
-    if (!peSearch) return pes;
+    // Determine source data based on filters
+    const hasRoleFilter = !!peRole;
+    const hasClassFilter = !!peClassification;
+    let sourceData;
+    if (peDepartment || hasRoleFilter || hasClassFilter || peSearch) {
+      // Client-side filters (department, role, classification, search) need
+      // the full record set to filter over.
+      sourceData = allPes;
+    } else {
+      // No filters, use paginated data
+      sourceData = pes;
+    }
+
+    // Apply search filter if active
     const q = String(peSearch).toLowerCase().trim();
-    return pes.filter((p) => {
+    return sourceData.filter((p) => {
       const emp = p.employeeId?.personalInfo?.fullName || p.employeeId?.name || p.employeeId?.email || '';
       const evaluator = p.evaluatorId?.personalInfo?.fullName || p.evaluatorId?.name || p.evaluatorId?.email || '';
       const type = formatEvaluationTypeLabel(p.evaluationType || '');
-      return [emp, evaluator, type].some((s) => String(s || '').toLowerCase().includes(q));
+      const matchesSearch = !q || [emp, evaluator, type].some((s) => String(s || '').toLowerCase().includes(q));
+
+      const empRecord = p.employeeId || {};
+      const roleLevel = getPositionLevelForEmployee(
+        empRecord,
+        empRecord.positionTitle || empRecord.employmentInfo?.position || ''
+      );
+      const matchesRole = !peRole || roleLevel === peRole;
+
+      const classification = String(p.classification || empRecord.classification || empRecord.employmentInfo?.classification || '');
+      const matchesClassification =
+        !peClassification
+        || (peClassification === 'Regular' ? classification === 'Regular' : classification !== 'Regular');
+
+      return matchesSearch && matchesRole && matchesClassification;
     });
-  }, [pes, peSearch]);
+  }, [pes, allPes, peSearch, peDepartment, peRole, peClassification]);
 
   // Get allowed evaluation types based on employee classification
 
@@ -714,7 +765,9 @@ export default function AdminPerformance() {
     }));
   };
 
-  // Mark form dirty when an eval editing modal is open; clear on close
+  // Mark the application dirty while an evaluation modal is open — this pauses
+  // the inactivity auto-logout so a long-open modal never bounces the user to
+  // /login (which reads as a full page reload) when they click Close.
   const isEvalModalOpen = showDetailModal || showSelfRatingModal;
   useEffect(() => {
     setFormDirty(isEvalModalOpen);
@@ -723,12 +776,22 @@ export default function AdminPerformance() {
 
   // Intercept detail modal close — show confirm if user has entered scores/comments
   const handleDetailCloseRequest = async () => {
+    if (fetchingDetail) {
+      detailLoadIdRef.current += 1;
+      setFetchingDetail(false);
+      setShowDetailModal(false);
+      return;
+    }
+    // Prevent re-entry while a flush is already in progress
+    if (isClosingModal) return;
     const activeStatuses = ['self-rating', 'supervisor-rating', 'under-review', 'evaluator2-review', 'evaluator3-review', 'deliberation'];
     const isActivelyEditing = activeStatuses.includes(selectedPEStatus);
     const shouldFlushDraftOnClose = ['supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPEStatus);
 
     // For supervisor-rating, evaluator review states, and deliberation overrides, flush pending save before closing
     if (shouldFlushDraftOnClose) {
+      // Show a loading state on the close button while the draft is flushed
+      setIsClosingModal(true);
       if (selectedPEStatus === 'deliberation') {
         const success = await deliberationPanelRef.current?.flushDraft?.();
         if (success) {
@@ -736,6 +799,29 @@ export default function AdminPerformance() {
         } else if (isFormDirty) {
           setToast({ message: 'Closed without saving your last changes.', type: 'warning' });
         }
+        setIsClosingModal(false);
+        setShowDetailModal(false);
+        return;
+      }
+      if (selectedPEStatus === 'evaluator2-review') {
+        const success = await evaluator2PanelRef.current?.flushDraft?.();
+        if (success === true) {
+          setToast({ message: 'Draft saved — you can continue later.', type: 'info' });
+        } else if (isFormDirty) {
+          setToast({ message: 'Closed without saving your last changes.', type: 'warning' });
+        }
+        setIsClosingModal(false);
+        setShowDetailModal(false);
+        return;
+      }
+      if (selectedPEStatus === 'evaluator3-review') {
+        const success = await evaluator3PanelRef.current?.flushDraft?.();
+        if (success === true) {
+          setToast({ message: 'Draft saved — you can continue later.', type: 'info' });
+        } else if (isFormDirty) {
+          setToast({ message: 'Closed without saving your last changes.', type: 'warning' });
+        }
+        setIsClosingModal(false);
         setShowDetailModal(false);
         return;
       }
@@ -773,6 +859,7 @@ export default function AdminPerformance() {
       }
       // If not dirty and no saved state, close silently
 
+      setIsClosingModal(false);
       setShowDetailModal(false);
       return;
     }
@@ -887,19 +974,36 @@ export default function AdminPerformance() {
   const handleSaveReassignment = async () => {
     try {
       setSavingReassignment(true);
-      
+
+      // Validation: Evaluator 3 requires Evaluator 2
+      if (evaluator3Draft && evaluator3Draft !== 'none' && evaluator3Draft !== '' && (!evaluator2Draft || evaluator2Draft === 'none' || evaluator2Draft === '')) {
+        setToast({
+          message: 'Evaluator 2 must be assigned before assigning Evaluator 3',
+          type: 'error',
+        });
+        setSavingReassignment(false);
+        return;
+      }
+
       // Save all evaluator changes
       const updates = [];
-      if (evaluator1Draft && evaluator1Draft !== (selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId)) {
+      const e1Current = String(selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId || '');
+      const e2Current = String(selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id || '');
+      const e3Current = String(selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id || '');
+
+      // Handle Evaluator 1 (required, but can be cleared to none)
+      if (evaluator1Draft !== e1Current) {
         updates.push(api.patch(`/performance/${selectedPE._id}/evaluator1`, { evaluator1Id: evaluator1Draft }));
       }
-      if (evaluator2Draft && evaluator2Draft !== (selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id)) {
+      // Handle Evaluator 2 (optional, can be set to none)
+      if (evaluator2Draft !== e2Current) {
         updates.push(api.patch(`/performance/${selectedPE._id}/evaluator2`, { evaluator2Id: evaluator2Draft }));
       }
-      if (evaluator3Draft && evaluator3Draft !== (selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id)) {
+      // Handle Evaluator 3 (optional, can be set to none)
+      if (evaluator3Draft !== e3Current) {
         updates.push(api.patch(`/performance/${selectedPE._id}/evaluator3`, { evaluator3Id: evaluator3Draft }));
       }
-      
+
       await Promise.all(updates);
       
       const updated = await api.get(`/performance/${selectedPE._id}`);
@@ -943,21 +1047,47 @@ export default function AdminPerformance() {
         ? { ...row, ...updatedPE }
         : row
     )));
+
+    setAllPes((prev) => prev.map((row) => (
+      row._id === updatedPE._id
+        ? { ...row, ...updatedPE }
+        : row
+    )));
   };
 
   const fetchPEs = async () => {
+    const isInitialLoad = !hasLoadedPEsRef.current;
     try {
-      setLoading(true);
+      if (isInitialLoad) setLoading(true);
+      else setRefreshingPEs(true);
       const res = await api.get('/performance', {
         params: {
           status: statusFilter || undefined,
           evaluationType: typeFilter || undefined,
+          department: peDepartment || undefined,
           page,
           limit: 20,
         },
       });
       const rows = res.data?.evaluations ?? [];
       setPes(rows);
+
+      // Fetch all PEs for stats and search (without pagination)
+      try {
+        const allRes = await api.get('/performance', {
+          params: {
+            status: statusFilter || undefined,
+            evaluationType: typeFilter || undefined,
+            department: peDepartment || undefined,
+            limit: 10000, // Get all records
+          },
+        });
+        const allRows = allRes.data?.evaluations ?? [];
+        setAllPes(allRows);
+      } catch (allErr) {
+        console.error('Failed to fetch all PEs for stats:', allErr);
+        setAllPes(rows); // Fallback to current page data
+      }
 
       // Update selectedPE if it's in the refreshed list
       if (selectedPE?._id) {
@@ -987,8 +1117,11 @@ export default function AdminPerformance() {
         type: 'error',
       });
       setPes([]);
+      setAllPes([]);
     } finally {
-      setLoading(false);
+      hasLoadedPEsRef.current = true;
+      if (isInitialLoad) setLoading(false);
+      else setRefreshingPEs(false);
     }
   };
 
@@ -1021,7 +1154,7 @@ export default function AdminPerformance() {
 
   useEffect(() => {
     fetchPEs();
-  }, [page, statusFilter, typeFilter]);
+  }, [page, statusFilter, typeFilter, peDepartment]);
 
   useEffect(() => {
     fetchEmployees();
@@ -1261,12 +1394,59 @@ export default function AdminPerformance() {
       setPes((prev) => prev.map((row) =>
         row._id === fresh._id ? fresh : row
       ));
+      setAllPes((prev) => prev.map((row) =>
+        row._id === fresh._id ? fresh : row
+      ));
     } catch (err) {
       const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'Failed to start deliberation';
       setToast({
         message: errMsg,
         type: 'error',
       });
+    }
+  };
+
+  const handleDeletePE = async () => {
+    try {
+      setDeletingPE(true);
+      await api.delete(`/performance/${deleteConfirm._id}`);
+      setToast({
+        message: 'Performance evaluation deleted successfully',
+        type: 'success',
+      });
+      setDeleteConfirm(null);
+      setDeletePasswordVerified(false);
+      setPasswordInput('');
+      setSelectedPE(null);
+      setShowDetailModal(false);
+      await fetchPEs();
+      await fetchNeedsCreate();
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'Failed to delete performance evaluation';
+      setToast({
+        message: errMsg,
+        type: 'error',
+      });
+    } finally {
+      setDeletingPE(false);
+    }
+  };
+
+  const handleDeletePasswordVerify = async () => {
+    try {
+      setVerifyingPassword(true);
+      await api.post('/auth/verify-password', { password: passwordInput });
+
+      // Password verified, show delete confirmation
+      setDeletePasswordVerified(true);
+      setPasswordInput('');
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.error || 'Password verification failed',
+        type: 'error',
+      });
+    } finally {
+      setVerifyingPassword(false);
     }
   };
 
@@ -1321,7 +1501,20 @@ export default function AdminPerformance() {
     successMessage = 'Supervisor rating submitted successfully',
   } = {}) => {
     try {
-// Only require comments for factors that the current user can rate
+      const missingSupervisorScoreKey = visibleSupervisorFactors.find((key) => {
+        if (!canEditFactor(key)) return false;
+        return scoreForm?.[key] === '' || scoreForm?.[key] == null;
+      });
+      if (missingSupervisorScoreKey) {
+        const factor = PE_CRITERIA[missingSupervisorScoreKey];
+        setToast({
+          message: `Rating required for ${factor?.label || 'this factor'}`,
+          type: 'error',
+        });
+        return;
+      }
+
+      // Only require comments for factors that the current user can rate
       const missingSupervisorCommentKey = visibleSupervisorFactors.find((key) => {
         if (!canEditFactor(key)) return false;
         return !String(supervisorComments?.[key] ?? '').trim();
@@ -1333,6 +1526,26 @@ export default function AdminPerformance() {
           type: 'error',
         });
         return;
+      }
+
+      if (selectedIsEvaluator) {
+        const requiredSectionLabels = {
+          strengths: 'Job Strengths and Superior Performance',
+          progress: 'Progress Achieved',
+          mistakes: 'Areas for Improvement',
+          corrections: 'Plan Moving Forward',
+          overallComment: "Direct Supervisor's Notes",
+        };
+        const missingSectionKey = Object.keys(requiredSectionLabels).find(
+          (key) => !String(sections?.[key] ?? '').trim()
+        );
+        if (missingSectionKey) {
+          setToast({
+            message: `${requiredSectionLabels[missingSectionKey]} is required`,
+            type: 'error',
+          });
+          return;
+        }
       }
 
       const supervisorScores = visibleSupervisorFactors.reduce((acc, key) => {
@@ -1511,6 +1724,11 @@ export default function AdminPerformance() {
           ? { ...row, lastReminderSentAt: reminderSentAt }
           : row
       )));
+      setAllPes((prev) => prev.map((row) => (
+        row._id === evaluationId
+          ? { ...row, lastReminderSentAt: reminderSentAt }
+          : row
+      )));
       setSelectedPE((prev) => (
         prev && prev._id === evaluationId
           ? { ...prev, lastReminderSentAt: reminderSentAt }
@@ -1549,6 +1767,11 @@ export default function AdminPerformance() {
           ? { ...row, ...updated }
           : row
       )));
+      setAllPes((prev) => prev.map((row) => (
+        row._id === selectedPE._id
+          ? { ...row, ...updated }
+          : row
+      )));
       setToast({ message: 'Remarks saved successfully', type: 'success' });
     } catch (err) {
       setToast({
@@ -1571,6 +1794,11 @@ export default function AdminPerformance() {
       const updated = fresh.data?.data || {};
       setSelectedPE(updated);
       setPes((prev) => prev.map((row) => (
+        row._id === selectedPE._id
+          ? { ...row, ...updated }
+          : row
+      )));
+      setAllPes((prev) => prev.map((row) => (
         row._id === selectedPE._id
           ? { ...row, ...updated }
           : row
@@ -1628,25 +1856,6 @@ export default function AdminPerformance() {
 
     loadTimelineDates();
   }, [showDetailModal, selectedPE?._id, selectedPE?.selfRatedAt, selectedPE?.supervisorRatedAt, selectedPE?.acknowledgedAt, selectedPE?.deliberationAcknowledgedAt]);
-
-  // Refresh selected PE data when detail modal opens to ensure up-to-date information
-  useEffect(() => {
-    if (showDetailModal && selectedPE?._id) {
-      (async () => {
-        try {
-          const peRes = await api.get(`/performance/${selectedPE._id}`);
-          const fresh = peRes.data?.data ?? peRes.data;
-          setSelectedPE(fresh);
-          // Also update the PE in the list
-          setPes((prev) => prev.map((row) =>
-            row._id === fresh._id ? fresh : row
-          ));
-        } catch (err) {
-          console.error('Failed to refresh PE detail:', err);
-        }
-      })();
-    }
-  }, [showDetailModal, selectedPE?._id]);
 
   const openReminderConfirm = (row, target) => {
     setReminderConfirm({
@@ -1925,6 +2134,15 @@ export default function AdminPerformance() {
     )
   ).sort((a, b) => a.localeCompare(b));
 
+  // Get unique departments from performance evaluations
+  const peDepartments = Array.from(
+    new Set(
+      allPes
+        .map((pe) => pe.employeeId?.department || pe.employeeId?.employmentInfo?.department || '')
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
   const createDepartments = Array.from(
     new Set(
       employees
@@ -2033,9 +2251,17 @@ export default function AdminPerformance() {
       const matchesDepartment = !allEmployeesDepartment || department === allEmployeesDepartment;
       const matchesStatus = !allEmployeesStatus || status === allEmployeesStatus;
 
+      const roleLevel = getPositionLevelForEmployee(emp, emp.positionTitle || emp.employmentInfo?.position);
+      const matchesRole = !allEmployeesRole || roleLevel === allEmployeesRole;
+
+      const classification = String(emp.classification || emp.employmentInfo?.classification || '');
+      const matchesClassification =
+        !allEmployeesClassification
+        || (allEmployeesClassification === 'Regular' ? classification === 'Regular' : classification !== 'Regular');
+
       const matchesNeedsPE = !filterNeedsPE || needsCreateUrgentByEmployeeId.has(String(emp._id));
 
-      return matchesSearch && matchesDepartment && matchesStatus && matchesNeedsPE;
+      return matchesSearch && matchesDepartment && matchesStatus && matchesRole && matchesClassification && matchesNeedsPE;
     })
     .map((emp) => {
       const resolvedHireDate = getEmploymentStartDateValue(emp);
@@ -2119,6 +2345,38 @@ export default function AdminPerformance() {
       render: (row) => formatEvaluationTypeLabel(row.evaluationType),
     },
     {
+      key: 'department',
+      label: 'Department',
+      render: (row) => row.employeeId?.department || row.employeeId?.employmentInfo?.department || '—',
+    },
+    {
+      key: 'roleType',
+      label: 'Role',
+      render: (row) => {
+        const level = getPositionLevelForEmployee(
+          row.employeeId,
+          row.employeeId?.positionTitle ||
+          row.employeeId?.employmentInfo?.position ||
+          row.positionTitle ||
+          ''
+        );
+        return (
+          <span className={`px-2 py-1 rounded-full text-[11px] font-medium ${
+            level === 'Managerial'
+              ? 'bg-purple-100 text-purple-700'
+              : 'bg-gray-100 text-gray-700'
+          }`}>
+            {level}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'evaluationTypeLabel',
+      label: 'Evaluation Type',
+      render: (row) => formatEvaluationTypeLabel(row.evaluationType),
+    },
+    {
       key: 'status',
       label: 'Status',
       render: (row) => (
@@ -2146,11 +2404,33 @@ export default function AdminPerformance() {
     {
       key: 'discussion',
       label: 'Discussion',
-      render: (row) => (
-        row.discussionScheduledAt
-          ? formatDiscussionDate(row.discussionScheduledAt)
-          : '—'
-      ),
+      render: (row) => {
+        if (row.discussionDoneAt) {
+          return (
+            <div className="flex items-center gap-2">
+              <span className="text-gray-700 text-xs">
+                {formatDiscussionDate(row.discussionScheduledAt)}
+              </span>
+              <span className="bg-green-100 text-green-700 text-[10px] px-2 py-0.5 rounded-full font-medium">
+                Completed
+              </span>
+            </div>
+          );
+        }
+        if (row.discussionScheduledAt) {
+          return (
+            <div className="flex items-center gap-2">
+              <span className="text-gray-700 text-xs">
+                {formatDiscussionDate(row.discussionScheduledAt)}
+              </span>
+              <span className="bg-blue-100 text-blue-700 text-[10px] px-2 py-0.5 rounded-full font-medium">
+                Scheduled
+              </span>
+            </div>
+          );
+        }
+        return '—';
+      },
     },
     {
       key: 'totalScore',
@@ -2175,16 +2455,19 @@ export default function AdminPerformance() {
       key: 'disposition',
       label: 'Disposition',
       render: (row) => {
-        if (row.status === 'deliberation') {
+        // Only show Pending Deliberation for actual deliberation status AND no disposition set
+        if (row.status === 'deliberation' && !row.disposition) {
           return <span className="text-gray-500 text-xs">Pending Deliberation</span>;
         }
-        if (row.status === 'acknowledged' && row.disposition) {
+        // Show actual disposition value if it exists and is valid
+        if (row.disposition && ['pass', 'fail', 'next-pe', 'regularize'].includes(row.disposition)) {
           return (
             <span className={`inline-block px-2 py-1 rounded text-[11px] font-medium ${getDispositionBadgeClass(row.disposition)}`}>
               {row.disposition}
             </span>
           );
         }
+        // Default to dash for all other cases (including evaluator2-review, evaluator3-review, etc.)
         return '—';
       },
     },
@@ -2193,6 +2476,10 @@ export default function AdminPerformance() {
       label: 'Actions',
       render: (row) => {
         const openDetail = async () => {
+          const loadId = ++detailLoadIdRef.current;
+          setSelectedPE(row);
+          setFetchingDetail(true);
+          setShowDetailModal(true);
           let peData = row;
           try {
             const detailRes = await api.get(`/performance/${row._id}`);
@@ -2200,6 +2487,9 @@ export default function AdminPerformance() {
           } catch {
             peData = row;
           }
+
+          // Ignore a response from an older click if another PE was opened.
+          if (loadId !== detailLoadIdRef.current) return;
 
           const rowIsEvaluator = String(peData.evaluatorId?._id ?? peData.evaluatorId ?? '') === currentUserId;
           const rowIsHRReviewer = isHRAdmin && !rowIsEvaluator;
@@ -2231,22 +2521,45 @@ export default function AdminPerformance() {
             }
           });
           
-          // Only restore drafts while the evaluation is still in the active supervisor review stage
+          // Only restore drafts while the evaluation is still in the active supervisor review stage.
+          // HR reviewers can restore their adherence draft in every stage where the server permits
+          // an HR draft save (self-rating through evaluator3-review, and under-review).
           const canRestoreSupervisorDraft =
             (peData.status === 'supervisor-rating' && rowIsEvaluator) ||
-            (peData.status === 'supervisor-rating' && rowIsHRReviewer && rowHrCRRPending) ||
-            (peData.status === 'under-review' && rowIsHRReviewer && rowHrCRRPending) ||
-            (peData.status === 'self-rating' && rowIsHRReviewer && rowHrCRRPending);
+            (rowIsHRReviewer && rowHrCRRPending && [
+              'self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'
+            ].includes(peData.status));
 
           // HR re-editing during under-review or self-rating should restore their draft (adherenceCRR)
           // Supervisor during supervisor-rating should restore their draft if not yet submitted
           const shouldNotRestoreForSupervisor = rowIsEvaluator && peData?.supervisorRatedAt;
           
-          const shouldRestore = canRestoreSupervisorDraft && !shouldNotRestoreForSupervisor && shouldRestoreDraft({
+          // HR-only factors (adherenceCRR) are excluded from the supervisor draft check so an
+          // adherence-only draft can't masquerade as a supervisor draft (with its restore toast)
+          // for the assigned evaluator. HR reviewers keep the full draft, since adherenceCRR is
+          // the only factor they can rate in this view.
+          const isSupervisorRestore = rowIsEvaluator;
+          const supervisorDraftScores = Object.fromEntries(
+            Object.entries(peData?.draftSupervisorScores || {}).filter(
+              ([key]) => !isSupervisorRestore || !PE_CRITERIA[key]?.hrOnly
+            )
+          );
+          const supervisorDraftComments = Object.fromEntries(
+            Object.entries(peData?.draftSupervisorFactorComments || {}).filter(
+              ([key]) => !isSupervisorRestore || !PE_CRITERIA[key]?.hrOnly
+            )
+          );
+          const shouldRestore = canRestoreSupervisorDraft && !shouldNotRestoreForSupervisor && hasMeaningfulDraftData(
+            supervisorDraftScores,
+            supervisorDraftComments,
+            peData?.draftSupervisorSections
+          ) && shouldRestoreDraft({
             pe: peData,
             formType: 'supervisor-rating',
             draftSavedAt: peData?.draftSupervisorSavedAt,
-            finalSavedAt: peData?.supervisorRatedAt,
+            // HR reviewers gate on their own submission; the supervisor's submission
+            // timestamp must not suppress an older adherence draft HR is still editing.
+            finalSavedAt: rowIsHRReviewer ? peData?.hrReviewedAt : peData?.supervisorRatedAt,
           });
 
 
@@ -2282,7 +2595,9 @@ export default function AdminPerformance() {
               quality: peData.supervisorFactorComments?.quality ?? peData.supervisorFactorComments?.qualityOfWork ?? '',
             });
             setToast({
-              message: `Restored unsaved draft from ${formatDateTime(peData?.draftSupervisorSavedAt)} — not yet submitted`,
+              message: rowIsHRReviewer
+                ? `Restored adherence draft from ${formatDateTime(peData?.draftSupervisorSavedAt)} — not yet submitted`
+                : `Restored unsaved draft from ${formatDateTime(peData?.draftSupervisorSavedAt)} — not yet submitted`,
               type: 'info'
             });
           } else {
@@ -2325,7 +2640,8 @@ export default function AdminPerformance() {
           setHasUserInput(false);
           setAutoSaveStatus('idle');
           setLastAutoSaveAt(null);
-          setShowDetailModal(true);
+          setIsClosingModal(false);
+          setFetchingDetail(false);
         };
 
         const isCompletedOrPassed = row.status === 'completed' || row.status === 'acknowledged' || row.disposition === 'pass';
@@ -2540,12 +2856,20 @@ export default function AdminPerformance() {
     },
   ];
 
-  const totalPE = pes.length;
-  const completedPE = pes.filter((row) => row.status === 'completed' || row.status === 'acknowledged').length;
-  const pendingPE = pes.filter((row) => ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'deliberation', 'pending', 'in-progress'].includes(row.status)).length;
-  const underReviewPE = pes.filter((row) => row.status === 'under-review').length;
-  const passPE = pes.filter((row) => row.disposition === 'pass').length;
-  const attentionItems = pes.filter((p) => {
+  // Filter allPes by department if selected for stats calculation
+  const statsSourceData = peDepartment 
+    ? allPes.filter((pe) => {
+        const empDepartment = pe.employeeId?.department || pe.employeeId?.employmentInfo?.department || '';
+        return empDepartment === peDepartment;
+      })
+    : allPes;
+
+  const totalPE = statsSourceData.length;
+  const completedPE = statsSourceData.filter((row) => row.status === 'completed' || row.status === 'acknowledged').length;
+  const pendingPE = statsSourceData.filter((row) => ['draft', 'self-rating', 'supervisor-rating', 'under-review', 'deliberation', 'pending', 'in-progress'].includes(row.status)).length;
+  const underReviewPE = statsSourceData.filter((row) => row.status === 'under-review').length;
+  const passPE = statsSourceData.filter((row) => row.disposition === 'pass').length;
+  const attentionItems = statsSourceData.filter((p) => {
     if (['self-rating', 'supervisor-rating', 'under-review', 'deliberation'].includes(p.status)) return true;
     if (p.status === 'completed') {
       // Only include completed PEs that haven't been acknowledged yet
@@ -2706,10 +3030,13 @@ export default function AdminPerformance() {
         onReset={() => {
           setStatusFilter('');
           setTypeFilter('');
+          setPeDepartment('');
+          setPeRole('');
+          setPeClassification('');
           setPage(1);
         }}
         onRefresh={() => fetchPEs()}
-        isLoading={loading}
+        isLoading={loading || refreshingPEs}
         leftContent={
           <Button variant="primary" size="sm" onClick={handleBulkStartDeliberation}>
             Start Bulk Deliberation
@@ -2749,9 +3076,64 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               { value: 'draft', label: 'Draft' },
               { value: 'self-rating', label: 'Self Rating' },
               { value: 'supervisor-rating', label: 'Supervisor Rating' },
+              { value: 'evaluator2-review', label: 'Evaluator 2 Review' },
+              { value: 'evaluator3-review', label: 'Evaluator 3 Review' },
               { value: 'under-review', label: 'Under Review' },
-              { value: 'completed', label: 'Completed' },
+              { value: 'deliberation', label: 'Deliberation' },
               { value: 'acknowledged', label: 'Acknowledged' },
+              { value: 'completed', label: 'Completed' },
+            ]}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Department</span>
+          <Select
+            label=""
+            name="peDepartment"
+            value={peDepartment}
+            onChange={(e) => {
+              setPeDepartment(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All Departments' },
+              ...peDepartments.map((d) => ({ value: d, label: d })),
+            ]}
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Role</span>
+          <Select
+            label=""
+            name="peRole"
+            value={peRole}
+            onChange={(e) => {
+              setPeRole(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All Roles' },
+              { value: 'Managerial', label: 'Managerial' },
+              { value: 'Rank & File', label: 'Rank & File' },
+            ]}
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Classification</span>
+          <Select
+            label=""
+            name="peClassification"
+            value={peClassification}
+            onChange={(e) => {
+              setPeClassification(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All Classifications' },
+              { value: 'Regular', label: 'Regular' },
+              { value: 'Non-Regular', label: 'Non-Regular' },
             ]}
           />
         </div>
@@ -2808,6 +3190,8 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               setAllEmployeesSearch('');
               setAllEmployeesDepartment('');
               setAllEmployeesStatus('');
+              setAllEmployeesRole('');
+              setAllEmployeesClassification('');
               setFilterNeedsPE(false);
               setAllEmployeesPage(1);
             }}
@@ -2857,6 +3241,42 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   { value: '', label: 'All Statuses' },
                   { value: 'active', label: 'Active' },
                   { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Role</span>
+              <Select
+                label=""
+                name="allEmpRole"
+                value={allEmployeesRole}
+                onChange={(e) => {
+                  setAllEmployeesRole(e.target.value);
+                  setAllEmployeesPage(1);
+                }}
+                options={[
+                  { value: '', label: 'All Roles' },
+                  { value: 'Managerial', label: 'Managerial' },
+                  { value: 'Rank & File', label: 'Rank & File' },
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">Classification</span>
+              <Select
+                label=""
+                name="allEmpClass"
+                value={allEmployeesClassification}
+                onChange={(e) => {
+                  setAllEmployeesClassification(e.target.value);
+                  setAllEmployeesPage(1);
+                }}
+                options={[
+                  { value: '', label: 'All Classifications' },
+                  { value: 'Regular', label: 'Regular' },
+                  { value: 'Non-Regular', label: 'Non-Regular' },
                 ]}
               />
             </div>
@@ -3165,11 +3585,26 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     const cleanFirstName = removeEmail(firstName);
                     const cleanLastName = removeEmail(lastName);
                     const displayName = [cleanFirstName, cleanLastName].filter(Boolean).join(' ').trim();
-                    return displayName || 'Unknown Employee';
+                    const baseName = displayName || 'Unknown Employee';
+                    return resolveLeadershipKPI(emp) ? `${baseName} (Managerial)` : baseName;
                   })()}
                 </option>
               ))}
             </select>
+            {(() => {
+              const selectedEmployee = allEmployees.find((emp) => emp._id === createForm.employeeId) || employees.find((emp) => emp._id === createForm.employeeId);
+              if (resolveLeadershipKPI(selectedEmployee)) {
+                return (
+                  <div className="mt-2 rounded-md border border-purple-200 bg-purple-50 px-3 py-2 text-[12px] text-purple-700">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">Managerial Role:</span>
+                      <span>This evaluation will include Leadership KPI (20 points) and use Individual KPI 1 (10 points) instead of KPI 1-3.</span>
+                    </div>
+                  </div>
+                );
+              }
+              return null;
+            })()}
             {!onboardingGate.allowed && createForm.employeeId ? (
               <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
                 {onboardingGate.message || 'Employee is not eligible for evaluation yet due to onboarding gate requirements.'}
@@ -3447,10 +3882,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           selectedPE?.employeeId?.email ??
           ''
         }`}
-        size="2xl"
+        size="3xl"
+        bodyClassName=""
         closeOnBackdropClick={false}
+        closing={isClosingModal}
         headerRight={
-          ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPE?.status) ? (
+          ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review', 'deliberation'].includes(selectedPE?.status) && !isClosingModal ? (
+            // Hidden while closing — the close-button spinner is the single loading indicator
             <>
               {autoSaveStatus === 'saving' && (
                 <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -3474,101 +3912,101 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           ) : null
         }
       >
-        {selectedPE ? (
-          <div className="space-y-6 max-h-[78vh] overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
-            {/* ── SLA Banner ── */}
-            {(() => {
-              // Admins/HR can see all SLA stages for monitoring purposes
-              let slaStage = null;
-              let slaStatus = null;
-              let slaDueDate = null;
-              let slaStartDate = null;
-              let remainingHours = null;
-              let overdueHours = null;
+        {fetchingDetail ? (
+          <EvaluationDetailSkeleton />
+        ) : selectedPE ? (
+          <div className="h-full space-y-6 overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
+            {/* ── Compact header strip (SLA visible for monitoring) ── */}
+            <EvaluationHeaderStrip
+              key={selectedPE?._id}
+              steps={buildPESteps(selectedPE)}
+              status={selectedPE.status}
+              typeLabel={formatEvaluationTypeLabel(selectedPE.evaluationType)}
+              periodText={selectedPE.periodFrom && selectedPE.periodTo
+                ? `${new Date(selectedPE.periodFrom).toLocaleDateString('en-US')} - ${new Date(selectedPE.periodTo).toLocaleDateString('en-US')}`
+                : '—'}
+              sla={(() => {
+                // Admins/HR can see all SLA stages for monitoring purposes
+                let slaStatus = null;
+                let slaDueDate = null;
+                let slaStartDate = null;
+                let remainingHours = null;
+                let overdueHours = null;
 
-              if (selectedPE.status === 'self-rating') {
-                slaStage = 'self-rating';
-                slaStatus = selectedPE.slaStatusSelfRating;
-                slaDueDate = selectedPE.slaDueSelfRating;
-                slaStartDate = selectedPE.slaStartSelfRating;
-                if (slaDueDate && slaStartDate) {
+                const deriveSla = (due, start) => {
+                  if (!due || !start) return;
                   const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
+                  const dueDate = new Date(due);
+                  const diffMs = dueDate.getTime() - now.getTime();
                   remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
                   overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              } else if (selectedPE.status === 'supervisor-rating') {
-                slaStage = 'supervisor-rating';
-                slaStatus = selectedPE.slaStatusSupervisorRating;
-                slaDueDate = selectedPE.slaDueSupervisorRating;
-                slaStartDate = selectedPE.slaStartSupervisorRating;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              } else if (selectedPE.status === 'evaluator2-review') {
-                slaStage = 'evaluator2';
-                slaStatus = selectedPE.slaStatusEvaluator2;
-                slaDueDate = selectedPE.slaDueEvaluator2;
-                slaStartDate = selectedPE.slaStartEvaluator2;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              } else if (selectedPE.status === 'evaluator3-review') {
-                slaStage = 'evaluator3';
-                slaStatus = selectedPE.slaStatusEvaluator3;
-                slaDueDate = selectedPE.slaDueEvaluator3;
-                slaStartDate = selectedPE.slaStartEvaluator3;
-                if (slaDueDate && slaStartDate) {
-                  const now = new Date();
-                  const due = new Date(slaDueDate);
-                  const diffMs = due.getTime() - now.getTime();
-                  remainingHours = diffMs > 0 ? diffMs / (60 * 60 * 1000) : null;
-                  overdueHours = diffMs <= 0 ? Math.abs(diffMs) / (60 * 60 * 1000) : null;
-                }
-              }
+                };
 
-              return slaStage && slaStatus ? (
-                <SLABanner
-                  status={slaStatus}
-                  dueDate={slaDueDate}
-                  stage={slaStage}
-                  remainingHours={remainingHours}
-                  overdueHours={overdueHours}
-                />
-              ) : null;
-            })()}
+                if (selectedPE.status === 'self-rating') {
+                  slaStatus = selectedPE.slaStatusSelfRating;
+                  slaDueDate = selectedPE.slaDueSelfRating;
+                  slaStartDate = selectedPE.slaStartSelfRating;
+                  deriveSla(slaDueDate, slaStartDate);
+                } else if (selectedPE.status === 'supervisor-rating') {
+                  slaStatus = selectedPE.slaStatusSupervisorRating;
+                  slaDueDate = selectedPE.slaDueSupervisorRating;
+                  slaStartDate = selectedPE.slaStartSupervisorRating;
+                  deriveSla(slaDueDate, slaStartDate);
+                } else if (selectedPE.status === 'evaluator2-review') {
+                  slaStatus = selectedPE.slaStatusEvaluator2;
+                  slaDueDate = selectedPE.slaDueEvaluator2;
+                  slaStartDate = selectedPE.slaStartEvaluator2;
+                  deriveSla(slaDueDate, slaStartDate);
+                } else if (selectedPE.status === 'evaluator3-review') {
+                  slaStatus = selectedPE.slaStatusEvaluator3;
+                  slaDueDate = selectedPE.slaDueEvaluator3;
+                  slaStartDate = selectedPE.slaStartEvaluator3;
+                  deriveSla(slaDueDate, slaStartDate);
+                }
+
+                return slaStatus
+                  ? { status: slaStatus, dueDate: slaDueDate, remainingHours, overdueHours }
+                  : null;
+              })()}
+            />
 
             {/* Evaluators Section */}
             <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between mb-3">
                 <h4 className="text-[14px] font-semibold text-brand-primary">Assigned Evaluators</h4>
-                {canManageDiscussion && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      const e1Id = String(selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId || '');
-                      const e2Id = String(selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id || '');
-                      const e3Id = String(selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id || '');
-                      
-                      setEvaluator1Draft(e1Id);
-                      setEvaluator2Draft(e2Id);
-                      setEvaluator3Draft(e3Id);
-                      setReassignModal({ show: true, passwordVerified: false });
-                    }}
-                  >
-                    Reassign
-                  </Button>
-                )}
+                <div className="flex gap-2">
+                  {canManageDiscussion && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const e1Id = selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId ? String(selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId) : '';
+                        const e2Id = selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id ? String(selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id) : '';
+                        const e3Id = selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id ? String(selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id) : '';
+
+                        setEvaluator1Draft(e1Id);
+                        setEvaluator2Draft(e2Id);
+                        setEvaluator3Draft(e3Id);
+                        setReassignModal({ show: true, passwordVerified: false });
+                      }}
+                    >
+                      Reassign
+                    </Button>
+                  )}
+                  {canManageDiscussion && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => {
+                        setDeleteConfirm(selectedPE);
+                        setDeletePasswordVerified(false);
+                        setPasswordInput('');
+                      }}
+                    >
+                      Delete PE
+                    </Button>
+                  )}
+                </div>
               </div>
               <div className="space-y-2">
                 {/* Evaluator 1 */}
@@ -3644,31 +4082,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               </div>
             ) : null}
 
-            <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-4 shadow-sm">
-              <StepperProgress
-                steps={buildPESteps(selectedPE)}
-                orientation="horizontal"
-              />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4 bg-gray-50 rounded-lg border border-gray-100">
-                <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Type</div>
-                <div className="text-[14px] text-gray-700 mt-1">{formatEvaluationTypeLabel(selectedPE.evaluationType)}</div>
-                </div>
-                <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Status</div>
-                <div className="mt-1"><StatusBadge status={selectedPE.status} /></div>
-                </div>
-                <div className="rounded-md bg-white border border-gray-100 px-3 py-2">
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-500">Period</div>
-                <div className="text-[14px] text-gray-700 mt-1">
-                  {selectedPE.periodFrom && selectedPE.periodTo
-                    ? `${new Date(selectedPE.periodFrom).toLocaleDateString('en-US')} - ${new Date(selectedPE.periodTo).toLocaleDateString('en-US')}`
-                    : '—'}
-                </div>
-                </div>
-              </div>
-            </div>
 
             {isHRAdmin ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-gray-50 rounded-lg border border-gray-100">
@@ -3704,9 +4118,16 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       const subtotalCurrent = groupFactorKeys.reduce((sum, key) => {
                         const factor = PE_CRITERIA[key];
                         if (factor?.futureOnly) return sum;
-                        const currentValue = Number(scoreForm[key])
-                          || Number(selectedPE?.scores?.[key]?.hr ?? selectedPE?.scores?.[key]?.supervisor ?? 0)
-                          || 0;
+                        // Live-edited value wins only when it differs from the loaded
+                        // score (scoreForm is pre-loaded with the supervisor's scores);
+                        // otherwise use the latest resolved score (evaluator 3 →
+                        // evaluator 2 → HR → supervisor) so the group subtotals
+                        // reconcile with the overall total.
+                        const edited = Number(scoreForm[key]);
+                        const loaded = Number(selectedPE?.scores?.[key]?.hr ?? selectedPE?.scores?.[key]?.supervisor ?? 0);
+                        const currentValue = (edited && edited !== loaded)
+                          ? edited
+                          : (Number(resolveFactorScore(selectedPE, key)) || 0);
                         return sum + currentValue;
                       }, 0);
                       const subtotalMax = groupFactorKeys.reduce((sum, key) => {
@@ -3728,7 +4149,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                             const selfVal = selectedPE?.scores?.[key]?.self ?? null;
                             const hrVal = selectedPE?.scores?.[key]?.hr ?? null;
                             const supervisorVal = selectedPE?.scores?.[key]?.supervisor ?? null;
-                            if (isHRSummaryView && !factor.hrOnly) {
+                            if (isHRSummaryView && !factor.hrOnly && !factor.futureOnly) {
                               return (
                                 <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
                                   <div className="grid grid-cols-2 gap-4 items-start bg-brand-primary px-4 py-3">
@@ -4145,7 +4566,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     const Icon = group.icon;
                     return (
                       <div key={group.id} className="rounded-xl border border-gray-200 overflow-hidden">
-                        <div className={`bg-gradient-to-r ${pal.header} px-4 py-2.5 flex items-center gap-3`}>
+                        <div className="bg-gradient-to-r from-gray-600 to-gray-800 px-4 py-2.5 flex items-center gap-3">
                           <Icon size={14} className="text-white/70 flex-shrink-0" />
                           <div>
                             <p className="text-[13px] font-bold text-white">{group.label}</p>
@@ -4157,6 +4578,31 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           {group.factors.map((key) => {
                             const factor = PE_CRITERIA[key];
                             if (!factor) return null; // Skip if factor not found
+                            // Future-only KPIs are not scored this period — show a
+                            // placeholder instead of rendering fake "Max X pts" rows
+                            // with inherited dash columns that inflate the scale.
+                            if (factor.futureOnly) {
+                              return (
+                                <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                                  <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
+                                    <div>
+                                      <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
+                                      <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
+                                    </div>
+                                    <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Next Evaluation Period</span>
+                                  </div>
+                                  <div className="px-4 py-4 bg-blue-50 border-t border-blue-100">
+                                    <div className="flex items-center gap-2 mb-2">
+                                      <span className="text-[14px]">🔄</span>
+                                      <p className="text-[13px] text-blue-700 font-medium">Next Evaluation Period</p>
+                                    </div>
+                                    <p className="text-[13px] text-blue-600">
+                                      This KPI will be specified for the next evaluation period.
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            }
                             const scores = selectedPE.scores?.[key];
                             const selfScore = scores?.self;
                             const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
@@ -4189,39 +4635,39 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                     <p className="text-[12px] font-semibold text-white">
                                       {factor.label}
                                       {factor.futureOnly ? (
-                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-400 text-white">
+                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-200 text-gray-700">
                                           Future KPI
                                         </span>
                                       ) : factor.hrOnly ? (
-                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-400 text-white">
+                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-200 text-gray-700">
                                           HR-rated
                                         </span>
                                       ) : factor.supervisorOnly ? (
-                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-400 text-amber-900">
+                                      <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-200 text-gray-700">
                                           Supervisor-rated
                                         </span>
                                       ) : null}
                                     </p>
-                                    <span className="text-[11px] text-blue-200">Max {factor.max} pts</span>
+                                    <span className="text-[11px] text-white/70">Max {factor.max} pts</span>
                                   </div>
-                                  <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
+                                  <p className="text-[10px] text-white/70 mt-0.5">{factor.description}</p>
                                 </div>
                                 <div
-                                  className="grid gap-2 p-3 bg-gray-50"
+                                  className="grid items-stretch gap-2 p-3 bg-gray-50"
                                   style={{ gridTemplateColumns: `repeat(${scoreColumnCount}, minmax(0, 1fr))` }}
                                 >
                                   {!factor.hrOnly && (
-                                    <div>
-                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    <div className="flex min-w-0 h-full flex-col">
+                                      <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                         Employee Rating
                                       </div>
                                       {selfScore !== null && selfScore !== undefined && selfScore !== '' ? (
-                                        <div>
+                                        <div className="flex min-h-0 flex-1 flex-col">
                                           <div className="text-[24px] font-bold text-brand-primary mb-1">
                                             {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
                                           {selfOption ? (
-                                            <div>
+                                            <div className="flex min-h-0 flex-1 flex-col">
                                               <div className="flex items-center gap-1.5 mb-2">
                                                 <span
                                                   className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
@@ -4234,15 +4680,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                                   {selfOption.grade}
                                                 </span>
                                               </div>
-                                              <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
+                                              <p className="text-[11px] text-gray-700 bg-white border border-gray-200 rounded px-2 py-1.5">
                                                 {selfOption.text}
                                               </p>
                                               {selectedPE?.factorComments?.[key] ? (
-                                                <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
-                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                                                <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
                                                     Employee Comment
                                                   </div>
-                                                  <p className="text-[11px] text-blue-800 italic">
+                                                  <p className="text-[11px] text-gray-700 italic break-words text-justify">
                                                     "{selectedPE.factorComments[key]}"
                                                   </p>
                                                 </div>
@@ -4257,17 +4703,17 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                   )}
 
                                   {factor.hrOnly ? (
-                                    <div>
-                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    <div className="flex min-w-0 h-full flex-col">
+                                      <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                         HR Rating
                                       </div>
                                       {hrScore !== null && hrScore !== undefined && hrScore !== '' ? (
-                                        <div>
-                                          <div className="text-[24px] font-bold text-purple-700 mb-1">
+                                        <div className="flex min-h-0 flex-1 flex-col">
+                                          <div className="text-[24px] font-bold text-brand-primary mb-1">
                                             {hrScore}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
                                           {hrOption ? (
-                                            <div>
+                                            <div className="flex min-h-0 flex-1 flex-col">
                                               <div className="flex items-center gap-1.5 mb-2">
                                                 <span
                                                   className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
@@ -4280,15 +4726,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                                   {hrOption.grade}
                                                 </span>
                                               </div>
-                                              <p className="text-[11px] text-gray-700 bg-purple-50 border border-purple-200 rounded px-2 py-1.5">
+                                              <p className="text-[11px] text-gray-700 bg-white border border-gray-200 rounded px-2 py-1.5">
                                                 {hrOption.text}
                                               </p>
                                               {selectedPE?.hrFactorComments?.[key] ? (
-                                                <div className="mt-2 rounded-md border border-purple-200 bg-purple-50 px-2 py-1.5">
-                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-purple-700 mb-1">
+                                                <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
                                                     HR Comment
                                                   </div>
-                                                  <p className="text-[11px] text-purple-800 italic break-all leading-relaxed">
+                                                  <p className="text-[11px] text-gray-700 italic break-words leading-relaxed text-justify">
                                                     "{selectedPE.hrFactorComments[key]}"
                                                   </p>
                                                 </div>
@@ -4301,17 +4747,17 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                       )}
                                     </div>
                                   ) : (
-                                    <div>
-                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    <div className="flex min-w-0 h-full flex-col">
+                                      <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                         Supervisor Rating
                                       </div>
                                       {supervisorScore !== null && supervisorScore !== undefined && supervisorScore !== '' ? (
-                                        <div>
-                                          <div className="text-[24px] font-bold text-green-700 mb-1">
+                                        <div className="flex min-h-0 flex-1 flex-col">
+                                          <div className="text-[24px] font-bold text-brand-primary mb-1">
                                             {supervisorScore}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
                                           {supervisorOption ? (
-                                            <div>
+                                            <div className="flex min-h-0 flex-1 flex-col">
                                               <div className="flex items-center gap-1.5 mb-2">
                                                 <span
                                                   className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
@@ -4324,15 +4770,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                                   {supervisorOption.grade}
                                                 </span>
                                               </div>
-                                              <p className="text-[11px] text-gray-700 bg-green-50 border border-green-200 rounded px-2 py-1.5">
+                                              <p className="text-[11px] text-gray-700 bg-white border border-gray-200 rounded px-2 py-1.5">
                                                 {supervisorOption.text}
                                               </p>
                                               {selectedPE?.supervisorFactorComments?.[key] ? (
-                                                <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
-                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
+                                                <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
                                                     Supervisor Comment
                                                   </div>
-                                                  <p className="text-[11px] text-emerald-800 italic break-all leading-relaxed">
+                                                  <p className="text-[11px] text-gray-700 italic break-words leading-relaxed text-justify">
                                                     "{selectedPE.supervisorFactorComments[key]}"
                                                   </p>
                                                 </div>
@@ -4346,18 +4792,18 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                     </div>
                                   )}
                                   {!factor.hrOnly && selectedHasEvaluator2 ? (
-                                    <div>
-                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    <div className="flex min-w-0 h-full flex-col">
+                                      <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                         Evaluator 2
                                         {isEvaluator2Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                       </div>
                                       {displayEvaluator2Score !== null && displayEvaluator2Score !== undefined && displayEvaluator2Score !== '' ? (
-                                        <div>
-                                          <div className={`text-[24px] font-bold mb-1 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-teal-700'}`}>
+                                        <div className="flex min-h-0 flex-1 flex-col">
+                                          <div className={`text-[24px] font-bold mb-1 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-brand-primary'}`}>
                                             {displayEvaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
                                           {evaluator2Option ? (
-                                            <div>
+                                            <div className="flex min-h-0 flex-1 flex-col">
                                               <div className="flex items-center gap-1.5 mb-2">
                                                 <span
                                                   className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator2Inherited ? 'opacity-50' : ''}`}
@@ -4370,15 +4816,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                                   {evaluator2Option.grade}
                                                 </span>
                                               </div>
-                                              <p className={`text-[11px] bg-teal-50 border border-teal-200 rounded px-2 py-1.5 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
+                                              <p className={`text-[11px] bg-white border border-gray-200 rounded px-2 py-1.5 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                                 {evaluator2Option.text}
                                               </p>
                                               {selectedPE?.evaluator2FactorComments?.[key] ? (
-                                                <div className="mt-2 rounded-md border border-teal-200 bg-teal-50 px-2 py-1.5">
-                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-700 mb-1">
+                                                <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
                                                     Evaluator 2 Comment
                                                   </div>
-                                                  <p className="text-[11px] text-teal-800 italic break-all leading-relaxed">
+                                                  <p className="text-[11px] text-gray-700 italic break-words leading-relaxed text-justify">
                                                     "{selectedPE.evaluator2FactorComments[key]}"
                                                   </p>
                                                 </div>
@@ -4393,18 +4839,18 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                   ) : null}
 
                                   {!factor.hrOnly && selectedHasEvaluator3 ? (
-                                    <div>
-                                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    <div className="flex min-w-0 h-full flex-col">
+                                      <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                         Evaluator 3
                                         {isEvaluator3Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                       </div>
                                       {displayEvaluator3Score !== null && displayEvaluator3Score !== undefined && displayEvaluator3Score !== '' ? (
-                                        <div>
-                                          <div className={`text-[24px] font-bold mb-1 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-orange-700'}`}>
+                                        <div className="flex min-h-0 flex-1 flex-col">
+                                          <div className={`text-[24px] font-bold mb-1 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-brand-primary'}`}>
                                             {displayEvaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
                                           </div>
                                           {evaluator3Option ? (
-                                            <div>
+                                            <div className="flex min-h-0 flex-1 flex-col">
                                               <div className="flex items-center gap-1.5 mb-2">
                                                 <span
                                                   className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator3Inherited ? 'opacity-50' : ''}`}
@@ -4417,15 +4863,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                                   {evaluator3Option.grade}
                                                 </span>
                                               </div>
-                                              <p className={`text-[11px] bg-orange-50 border border-orange-200 rounded px-2 py-1.5 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
+                                              <p className={`text-[11px] bg-white border border-gray-200 rounded px-2 py-1.5 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                                 {evaluator3Option.text}
                                               </p>
                                               {selectedPE?.evaluator3FactorComments?.[key] ? (
-                                                <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5">
-                                                  <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
+                                                <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
                                                     Evaluator 3 Comment
                                                   </div>
-                                                  <p className="text-[11px] text-orange-800 italic break-all leading-relaxed">
+                                                  <p className="text-[11px] text-gray-700 italic break-words leading-relaxed text-justify">
                                                     "{selectedPE.evaluator3FactorComments[key]}"
                                                   </p>
                                                 </div>
@@ -4470,58 +4916,58 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 {selectedPE.strengths || selectedPE.progress || selectedPE.mistakes || selectedPE.corrections || selectedPE.overallComment ? (
                   <div className="space-y-4">
                     {selectedPE.progress ? (
-                      <div>
+                      <div className="rounded-xl border border-gray-200 border-l-4 border-l-brand-accent bg-gray-50/70 p-5 shadow-sm">
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION B — Progress Achieved</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.progress}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.progress}</p>
                       </div>
                     ) : null}
                     {selectedPE.strengths ? (
-                      <div>
+                      <div className="rounded-xl border border-gray-200 border-l-4 border-l-brand-accent bg-gray-50/70 p-5 shadow-sm">
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION C — Job Strengths and Superior Performance</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.strengths}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.strengths}</p>
                       </div>
                     ) : null}
                     {selectedPE.mistakes ? (
-                      <div>
+                      <div className="rounded-xl border border-gray-200 border-l-4 border-l-brand-accent bg-gray-50/70 p-5 shadow-sm">
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION D — Areas for Improvement</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.mistakes}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.mistakes}</p>
                       </div>
                     ) : null}
                     {selectedPE.corrections ? (
-                      <div>
+                      <div className="rounded-xl border border-gray-200 border-l-4 border-l-brand-accent bg-gray-50/70 p-5 shadow-sm">
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">SECTION E — Plan Moving Forward</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.corrections}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.corrections}</p>
                       </div>
                     ) : null}
                     {selectedPE.overallComment ? (
-                      <div>
+                      <div className="rounded-xl border border-gray-200 border-l-4 border-l-brand-accent bg-gray-50/70 p-5 shadow-sm">
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Supervisor Overall Comment</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.overallComment}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.overallComment}</p>
                       </div>
                     ) : null}
 
                     {selectedPE.evaluator2OverallComment ? (
-                      <div>
+                      <div className="rounded-xl border border-gray-200 border-l-4 border-l-brand-accent bg-gray-50/70 p-5 shadow-sm">
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Evaluator 2 Overall Comment</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.evaluator2OverallComment}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.evaluator2OverallComment}</p>
                       </div>
                     ) : null}
                     {selectedPE.evaluator3OverallComment ? (
-                      <div>
+                      <div className="rounded-xl border border-gray-200 border-l-4 border-l-brand-accent bg-gray-50/70 p-5 shadow-sm">
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Evaluator 3 Overall Comment</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.evaluator3OverallComment}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.evaluator3OverallComment}</p>
                       </div>
                     ) : null}
                     {selectedPE.employeeComment ? (
-                      <div>
+                      <div className="rounded-xl border border-gray-200 border-l-4 border-l-brand-accent bg-gray-50/70 p-5 shadow-sm">
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Employee's Overall Comment</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.employeeComment}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.employeeComment}</p>
                       </div>
                     ) : null}
                     {selectedPE.acknowledgmentComment ? (
                       <div>
                         <h4 className="text-[15px] font-semibold text-brand-primary mb-2">Acknowledge Comment</h4>
-                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words">{selectedPE.acknowledgmentComment}</p>
+                        <p className="text-[14px] text-gray-700 whitespace-pre-wrap break-words text-justify">{selectedPE.acknowledgmentComment}</p>
                       </div>
                     ) : null}
                   </div>
@@ -4539,6 +4985,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 onUpdate={(updated) => {
                   setSelectedPE(updated);
                   setPes((prev) => prev.map((row) => (
+                    row._id === updated._id ? updated : row
+                  )));
+                  setAllPes((prev) => prev.map((row) => (
                     row._id === updated._id ? updated : row
                   )));
                 }}
@@ -4571,6 +5020,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   setPes((prev) => prev.map((row) => (
                     row._id === updated._id ? updated : row
                   )));
+                  setAllPes((prev) => prev.map((row) => (
+                    row._id === updated._id ? updated : row
+                  )));
                 }}
                 onError={(message) => {
                   setToast({
@@ -4599,6 +5051,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   setPes((prev) => prev.map((row) => (
                     row._id === updated._id ? updated : row
                   )));
+                  setAllPes((prev) => prev.map((row) => (
+                    row._id === updated._id ? updated : row
+                  )));
                 }}
                 onError={(message) => {
                   setToast({
@@ -4617,6 +5072,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     const fresh = peRes.data?.data ?? peRes.data;
                     setSelectedPE(fresh);
                     setPes((prev) => prev.map((row) =>
+                      row._id === fresh._id ? fresh : row
+                    ));
+                    setAllPes((prev) => prev.map((row) =>
                       row._id === fresh._id ? fresh : row
                     ));
                     // Don't close modal for deliberation status - let HR see the result
@@ -4662,6 +5120,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                           const fresh = peRes.data?.data ?? peRes.data;
                           setSelectedPE(fresh);
                           setPes((prev) => prev.map((row) =>
+                            row._id === fresh._id ? fresh : row
+                          ));
+                          setAllPes((prev) => prev.map((row) =>
                             row._id === fresh._id ? fresh : row
                           ));
                         } catch (err) {
@@ -4814,6 +5275,31 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                     <div className="space-y-3">
                       {FACTOR_KEYS.map((key) => {
                         const factor = PE_CRITERIA[key];
+                        if (!factor) return null;
+                        // Future-only KPIs are not scored this period — show a
+                        // placeholder instead of inherited dash columns.
+                        if (factor.futureOnly) {
+                          return (
+                            <div key={key} className="border border-gray-200 rounded-lg overflow-hidden">
+                              <div className="bg-gray-100 px-4 py-2 flex items-center justify-between">
+                                <div>
+                                  <p className="text-[14px] font-semibold text-gray-700">{factor.label}</p>
+                                  <p className="text-[12px] text-gray-500 mt-0.5">{factor.description}</p>
+                                </div>
+                                <span className="text-[11px] text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full font-medium flex-shrink-0">Next Evaluation Period</span>
+                              </div>
+                              <div className="px-4 py-4 bg-blue-50 border-t border-blue-100">
+                                <div className="flex items-center gap-2 mb-2">
+                                  <span className="text-[14px]">🔄</span>
+                                  <p className="text-[13px] text-blue-700 font-medium">Next Evaluation Period</p>
+                                </div>
+                                <p className="text-[13px] text-blue-600">
+                                  This KPI will be specified for the next evaluation period.
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        }
                         const scores = selectedPE.scores?.[key];
                         const selfScore = scores?.self;
                         const supervisorScore = factor.hrOnly ? (scores?.hr ?? scores?.supervisor) : scores?.supervisor;
@@ -4843,37 +5329,37 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                               <p className="text-[12px] font-semibold text-white">
                                 {factor.label}
                                 {factor.futureOnly ? (
-                                  <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-400 text-white">
+                                  <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-200 text-gray-700">
                                     Future KPI
                                   </span>
                                 ) : factor.hrOnly ? (
-                                  <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-400 text-white">
+                                  <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-200 text-gray-700">
                                     HR-rated
                                   </span>
                                 ) : factor.supervisorOnly ? (
-                                  <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-400 text-amber-900">
+                                  <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-200 text-gray-700">
                                     Supervisor-rated
                                   </span>
                                 ) : null}
                               </p>
-                              <p className="text-[10px] text-blue-200 mt-0.5">{factor.description}</p>
+                              <p className="text-[10px] text-white/70 mt-0.5">{factor.description}</p>
                             </div>
                             <div
-                              className="grid gap-2 p-3 bg-gray-50"
+                              className="grid items-stretch gap-2 p-3 bg-gray-50"
                               style={{ gridTemplateColumns: `repeat(${scoreColumnCount}, minmax(0, 1fr))` }}
                             >
                               {!factor.hrOnly && (
-                                <div>
-                                  <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                <div className="flex min-w-0 h-full flex-col">
+                                      <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                     {leftLabel}
                                   </div>
                                   {selfScore ? (
-                                    <div>
+                                    <div className="flex min-h-0 flex-1 flex-col">
                                       <div className="text-[24px] font-bold text-brand-primary mb-1">
                                         {selfScore}<span className="text-[14px] text-gray-500"> pts</span>
                                       </div>
                                       {selfOption ? (
-                                        <div>
+                                        <div className="flex min-h-0 flex-1 flex-col">
                                           <div className="flex items-center gap-1.5 mb-2">
                                             <span
                                               className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
@@ -4886,15 +5372,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                               {selfOption.grade}
                                             </span>
                                           </div>
-                                          <p className="text-[11px] text-gray-700 bg-info-bg border border-blue-200 rounded px-2 py-1.5">
+                                          <p className="text-[11px] text-gray-700 bg-white border border-gray-200 rounded px-2 py-1.5">
                                             {selfOption.text}
                                           </p>
                                           {selectedPE?.factorComments?.[key] ? (
-                                            <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5">
-                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                                            <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
                                                 {leftCommentLabel}
                                               </div>
-                                              <p className="text-[11px] text-blue-800 italic break-all leading-relaxed">
+                                              <p className="text-[11px] text-gray-700 italic break-words leading-relaxed text-justify">
                                                 "{selectedPE.factorComments[key]}"
                                               </p>
                                             </div>
@@ -4908,17 +5394,17 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                 </div>
                               )}
 
-                              <div>
+                              <div className="flex min-w-0 h-full flex-col">
                                 <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                   {rightLabel}
                                 </div>
                                 {supervisorScore !== null && supervisorScore !== undefined && supervisorScore !== '' ? (
-                                  <div>
-                                    <div className="text-[24px] font-bold text-green-700 mb-1">
+                                  <div className="flex min-h-0 flex-1 flex-col">
+                                    <div className="text-[24px] font-bold text-brand-primary mb-1">
                                       {supervisorScore}<span className="text-[14px] text-gray-500"> pts</span>
                                     </div>
                                     {supervisorOption ? (
-                                      <div>
+                                      <div className="flex min-h-0 flex-1 flex-col">
                                         <div className="flex items-center gap-1.5 mb-2">
                                           <span
                                             className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
@@ -4931,15 +5417,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                             {supervisorOption.grade}
                                           </span>
                                         </div>
-                                        <p className="text-[11px] text-gray-700 bg-green-50 border border-green-200 rounded px-2 py-1.5">
+                                        <p className="text-[11px] text-gray-700 bg-white border border-gray-200 rounded px-2 py-1.5">
                                           {supervisorOption.text}
                                         </p>
                                         {selectedPE?.supervisorFactorComments?.[key] ? (
-                                          <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
-                                            <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
+                                          <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                            <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-1">
                                               {rightCommentLabel}
                                             </div>
-                                            <p className="text-[11px] text-emerald-800 italic break-all leading-relaxed">
+                                            <p className="text-[11px] text-gray-700 italic break-words leading-relaxed text-justify">
                                               "{selectedPE.supervisorFactorComments[key]}"
                                             </p>
                                           </div>
@@ -4953,18 +5439,18 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                               </div>
 
                               {!factor.hrOnly && selectedHasEvaluator2 ? (
-                                <div>
-                                  <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                                <div className="flex min-w-0 h-full flex-col">
+                                  <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                                     Evaluator 2
                                     {isEvaluator2Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                   </div>
                                   {displayEvaluator2Score !== null && displayEvaluator2Score !== undefined && displayEvaluator2Score !== '' ? (
-                                    <div>
-                                      <div className={`text-[24px] font-bold mb-1 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-teal-700'}`}>
+                                    <div className="flex min-h-0 flex-1 flex-col">
+                                      <div className={`text-[24px] font-bold mb-1 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-brand-primary'}`}>
                                         {displayEvaluator2Score}<span className="text-[14px] text-gray-500"> pts</span>
                                       </div>
                                       {evaluator2Option ? (
-                                        <div>
+                                        <div className="flex min-h-0 flex-1 flex-col">
                                           <div className="flex items-center gap-1.5 mb-2">
                                             <span
                                               className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator2Inherited ? 'opacity-50' : ''}`}
@@ -4977,15 +5463,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                               {evaluator2Option.grade}
                                             </span>
                                           </div>
-                                          <p className={`text-[11px] bg-teal-50 border border-teal-200 rounded px-2 py-1.5 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
+                                          <p className={`text-[11px] bg-white border border-gray-200 rounded px-2 py-1.5 ${isEvaluator2Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                             {evaluator2Option.text}
                                           </p>
                                           {selectedPE?.evaluator2FactorComments?.[key] ? (
-                                            <div className="mt-2 rounded-md border border-teal-200 bg-teal-50 px-2 py-1.5">
-                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-700 mb-1">
+                                            <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                              <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
                                                 Evaluator 2 Comment
                                               </div>
-                                              <p className="text-[11px] text-teal-800 italic break-all leading-relaxed">
+                                            <p className="text-[11px] text-gray-700 italic break-words leading-relaxed text-justify">
                                                 "{selectedPE.evaluator2FactorComments[key]}"
                                               </p>
                                             </div>
@@ -5000,18 +5486,18 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                               ) : null}
 
                               {!factor.hrOnly && selectedHasEvaluator3 ? (
-                                <div>
+                                <div className="flex min-w-0 h-full flex-col">
                                   <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                                     Evaluator 3
                                     {isEvaluator3Inherited && <span className="ml-1 text-[9px] text-gray-400">(S)</span>}
                                   </div>
                                   {displayEvaluator3Score !== null && displayEvaluator3Score !== undefined && displayEvaluator3Score !== '' ? (
-                                    <div>
-                                      <div className={`text-[24px] font-bold mb-1 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-orange-700'}`}>
+                                    <div className="flex min-h-0 flex-1 flex-col">
+                                      <div className={`text-[24px] font-bold mb-1 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-brand-primary'}`}>
                                         {displayEvaluator3Score}<span className="text-[14px] text-gray-500"> pts</span>
                                       </div>
                                       {evaluator3Option ? (
-                                        <div>
+                                        <div className="flex min-h-0 flex-1 flex-col">
                                           <div className="flex items-center gap-1.5 mb-2">
                                             <span
                                               className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${isEvaluator3Inherited ? 'opacity-50' : ''}`}
@@ -5024,15 +5510,15 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                                               {evaluator3Option.grade}
                                             </span>
                                           </div>
-                                          <p className={`text-[11px] bg-orange-50 border border-orange-200 rounded px-2 py-1.5 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
+                                          <p className={`text-[11px] bg-white border border-gray-200 rounded px-2 py-1.5 ${isEvaluator3Inherited ? 'text-gray-400' : 'text-gray-700'}`}>
                                             {evaluator3Option.text}
                                           </p>
                                           {selectedPE?.evaluator3FactorComments?.[key] ? (
-                                            <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5">
-                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-700 mb-1">
+                                            <div className="mt-2 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5">
+                                              <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-1">
                                                 Evaluator 3 Comment
                                               </div>
-                                              <p className="text-[11px] text-orange-800 italic break-all leading-relaxed">
+                                            <p className="text-[11px] text-gray-700 italic break-words leading-relaxed text-justify">
                                                 "{selectedPE.evaluator3FactorComments[key]}"
                                               </p>
                                             </div>
@@ -5312,7 +5798,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 </div>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {FACTOR_KEYS.filter((k) => PE_CRITERIA[k] && !PE_CRITERIA[k].supervisorOnly).map((key) => {
+                  {getSelfRateableKeys(selectedPE?.isLeadershipRole).map((key) => {
                     const factor = PE_CRITERIA[key];
                     const selfVal = selectedPE.scores?.[key]?.self;
                     const selfOpt = factor.options.find((o) => o.score === selfVal);
@@ -5554,7 +6040,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   Reassign Evaluators
                 </h3>
                 <p className="text-[13px] text-gray-600 mb-4">
-                  Select new evaluators for this performance evaluation.
+                  Select new evaluators for this performance evaluation. Note: Setting evaluators to "None" may affect the evaluation workflow and status transitions.
                 </p>
                 <div className="space-y-4">
                   <div>
@@ -5567,19 +6053,29 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       placeholder="Select Evaluator 1"
                       isLoading={false}
                       error={null}
+                      allowNone={false}
                     />
+                    <p className="text-[10px] text-gray-500 mt-1">Required. Cannot be cleared if other evaluators are assigned.</p>
                   </div>
                   <div>
                     <label className="text-[12px] font-semibold text-gray-700 mb-1 block">Evaluator 2</label>
                     <EvaluatorDropdown
                       value={evaluator2Draft}
-                      onChange={(id) => setEvaluator2Draft(id)}
+                      onChange={(id) => {
+                        setEvaluator2Draft(id);
+                        // Auto-clear Evaluator 3 if Evaluator 2 is set to none
+                        if (id === 'none' || id === '') {
+                          setEvaluator3Draft('');
+                        }
+                      }}
                       evaluators={evaluators}
                       disabledIds={[String(selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId), String(selectedPE.evaluator3Id?._id || selectedPE.evaluator3Id)].filter(Boolean)}
                       placeholder="Select Evaluator 2"
                       isLoading={false}
                       error={null}
+                      allowNone={true}
                     />
+                    <p className="text-[10px] text-gray-500 mt-1">Optional. Required if Evaluator 3 is assigned.</p>
                   </div>
                   <div>
                     <label className="text-[12px] font-semibold text-gray-700 mb-1 block">Evaluator 3</label>
@@ -5590,8 +6086,10 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                       disabledIds={[String(selectedPE.evaluator1Id?._id || selectedPE.evaluator1Id || selectedPE.evaluatorId?._id || selectedPE.evaluatorId), String(selectedPE.evaluator2Id?._id || selectedPE.evaluator2Id)].filter(Boolean)}
                       placeholder="Select Evaluator 3 (Optional)"
                       isLoading={false}
-                      error={null}
+                      error={(evaluator3Draft && evaluator3Draft !== 'none' && evaluator3Draft !== '') && (!evaluator2Draft || evaluator2Draft === 'none' || evaluator2Draft === '') ? 'Evaluator 2 must be assigned first' : null}
+                      allowNone={true}
                     />
+                    <p className="text-[10px] text-gray-500 mt-1">Optional. Requires Evaluator 2 to be assigned.</p>
                   </div>
                 </div>
                 <div className="flex justify-end gap-2 mt-6">
@@ -5645,9 +6143,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         onClose={() => setEvaluatorOverrideConfirm(null)}
         onConfirm={() => {
           if (evaluatorOverrideConfirm === 'evaluator2') {
-            evaluator2PanelRef.current?.submitOverride?.();
+            evaluator2PanelRef.current?.enterEditMode?.();
           } else if (evaluatorOverrideConfirm === 'evaluator3') {
-            evaluator3PanelRef.current?.submitOverride?.();
+            evaluator3PanelRef.current?.enterEditMode?.();
           }
           setEvaluatorOverrideConfirm(null);
         }}
@@ -5675,6 +6173,90 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
         confirmLabel="Agree"
         tone="success"
       />
+
+      {/* Delete PE Modal */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+            {!deletePasswordVerified ? (
+              <>
+                <h3 className="text-[16px] font-semibold text-gray-800 mb-4">
+                  Confirm Your Password
+                </h3>
+                <p className="text-[13px] text-gray-600 mb-4">
+                  Please enter your password to delete this performance evaluation.
+                </p>
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full h-[40px] px-3 border border-gray-300 rounded-md text-[14px] text-gray-700 bg-white outline-none focus:border-brand-accent mb-4"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      handleDeletePasswordVerify();
+                    }
+                  }}
+                />
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setDeleteConfirm(null);
+                      setPasswordInput('');
+                    }}
+                    isDisabled={verifyingPassword}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={handleDeletePasswordVerify}
+                    isLoading={verifyingPassword}
+                    isDisabled={!passwordInput || verifyingPassword}
+                  >
+                    Confirm
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-[16px] font-semibold text-gray-800 mb-4">
+                  Delete Performance Evaluation
+                </h3>
+                <p className="text-[13px] text-gray-600 mb-4">
+                  Are you sure you want to delete this {deleteConfirm?.evaluationType} performance evaluation for {getEmployeeDisplayName(deleteConfirm?.employeeId)}? This will also delete all related notifications and logs. This action cannot be undone.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setDeleteConfirm(null);
+                      setDeletePasswordVerified(false);
+                      setPasswordInput('');
+                    }}
+                    isDisabled={deletingPE}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={handleDeletePE}
+                    isLoading={deletingPE}
+                    isDisabled={deletingPE}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

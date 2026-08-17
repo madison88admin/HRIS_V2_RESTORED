@@ -112,7 +112,7 @@ describe('Pre-employment API', () => {
       .send({ originalName: 'id.png' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('documentUrl is required');
+    expect(res.body.message).toBe('documentUrl is required');
   });
 
   it('PATCH /api/pre-employment/my/items/:itemKey submits item and updates status', async () => {
@@ -142,7 +142,7 @@ describe('Pre-employment API', () => {
       .send({ status: 'approved' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('Cannot approve item without uploaded document');
+    expect(res.body.message).toBe('Cannot approve item without uploaded document');
   });
 
   it('Approving all items sets overallStatus=approved and fires notifications', async () => {

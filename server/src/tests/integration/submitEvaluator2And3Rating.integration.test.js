@@ -44,21 +44,21 @@ const makePeriod = (days = 30) => {
   return { periodFrom, periodTo }
 }
 
-// E1 baseline scores for supervisor evaluation
+// E1 baseline scores for supervisor evaluation (non-leadership keys only)
 const e1BaselineScores = {
-  kpi1: 10, kpi2: 10, kpi3: 10, teamKpi: 8, qualityOfWork: 10, accuracy: 8,
+  kpi1: 10, teamKpi: 8, qualityOfWork: 10, accuracy: 8,
   customerSatisfaction: 8, mvvEmbrace: 8, humanRelations: 8
 }
 
 // E2 override - some factors changed from E1
 const e2OverrideScores = {
-  kpi1: 8, kpi2: 10, kpi3: 10, teamKpi: 8, qualityOfWork: 11, accuracy: 8,
+  kpi1: 8, teamKpi: 8, qualityOfWork: 11, accuracy: 8,
   customerSatisfaction: 8, mvvEmbrace: 8, humanRelations: 12
 }
 
 // E3 override - factors changed from E2
 const e3OverrideScores = {
-  kpi1: 7, kpi2: 10, kpi3: 10, teamKpi: 8, qualityOfWork: 10, accuracy: 9,
+  kpi1: 7, teamKpi: 8, qualityOfWork: 10, accuracy: 9,
   customerSatisfaction: 8, mvvEmbrace: 8, humanRelations: 12
 }
 
@@ -121,6 +121,9 @@ async function advanceToEval2Review(peId, employee, eval1, scores = e1BaselineSc
       factorComments: {
         kpi1: 'Self assessment',
         teamKpi: 'Team ok',
+        qualityOfWork: 'Quality of work is acceptable',
+        accuracy: 'Accuracy is acceptable',
+        customerSatisfaction: 'Customer feedback is positive',
         mvvEmbrace: 'Values ok',
         humanRelations: 'Relations ok',
       },
@@ -131,17 +134,15 @@ async function advanceToEval2Review(peId, employee, eval1, scores = e1BaselineSc
     .set('Authorization', makeToken(eval1))
     .send({
       scores,
-      sections: { strengths: 'Good', progress: 'Good', mistakes: '', corrections: '' },
+      sections: { strengths: 'Good', progress: 'Good', mistakes: 'Minor', corrections: 'Will coach', overallComment: 'Satisfactory overall' },
       supervisorFactorComments: {
-        kpi1: 'Good',
-        kpi2: 'Good',
-        kpi3: 'Good',
-        teamKpi: 'Good',
-        qualityOfWork: 'Good',
-        accuracy: 'Good',
-        customerSatisfaction: 'Good',
-        mvvEmbrace: 'Good',
-        humanRelations: 'Good',
+        kpi1: 'Good performance',
+        teamKpi: 'Good teamwork',
+        qualityOfWork: 'Good quality',
+        accuracy: 'Good accuracy',
+        customerSatisfaction: 'Good feedback',
+        mvvEmbrace: 'Good values',
+        humanRelations: 'Good relations',
       },
     })
 }
@@ -152,7 +153,7 @@ async function advanceToEval3Review(peId, employee, eval1, eval2, scores = e1Bas
   await request(app)
     .patch(`/api/performance/${peId}/evaluator2-rating`)
     .set('Authorization', makeToken(eval2))
-    .send({ scores, comments: {} })
+    .send({ scores, comments: {}, overallComment: 'Evaluator 2 agrees with the baseline scores.' })
 }
 
 describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integration Tests', () => {
@@ -186,7 +187,8 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
         .set('Authorization', makeToken(eval2))
         .send({
           scores: e2OverrideScores,
-          comments: { kpi1: 'After review lower performance', qualityOfWork: 'Quality improved', humanRelations: 'Enhanced collaboration' }
+          comments: { kpi1: 'After review lower performance', qualityOfWork: 'Quality improved', humanRelations: 'Enhanced collaboration' },
+          overallComment: 'Evaluator 2 adjusted a few factors after review.'
         })
 
       expect(res.status).toBe(200)
@@ -208,7 +210,7 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
       const res = await request(app)
         .patch(`/api/performance/${pe._id}/evaluator2-rating`)
         .set('Authorization', makeToken(wrongUser))
-        .send({ scores: e1BaselineScores, comments: {} })
+        .send({ scores: e1BaselineScores, comments: {}, overallComment: 'Not the assigned evaluator.' })
 
       expect(res.status).toBe(403)
     })
@@ -224,7 +226,7 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
       const res = await request(app)
         .patch(`/api/performance/${pe._id}/evaluator2-rating`)
         .set('Authorization', makeToken(eval2))
-        .send({ scores: e1BaselineScores, comments: {} })
+        .send({ scores: e1BaselineScores, comments: {}, overallComment: 'This should be rejected before any checks.' })
 
       expect(res.status).toBe(409)
       expect(res.body.message || res.body.error).toMatch(/evaluator2-review|not open/i)
@@ -244,7 +246,8 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
         .set('Authorization', makeToken(eval2))
         .send({
           scores: e2OverrideScores,
-          comments: { kpi1: 'Too short' } // 9 chars
+          comments: { kpi1: 'Too short' }, // 9 chars
+          overallComment: 'Missing a comment for a changed factor.'
         })
 
       expect(res.status).toBe(400)
@@ -264,12 +267,12 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
         .patch(`/api/performance/${pe._id}/evaluator2-rating`)
         .set('Authorization', makeToken(eval2))
         .send({
-          scores: { kpi1: 30, kpi2: 20, kpi3: 20, teamKpi: 10, qualityOfWork: 20, accuracy: 18,
+          scores: { kpi1: 30, teamKpi: 10, qualityOfWork: 20, accuracy: 18,
             customerSatisfaction: 18, mvvEmbrace: 10, humanRelations: 10 },
-          comments: { kpi1: 'Enhanced performance significantly', kpi2: 'Confirmed ability',
-            kpi3: 'Confirmed sustained',  teamKpi: 'Excellent teamwork', qualityOfWork: 'Outstanding work quality',
+          comments: { kpi1: 'Enhanced performance significantly', teamKpi: 'Excellent teamwork', qualityOfWork: 'Outstanding work quality',
             accuracy: 'Perfect data handling', customerSatisfaction: 'Excellent satisfaction', 
-            mvvEmbrace: 'Strong alignment', humanRelations: 'Excellent relationships' }
+            mvvEmbrace: 'Strong alignment', humanRelations: 'Excellent relationships' },
+          overallComment: 'These scores far exceed the allowed maximum.'
         })
 
       expect(res.status).toBe(400)
@@ -289,12 +292,12 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
         .patch(`/api/performance/${pe._id}/evaluator2-rating`)
         .set('Authorization', makeToken(eval2))
         .send({
-          scores: { kpi1: 0, kpi2: 0, kpi3: 0, teamKpi: 0, qualityOfWork: 0, accuracy: 0,
+          scores: { kpi1: 0, teamKpi: 0, qualityOfWork: 0, accuracy: 0,
             customerSatisfaction: 0, mvvEmbrace: 0, humanRelations: 0 },
-          comments: { kpi1: 'Significant concerns needing improvement', kpi2: 'Needs development',
-            kpi3: 'Not meeting', teamKpi: 'Issues detected', qualityOfWork: 'Not satisfied',
+          comments: { kpi1: 'Significant concerns needing improvement', teamKpi: 'Issues detected', qualityOfWork: 'Not satisfied',
             accuracy: 'Misaligned', customerSatisfaction: 'Non-compliance', mvvEmbrace: 'Needs attention', 
-            humanRelations: 'Needs training' }
+            humanRelations: 'Needs training' },
+          overallComment: 'All factors need significant improvement immediately.'
         })
 
       expect(res.status).toBe(200)
@@ -318,16 +321,14 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
         .set('Authorization', makeToken(eval3))
         .send({
           scores: e3OverrideScores,
-          comments: { kpi1: 'After comprehensive review lower', kpi2: 'Confirmed sustained', qualityOfWork: 'Slipped slightly', accuracy: 'Improved', humanRelations: 'Confirmed', 
-            kpi3: 'Confirmed sustained', teamKpi: 'Confirmed team collaboration', customerSatisfaction: 'Confirmed satisfaction', mvvEmbrace: 'Confirmed alignment' }
+          comments: { kpi1: 'After comprehensive review lower', qualityOfWork: 'Slipped slightly', accuracy: 'Improved accuracy significantly', humanRelations: 'Confirmed stronger collaboration', 
+            teamKpi: 'Confirmed team collaboration', customerSatisfaction: 'Confirmed satisfaction', mvvEmbrace: 'Confirmed alignment' },
+          overallComment: 'Evaluator 3 final review confirms the evaluation outcome.'
         })
 
-      // May fail if comments aren't sufficient, but should succeed with proper comments
-      expect([200, 400]).toContain(res.status)
-      if (res.status === 200) {
-        expect(res.body.data.status).toBe('under-review')
-        expect(res.body.data.evaluator3RatedAt).toBeDefined()
-      }
+      expect(res.status).toBe(200)
+      expect(res.body.data.status).toBe('under-review')
+      expect(res.body.data.evaluator3RatedAt).toBeDefined()
     })
 
     it('6.12.8: E3 reject - wrong user (403)', async () => {
@@ -344,7 +345,7 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
       const res = await request(app)
         .patch(`/api/performance/${pe._id}/evaluator3-rating`)
         .set('Authorization', makeToken(wrongUser))
-        .send({ scores: e1BaselineScores, comments: {} })
+        .send({ scores: e1BaselineScores, comments: {}, overallComment: 'Not the assigned evaluator.' })
 
       expect(res.status).toBe(403)
     })
@@ -363,9 +364,9 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
       const res = await request(app)
         .patch(`/api/performance/${pe._id}/evaluator3-rating`)
         .set('Authorization', makeToken(eval3))
-        .send({ scores: e1BaselineScores, comments: { kpi1: 'Comment', kpi2: 'Comment', kpi3: 'Comment',
+        .send({ scores: e1BaselineScores, comments: { kpi1: 'Comment',
           teamKpi: 'Comment', qualityOfWork: 'Comment', accuracy: 'Comment', 
-          customerSatisfaction: 'Comment', mvvEmbrace: 'Comment', humanRelations: 'Comment' } })
+          customerSatisfaction: 'Comment', mvvEmbrace: 'Comment', humanRelations: 'Comment' }, overallComment: 'This should be rejected before any checks.' })
 
       // Should be 409 because PE is not in evaluator3-review status
       expect([409, 400]).toContain(res.status)
@@ -387,7 +388,8 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
         .set('Authorization', makeToken(eval3))
         .send({
           scores: e3OverrideScores,
-          comments: { kpi1: 'Bad' } // 3 chars
+          comments: { kpi1: 'Bad' }, // 3 chars
+          overallComment: 'Missing a comment for a changed factor.'
         })
 
       expect(res.status).toBe(400)
@@ -408,16 +410,16 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
         .patch(`/api/performance/${pe._id}/evaluator3-rating`)
         .set('Authorization', makeToken(eval3))
         .send({
-          scores: { kpi1: 30, kpi2: 20, kpi3: 20, teamKpi: 10, qualityOfWork: 20, accuracy: 18,
+          scores: { kpi1: 30, teamKpi: 10, qualityOfWork: 20, accuracy: 18,
             customerSatisfaction: 18, mvvEmbrace: 10, humanRelations: 10 },
-          comments: { kpi1: 'Enhanced policy compliance', kpi2: 'Confirmed strong ability',
-            kpi3: 'Confirmed sustained excellence', teamKpi: 'Excellent team performance', 
+          comments: { kpi1: 'Enhanced policy compliance', teamKpi: 'Excellent team performance', 
             qualityOfWork: 'Outstanding quality', accuracy: 'Perfect accuracy', 
-            customerSatisfaction: 'Excellent satisfaction', mvvEmbrace: 'Perfect alignment', humanRelations: 'Excellent relationships' }
+            customerSatisfaction: 'Excellent satisfaction', mvvEmbrace: 'Perfect alignment', humanRelations: 'Excellent relationships' },
+          overallComment: 'These scores far exceed the allowed maximum.'
         })
 
       expect(res.status).toBe(400)
-      expect(res.body.message || res.body.error).toMatch(/range|110|exceeded/i)
+      expect(res.body.message || res.body.error).toMatch(/range|110|exceeded|between 0 and 100/i)
     })
 
     it('6.12.12: E3 accept - score exactly 0', async () => {
@@ -437,19 +439,17 @@ describe('Task 6.12: submitEvaluator2Rating and submitEvaluator3Rating Integrati
         .patch(`/api/performance/${pe._id}/evaluator3-rating`)
         .set('Authorization', makeToken(eval3))
         .send({
-          scores: { kpi1: 0, kpi2: 0, kpi3: 0, teamKpi: 0, qualityOfWork: 0, accuracy: 0,
+          scores: { kpi1: 0, teamKpi: 0, qualityOfWork: 0, accuracy: 0,
             customerSatisfaction: 0, mvvEmbrace: 0, humanRelations: 0 },
           // Provide comments showing change from previous evaluator scores
-          comments: { kpi1: 'Significant concerns', kpi2: 'Needs work', kpi3: 'Not met',
-            teamKpi: 'Issues', qualityOfWork: 'Not satisfied', accuracy: 'Misaligned',
-            customerSatisfaction: 'Non-compliant', mvvEmbrace: 'Needs attention', humanRelations: 'Needs training' }
+          comments: { kpi1: 'Significant concerns needing improvement',
+            teamKpi: 'Issues detected in teamwork', qualityOfWork: 'Not satisfied', accuracy: 'Misaligned',
+            customerSatisfaction: 'Non-compliant', mvvEmbrace: 'Needs attention', humanRelations: 'Needs training' },
+          overallComment: 'All factors need significant improvement immediately.'
         })
 
-      // May get 400 if scores differed and comments not sufficient, or 200 if accepted
-      expect([200, 400]).toContain(res.status)
-      if (res.status === 200) {
-        expect(res.body.data.totalScore).toBe(0)
-      }
+      expect(res.status).toBe(200)
+      expect(res.body.data.totalScore).toBe(0)
     })
   })
 })

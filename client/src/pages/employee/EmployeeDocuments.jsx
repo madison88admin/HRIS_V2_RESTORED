@@ -98,7 +98,7 @@ export default function EmployeeDocuments() {
   if (loading) return <PageSkeleton variant="documents" />;
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="w-full px-4 py-4 sm:px-6 sm:py-5 flex flex-col gap-4">
       <PageHeader
         title="My Documents"
         subtitle="View and upload your employment documents."
@@ -112,7 +112,7 @@ export default function EmployeeDocuments() {
 
       {/* Payroll Information */}
       <Card className="border border-gray-200 p-0 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[14px] font-semibold text-brand-primary">Payroll Information</h2>
           <span className="text-[11px] text-gray-400 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-full">View only</span>
         </div>
@@ -166,11 +166,11 @@ export default function EmployeeDocuments() {
 
                 {/* Existing file info + view link */}
                 {existing ? (
-                  <div className="flex items-center gap-3 mb-3 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg">
+                  <div className="flex flex-wrap items-center gap-3 mb-3 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg">
                     <div className="w-8 h-8 rounded-md bg-info-bg flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-brand-accent">
                       {existing.mimeType?.includes('pdf') ? 'PDF' : existing.mimeType?.includes('image') ? 'IMG' : 'FILE'}
                     </div>
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-[140px]">
                       <p className="text-[13px] font-medium text-gray-800 truncate">{existing.fileName}</p>
                       {existing.uploadedAt ? (
                         <p className="text-[11px] text-gray-400">Uploaded {new Date(existing.uploadedAt).toLocaleDateString('en-PH')}</p>

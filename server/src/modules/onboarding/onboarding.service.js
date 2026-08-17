@@ -19,7 +19,7 @@ const getEmployeeHireDate = (employee) =>
   ?? employee?.createdAt
   ?? null;
 
-const deriveSurveyDueDate = (surveyType, employee) => {
+export const deriveSurveyDueDate = (surveyType, employee) => {
   const hireDate = getEmployeeHireDate(employee);
   const offset = SURVEY_DUE_OFFSETS[surveyType];
   if (!hireDate || !Number.isFinite(offset)) return null;
@@ -237,6 +237,7 @@ export async function sendOnboardingSurveyReminder({ surveyId }) {
 import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 import { paginate } from '../../utils/paginate.js';
+import { DUE_SOON_WINDOW_MS } from '../../../../shared/dashboardWindows.mjs';
 import {
   buildDefaultOnboardingChecklist,
   getOnboardingStatusFromChecklist,
@@ -927,6 +928,7 @@ export const getOnboardingOverview = async (query = {}) => {
             'employmentInfo.startDate': 1,
             createdAt: 1,
             onboardingChecklist: 1,
+            pip: 1,
             preEmploymentStatus: 1,
             checklistTotal: 1,
             checklistCompleted: 1,
@@ -970,6 +972,7 @@ export const getOnboardingOverview = async (query = {}) => {
         email: row.email,
         department: row.department || '',
         position: row.employmentInfo?.position || '',
+        pip: row.pip ?? null,
         currentPhase,
         onboardingStatus: row.onboardingStatus || getOnboardingStatusFromChecklist(checklist),
         preEmploymentStatus,
@@ -1006,6 +1009,26 @@ export const getOnboardingSummary = async (query = {}) => {
     } = query;
 
     const filter = buildOnboardingFilter({ department, search });
+
+    // Real survey windows only: pending assignments in the OnboardingSurveys
+    // collection. Never fabricate obligations for employees who have no survey
+    // assignment (the old approach assumed all 5 windows for everyone).
+    const matchingUserIds = await User.find(filter).distinct('_id');
+    const surveyAssignments = await OnboardingSurvey.find({
+      status: 'pending',
+      employeeId: { $in: matchingUserIds },
+    })
+      .select('employeeId surveyType dueDate status')
+      .populate('employeeId', [
+        'employmentInfo.hireDate',
+        'employmentInfo.dateOfEmployment',
+        'employmentInfo.startDate',
+        'hireDate',
+        'dateOfEmployment',
+        'createdAt',
+      ])
+      .lean();
+
     const [total, pending, inProgress, completed] = await Promise.all([
       User.countDocuments(filter),
       User.countDocuments({ ...filter, onboardingStatus: 'pending' }),
@@ -1015,12 +1038,40 @@ export const getOnboardingSummary = async (query = {}) => {
 
     const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
 
+    // Count distinct employees with an actual pending survey whose window has
+    // passed (overdue) or lands within the next DUE_SOON_WINDOW_DAYS days
+    // (due soon — the same "due soon" convention used across the dashboard,
+    // from the shared dashboardWindows constant).
+    const now = new Date();
+    const dueSoonCutoff = new Date(now.getTime() + DUE_SOON_WINDOW_MS);
+    const overdueEmployees = new Set();
+    const dueSoonEmployees = new Set();
+
+    (Array.isArray(surveyAssignments) ? surveyAssignments : []).forEach((assignment) => {
+      const dueDate = assignment?.dueDate
+        || deriveSurveyDueDate(assignment?.surveyType, assignment?.employeeId);
+      if (!dueDate) return;
+      const dueTime = new Date(dueDate).getTime();
+      if (!Number.isFinite(dueTime)) return;
+      const employeeKey = String(assignment?.employeeId?._id || assignment?.employeeId || '');
+      if (!employeeKey) return;
+      if (dueTime < now.getTime()) {
+        overdueEmployees.add(employeeKey);
+      } else if (dueTime <= dueSoonCutoff.getTime()) {
+        dueSoonEmployees.add(employeeKey);
+      }
+    });
+
     return {
       total,
       pending,
       inProgress,
       completed,
       completionRate,
+      surveys: {
+        overdue: overdueEmployees.size,
+        dueSoon: dueSoonEmployees.size,
+      },
     };
   } catch (error) {
     logger.error(`getOnboardingSummary error: ${error.message}`);
@@ -1256,8 +1307,12 @@ export async function resolvePIP(employeeId, outcome, recordedBy) {
     user.pip.resolvedAt = new Date();
 
     if (outcome === 'fail') {
-      // Terminate employee
+      // Terminate employee — match the app's canonical termination contract
+      // (updateEmployeeStatus): status + isActive + terminatedAt, so login,
+      // training assignment, and PE creation all block as expected.
       user.status = 'terminated';
+      user.isActive = false;
+      user.terminatedAt = new Date();
       logger.info(`PIP failed; terminating employee ${employeeId}`);
     } else {
       // PIP passed — PE schedule continues (cron will trigger next PE)
@@ -1331,7 +1386,7 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
   try {
     const user = await User.findById(employeeId);
     if (!user) throw new Error('Employee not found');
-    if (user.employmentStatus === 'regular') return user; // idempotent
+    if (user.status === 'regular') return user; // idempotent
 
     // Issue NOPA
     user.nopa = {
@@ -1341,7 +1396,7 @@ export async function triggerRegularization(employeeId, peId, recordedBy) {
     };
 
     // Update employment status
-    user.employmentStatus = 'regular';
+    user.status = 'regular';
     user.employmentInfo.classification = 'Regular';
     user.onboardingPhase = 'complete';
 

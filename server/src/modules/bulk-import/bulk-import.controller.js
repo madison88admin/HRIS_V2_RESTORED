@@ -51,9 +51,12 @@ export const bulkImportController = async (req, res, next) => {
         return formatExcelDate(new Date(epoch + offset * msPerDay));
       };
 
-      sheet.eachRow((row, rowNumber) => {
-        if (rowNumber <= 3) return; // Skip title, subtitle, and template header rows
-        
+      // Convert EVERY sheet row to CSV. The migration script's readCSV()
+      // locates the header row itself (it already does this for direct CSV
+      // uploads), so template title/subtitle rows are handled there and no
+      // data rows are ever dropped — the old skip of rows 1-3 silently
+      // discarded the first two data rows of plain (non-template) XLSX files.
+      sheet.eachRow((row) => {
         const values = [];
         for (let colNum = 1; colNum <= 9; colNum++) {
           const cell = row.getCell(colNum);
@@ -91,10 +94,8 @@ export const bulkImportController = async (req, res, next) => {
         }
       });
 
-      // Prepend a header row so downstream CSV parsers can detect columns reliably.
-      const headers = ['name','companyEmail','personalEmail','hireDate','classification','department','position','activeFlag','isEvaluator'];
       inputPath = path.join(path.dirname(csvFile.path), `${path.basename(csvFile.path, ext)}.csv`);
-      fs.writeFileSync(inputPath, [headers.join(',')].concat(rows).join('\n'), 'utf8');
+      fs.writeFileSync(inputPath, rows.join('\n'), 'utf8');
       cleanupPaths.push(inputPath);
     }
 
@@ -277,6 +278,8 @@ function parseMigrationSummary(stdout) {
     duplicates: 0,
     errors: 0,
     errorItems: [],
+    warnings: 0,
+    warningItems: [],
   };
 
   const createdMatch = stdout.match(/Created\s+:\s+(\d+)/);
@@ -315,13 +318,28 @@ function parseMigrationSummary(stdout) {
     
     // Capture error lines (marked with ✗)
     if (line.includes('✗')) {
-      const errorMsg = line.replace(/.*✗\s*/, '').trim();
+      // The migration script colors its terminal output — strip ANSI escape
+      // sequences so the Results panel shows clean text, not raw codes.
+      const errorMsg = line
+        .replace(/.*✗\s*/, '')
+        .replace(/\x1b\[[0-9;]*m/g, '')
+        .trim();
       if (errorMsg) {
         summary.errorItems.push({
           row: batchStart + rowIndex - 1,
           message: errorMsg,
         });
       }
+    }
+
+    // Capture extra-column warnings (marked with ⚠ Row N: X of Y columns …)
+    const warningMatch = line.match(/Row (\d+): (\d+) of (\d+) columns — (\d+) extra/);
+    if (warningMatch) {
+      summary.warningItems.push({
+        row: parseInt(warningMatch[1], 10),
+        message: `Row has ${warningMatch[2]} of ${warningMatch[3]} columns — ${warningMatch[4]} extra column${warningMatch[4] > 1 ? 's' : ''} ignored; only the first ${warningMatch[3]} columns are imported`,
+      });
+      summary.warnings++;
     }
   }
 

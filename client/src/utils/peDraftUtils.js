@@ -16,6 +16,19 @@ export const getDraftRestoreAllowedStatuses = (formType) => {
   }
 };
 
+export const hasMeaningfulDraftData = (...groups) => groups.some((group) => {
+  if (group == null) return false;
+  if (typeof group !== 'object') return String(group).trim() !== '';
+
+  return Object.values(group).some((value) => {
+    if (value == null) return false;
+    if (typeof value === 'number') return value > 0;
+    if (typeof value === 'string') return value.trim() !== '';
+    if (typeof value === 'object') return hasMeaningfulDraftData(value);
+    return Boolean(value);
+  });
+});
+
 export const shouldRestoreDraft = ({ pe, formType, draftSavedAt, finalSavedAt }) => {
   if (!pe || !draftSavedAt) return false;
 

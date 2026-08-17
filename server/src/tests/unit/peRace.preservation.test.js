@@ -17,9 +17,17 @@ vi.mock('../../modules/performance/performanceEvaluation.model.js', () => ({
     findById: vi.fn(),
   },
 }));
-vi.mock('../../modules/auth/user.model.js', () => ({
-  default: { findById: vi.fn() },
-}));
+vi.mock('../../modules/auth/user.model.js', () => {
+  const chainable = (resolvedValue) => ({
+    select: vi.fn().mockReturnThis(),
+    lean: vi.fn().mockResolvedValue(resolvedValue),
+  });
+  return {
+    default: {
+      findById: vi.fn().mockImplementation(() => chainable(null)),
+    },
+  };
+});
 vi.mock('../../utils/email.js', () => ({ sendEmail: vi.fn().mockResolvedValue({}) }));
 vi.mock('../../modules/notifications/notification.service.js', () => ({
   createNotification: vi.fn().mockResolvedValue(null),
@@ -51,8 +59,14 @@ const makePE = (overrides = {}) => ({
   ...overrides,
 });
 
-const validScores = { kpi1: 27, teamKpi: 8, mvvEmbrace: 8, humanRelations: 8 };
-const validComments = { kpi1: 'Good', teamKpi: 'Solid', mvvEmbrace: 'Great', humanRelations: 'Fine' };
+const validScores = {
+  kpi1: 27, teamKpi: 8, mvvEmbrace: 8, humanRelations: 8,
+  qualityOfWork: 8, accuracy: 8, customerSatisfaction: 8,
+};
+const validComments = {
+  kpi1: 'Good', teamKpi: 'Solid', mvvEmbrace: 'Great', humanRelations: 'Fine',
+  qualityOfWork: 'Good', accuracy: 'Good', customerSatisfaction: 'Good',
+};
 
 describe('Bug 1 — PE Race: Preservation Test (single-user path)', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -61,7 +75,7 @@ describe('Bug 1 — PE Race: Preservation Test (single-user path)', () => {
     const pe = makePE();
     PerformanceEvaluation.findById.mockResolvedValue(pe);
 
-    const result = await submitSelfRating('pe-001', validScores, '', validComments, 'user-001');
+    const result = await submitSelfRating('pe-001', validScores, 'Good overall performance', validComments, 'user-001');
 
     expect(pe.save).toHaveBeenCalledOnce();
     expect(result).toBeDefined();
@@ -81,7 +95,7 @@ describe('Bug 1 — PE Race: Preservation Test (single-user path)', () => {
     const pe = makePE();
     PerformanceEvaluation.findById.mockResolvedValue(pe);
 
-    await submitSelfRating('pe-001', validScores, '', validComments, 'user-001');
+    await submitSelfRating('pe-001', validScores, 'Good overall performance', validComments, 'user-001');
 
     expect(pe.save).toHaveBeenCalledTimes(1);
   });
@@ -92,7 +106,7 @@ describe('Bug 1 — PE Race: Preservation Test (single-user path)', () => {
     PerformanceEvaluation.findById.mockResolvedValue(pe);
 
     await expect(
-      submitSelfRating('pe-001', validScores, '', validComments, 'user-001')
+      submitSelfRating('pe-001', validScores, 'Good overall performance', validComments, 'user-001')
     ).rejects.toThrow('DB timeout');
   });
 });

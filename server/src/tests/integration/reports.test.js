@@ -139,7 +139,7 @@ describe('Reports API', () => {
         .set('Authorization', adminToken());
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('dateFrom cannot be after dateTo');
+      expect(res.body.message).toBe('dateFrom cannot be after dateTo');
     });
 
     it('returns 200 with valid dateFrom and dateTo and filters results correctly', async () => {

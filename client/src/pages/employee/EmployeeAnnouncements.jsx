@@ -192,9 +192,9 @@ export default function Announcements() {
   if (isLoading) return <PageSkeleton variant="announcements-list" />;
 
   return (
-    <div className="w-full px-6 py-5 flex flex-col gap-4">
+    <div className="w-full px-4 py-4 sm:px-6 sm:py-5 flex flex-col gap-4">
       {/* Page Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <PageHeader
           title="Announcements"
           subtitle="Stay updated with company-wide announcements"
@@ -243,7 +243,7 @@ export default function Announcements() {
           ))}
         </div>
 
-        <div className="relative w-56">
+        <div className="relative w-full sm:w-56">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
@@ -365,11 +365,11 @@ export default function Announcements() {
         const Icon = cfg.icon;
         return (
           <div
-            className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
+            className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
             onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}
           >
-            <div className="bg-white rounded-2xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl border border-gray-100">
-              <div className={`flex items-start gap-4 px-6 py-5 border-b rounded-t-2xl ${cfg.modalHeader}`}>
+            <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-xl max-h-[90vh] sm:max-h-[85vh] flex flex-col shadow-2xl border border-gray-100">
+              <div className={`flex items-start gap-3 sm:gap-4 px-4 sm:px-6 py-4 sm:py-5 border-b rounded-t-2xl ${cfg.modalHeader}`}>
                 <div className={`w-1 flex-shrink-0 rounded-sm ${cfg.accentClass}`}
                   style={{ alignSelf: 'stretch', minHeight: 60 }} />
                 <div className="flex-1 min-w-0">
@@ -396,13 +396,13 @@ export default function Announcements() {
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto px-6 py-5">
+              <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
                 <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">
                   {selected.body}
                 </p>
               </div>
 
-              <div className="px-6 py-4 border-t border-gray-100 flex justify-between items-center bg-gray-50 rounded-b-2xl">
+              <div className="px-4 sm:px-6 py-4 border-t border-gray-100 flex flex-wrap gap-3 justify-between items-center bg-gray-50 sm:rounded-b-2xl">
                 <span className="text-xs text-gray-400">
                   Posted {formatDate(selected.createdAt)}
                 </span>

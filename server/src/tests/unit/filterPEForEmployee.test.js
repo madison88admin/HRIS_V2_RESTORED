@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterPEForEmployee } from '../performance.service.js'
+import { filterPEForEmployee } from '../../modules/performance/performance.service.js'
 
 describe('filterPEForEmployee', () => {
   it('should return PE unmodified when role is not employee', () => {
@@ -17,7 +17,7 @@ describe('filterPEForEmployee', () => {
     expect(result.evaluator2Scores).toBeDefined()
   })
 
-  it('should exclude deliberation fields when role is employee and status is deliberation', () => {
+  it('should hide deliberation metadata but keep deliberationScore when role is employee and status is deliberation (override case)', () => {
     const pe = {
       _id: '123',
       status: 'deliberation',
@@ -34,21 +34,42 @@ describe('filterPEForEmployee', () => {
 
     const result = filterPEForEmployee(pe, 'employee')
     
-    // Should not have deliberation fields
-    expect(result.deliberationScore).toBeUndefined()
+    // Deliberation metadata (who confirmed, when) is always hidden
     expect(result.deliberationConfirmedAt).toBeUndefined()
     expect(result.deliberationConfirmedBy).toBeUndefined()
-    
-    // Should not have evaluator 2 & 3 override data
-    expect(result.evaluator2Scores).toBeUndefined()
-    expect(result.evaluator2FactorComments).toBeUndefined()
-    expect(result.evaluator3Scores).toBeUndefined()
-    expect(result.evaluator3FactorComments).toBeUndefined()
+
+    // Override case (score differs from original and not yet acknowledged):
+    // deliberationScore is kept so the employee can acknowledge the change
+    expect(result.deliberationScore).toBe(85)
+
+    // Evaluator 2 & 3 scores/comments are kept for resolved-score display
+    expect(result.evaluator2Scores).toBeDefined()
+    expect(result.evaluator2FactorComments).toBeDefined()
+    expect(result.evaluator3Scores).toBeDefined()
+    expect(result.evaluator3FactorComments).toBeDefined()
     
     // Should have other fields
     expect(result._id).toBe('123')
     expect(result.status).toBe('deliberation')
     expect(result.totalScore).toBe(80)
+  })
+
+  it('should hide deliberationScore when it matches totalScore (agree case)', () => {
+    const pe = {
+      _id: '123',
+      status: 'deliberation',
+      totalScore: 85,
+      deliberationScore: 85,
+      deliberationConfirmedAt: new Date(),
+      deliberationConfirmedBy: 'userId123',
+    }
+
+    const result = filterPEForEmployee(pe, 'employee')
+
+    // No override to acknowledge → deliberationScore is hidden
+    expect(result.deliberationScore).toBeUndefined()
+    expect(result.deliberationConfirmedAt).toBeUndefined()
+    expect(result.deliberationConfirmedBy).toBeUndefined()
   })
 
   it('should include deliberationScore when role is employee and status is completed', () => {
