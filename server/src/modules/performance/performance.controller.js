@@ -1104,13 +1104,8 @@ export const assignedPEController = async (req, res, next) => {
   }
 }
 
-export const exportPEPdfController =
-  async (req, res, next) => {
-    try {
-      const { id } = req.params
-      const pe = await getPerformanceEvaluationById(
-        id, req.user.id, req.user.role
-      )
+export const renderPerformanceEvaluationPdf =
+  async (pe, { blankTemplate = false } = {}) => {
 
       // Don't apply employee filtering for PDF export - deliberationScore should be visible in PDF
       // The PDF needs to show the final score including deliberation override
@@ -1131,9 +1126,9 @@ export const exportPEPdfController =
           ? `${emp.personalInfo.firstName} ${emp.personalInfo.lastName}`
           : emp?.personalInfo?.fullName
           ?? emp?.personalInfo?.firstName
-          ?? 'N/A'
+          ?? (blankTemplate ? '' : 'N/A')
 
-      const getPersonName = (person, fallback = '—') => {
+      const getPersonName = (person, fallback = blankTemplate ? '' : '—') => {
         const pi = person?.personalInfo || {}
         if (pi.fullName && typeof pi.fullName === 'string' && pi.fullName.trim()) return pi.fullName.trim()
         if (pi.firstName && pi.lastName) return `${pi.firstName} ${pi.lastName}`
@@ -1145,7 +1140,7 @@ export const exportPEPdfController =
         || person?.employmentInfo?.positionTitle
         || person?.employmentInfo?.position
         || person?.employmentInfo?.jobTitle
-        || '—'
+        || (blankTemplate ? '' : '—')
 
       const getPersonNameAndPosition = (person, fallbackName = '—') =>
         `${getPersonName(person, fallbackName)} — ${getPersonPosition(person)}`
@@ -1193,7 +1188,7 @@ export const exportPEPdfController =
         }
       }
 
-      evaluatorName = evaluatorName || '—'
+      evaluatorName = evaluatorName || (blankTemplate ? '' : '—')
 
       const formatPdfDate = (dateInput) => {
         try {
@@ -1250,14 +1245,14 @@ export const exportPEPdfController =
         }
       }
 
-      const fmt = d => formatPdfDate(d) || '—'
+      const fmt = d => formatPdfDate(d) || (blankTemplate ? '' : '—')
 
       const typeLabel =
         pe.evaluationType === '1st-month' ? '1st Month' :
         pe.evaluationType === '3rd-month' ? '3rd Month' :
         pe.evaluationType === '5th-month' ? '5th Month' :
         pe.evaluationType === 'annual'    ? 'Annual'    :
-        pe.evaluationType ?? '—'
+        pe.evaluationType ?? (blankTemplate ? '' : '—')
 
       const dispositionLabel =
         pe.disposition === 'fail'       ? 'Fail' :
@@ -1265,13 +1260,13 @@ export const exportPEPdfController =
         pe.disposition === 'regularize' ? 'For Regularization' : '___'
 
       const scoreSelf = key =>
-        pe?.scores?.[key]?.self != null ? String(pe.scores[key].self) : '-'
+        pe?.scores?.[key]?.self != null ? String(pe.scores[key].self) : (blankTemplate ? '' : '-')
       const scoreMgr = key => {
         // Prefer HR score when present (HR-only review saved under .hr), else use supervisor
         const s = pe?.scores?.[key] ?? {}
         if (s?.hr != null) return String(s.hr)
         if (s?.supervisor != null) return String(s.supervisor)
-        return '-'
+        return blankTemplate ? '' : '-'
       }
 
       /**
@@ -1299,7 +1294,7 @@ export const exportPEPdfController =
         if (s?.hr != null) return String(s.hr)
         if (s?.supervisor != null) return String(s.supervisor)
         // Return '-' if no value found
-        return '-'
+        return blankTemplate ? '' : '-'
       }
 
       /**
@@ -1407,7 +1402,7 @@ export const exportPEPdfController =
         pe?.factorComments?.[key]
         || pe?.selfFactorComments?.[key]
         || pe?.selfComments?.[key]
-        || '-'
+        || (blankTemplate ? '' : '-')
       const getManagerComment = key => {
         // Build stacked history of comments with labels
         const lines = []
@@ -1445,14 +1440,14 @@ export const exportPEPdfController =
           lines.push(`Deliberation: ${deliberationComment}`)
         }
 
-        return lines.length > 0 ? lines.join('\n') : '-'
+        return lines.length > 0 ? lines.join('\n') : (blankTemplate ? '' : '-')
       }
 
-      const selfTotalComment    = pe?.factorComments?.total || pe?.selfTotalComment || '-'
+      const selfTotalComment    = pe?.factorComments?.total || pe?.selfTotalComment || (blankTemplate ? '' : '-')
       const managerTotalComment =
-        pe?.managerTotalComment || pe?.supervisorTotalComment || pe?.remarks || '-'
+        pe?.managerTotalComment || pe?.supervisorTotalComment || pe?.remarks || (blankTemplate ? '' : '-')
 
-      const selfTotal = pe.totalSelfScore != null
+      const selfTotal = blankTemplate ? '' : pe.totalSelfScore != null
         ? String(pe.totalSelfScore)
         : (() => {
             const isLeadership = pe.isLeadershipRole || false
@@ -1466,7 +1461,7 @@ export const exportPEPdfController =
             const t = keys.reduce((s, k) => (
               s + (pe?.scores?.[k]?.self ?? 0)
             ), 0)
-            return t || '-'
+            return t || (blankTemplate ? '' : '-')
           })()
 
       const footerDate = formatPdfDate(new Date())
@@ -1498,7 +1493,9 @@ export const exportPEPdfController =
 
       // Use the getPDFScoreDisplay helper to determine what to display
       // Pass originalManagerTotal for comparison to detect if deliberation changed the score
-      const scoreDisplay = getPDFScoreDisplay(pe, managerTotalComputed, originalManagerTotal)
+      const scoreDisplay = blankTemplate
+        ? { displayScore: '', grade: '', showBoth: false }
+        : getPDFScoreDisplay(pe, managerTotalComputed, originalManagerTotal)
       const finalDisplayScore = scoreDisplay.displayScore
       const finalGrade = scoreDisplay.grade
 
@@ -1645,11 +1642,11 @@ export const exportPEPdfController =
           doc.font('Helvetica-Bold').fontSize(9).fillColor(NAVY)
             .text(lLabel, MARGIN + 5, y + 6, { width: LBL_W - 8 })
           doc.font('Helvetica').fontSize(9).fillColor(TEXT)
-            .text(lVal || '—', MARGIN + LBL_W + 5, y + 6, { width: COL_W - LBL_W - 10 })
+            .text(lVal || (blankTemplate ? '' : '—'), MARGIN + LBL_W + 5, y + 6, { width: COL_W - LBL_W - 10 })
           doc.font('Helvetica-Bold').fontSize(9).fillColor(NAVY)
             .text(rLabel, MARGIN + COL_W + 5, y + 6, { width: LBL_W - 8 })
           doc.font('Helvetica').fontSize(9).fillColor(TEXT)
-            .text(rVal || '—', MARGIN + COL_W + LBL_W + 5, y + 6, { width: COL_W - LBL_W - 10 })
+            .text(rVal || (blankTemplate ? '' : '—'), MARGIN + COL_W + LBL_W + 5, y + 6, { width: COL_W - LBL_W - 10 })
         y += ROW_H
       }
 
@@ -1661,23 +1658,23 @@ export const exportPEPdfController =
           || employee?.employmentInfo?.hireDate
           || null
 
-        if (!raw) return '—'
+        if (!raw) return blankTemplate ? '' : '—'
         let v = raw
         if (v && typeof v === 'object' && !(v instanceof Date)) {
           v = v.$date ?? null
           if (v && typeof v === 'object') v = v.$numberLong ?? null
-          if (!v) return '—'
+          if (!v) return blankTemplate ? '' : '—'
         }
         const d = new Date(v)
         return Number.isNaN(d.getTime())
-          ? '—'
-          : formatPdfDate(d) || '—'
+          ? (blankTemplate ? '' : '—')
+          : formatPdfDate(d) || (blankTemplate ? '' : '—')
       };
 
       // --- Classification: pulled directly from employee.classification, same as Employee Records page ---
       const getClassification = (empObj) => {
         // Match Employee Records page logic: display classification directly
-        return empObj?.classification || '—'
+        return empObj?.classification || (blankTemplate ? '' : '—')
       };
 
       const getDiscussionCompletedLabel = (date) =>
@@ -1687,9 +1684,14 @@ export const exportPEPdfController =
         'Name',           empName,
         'Date Hired',     formatDisplayDate(emp),
       )
-      drawInfoRow('Position', emp?.positionTitle ?? '—', 'Department', emp?.department ?? '—')
+      drawInfoRow('Position', emp?.positionTitle ?? '', 'Department', emp?.department ?? '')
       drawInfoRow('Classification', getClassification(emp), 'Evaluator', evaluatorName)
-      drawInfoRow('Evaluation Type', typeLabel, 'Period Covered', `${fmt(pe.periodFrom)} – ${fmt(pe.periodTo)}`)
+      drawInfoRow(
+        'Evaluation Type',
+        typeLabel,
+        'Period Covered',
+        blankTemplate ? '' : `${fmt(pe.periodFrom)} – ${fmt(pe.periodTo)}`,
+      )
 
       y += 16
 
@@ -1762,8 +1764,8 @@ export const exportPEPdfController =
       
       criteriaRow('Productivity', productivityMax, '', '', { group: true, bold: true })
       criteriaRow(`Individual KPI 1 (Job completed as per JD) - Max: ${kpi1Max}`, null, scoreSelf('kpi1'), getPDFFactorScore(pe, 'kpi1'), { sub: true })
-      criteriaRow('Individual KPI 2 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
-      criteriaRow('Individual KPI 3 (Specify for next evaluation period)', null, '-', '-', { sub: true, italic: true })
+      criteriaRow('Individual KPI 2 (Specify for next evaluation period)', null, blankTemplate ? '' : '-', blankTemplate ? '' : '-', { sub: true, italic: true })
+      criteriaRow('Individual KPI 3 (Specify for next evaluation period)', null, blankTemplate ? '' : '-', blankTemplate ? '' : '-', { sub: true, italic: true })
       
       if (isLeadership) {
         criteriaRow('Leadership (Leadership and people management capabilities)', null, scoreSelf('leadership'), getPDFFactorScore(pe, 'leadership'), { sub: true })
@@ -1779,11 +1781,11 @@ export const exportPEPdfController =
       criteriaRow('Professional Behavior', 30, '', '', { group: true, bold: true })
       criteriaRow('Embrace of MVV (Mission, Vision, Values)', null, scoreSelf('mvvEmbrace'), getPDFFactorScore(pe, 'mvvEmbrace'), { sub: true })
       criteriaRow('Human Relations & General Conduct', null, scoreSelf('humanRelations'), getPDFFactorScore(pe, 'humanRelations'), { sub: true })
-      criteriaRow('Adherence to Employee Handbook / CR&R', null, '-', getPDFFactorScore(pe, 'adherenceCRR'), { sub: true, hrBadge: true })
+      criteriaRow('Adherence to Employee Handbook / CR&R', null, blankTemplate ? '' : '-', getPDFFactorScore(pe, 'adherenceCRR'), { sub: true, hrBadge: true })
       criteriaRow(
         'TOTAL', 100,
         String(selfTotal),
-        String(managerTotalComputed) || '—',
+        blankTemplate ? '' : (String(managerTotalComputed) || '—'),
         { dark: true, bold: true },
       )
 
@@ -1888,8 +1890,8 @@ export const exportPEPdfController =
 
       const resultBoxes = [
         { label: 'FINAL SCORE',     value: String(finalDisplayScore ?? '___'), big: true  },
-        { label: 'EQUIVALENT RANK', value: finalGrade || '___',                big: true  },
-        { label: 'DISPOSITION',     value: isDispositionEligible ? dispositionLabel : 'N/A', big: false },
+        { label: 'EQUIVALENT RANK', value: blankTemplate ? '' : (finalGrade || '___'), big: true  },
+        { label: 'DISPOSITION',     value: blankTemplate ? '' : (isDispositionEligible ? dispositionLabel : 'N/A'), big: false },
       ]
 
       resultBoxes.forEach((box, i) => {
@@ -1910,7 +1912,7 @@ export const exportPEPdfController =
                align: 'center',
                lineBreak: false,
              })
-        } else {
+        } else if (box.value) {
            doc.font('Helvetica-Bold').fontSize(valSize).fillColor(valColor)
              .text(box.value, cellX, innerY + 27, { width: cellW, align: 'center' })
         }
@@ -2016,8 +2018,8 @@ export const exportPEPdfController =
         const bg = opts.header ? NAVY_LT : opts.dark ? NAVY : opts.group ? SILVER : opts.sub ? GRAY : WHITE
         const fg = opts.header ? WHITE : opts.dark ? WHITE : opts.group ? NAVY : TEXT
         const fn = opts.bold || opts.group ? 'Helvetica-Bold' : 'Helvetica'
-        const teamText = opts.group ? (team || '') : (team || '—')
-        const managerText = opts.group ? (manager || '') : (manager || '—')
+        const teamText = opts.group ? (team || '') : (team || (blankTemplate ? '' : '—'))
+        const managerText = opts.group ? (manager || '') : (manager || (blankTemplate ? '' : '—'))
 
         const labelHeight = doc.font(fn).fontSize(8.5)
           .heightOfString(label, { width: WA1 - 10 })
@@ -2074,21 +2076,21 @@ export const exportPEPdfController =
       commentRow('Professional Behavior', '', '', { group: true, bold: true })
       commentRow('Embrace of MVV (Mission, Vision, Values)', getSelfComment('mvvEmbrace'), getManagerComment('mvvEmbrace'), { sub: true })
       commentRow('Human Relations & General Conduct', getSelfComment('humanRelations'), getManagerComment('humanRelations'), { sub: true })
-      commentRow('Adherence to Employee Handbook / CR&R', '-', getManagerComment('adherenceCRR'), { sub: true, hrBadge: true })
+      commentRow('Adherence to Employee Handbook / CR&R', blankTemplate ? '' : '-', getManagerComment('adherenceCRR'), { sub: true, hrBadge: true })
       commentRow(
         'Overall Comment',
-        pe?.employeeComment || '—',
-        pe?.overallComment || '—',
+        pe?.employeeComment || (blankTemplate ? '' : '—'),
+        pe?.overallComment || (blankTemplate ? '' : '—'),
         { sub: true },
       )
 
       y += 8
 
       // ── Sections B–E: Strengths, Progress, Mistakes, Corrections ────────
-      drawSectionBESection('SECTION B — Progress Achieved', 'in attaining goals established during the previous rating period, as applicable', pe?.progress || '—')
-      drawSectionBESection('SECTION C — JOB STRENGTHS and SUPERIOR PERFORMANCE', '(For S and A ratings)', pe?.strengths || '—')
-      drawSectionBESection('SECTION D — Areas for Improvement', 'during the period including the impact of such to his work/Department/Company, (For C to E ratings)', pe?.mistakes || '—')
-      drawSectionBESection('SECTION E — Plan Moving Forward', 'established for the next performance period either in terms of performance and/or behaviour.', pe?.corrections || '—')
+      drawSectionBESection('SECTION B — Progress Achieved', 'in attaining goals established during the previous rating period, as applicable', pe?.progress || (blankTemplate ? '' : '—'))
+      drawSectionBESection('SECTION C — JOB STRENGTHS and SUPERIOR PERFORMANCE', '(For S and A ratings)', pe?.strengths || (blankTemplate ? '' : '—'))
+      drawSectionBESection('SECTION D — Areas for Improvement', 'during the period including the impact of such to his work/Department/Company, (For C to E ratings)', pe?.mistakes || (blankTemplate ? '' : '—'))
+      drawSectionBESection('SECTION E — Plan Moving Forward', 'established for the next performance period either in terms of performance and/or behaviour.', pe?.corrections || (blankTemplate ? '' : '—'))
 
       let sectionCode = 70 // 'F'
       if (pe?.evaluator2OverallComment) {
@@ -2296,7 +2298,7 @@ export const exportPEPdfController =
       y = currentY + 8
 
       // ── Add footer to all pages (before ending doc) ────────────────────────────────
-      const footerClassification = emp?.classification || '—'
+      const footerClassification = emp?.classification || (blankTemplate ? '' : '—')
       const pageCount = doc.bufferedPageRange().count
       for (let i = 0; i < pageCount; i++) {
         doc.switchToPage(i)
@@ -2311,20 +2313,33 @@ export const exportPEPdfController =
           .text(footerText, MARGIN, footerY + 4, { width: CONTENT_W, align: 'center', lineGap: 0 })
       }
 
-      doc.end()
-
-      // ── Stream response ────────────────────────────────────────
-      doc.on('end', () => {
-        const buf = Buffer.concat(chunks)
-        const cleanName = ((empName && empName !== 'N/A') ? empName : 'Employee').replace(/\s+/g, '_')
-        const cleanType = pe.evaluationType?.replace(/-/g, '_') || 'Evaluation'
-        const year = new Date().getFullYear()
-        const filename = `PE_${cleanName}_${cleanType}_${year}.pdf`
-        res.setHeader('Content-Type', 'application/pdf')
-        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
-        res.status(200).send(buf)
+      return await new Promise((resolve, reject) => {
+        doc.on('end', () => {
+          const buf = Buffer.concat(chunks)
+          const cleanName = ((empName && empName !== 'N/A') ? empName : 'Employee').replace(/\s+/g, '_')
+          const cleanType = pe.evaluationType?.replace(/-/g, '_') || 'Evaluation'
+          const year = new Date().getFullYear()
+          resolve({
+            buffer: buf,
+            filename: `PE_${cleanName}_${cleanType}_${year}.pdf`,
+          })
+        })
+        doc.on('error', reject)
+        doc.end()
       })
+  }
 
+export const exportPEPdfController =
+  async (req, res, next) => {
+    try {
+      const { id } = req.params
+      const pe = await getPerformanceEvaluationById(
+        id, req.user.id, req.user.role
+      )
+      const { buffer, filename } = await renderPerformanceEvaluationPdf(pe)
+      res.setHeader('Content-Type', 'application/pdf')
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+      res.status(200).send(buffer)
     } catch (error) {
       next(error)
     }

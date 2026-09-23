@@ -1714,6 +1714,30 @@ export default function AdminPerformance() {
     }
   };
 
+  const handleDownloadTemplate = async (type) => {
+    try {
+      const res = await api.get(`/performance/template/download?type=${type}`, {
+        responseType: 'blob',
+      });
+      const filename = type === 'leadership'
+        ? 'PE-Form-Leadership-Template.pdf'
+        : 'PE-Form-Regular-Template.pdf';
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.error || 'Failed to download template',
+        type: 'error',
+      });
+    }
+  };
+
   const handleSendReminder = async (evaluationId, target) => {
     try {
       setSendingReminder(true);
@@ -2891,9 +2915,17 @@ export default function AdminPerformance() {
         title="Performance Evaluations"
         subtitle="Manage employee performance evaluations"
         action={
-          <Button variant="primary" onClick={() => setShowCreateModal(true)}>
-            + New Evaluation
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => handleDownloadTemplate('regular')}>
+              <Download size={14} className="mr-1" /> Regular Template
+            </Button>
+            <Button variant="secondary" onClick={() => handleDownloadTemplate('leadership')}>
+              <Download size={14} className="mr-1" /> Leadership Template
+            </Button>
+            <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+              + New Evaluation
+            </Button>
+          </div>
         }
       /> 
       {false && showPEAttentionBanner && attentionItems.length > 0 ? (
