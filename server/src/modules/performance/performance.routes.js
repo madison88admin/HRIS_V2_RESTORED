@@ -35,6 +35,7 @@ import {
   saveDraftController,
   deletePEController,
 } from './performance.controller.js'
+import { downloadPeTemplateController } from './add_template_route.js'
 import {
   requireEvaluatorAccess,
   requireAnyAssignedEvaluator,
@@ -254,6 +255,13 @@ router.delete(
   verifyToken,
   requireRole(['admin', 'super-admin', 'hr']),
   deletePEController
+)
+
+// Blank PE form template download
+router.get(
+  '/template/download',
+  verifyToken,
+  downloadPeTemplateController
 )
 
 // Generic parameterized route (must be last)
