@@ -6,6 +6,9 @@ const isProd = process.env.NODE_ENV === 'production';
 export const apiLimiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || 900000, 10), // 15 minutes
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || (isProd ? 100 : 2000), 10),
+  // Login has its own limiter and session bootstrap should not consume the
+  // shared API bucket used by normal dashboard requests.
+  skip: (req) => req.path === '/api/auth/login' || req.path === '/api/auth/me',
   message: 'Too many requests, please try again later',
   standardHeaders: true,
   legacyHeaders: false,
