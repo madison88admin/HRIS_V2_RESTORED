@@ -1,0 +1,16 @@
+[build]
+  command = "npm run build"
+  publish = "client/dist"
+
+# Keep browser requests same-origin. Netlify proxies the HRIS API so networks
+# that block sslip.io/Dynamic-DNS hostnames do not block the frontend.
+[[redirects]]
+  from = "/api/*"
+  to = "https://hris.5-223-78-194.sslip.io/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
