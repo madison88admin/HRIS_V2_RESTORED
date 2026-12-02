@@ -1,0 +1,2 @@
+/api/*  https://hris.5-223-78-194.sslip.io/api/:splat  200!
+/*       /index.html                                      200
