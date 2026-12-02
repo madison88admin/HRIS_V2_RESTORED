@@ -8,6 +8,13 @@ import {
 const pe = (status, disposition) => ({ _status: status, _disposition: disposition });
 
 describe('classifyPerformanceSummary', () => {
+  it('separately counts administrative closures without treating provisional decisions as outcomes or pending work', () => {
+    const r = classifyPerformanceSummary([pe('administratively-closed', 'fail'), pe('administratively-closed', 'next-pe'), pe('under-review', '')]);
+    expect(r.administrativelyClosedCount).toBe(2);
+    expect(r.failCount).toBe(0);
+    expect(r.passCount).toBe(0);
+    expect(r.pendingCount).toBe(1);
+  });
   describe('terminal-gated classification', () => {
     it('counts terminal PEs with a pass disposition as pass', () => {
       const pes = [
@@ -90,6 +97,7 @@ describe('classifyPerformanceSummary', () => {
         hasPEData: false,
         perfTotal: 1,
         compliancePct: 0,
+        administrativelyClosedCount: 0,
       });
     });
 

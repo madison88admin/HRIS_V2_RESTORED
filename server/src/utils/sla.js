@@ -5,7 +5,9 @@ const SLA_HOURS = {
   SELF_RATING: 24,
   SUPERVISOR_RATING: 72,
   EVALUATOR2: 48,
-  EVALUATOR3: 48
+  EVALUATOR3: 48,
+  ACKNOWLEDGMENT: 24,
+  DISCUSSION: 24
 };
 
 // Send warning at 75% of SLA timeframe
@@ -128,8 +130,8 @@ export const getOverdueHours = (dueDate) => {
  * Start SLA timer for self-rating
  * @param {Object} pe - PerformanceEvaluation document
  */
-export const startSelfRatingSLA = (pe) => {
-  const now = new Date();
+export const startSelfRatingSLA = (pe, startDate = new Date()) => {
+  const now = new Date(startDate);
   pe.slaStartSelfRating = now;
   pe.slaDueSelfRating = calculateSLADueDate(now, SLA_HOURS.SELF_RATING);
   pe.slaStatusSelfRating = 'on-track';
@@ -141,8 +143,8 @@ export const startSelfRatingSLA = (pe) => {
  * Start SLA timer for supervisor rating
  * @param {Object} pe - PerformanceEvaluation document
  */
-export const startSupervisorRatingSLA = (pe) => {
-  const now = new Date();
+export const startSupervisorRatingSLA = (pe, startDate = new Date()) => {
+  const now = new Date(startDate);
   pe.slaStartSupervisorRating = now;
   pe.slaDueSupervisorRating = calculateSLADueDate(now, SLA_HOURS.SUPERVISOR_RATING);
   pe.slaStatusSupervisorRating = 'on-track';
@@ -154,8 +156,8 @@ export const startSupervisorRatingSLA = (pe) => {
  * Start SLA timer for evaluator 2
  * @param {Object} pe - PerformanceEvaluation document
  */
-export const startEvaluator2SLA = (pe) => {
-  const now = new Date();
+export const startEvaluator2SLA = (pe, startDate = new Date()) => {
+  const now = new Date(startDate);
   pe.slaStartEvaluator2 = now;
   pe.slaDueEvaluator2 = calculateSLADueDate(now, SLA_HOURS.EVALUATOR2);
   pe.slaStatusEvaluator2 = 'on-track';
@@ -167,8 +169,8 @@ export const startEvaluator2SLA = (pe) => {
  * Start SLA timer for evaluator 3
  * @param {Object} pe - PerformanceEvaluation document
  */
-export const startEvaluator3SLA = (pe) => {
-  const now = new Date();
+export const startEvaluator3SLA = (pe, startDate = new Date()) => {
+  const now = new Date(startDate);
   pe.slaStartEvaluator3 = now;
   pe.slaDueEvaluator3 = calculateSLADueDate(now, SLA_HOURS.EVALUATOR3);
   pe.slaStatusEvaluator3 = 'on-track';
@@ -177,9 +179,46 @@ export const startEvaluator3SLA = (pe) => {
 };
 
 /**
+ * Start the employee acknowledgment SLA once the evaluation is actionable.
+ * This timer is intentionally employee-facing; it does not represent HR or
+ * deliberation work.
+ */
+export const startAcknowledgmentSLA = (pe, startDate = new Date()) => {
+  const now = new Date(startDate);
+  pe.slaStartAcknowledgment = now;
+  pe.slaDueAcknowledgment = calculateSLADueDate(now, SLA_HOURS.ACKNOWLEDGMENT);
+  pe.slaStatusAcknowledgment = 'on-track';
+  pe.slaReminderSentAcknowledgment = false;
+  pe.slaBreachNotifiedAcknowledgment = false;
+};
+
+/**
+ * Start the response SLA when an employee requests a discussion.
+ * The assigned Evaluator 1 is the responsible recipient.
+ */
+export const startDiscussionSLA = (pe, startDate = new Date()) => {
+  const now = new Date(startDate);
+  pe.slaStartDiscussion = now;
+  pe.slaDueDiscussion = calculateSLADueDate(now, SLA_HOURS.DISCUSSION);
+  pe.slaStatusDiscussion = 'on-track';
+  pe.slaReminderSentDiscussion = false;
+  pe.slaBreachNotifiedDiscussion = false;
+};
+
+/**
+ * Pause employee acknowledgment while a requested discussion is pending.
+ * The timer is restarted after the discussion is marked complete.
+ */
+export const pauseAcknowledgmentSLA = (pe) => {
+  if (pe.slaStartAcknowledgment && pe.slaStatusAcknowledgment !== 'completed') {
+    pe.slaStatusAcknowledgment = 'paused';
+  }
+};
+
+/**
  * Mark SLA as completed for a specific rating stage
  * @param {Object} pe - PerformanceEvaluation document
- * @param {string} stage - 'self-rating', 'supervisor-rating', 'evaluator2', 'evaluator3'
+ * @param {string} stage - rating stage, 'acknowledgment', or 'discussion'
  */
 export const completeSLA = (pe, stage) => {
   switch (stage) {
@@ -194,6 +233,12 @@ export const completeSLA = (pe, stage) => {
       break;
     case 'evaluator3':
       pe.slaStatusEvaluator3 = 'completed';
+      break;
+    case 'acknowledgment':
+      pe.slaStatusAcknowledgment = 'completed';
+      break;
+    case 'discussion':
+      pe.slaStatusDiscussion = 'completed';
       break;
     default:
       logger.warn(`Unknown SLA stage: ${stage}`);
@@ -224,6 +269,18 @@ export const updateAllSLAStatuses = (pe) => {
     pe.slaStartEvaluator3,
     SLA_HOURS.EVALUATOR3,
     pe.evaluator3RatedAt
+  );
+  pe.slaStatusAcknowledgment = pe.discussionRequestedAt && !pe.discussionDoneAt
+    ? 'paused'
+    : calculateSLAStatus(
+      pe.slaStartAcknowledgment,
+      SLA_HOURS.ACKNOWLEDGMENT,
+      pe.acknowledgedAt
+    );
+  pe.slaStatusDiscussion = calculateSLAStatus(
+    pe.slaStartDiscussion,
+    SLA_HOURS.DISCUSSION,
+    pe.discussionDoneAt
   );
 };
 
@@ -257,6 +314,18 @@ const getSLAFieldNames = (stage) => {
         status: 'slaStatusEvaluator3',
         reminder: 'slaReminderSentEvaluator3',
         breach: 'slaBreachNotifiedEvaluator3'
+      };
+    case 'acknowledgment':
+      return {
+        status: 'slaStatusAcknowledgment',
+        reminder: 'slaReminderSentAcknowledgment',
+        breach: 'slaBreachNotifiedAcknowledgment'
+      };
+    case 'discussion':
+      return {
+        status: 'slaStatusDiscussion',
+        reminder: 'slaReminderSentDiscussion',
+        breach: 'slaBreachNotifiedDiscussion'
       };
     default:
       logger.warn(`Unknown SLA stage: ${stage}`);
@@ -335,6 +404,10 @@ export const getSLAHoursForStage = (stage) => {
       return SLA_HOURS.EVALUATOR2;
     case 'evaluator3':
       return SLA_HOURS.EVALUATOR3;
+    case 'acknowledgment':
+      return SLA_HOURS.ACKNOWLEDGMENT;
+    case 'discussion':
+      return SLA_HOURS.DISCUSSION;
     default:
       logger.warn(`Unknown SLA stage: ${stage}`);
       return 24;
@@ -352,6 +425,9 @@ export default {
   startSupervisorRatingSLA,
   startEvaluator2SLA,
   startEvaluator3SLA,
+  startAcknowledgmentSLA,
+  startDiscussionSLA,
+  pauseAcknowledgmentSLA,
   completeSLA,
   updateAllSLAStatuses,
   shouldSendSLAWarning,

@@ -1,4 +1,6 @@
 import express from 'express'
+import administrativeCloseoutRouter from './administrativeCloseout.routes.js'
+import PerformanceEvaluation from './performanceEvaluation.model.js'
 import { verifyToken, requireRole } from '../../middleware/auth.js'
 import {
   createPEController,
@@ -34,6 +36,9 @@ import {
   updateEvaluator3Controller,
   saveDraftController,
   deletePEController,
+  administrativeScoreCorrectionController,
+  listAdministrativeScoreCorrectionsController,
+  rollbackAdministrativeScoreCorrectionController,
 } from './performance.controller.js'
 import { downloadPeTemplateController } from './add_template_route.js'
 import {
@@ -43,6 +48,39 @@ import {
 } from './performance.middleware.js'
 
 const router = express.Router()
+
+router.use('/administrative-closeouts', administrativeCloseoutRouter)
+
+// Explicit HR-only route for correcting a closed PE. It is deliberately
+// declared before the generic mutation guard and never reopens the PE.
+router.patch(
+  '/:id/administrative-score-correction',
+  verifyToken,
+  requireRole(['hr', 'super-admin']),
+  administrativeScoreCorrectionController
+)
+router.get(
+  '/:id/administrative-score-corrections',
+  verifyToken,
+  requireRole(['hr', 'super-admin']),
+  listAdministrativeScoreCorrectionsController
+)
+router.post(
+  '/:id/administrative-score-corrections/:correctionId/rollback',
+  verifyToken,
+  requireRole(['hr', 'super-admin']),
+  rollbackAdministrativeScoreCorrectionController
+)
+
+// Existing PE mutation handlers must never mutate an administrative closure.
+router.use('/:id', verifyToken, async (req, res, next) => {
+  if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) || !/^[a-f0-9]{24}$/i.test(req.params.id)) return next()
+  try {
+    const closed = await PerformanceEvaluation.exists({ _id: req.params.id, status: 'administratively-closed' })
+    if (closed) return res.status(409).json({ message: 'Administratively closed: use the audited HR rollback workflow' })
+    next()
+  } catch (err) { next(err) }
+})
 
 // Non-parameterized routes must come FIRST for proper Express matching
 router.get(

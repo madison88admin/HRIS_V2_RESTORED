@@ -1,5 +1,23 @@
 import User from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
+import { sendEmail } from '../../utils/email.js'
+
+const getDisplayName = (user, fallback = 'User') => {
+  const firstName = user?.personalInfo?.firstName?.trim?.() || ''
+  const lastName = user?.personalInfo?.lastName?.trim?.() || ''
+  const composed = `${firstName} ${lastName}`.trim()
+  if (composed) return composed
+  const fullName = user?.personalInfo?.fullName?.trim?.() || ''
+  return fullName || user?.email || fallback
+}
+
+const getAbsoluteAppUrl = (pathOrUrl) => {
+  if (!pathOrUrl) return process.env.FRONTEND_URL || ''
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl
+  const baseUrl = String(process.env.FRONTEND_URL || '').replace(/\/+$/, '')
+  const path = String(pathOrUrl).startsWith('/') ? pathOrUrl : `/${pathOrUrl}`
+  return `${baseUrl}${path}`
+}
 
 /**
  * Get all users marked as evaluators with their slot assignments
@@ -283,8 +301,31 @@ export const updateEvaluatorAssignment = async (employeeId, slot, evaluatorId) =
     
     // Update the slot
     employee.evaluatorAssignment = employee.evaluatorAssignment || {}
+    const previousEvaluatorId = employee.evaluatorAssignment[slot]
     employee.evaluatorAssignment[slot] = evaluatorId
     await employee.save()
+
+    // This assignment is configuration-level (not a live PE stage), so make
+    // that explicit in the email and include the employee's full name. The
+    // active PE workflow sends the stage-specific "your turn" email later.
+    const evaluatorEmail = evaluator.email || evaluator.contactInfo?.companyEmail || evaluator.contactInfo?.personalEmail
+    if (evaluatorEmail && String(previousEvaluatorId || '') !== String(evaluatorId)) {
+      const roleLabel = slot === 'slot1' ? 'Evaluator 1 (Supervisor)' : slot === 'slot2' ? 'Evaluator 2' : 'Evaluator 3'
+      Promise.resolve(sendEmail({
+        to: evaluatorEmail,
+        subject: `Evaluator assignment: ${getDisplayName(employee, 'Employee')}`,
+        html: `
+          <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+            <h2 style="color:#1a3a5c">Evaluator assignment updated</h2>
+            <p style="color:#4b5563;line-height:1.6">Hello ${getDisplayName(evaluator, 'Evaluator')},</p>
+            <p style="color:#4b5563;line-height:1.6">You have been assigned as <strong>${roleLabel}</strong> for <strong>${getDisplayName(employee, 'Employee')}</strong>.</p>
+            <p style="color:#4b5563;line-height:1.6">No action is required yet. When a performance evaluation is opened and reaches your stage, you will receive a separate notification with the evaluation period and a direct review link.</p>
+            <a href="${getAbsoluteAppUrl('/employee/performance')}" style="display:inline-block;background:#185FA5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">View performance assignments</a>
+            <p style="color:#9ca3af;font-size:12px;margin-top:24px">Madison 88 HR Team</p>
+          </div>
+        `,
+      })).catch((error) => logger.warn(`Failed to send evaluator assignment email: ${error.message}`))
+    }
     
     return employee
   } catch (error) {

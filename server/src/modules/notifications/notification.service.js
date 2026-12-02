@@ -3,9 +3,40 @@ import User from '../auth/user.model.js';
 import { logger } from '../../utils/logger.js';
 
 const getHRAdminRecipients = async () => {
-  return await User.find({ role: { $in: ['admin', 'super-admin', 'hr'] } })
+  return await User.find({
+    role: { $in: ['admin', 'super-admin', 'hr'] },
+    isActive: { $ne: false },
+  })
     .select('_id email personalInfo contactInfo role')
     .lean();
+};
+
+const findRecipient = async (userId) => {
+  if (typeof User.findById !== 'function') return null;
+
+  try {
+    let query = User.findById(userId).select('role isActive isVerified status terminatedAt');
+    if (typeof query.lean === 'function') query = query.lean();
+    return await query;
+  } catch (error) {
+    // Notification delivery should not take down the originating workflow if
+    // a recipient lookup cannot be completed (for example, a legacy/fake id).
+    logger.warn(`Recipient access lookup failed for ${userId}: ${error.message}`);
+    return null;
+  }
+};
+
+const isAccessRevoked = (user) => {
+  if (!user || user.isActive !== false) return false;
+  // Applicant lifecycle emails (approval/rejection) are separate from
+  // employee account access and must continue to work.
+  if (user.role === 'applicant') return false;
+  if (user.terminatedAt || ['inactive', 'on-leave', 'terminated'].includes(user.status)) return true;
+
+  // New sign-ups can be inactive while waiting for verification. Do not
+  // suppress their welcome/onboarding email unless the account is verified.
+  if (user.role === 'employee') return user.isVerified === true;
+  return true;
 };
 
 const sendHRAdminNotificationFailure = async (error, failedPayload) => {
@@ -45,6 +76,12 @@ export const createNotification = async (
   try {
     if (!eventKey || typeof eventKey !== 'string' || !eventKey.trim()) {
       throw new Error(`eventKey is required for notification type "${type}"`);
+    }
+
+    const recipient = await findRecipient(userId);
+    if (isAccessRevoked(recipient)) {
+      logger.info(`Notification suppressed for inactive recipient ${userId}: ${type}`);
+      return null;
     }
 
     const notification = await Notification.create({
@@ -131,7 +168,25 @@ export const createBulkNotifications = async (
   link
 ) => {
   try {
-    const docs = userIds.map((userId) => ({
+    const ids = Array.isArray(userIds) ? userIds : [];
+    let eligibleUserIds = ids;
+
+    if (typeof User.find === 'function' && ids.length > 0) {
+      try {
+        let query = User.find({ _id: { $in: ids } })
+          .select('_id role isActive isVerified status terminatedAt');
+        if (typeof query.lean === 'function') query = query.lean();
+        const recipients = await query;
+        const revokedIds = new Set(
+          recipients.filter(isAccessRevoked).map((recipient) => String(recipient._id))
+        );
+        eligibleUserIds = ids.filter((userId) => !revokedIds.has(String(userId)));
+      } catch (error) {
+        logger.warn(`Bulk notification access lookup failed: ${error.message}`);
+      }
+    }
+
+    const docs = eligibleUserIds.map((userId) => ({
       userId,
       type,
       title,
@@ -148,6 +203,9 @@ export const createBulkNotifications = async (
 
 export const getNotificationsForUser = async (userId, limit = 10) => {
   try {
+    const recipient = await findRecipient(userId);
+    if (isAccessRevoked(recipient)) return [];
+
     return await Notification.find({ userId })
       .sort({ createdAt: -1 })
       .limit(limit)
@@ -160,6 +218,9 @@ export const getNotificationsForUser = async (userId, limit = 10) => {
 
 export const getUnreadCount = async (userId) => {
   try {
+    const recipient = await findRecipient(userId);
+    if (isAccessRevoked(recipient)) return 0;
+
     return await Notification.countDocuments({
       userId,
       isRead: false,

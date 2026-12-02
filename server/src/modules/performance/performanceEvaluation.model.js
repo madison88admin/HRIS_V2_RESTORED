@@ -60,6 +60,10 @@ const performanceEvaluationSchema = new mongoose.Schema({
     required: true,
   },
   periodFrom: { type: Date, required: true },
+  eligibilityException: {
+    grantId: String, employeeId: String, cycleYear: Number, evaluationType: String,
+    state: String, validFrom: String, validTo: String, originalClassification: String,
+  },
   periodTo:   { type: Date, required: true },
   status: {
     type: String,
@@ -73,6 +77,7 @@ const performanceEvaluationSchema = new mongoose.Schema({
       'acknowledged',
       'deliberation',
       'completed',
+      'administratively-closed',
     ],
     default: 'draft',
   },
@@ -253,6 +258,23 @@ const performanceEvaluationSchema = new mongoose.Schema({
   evaluator3RatedBy:  { type: ObjectId, ref: 'User', default: null },
   underReviewAt:      { type: Date,     default: null },
   completedAt:        { type: Date,     default: null },
+  administrativeCloseout: {
+    batchId: String,
+    previousStatus: String,
+    closedAt: Date,
+    closedBy: { type: ObjectId, ref: 'User' },
+    reason: String,
+  },
+  // HR-only audited score correction marker. The evaluation remains closed;
+  // raw transactional correction service stores the full before/after audit.
+  administrativeScoreCorrection: {
+    correctionId: String,
+    correctedAt: Date,
+    correctedBy: { type: ObjectId, ref: 'User' },
+    reason: String,
+    approvalReference: String,
+    changedPaths: { type: [String], default: undefined },
+  },
 
   // --- Deliberation fields ---
   deliberationScore:           { type: Number,   default: null },
@@ -281,10 +303,14 @@ const performanceEvaluationSchema = new mongoose.Schema({
   slaStartSupervisorRating: { type: Date, default: null },
   slaStartEvaluator2: { type: Date, default: null },
   slaStartEvaluator3: { type: Date, default: null },
+  slaStartAcknowledgment: { type: Date, default: null },
+  slaStartDiscussion: { type: Date, default: null },
   slaDueSelfRating: { type: Date, default: null },
   slaDueSupervisorRating: { type: Date, default: null },
   slaDueEvaluator2: { type: Date, default: null },
   slaDueEvaluator3: { type: Date, default: null },
+  slaDueAcknowledgment: { type: Date, default: null },
+  slaDueDiscussion: { type: Date, default: null },
   slaStatusSelfRating: {
     type: String,
     enum: ['pending', 'on-track', 'warning', 'breached', 'completed'],
@@ -305,14 +331,28 @@ const performanceEvaluationSchema = new mongoose.Schema({
     enum: ['pending', 'on-track', 'warning', 'breached', 'completed'],
     default: 'pending'
   },
+  slaStatusAcknowledgment: {
+    type: String,
+    enum: ['pending', 'on-track', 'warning', 'breached', 'paused', 'completed'],
+    default: 'pending'
+  },
+  slaStatusDiscussion: {
+    type: String,
+    enum: ['pending', 'on-track', 'warning', 'breached', 'completed'],
+    default: 'pending'
+  },
   slaReminderSentSelfRating: { type: Boolean, default: false },
   slaReminderSentSupervisorRating: { type: Boolean, default: false },
   slaReminderSentEvaluator2: { type: Boolean, default: false },
   slaReminderSentEvaluator3: { type: Boolean, default: false },
+  slaReminderSentAcknowledgment: { type: Boolean, default: false },
+  slaReminderSentDiscussion: { type: Boolean, default: false },
   slaBreachNotifiedSelfRating: { type: Boolean, default: false },
   slaBreachNotifiedSupervisorRating: { type: Boolean, default: false },
   slaBreachNotifiedEvaluator2: { type: Boolean, default: false },
   slaBreachNotifiedEvaluator3: { type: Boolean, default: false },
+  slaBreachNotifiedAcknowledgment: { type: Boolean, default: false },
+  slaBreachNotifiedDiscussion: { type: Boolean, default: false },
 
   // --- Draft fields for auto-save functionality ---
   // Self Rating Draft Fields
@@ -496,6 +536,21 @@ performanceEvaluationSchema.index({ status: 1, slaStartEvaluator3: 1 })
 // concurrent modifications. findByIdAndUpdate callers must pass
 // the current __v value and check for VersionError (code 409).
 performanceEvaluationSchema.set('optimisticConcurrency', true);
+
+// Ordinary document saves cannot reopen or modify an administrative closure.
+// The closeout service uses transactional raw writes and exact preimage checks.
+performanceEvaluationSchema.pre('save', async function () {
+  if (this.isNew) return
+  const persisted = await this.constructor.collection.findOne({ _id: this._id }, { projection: { status: 1 } })
+  if (persisted?.status === 'administratively-closed') {
+    throw Object.assign(new Error('Administratively closed: use the audited HR rollback workflow'), { status: 409 })
+  }
+})
+for (const operation of ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'findOneAndReplace', 'deleteOne', 'deleteMany', 'findOneAndDelete']) {
+  performanceEvaluationSchema.pre(operation, function () {
+    this.setQuery({ $and: [this.getQuery(), { status: { $ne: 'administratively-closed' } }] })
+  })
+}
 
 export default mongoose.model(
   'PerformanceEvaluation',

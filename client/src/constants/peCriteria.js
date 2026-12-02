@@ -396,13 +396,18 @@ export const GROUP_PALETTE = {
   professional: { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700', header: 'bg-purple-100' },
 }
 
+import { getSecondHalfExceptionWindow } from '@shared/peCycleException.mjs'
+
 export const getAllowedEvaluationTypes = (employee) => {
   const classification =
     employee?.classification ??
     employee?.employmentInfo?.classification ??
     'Regular'
-  return (
+  const normal = (
     EVALUATION_TYPES_BY_CLASSIFICATION[classification] ??
     EVALUATION_TYPES_BY_CLASSIFICATION.Regular
   )
+  return getSecondHalfExceptionWindow(employee) && !normal.some(option => option.value === '2nd-half')
+    ? [...normal, { value: '2nd-half', label: '2nd Half (2026 cycle exception)' }]
+    : normal
 }

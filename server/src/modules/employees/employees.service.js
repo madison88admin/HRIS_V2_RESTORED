@@ -1,4 +1,6 @@
 import User from '../auth/user.model.js';
+import mongoose from 'mongoose';
+import { attachEmployeeCycleExceptions } from '../performance/peCycleEligibility.service.js';
 import { EMPLOYMENT_STATUS_VALUES } from '../auth/user.model.js';
 import { encrypt, decrypt } from '../../utils/encrypt.js';
 import { logger } from '../../utils/logger.js';
@@ -226,7 +228,7 @@ export const getEmployees = async (query = {}) => {
           'isEvaluator isLeadershipRole evaluatorAssignment'
         )
         // Never select password, govIds, or payroll in list view
-        .sort({ [safeSortBy]: safeSortOrder })
+        .sort({ [safeSortBy]: safeSortOrder, _id: safeSortOrder })
         .skip(skip)
         .limit(limitNum)
         .lean(),
@@ -290,10 +292,11 @@ export const getEmployees = async (query = {}) => {
 
     const departments = Array.from(new Set([...(legacyDepartments || []), ...(canonicalDepartments || [])]));
 
+    const employeesWithCycleExceptions = await attachEmployeeCycleExceptions(mongoose.connection.db, employees);
     const totalPages = Math.ceil(total / limitNum);
 
     return {
-      employees,
+      employees: employeesWithCycleExceptions,
       pagination: {
         total,
         page: pageNum,
@@ -584,14 +587,27 @@ export const updateEmployeeStatus = async (employeeId, newStatus, adminId, reaso
     if (!allowedStatuses.includes(newStatus))
       throw createError(400, `Invalid status. Must be one of: ${allowedStatuses.join(', ')}`);
 
-    const employee = await User.findOne({ _id: employeeId, role: 'employee' });
+    // Employee Records also includes promoted former employees so their
+    // history remains manageable. Keep the status action aligned with that
+    // list, while excluding unrelated applicant/super-admin accounts.
+    const employee = await User.findOne({
+      _id: employeeId,
+      $or: [
+        { role: 'employee' },
+        { role: { $in: ['admin', 'hr'] }, isFormerEmployee: true },
+      ],
+    });
     if (!employee)
       throw createError(404, 'Employee not found');
 
-    if (employee.status === newStatus)
+    const isAccessStatus = newStatus === 'active' || newStatus === 'inactive';
+    const alreadyInRequestedState = isAccessStatus
+      ? employee.isActive === (newStatus === 'active')
+      : employee.status === newStatus;
+    if (alreadyInRequestedState)
       throw createError(409, `Employee is already ${newStatus}`);
 
-    if (employee.status === 'terminated' && newStatus !== 'terminated')
+    if ((employee.status === 'terminated' || employee.terminatedAt) && newStatus !== 'terminated')
       throw createError(400, 'Cannot reactivate a terminated employee. A new hire must be initiated.');
 
     const update = {

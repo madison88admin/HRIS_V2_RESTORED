@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { buildPESteps } from '../../utils/buildPESteps';
 
+it('does not imply employee acknowledgment or completed review stages after an administrative closeout', () => {
+  expect(buildPESteps({ status: 'administratively-closed' })).toEqual([
+    { key: 'administratively-closed', label: 'Administratively Closed (not acknowledged)', status: 'current' },
+  ]);
+});
+
 describe('buildPESteps', () => {
   describe('Regular employee flow (includes deliberation)', () => {
     describe('Single evaluator (evaluatorCount = 1)', () => {

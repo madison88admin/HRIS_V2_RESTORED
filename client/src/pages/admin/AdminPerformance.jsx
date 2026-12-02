@@ -3,6 +3,9 @@ import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useUiStore } from '../../store/uiStore';
 import api from '../../lib/api';
+import { getSecondHalfExceptionWindow } from '@shared/peCycleException.mjs';
+import { fetchEmployeeDirectory } from '../../utils/employeeDirectory';
+import AdministrativeCloseout from '../../components/ui/AdministrativeCloseout';
 import { Modal, LoadingSpinner, StatusBadge, Table, Button, PageHeader, Select, FiltersBar, PaginationBar, EvaluationHeaderStrip, Input, EvaluatorDropdown, Evaluator2RatingPanel, Evaluator3RatingPanel, DeliberationPanel, EvaluationDetailSkeleton } from '../../components/ui';
 import Toast from '../../components/ui/Toast';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
@@ -870,9 +873,8 @@ export default function AdminPerformance() {
   const fetchAllEmployees = async () => {
     try {
       setAllEmployeesLoading(true);
-      const res = await api.get('/employees', { params: { limit: 500 } });
-      const rows = res.data?.data?.employees || res.data?.employees || [];
-      setAllEmployees(Array.isArray(rows) ? rows : []);
+      const rows = await fetchEmployeeDirectory(api);
+      setAllEmployees(rows);
     } catch {
       setAllEmployees([]);
     } finally {
@@ -1127,9 +1129,7 @@ export default function AdminPerformance() {
 
   const fetchEmployees = async () => {
     try {
-      const res = await api.get('/employees', { params: { limit: 100 } });
-      const data = res.data?.data || {};
-      const rows = Array.isArray(data.employees) ? data.employees : [];
+      const rows = await fetchEmployeeDirectory(api);
       setEmployees(rows);
     } catch {
       setEmployees([]);
@@ -1977,7 +1977,7 @@ export default function AdminPerformance() {
 
   const isEmployee = user?.role === 'employee';
   const canViewScores = isHRAdmin || selectedIsEvaluator || (isEmployee && ['completed', 'acknowledged'].includes(selectedPEStatus));
-  const scoresLocked = Boolean(selectedPE?.scoresLockedAt) || selectedPEStatus === 'completed' || selectedPEStatus === 'acknowledged';
+  const scoresLocked = Boolean(selectedPE?.scoresLockedAt) || ['completed', 'acknowledged', 'administratively-closed'].includes(selectedPEStatus);
   const crrEditOnly = ['self-rating', 'supervisor-rating', 'evaluator2-review', 'evaluator3-review', 'under-review'].includes(selectedPEStatus) && crrPending && canRateHrOnly;
   // Consolidated visibility and edit rules:
   // - Assigned evaluator: sees all NON-HR factors (editable)
@@ -3026,6 +3026,7 @@ export default function AdminPerformance() {
         </div>
       ) : null}
 
+      {['hr', 'super-admin'].includes(user?.role) && <AdministrativeCloseout onChanged={fetchPEs} />}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <StatCard title="Total" value={totalPE} subtitle="All evaluations" valueClassName={getStatValueColor('Total')} isLoading={loading} />
         <StatCard title="Pending" value={pendingPE} subtitle="Awaiting submission" valueClassName={getStatValueColor('Pending')} isLoading={loading} />
@@ -3114,6 +3115,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               { value: 'deliberation', label: 'Deliberation' },
               { value: 'acknowledged', label: 'Acknowledged' },
               { value: 'completed', label: 'Completed' },
+              { value: 'administratively-closed', label: 'Administratively Closed' },
             ]}
           />
         </div>
@@ -3805,7 +3807,9 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                   : null;
                 const hireDate = getHireDateForEvaluation(selectedEmp);
                 setCreateForm((prev) => ({ ...prev, evaluationType: newType }));
-                if (hireDate) autoSetDates(newType, hireDate);
+                const exceptionWindow = newType === '2nd-half' ? getSecondHalfExceptionWindow(selectedEmp) : null;
+                if (exceptionWindow) setCreateForm(prev => ({ ...prev, ...exceptionWindow }));
+                else if (hireDate) autoSetDates(newType, hireDate);
               }}
               className="w-full h-[40px] mt-1 px-3 border border-gray-200 rounded-md text-[13px] focus:outline-none focus:ring-1 focus:ring-brand-accent"
             >
@@ -3818,7 +3822,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
                 
                 return (
                   <optgroup label={CLASSIFICATION_LABELS[classification] || 'REGULAR / FTE'}>
-                    {(EVALUATION_TYPES_BY_CLASSIFICATION[classification] || EVALUATION_TYPES_BY_CLASSIFICATION.Regular).map((opt) => (
+                    {getAllowedEvaluationTypes(selectedEmp).map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -3948,6 +3952,12 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           <EvaluationDetailSkeleton />
         ) : selectedPE ? (
           <div className="h-full space-y-6 overflow-y-auto pr-1 text-[14px] leading-relaxed text-gray-700">
+            {selectedPEStatus === 'administratively-closed' && <div className="rounded border border-gray-300 bg-gray-50 p-4" role="status">
+              <strong>Administratively closed — not employee-acknowledged</strong>
+              <p>Ratings and approvals were preserved. This is not a pass/fail or regularization decision.</p>
+              <p>{selectedPE.administrativeCloseout?.reason}</p>
+              <p>Audit batch: {selectedPE.administrativeCloseout?.batchId}</p>
+            </div>}
             {/* ── Compact header strip (SLA visible for monitoring) ── */}
             <EvaluationHeaderStrip
               key={selectedPE?._id}
@@ -5757,7 +5767,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             ) : null}
 
             {/* Read-only view for other statuses */}
-            {!['supervisor-rating', 'completed', 'acknowledged'].includes(
+            {!['supervisor-rating', 'completed', 'acknowledged', 'administratively-closed'].includes(
               selectedPE.status
             ) ? (
               <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">

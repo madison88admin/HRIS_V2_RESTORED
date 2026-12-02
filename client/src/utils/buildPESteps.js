@@ -13,6 +13,9 @@ export function buildPESteps(pe) {
   if (!pe) return [];
 
   const { status: currentStatus, evaluatorCount = 1, classification = 'Regular' } = pe;
+  if (currentStatus === 'administratively-closed') {
+    return [{ key: 'administratively-closed', label: 'Administratively Closed (not acknowledged)', status: 'current' }];
+  }
 
   // Treat 'Rank & File' as equivalent to 'Regular' for deliberation flow
   const isRegular = classification === 'Regular' || classification === 'Rank & File';

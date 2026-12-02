@@ -2,6 +2,14 @@ import { describe, it, expect } from 'vitest'
 import { filterPEForEmployee } from '../../modules/performance/performance.service.js'
 
 describe('filterPEForEmployee', () => {
+  it('keeps the original deliberation visibility restrictions after administrative closure', () => {
+    const pe = { status: 'administratively-closed', administrativeCloseout: { previousStatus: 'deliberation' }, totalScore: 80, deliberationScore: 80, deliberationConfirmedBy: 'hidden' }
+    const r = filterPEForEmployee(pe, 'employee')
+    expect(r.status).toBe('administratively-closed')
+    expect(r.deliberationScore).toBeUndefined()
+    expect(r.deliberationConfirmedBy).toBeUndefined()
+    expect(pe.deliberationConfirmedBy).toBe('hidden')
+  })
   it('should return PE unmodified when role is not employee', () => {
     const pe = {
       _id: '123',

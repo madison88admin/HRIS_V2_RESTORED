@@ -1,4 +1,5 @@
 import { logger } from './logger.js';
+import User from '../modules/auth/user.model.js';
 
 const shouldBypassEmailSend = () => (
   process.env.NODE_ENV === 'test' ||
@@ -6,8 +7,49 @@ const shouldBypassEmailSend = () => (
   process.env.MOCK_EMAILS === 'true'
 );
 
+const isAccessRevoked = (user) => {
+  if (!user || user.isActive !== false) return false;
+  // Applicant lifecycle emails (approval/rejection) are separate from
+  // employee account access and must continue to work.
+  if (user.role === 'applicant') return false;
+  if (user.terminatedAt || ['inactive', 'on-leave', 'terminated'].includes(user.status)) return true;
+
+  // Pending sign-ups can be inactive until verified. They still need their
+  // welcome/onboarding email, so only suppress verified accounts here.
+  if (user.role === 'employee') return user.isVerified === true;
+  return true;
+};
+
+const isInactiveRecipient = async (to) => {
+  const email = typeof to === 'string' ? to.trim().toLowerCase() : '';
+  if (!email || typeof User.findOne !== 'function') return false;
+
+  try {
+    let query = User.findOne({
+      $or: [
+        { email },
+        { 'contactInfo.personalEmail': email },
+        { 'contactInfo.companyEmail': email },
+      ],
+    }).select('role isActive isVerified status terminatedAt');
+    if (typeof query.lean === 'function') query = query.lean();
+    const recipient = await query;
+    return isAccessRevoked(recipient);
+  } catch (error) {
+    // Preserve delivery behavior for external recipients or legacy records if
+    // the access lookup itself fails.
+    logger.warn(`Email recipient access lookup failed for ${email}: ${error.message}`);
+    return false;
+  }
+};
+
 export const sendEmail = async ({ to, subject, html }) => {
   try {
+    if (await isInactiveRecipient(to)) {
+      logger.info(`Email suppressed for inactive recipient ${to}: "${subject}"`);
+      return { skipped: true, reason: 'inactive-account' };
+    }
+
     if (shouldBypassEmailSend()) {
       logger.info(`Email send mocked in test mode to ${to}: "${subject}"`);
       return { messageId: 'mocked-test-email', mocked: true };

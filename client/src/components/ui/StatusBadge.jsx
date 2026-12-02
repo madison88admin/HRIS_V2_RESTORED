@@ -22,6 +22,7 @@ const styles = {
   closed:           'bg-danger-bg text-danger-text border-danger-border',
   paused:           'bg-warning-bg text-warning-text border-warning-border',
   // PE statuses
+  'administratively-closed': 'bg-gray-100 text-gray-700 border-gray-300',
   'self-rating':        'bg-warning-bg text-warning-text border-warning-border',
   'supervisor-rating':  'bg-info-bg text-info-text border-info-border',
   'evaluator2-review':  'bg-teal-50 text-teal-700 border-teal-200',
@@ -59,6 +60,7 @@ const styles = {
 };
 
 const labels = {
+  'administratively-closed': 'Administratively Closed',
   active:           'Active',
   inactive:         'Inactive',
   'on-leave':       'On Leave',

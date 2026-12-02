@@ -194,14 +194,16 @@ export const login = async (email, password) => {
       throw createError(401, 'Invalid email or password');
     }
 
-    // Check 1: Block login entirely only if:
-    // - account is deactivated AND
-    // - they are not a former employee (no employee portal to fall back to) AND
-    // - they are not super-admin
+    // Check 1: Deactivated employee accounts must not be able to start a new
+    // session. Promoted former employees keep their admin/HR access, but a
+    // stale isFormerEmployee flag must never let an employee-role account
+    // bypass the deactivation guard.
+    const canUseFormerEmployeeAdminAccess =
+      user.isFormerEmployee === true && ['admin', 'hr'].includes(user.role);
     if (
       user.isActive === false &&
       user.role !== 'super-admin' &&
-      user.isFormerEmployee !== true
+      !canUseFormerEmployeeAdminAccess
     ) {
       throw createError(
         403,

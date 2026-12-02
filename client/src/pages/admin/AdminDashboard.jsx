@@ -964,12 +964,13 @@ export default function AdminDashboard() {
     hasPEData,
     perfTotal,
     compliancePct,
+    administrativelyClosedCount,
   } = classifyPerformanceSummary(performanceSummaryPerf);
 
   const regularizationFromPE = normalPerf
     .filter((p) => {
       const isFifthMonth = p._type.includes('5') || p._type.includes('fifth');
-      return isFifthMonth && !['acknowledged', 'completed', 'regularized'].includes(p._status);
+      return isFifthMonth && !['acknowledged', 'completed', 'regularized', 'administratively-closed'].includes(p._status);
     })
     .map((p) => ({
       id: p._id,
@@ -1319,6 +1320,7 @@ export default function AdminDashboard() {
               </div>
             </div>
             <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">{performanceSummaryPeriodLabel}</p>
+            {administrativelyClosedCount > 0 && <p className="text-xs text-gray-600">Administratively closed: {administrativelyClosedCount}. Excluded from pass/fail and pending counts.</p>}
           </div>
           {isLoading ? (
             <AdminPerformanceSummary />

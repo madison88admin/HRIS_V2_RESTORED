@@ -44,9 +44,62 @@ import { createNotificationSafe } from '../notifications/notification.service.js
 import { logActivity } from '../../middleware/activityLogger.js'
 import { getCache, setCache, clearCache, buildCacheKey } from '../../utils/cache.js'
 import { formatDate, formatDateTime } from '../../utils/formatDate.js'
+import mongoose from 'mongoose'
+import { createScoreCorrectionService } from './administrativeScoreCorrection.service.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
+
+const getDisplayName = (user, fallback = 'User') => {
+  const firstName = user?.personalInfo?.firstName?.trim?.() || ''
+  const lastName = user?.personalInfo?.lastName?.trim?.() || ''
+  const composed = `${firstName} ${lastName}`.trim()
+  if (composed) return composed
+  const fullName = user?.personalInfo?.fullName?.trim?.() || ''
+  return fullName || user?.email || fallback
+}
+
+const getEvaluationLabel = (evaluationType) => {
+  const normalized = String(evaluationType || 'performance').trim()
+  if (!normalized) return 'Performance'
+  return normalized
+    .split(/[-_\s]+/)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
+}
+
+const getAbsoluteAppUrl = (pathOrUrl) => {
+  if (!pathOrUrl) return process.env.FRONTEND_URL || ''
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl
+  const baseUrl = String(process.env.FRONTEND_URL || '').replace(/\/+$/, '')
+  const pathValue = String(pathOrUrl).startsWith('/') ? pathOrUrl : `/${pathOrUrl}`
+  return `${baseUrl}${pathValue}`
+}
+
+const scoreCorrectionService = () => createScoreCorrectionService(mongoose.connection.db)
+
+export const administrativeScoreCorrectionController = async (req, res, next) => {
+  try {
+    const result = await scoreCorrectionService().apply(req.user.id, req.params.id, req.body)
+    logActivity(req, `HR administrative score correction applied: ${result.correctionId}`, 'performance', req.params.id)
+    res.status(200).json({ success: true, data: result })
+  } catch (error) { next(error) }
+}
+
+export const listAdministrativeScoreCorrectionsController = async (req, res, next) => {
+  try {
+    const result = await scoreCorrectionService().list(req.user.id, req.params.id)
+    res.status(200).json({ success: true, data: result })
+  } catch (error) { next(error) }
+}
+
+export const rollbackAdministrativeScoreCorrectionController = async (req, res, next) => {
+  try {
+    const result = await scoreCorrectionService().rollback(req.user.id, req.params.correctionId, req.body?.reason)
+    logActivity(req, `HR administrative score correction rolled back: ${req.params.correctionId}`, 'performance', req.params.id)
+    res.status(200).json({ success: true, data: result })
+  } catch (error) { next(error) }
+}
 
 export const createPEController =
   async (req, res, next) => {
@@ -695,27 +748,31 @@ export const updateEvaluator2Controller =
       // Send notification to new evaluator
       try {
         const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
-        const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
+        const employeeName = getDisplayName(employee, 'Employee')
+        const evaluationTypeLabel = getEvaluationLabel(pe.evaluationType)
+        const periodLabel = `${formatDate(pe.periodFrom)} — ${formatDate(pe.periodTo)}`
 
         // Only send notification if evaluator2Id is valid (not 'none')
-        if (evaluator2Id && evaluator2Id !== 'none') {
+        if (evaluator2Id && evaluator2Id !== 'none' && e2Id !== newId) {
           await createNotificationSafe({
-            recipientId: evaluator2Id,
-            title: 'Performance Evaluation Assignment',
-            message: `You have been assigned as Evaluator 2 for ${employeeName}'s performance evaluation.`,
-            type: 'performance',
-            relatedId: id,
-            relatedModel: 'PerformanceEvaluation',
+            userId: evaluator2Id,
+            type: 'pe_assigned',
+            title: `Assigned as Evaluator 2 for ${employeeName}`,
+            message: `You are assigned as Evaluator 2 for ${employeeName}'s ${evaluationTypeLabel} evaluation (${periodLabel}). No action is required until your review opens.`,
+            link: '/employee/performance',
+            eventKey: `pe_assigned_${id}_evaluator2_${evaluator2Id}`,
           })
 
           // Send email notification (fire-and-forget)
           sendEmail({
-            to: newEvaluator.email,
-            subject: 'Performance Evaluation Assignment - Evaluator 2',
+            to: newEvaluator.email || newEvaluator.contactInfo?.companyEmail || newEvaluator.contactInfo?.personalEmail,
+            subject: `Assigned: ${employeeName} — ${evaluationTypeLabel} (${periodLabel})`,
             html: `
-              <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
-              <p>You have been assigned as Evaluator 2 for <strong>${employeeName}</strong>'s performance evaluation.</p>
-              <p>Please log in to the system to complete the evaluation.</p>
+              <p>Hello ${getDisplayName(newEvaluator, 'Evaluator')},</p>
+              <p>You are assigned as <strong>Evaluator 2</strong> for <strong>${employeeName}</strong>'s <strong>${evaluationTypeLabel}</strong> evaluation.</p>
+              <p><strong>Period:</strong> ${periodLabel}</p>
+              <p>No action is required yet. We will notify you when your review stage opens.</p>
+              <p><a href="${getAbsoluteAppUrl('/employee/performance')}">View assignment</a></p>
               <p>Thank you,<br>HRIS Team</p>
             `,
           }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
@@ -836,27 +893,31 @@ export const updateEvaluator1Controller =
       // Send notification to new evaluator
       try {
         const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
-        const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
+        const employeeName = getDisplayName(employee, 'Employee')
+        const evaluationTypeLabel = getEvaluationLabel(pe.evaluationType)
+        const periodLabel = `${formatDate(pe.periodFrom)} — ${formatDate(pe.periodTo)}`
 
         // Only send notification if evaluator1Id is valid (not 'none')
-        if (evaluator1Id && evaluator1Id !== 'none') {
+        if (evaluator1Id && evaluator1Id !== 'none' && e1Id !== newId) {
           await createNotificationSafe({
-            recipientId: evaluator1Id,
-            title: 'Performance Evaluation Assignment',
-            message: `You have been assigned as Evaluator 1 for ${employeeName}'s performance evaluation.`,
-            type: 'performance',
-            relatedId: id,
-            relatedModel: 'PerformanceEvaluation',
+            userId: evaluator1Id,
+            type: 'pe_assigned',
+            title: `Assigned as Evaluator 1 for ${employeeName}`,
+            message: `You are assigned as Evaluator 1 for ${employeeName}'s ${evaluationTypeLabel} evaluation (${periodLabel}). No action is required until the supervisor rating stage opens.`,
+            link: '/employee/performance',
+            eventKey: `pe_assigned_${id}_evaluator1_${evaluator1Id}`,
           })
 
           // Send email notification (fire-and-forget)
           sendEmail({
-            to: newEvaluator.email,
-            subject: 'Performance Evaluation Assignment - Evaluator 1',
+            to: newEvaluator.email || newEvaluator.contactInfo?.companyEmail || newEvaluator.contactInfo?.personalEmail,
+            subject: `Assigned: ${employeeName} — ${evaluationTypeLabel} (${periodLabel})`,
             html: `
-              <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
-              <p>You have been assigned as Evaluator 1 for <strong>${employeeName}</strong>'s performance evaluation.</p>
-              <p>Please log in to the system to complete the evaluation.</p>
+              <p>Hello ${getDisplayName(newEvaluator, 'Evaluator')},</p>
+              <p>You are assigned as <strong>Evaluator 1</strong> for <strong>${employeeName}</strong>'s <strong>${evaluationTypeLabel}</strong> evaluation.</p>
+              <p><strong>Period:</strong> ${periodLabel}</p>
+              <p>No action is required yet. We will notify you when the supervisor rating stage opens.</p>
+              <p><a href="${getAbsoluteAppUrl('/employee/performance')}">View assignment</a></p>
               <p>Thank you,<br>HRIS Team</p>
           `,
           }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
@@ -975,27 +1036,31 @@ export const updateEvaluator3Controller =
       // Send notification to new evaluator
       try {
         const employee = await User.findById(pe.employeeId).select('personalInfo.fullName personalInfo.firstName personalInfo.lastName email').lean()
-        const employeeName = employee?.personalInfo?.fullName || employee?.personalInfo?.firstName || 'Employee'
+        const employeeName = getDisplayName(employee, 'Employee')
+        const evaluationTypeLabel = getEvaluationLabel(pe.evaluationType)
+        const periodLabel = `${formatDate(pe.periodFrom)} — ${formatDate(pe.periodTo)}`
 
         // Only send notification if evaluator3Id is valid (not 'none')
-        if (evaluator3Id && evaluator3Id !== 'none') {
+        if (evaluator3Id && evaluator3Id !== 'none' && e3Id !== newId) {
           await createNotificationSafe({
-            recipientId: evaluator3Id,
-            title: 'Performance Evaluation Assignment',
-            message: `You have been assigned as Evaluator 3 for ${employeeName}'s performance evaluation.`,
-            type: 'performance',
-            relatedId: id,
-            relatedModel: 'PerformanceEvaluation',
+            userId: evaluator3Id,
+            type: 'pe_assigned',
+            title: `Assigned as Evaluator 3 for ${employeeName}`,
+            message: `You are assigned as Evaluator 3 for ${employeeName}'s ${evaluationTypeLabel} evaluation (${periodLabel}). No action is required until your review stage opens.`,
+            link: '/employee/performance',
+            eventKey: `pe_assigned_${id}_evaluator3_${evaluator3Id}`,
           })
 
           // Send email notification (fire-and-forget)
           sendEmail({
-            to: newEvaluator.email,
-            subject: 'Performance Evaluation Assignment - Evaluator 3',
+            to: newEvaluator.email || newEvaluator.contactInfo?.companyEmail || newEvaluator.contactInfo?.personalEmail,
+            subject: `Assigned: ${employeeName} — ${evaluationTypeLabel} (${periodLabel})`,
             html: `
-              <p>Hello ${newEvaluator.personalInfo?.fullName?.split(' ')[0] || 'Evaluator'},</p>
-              <p>You have been assigned as Evaluator 3 for <strong>${employeeName}</strong>'s performance evaluation.</p>
-              <p>Please log in to the system to complete the evaluation.</p>
+              <p>Hello ${getDisplayName(newEvaluator, 'Evaluator')},</p>
+              <p>You are assigned as <strong>Evaluator 3</strong> for <strong>${employeeName}</strong>'s <strong>${evaluationTypeLabel}</strong> evaluation.</p>
+              <p><strong>Period:</strong> ${periodLabel}</p>
+              <p>No action is required yet. We will notify you when your review stage opens.</p>
+              <p><a href="${getAbsoluteAppUrl('/employee/performance')}">View assignment</a></p>
               <p>Thank you,<br>HRIS Team</p>
           `,
           }).catch(err => logger.warn(`Failed to send evaluator reassignment email: ${err.message}`))
@@ -2450,8 +2515,10 @@ export const deletePEController =
         'supervisor_rating_reminder', 'evaluator2_rating_reminder', 'evaluator3_rating_reminder',
         'pe_sla_warning_self_rating', 'pe_sla_warning_supervisor_rating',
         'pe_sla_warning_evaluator2', 'pe_sla_warning_evaluator3',
+        'pe_sla_warning_acknowledgment', 'pe_sla_warning_discussion',
         'pe_sla_breach_self_rating', 'pe_sla_breach_supervisor_rating',
-        'pe_sla_breach_evaluator2', 'pe_sla_breach_evaluator3'
+        'pe_sla_breach_evaluator2', 'pe_sla_breach_evaluator3',
+        'pe_sla_breach_acknowledgment', 'pe_sla_breach_discussion'
       ];
 
       const notificationsDeleted = await Notification.deleteMany({
