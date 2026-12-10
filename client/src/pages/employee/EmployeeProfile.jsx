@@ -1551,12 +1551,22 @@ export default function EmployeeProfile() {
             <h2 className="text-base font-semibold text-gray-900">Profile Picture</h2>
           </div>
           <div className="px-5 py-4 flex flex-col items-center">
-            <img
-              src={employee?.profilePicUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.name || 'user'}`}
-              alt="Profile"
-              className="w-32 h-32 rounded-full border-4 border-gray-200 object-cover"
-              loading="lazy"
-            />
+            {employee?.profilePicUrl ? (
+              <img
+                src={employee.profilePicUrl}
+                alt="Profile"
+                className="w-32 h-32 rounded-full border-4 border-gray-200 object-cover"
+                loading="lazy"
+              />
+            ) : (
+              <div
+                role="img"
+                aria-label="Profile initials"
+                className="w-32 h-32 rounded-full border-4 border-gray-200 bg-gray-100 text-gray-700 flex items-center justify-center text-3xl font-semibold"
+              >
+                {initials}
+              </div>
+            )}
             <label className="mt-4 px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary cursor-pointer">
               {isUploadingProfilePic ? 'Uploading...' : 'Change Picture'}
               <input type="file" accept="image/jpeg,image/png" onChange={handleProfilePicUpload}
