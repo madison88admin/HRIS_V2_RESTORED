@@ -20,6 +20,15 @@ const getBucketName = (type) => {
   return bucketMap[type] || 'employee-docs';
 };
 
+// The Supabase API may be bound to loopback on the VPS. Use a separate public
+// base URL for browser-facing storage links when one is configured.
+const getPublicStorageUrl = (bucket, filePath, fallbackUrl = '') => {
+  const publicBase = String(process.env.SUPABASE_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (!publicBase) return fallbackUrl;
+  const encodedPath = filePath.split('/').map((segment) => encodeURIComponent(segment)).join('/');
+  return `${publicBase}/storage/v1/object/public/${bucket}/${encodedPath}`;
+};
+
 /**
  * Generic file upload controller
  * Uses type-specific buckets and updates MongoDB
@@ -129,7 +138,7 @@ export const uploadProfilePicController = async (req, res, next) => {
       .from('profile-pics')
       .getPublicUrl(filePath);
 
-    const profilePicUrl = urlData?.publicUrl || '';
+    const profilePicUrl = getPublicStorageUrl('profile-pics', filePath, urlData?.publicUrl || '');
 
     // Update employee record
     const updatedUser = await User.findByIdAndUpdate(
