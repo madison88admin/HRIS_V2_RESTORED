@@ -171,6 +171,10 @@ const performanceEvaluationSchema = new mongoose.Schema({
   evaluator2OverallComment: { type: String, default: '' },
   evaluator2AgreedWithEvaluator1: { type: Boolean, default: false },
   evaluator2AgreedAt: { type: Date, default: null },
+  // Temporary reopen state: allows an assigned Evaluator 2 to edit an
+  // existing submission without erasing the prior values. The rating service
+  // clears this flag after the next successful submission.
+  evaluator2ReopenForEdit: { type: Boolean, default: false },
 
   // --- Evaluator 3 scores & comments ---
   evaluator3Scores: { ...evaluatorScoreSchema.obj },
