@@ -153,7 +153,14 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
     const finalRatedAt = pe?.evaluator2RatedAt;
 
     let initialDraftData = null;
-    if (draftSavedAt && (!finalRatedAt || new Date(draftSavedAt) > new Date(finalRatedAt))) {
+    if (pe?.evaluator2ReopenForEdit) {
+      initialDraftData = {
+        scores: { ...evaluator1Scores, ...(pe?.evaluator2Scores || {}) },
+        comments: { ...pe?.evaluator2FactorComments },
+        overallComment: pe?.evaluator2OverallComment || '',
+      };
+      onSuccess?.('Existing Evaluator 2 rating reopened for editing.');
+    } else if (draftSavedAt && (!finalRatedAt || new Date(draftSavedAt) > new Date(finalRatedAt))) {
       // Draft is newer or no final submission exists - restore it
       initialDraftData = {
         scores: { ...evaluator1Scores, ...(pe?.draftEvaluator2Scores || {}) },
@@ -248,7 +255,7 @@ const Evaluator2RatingPanel = forwardRef((props, ref) => {
   // Hide panel entirely if Evaluator 2 has already acted (submitted or agreed)
   // Check if evaluator2Scores has any non-null values, not just if the object exists
   const hasSubmittedScores = pe?.evaluator2Scores && Object.values(pe?.evaluator2Scores).some(val => val !== null && val !== undefined);
-  const hasActed = hasSubmittedScores || pe?.evaluator2AgreedWithEvaluator1;
+  const hasActed = !pe?.evaluator2ReopenForEdit && (hasSubmittedScores || pe?.evaluator2AgreedWithEvaluator1);
 
   if (hasActed) {
     return null;
