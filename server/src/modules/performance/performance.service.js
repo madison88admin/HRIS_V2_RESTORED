@@ -2084,6 +2084,9 @@ export const submitEvaluator2Rating = async (
     pe.evaluator2OverallComment = evaluator2OverallComment || ''
     pe.evaluator2RatedAt = new Date()
     pe.evaluator2RatedBy = userId
+    pe.evaluator2AgreedWithEvaluator1 = false
+    pe.evaluator2AgreedAt = null
+    pe.evaluator2ReopenForEdit = false
 
     // Mark evaluator2 SLA as completed and start evaluator3 SLA if applicable
     completeSLA(pe, 'evaluator2')
