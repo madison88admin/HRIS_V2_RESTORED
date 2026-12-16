@@ -13,6 +13,9 @@ import {
   StatusBadge,
 } from '../../components/ui';
 import StatCard from '../../components/ui/StatCard';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+
+const EMPLOYMENT_COUNTRIES = ['Philippines', 'USA', 'Indonesia', 'China', 'Taiwan'];
 
 const getStatValueColor = (title) => {
   const successStats = ['Active', 'Hired', 'Completed', 'Approved', 'Resolved', 'Passed', 'Submitted', 'Scheduled'];
@@ -51,6 +54,13 @@ export default function Employees() {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [profileTab, setProfileTab] = useState('personal');
+  const [countryDraft, setCountryDraft] = useState('');
+  const [isSavingCountry, setIsSavingCountry] = useState(false);
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState([]);
+  const [showBulkCountryModal, setShowBulkCountryModal] = useState(false);
+  const [confirmBulkCountryMap, setConfirmBulkCountryMap] = useState(false);
+  const [bulkCountryDraft, setBulkCountryDraft] = useState('');
+  const [isBulkCountrySaving, setIsBulkCountrySaving] = useState(false);
 
   // Edit Status Modal
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
@@ -200,6 +210,7 @@ export default function Employees() {
       const res = await api.get(`/employees/${employee._id}`);
       const emp = normalizeStatus(res.data?.data || res.data || null);
       setSelectedEmployee(emp);
+      setCountryDraft(emp?.countryOfEmployment || '');
       if (emp) {
         try {
           const docsRes = await api.get(`/employees/${emp._id}/documents`);
@@ -215,6 +226,88 @@ export default function Employees() {
       setSelectedEmployee(null);
     } finally {
       setIsDetailLoading(false);
+    }
+  };
+
+  const handleCountryOfEmploymentSave = async () => {
+    if (!selectedEmployee?._id || !countryDraft) return;
+    try {
+      setIsSavingCountry(true);
+      const response = await api.patch(
+        `/employees/${selectedEmployee._id}/country-of-employment`,
+        { countryOfEmployment: countryDraft }
+      );
+      const savedCountry = response.data?.data?.countryOfEmployment;
+      setSelectedEmployee((current) => ({ ...current, countryOfEmployment: savedCountry }));
+      setEmployees((current) => current.map((employee) => (
+        String(employee._id) === String(selectedEmployee._id)
+          ? { ...employee, countryOfEmployment: savedCountry }
+          : employee
+      )));
+      setToast({ message: 'Country of Employment updated.', type: 'success' });
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.error || 'Failed to update Country of Employment.',
+        type: 'error',
+      });
+    } finally {
+      setIsSavingCountry(false);
+    }
+  };
+
+  const toggleEmployeeSelection = (employeeId) => {
+    setSelectedEmployeeIds((current) => {
+      if (current.includes(employeeId)) return current.filter((id) => id !== employeeId);
+      if (current.length >= 500) {
+        setToast({ message: 'You can map up to 500 employees at a time.', type: 'error' });
+        return current;
+      }
+      return [...current, employeeId];
+    });
+  };
+
+  const toggleVisibleEmployeeSelection = () => {
+    const visibleIds = employees.map((employee) => String(employee._id));
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedEmployeeIds.includes(id));
+    setSelectedEmployeeIds((current) => {
+      if (allVisibleSelected) return current.filter((id) => !visibleIds.includes(id));
+      const additions = visibleIds.filter((id) => !current.includes(id));
+      if (current.length + additions.length > 500) {
+        setToast({ message: 'You can map up to 500 employees at a time.', type: 'error' });
+        return current;
+      }
+      return [...current, ...additions];
+    });
+  };
+
+  const handleBulkCountryMapReview = () => {
+    if (selectedEmployeeIds.length === 0 || !bulkCountryDraft) return;
+    setShowBulkCountryModal(false);
+    setConfirmBulkCountryMap(true);
+  };
+
+  const handleBulkCountryMapConfirm = async () => {
+    try {
+      setIsBulkCountrySaving(true);
+      const response = await api.post('/employees/bulk/country-of-employment', {
+        employeeIds: selectedEmployeeIds,
+        countryOfEmployment: bulkCountryDraft,
+      });
+      const result = response.data?.data || {};
+      setConfirmBulkCountryMap(false);
+      setSelectedEmployeeIds([]);
+      await fetchEmployees();
+      setToast({
+        message: `${result.updatedCount ?? 0} employee(s) mapped to ${bulkCountryDraft}; ${result.unchangedCount ?? 0} already had that country.`,
+        type: 'success',
+      });
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.error || 'Failed to bulk map Country of Employment.',
+        type: 'error',
+      });
+    } finally {
+      setIsBulkCountrySaving(false);
     }
   };
 
@@ -349,6 +442,10 @@ export default function Employees() {
   }, [search, filterDept, filterStatus, employmentType, page, sortBy, sortOrder]);
 
   useEffect(() => {
+    setSelectedEmployeeIds([]);
+  }, [search, filterDept, filterStatus, employmentType]);
+
+  useEffect(() => {
     setPage(1);
   }, [search, filterDept, filterStatus, employmentType]);
 
@@ -397,6 +494,23 @@ export default function Employees() {
         }}
         onRefresh={() => fetchEmployees()}
         isLoading={isLoading}
+        leftContent={selectedEmployeeIds.length > 0 ? (
+          <>
+            <Button
+              variant="action-blue"
+              size="sm"
+              onClick={() => {
+                setBulkCountryDraft('');
+                setShowBulkCountryModal(true);
+              }}
+            >
+              Map Country ({selectedEmployeeIds.length})
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setSelectedEmployeeIds([])}>
+              Clear selection
+            </Button>
+          </>
+        ) : null}
         rightContent={(
           <div className="flex items-center gap-3 flex-wrap">
             {filtersApplied ? <span className="text-[11px] text-amber-600 font-medium">Filtered results</span> : null}
@@ -515,6 +629,16 @@ export default function Employees() {
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="px-3 py-3 text-center">
+                <input
+                  type="checkbox"
+                  aria-label="Select all employees on this page"
+                  checked={employees.length > 0 && employees.every((employee) => selectedEmployeeIds.includes(String(employee._id)))}
+                  onChange={toggleVisibleEmployeeSelection}
+                  disabled={isLoading || employees.length === 0}
+                  className="h-4 w-4 rounded border-gray-300 text-brand-accent focus:ring-brand-accent"
+                />
+              </th>
               <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">Employee</th>
               <th
                 className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 cursor-pointer hover:text-brand-accent"
@@ -543,14 +667,14 @@ export default function Employees() {
             {isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="border-b border-gray-100">
-                  <td className="px-4 py-3" colSpan={7}>
+                  <td className="px-4 py-3" colSpan={8}>
                     <div className="h-4 bg-gray-100 rounded animate-pulse w-full" />
                   </td>
                 </tr>
               ))
             ) : employees.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-[13px] text-gray-400">
+                <td colSpan={8} className="px-4 py-10 text-center text-[13px] text-gray-400">
                   No employees found
                 </td>
               </tr>
@@ -560,6 +684,15 @@ export default function Employees() {
                 const initials = `${emp?.personalInfo?.firstName?.[0] || ''}${emp?.personalInfo?.lastName?.[0] || ''}`;
                 return (
                   <tr key={emp._id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors last:border-b-0">
+                    <td className="px-3 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${displayName}`}
+                        checked={selectedEmployeeIds.includes(String(emp._id))}
+                        onChange={() => toggleEmployeeSelection(String(emp._id))}
+                        className="h-4 w-4 rounded border-gray-300 text-brand-accent focus:ring-brand-accent"
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {emp.avatarUrl ? (
@@ -618,6 +751,55 @@ export default function Employees() {
       {toast ? (
         <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
       ) : null}
+
+      <Modal
+        isOpen={showBulkCountryModal}
+        onClose={() => setShowBulkCountryModal(false)}
+        title="Bulk Map Country of Employment"
+        size="sm"
+        footer={(
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setShowBulkCountryModal(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleBulkCountryMapReview}
+              isDisabled={!bulkCountryDraft || selectedEmployeeIds.length === 0}
+            >
+              Review &amp; Continue
+            </Button>
+          </div>
+        )}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">
+            You selected <strong>{selectedEmployeeIds.length}</strong> employee(s). Choose the Country of Employment to assign to all selected records.
+          </p>
+          <Select
+            label="Country of Employment"
+            name="bulk-country-of-employment"
+            value={bulkCountryDraft}
+            onChange={(event) => setBulkCountryDraft(event.target.value)}
+            placeholder="Select a country"
+            isRequired
+            options={EMPLOYMENT_COUNTRIES.map((country) => ({ value: country, label: country }))}
+          />
+          <p className="text-xs text-gray-500">Only the country field will be changed. The update is recorded in the HRIS activity log.</p>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={confirmBulkCountryMap}
+        onClose={() => setConfirmBulkCountryMap(false)}
+        onConfirm={handleBulkCountryMapConfirm}
+        title="Confirm Bulk Country Mapping"
+        message={`Assign ${bulkCountryDraft} as the Country of Employment for ${selectedEmployeeIds.length} selected employee(s)? Only this field will be changed.`}
+        confirmLabel="Confirm Mapping"
+        variant="primary"
+        tone="warning"
+        isLoading={isBulkCountrySaving}
+      />
 
       <Modal
         isOpen={isDetailOpen}
@@ -831,25 +1013,70 @@ export default function Employees() {
 
                 {/* Employment Info */}
                 {profileTab === 'employment' && (
-                  <div className="grid grid-cols-2 gap-x-10 gap-y-4">
-                    {[
-                      { label: 'Department', value: selectedEmployee.department },
-                      { label: 'Position', value: selectedEmployee.employmentInfo?.position },
-                      { label: 'Classification', value: selectedEmployee.employmentInfo?.classification },
-                      { label: 'Role', value: selectedEmployee.role },
-                      { label: 'Hire Date', value: formatDisplayDate(getHireDateValue(selectedEmployee)) },
-                      { label: 'Years of Service', value: getYearsOfService(selectedEmployee) },
-                      { label: 'HMO Provider', value: selectedEmployee.hmoInfo?.provider },
-                      { label: 'Allowance Type', value: selectedEmployee.payrollInfo?.allowanceType },
-                      { label: 'Allowance Amount', value: selectedEmployee.payrollInfo?.allowanceAmount
-                        ? `₱${Number(selectedEmployee.payrollInfo.allowanceAmount).toLocaleString()}`
-                        : '-' },
-                    ].map(field => (
-                      <div key={field.label} className="bg-white rounded-lg px-4 py-3 border border-gray-100">
-                        <p className="text-[10px] text-gray-400 uppercase tracking-widest mb-1">{field.label}</p>
-                        <p className="text-gray-800 font-semibold text-sm">{field.value || '-'}</p>
+                  <div className="space-y-5">
+                    <section className="rounded-lg border border-blue-100 bg-white p-4" aria-labelledby="country-employment-label">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 id="country-employment-label" className="text-xs font-bold uppercase tracking-widest text-gray-500">
+                            Country of Employment
+                          </h3>
+                          <p className="mt-1 text-sm font-semibold text-gray-800">
+                            {selectedEmployee.countryOfEmployment || 'Not mapped'}
+                          </p>
+                          <p className="mt-1 text-xs text-gray-500">
+                            Separate from the employee’s home-address country.
+                          </p>
+                        </div>
+                        <span className="text-xs text-gray-500">Employee: {selectedEmployee.email}</span>
                       </div>
-                    ))}
+                      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <div className="min-w-0 flex-1">
+                          <label htmlFor="admin-country-of-employment" className="mb-1 block text-xs font-medium text-gray-700">
+                            Set work location
+                          </label>
+                          <select
+                            id="admin-country-of-employment"
+                            value={countryDraft}
+                            onChange={(event) => setCountryDraft(event.target.value)}
+                            disabled={isSavingCountry}
+                            className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-blue-100"
+                          >
+                            <option value="">Select country</option>
+                            {EMPLOYMENT_COUNTRIES.map((country) => (
+                              <option key={country} value={country}>{country}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCountryOfEmploymentSave}
+                          disabled={isSavingCountry || !countryDraft || countryDraft === selectedEmployee.countryOfEmployment}
+                          className="h-10 rounded-md bg-brand-accent px-4 text-sm font-medium text-white hover:bg-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isSavingCountry ? 'Saving…' : 'Save country'}
+                        </button>
+                      </div>
+                    </section>
+                    <div className="grid grid-cols-2 gap-x-10 gap-y-4">
+                      {[
+                        { label: 'Department', value: selectedEmployee.department },
+                        { label: 'Position', value: selectedEmployee.employmentInfo?.position },
+                        { label: 'Classification', value: selectedEmployee.employmentInfo?.classification },
+                        { label: 'Role', value: selectedEmployee.role },
+                        { label: 'Hire Date', value: formatDisplayDate(getHireDateValue(selectedEmployee)) },
+                        { label: 'Years of Service', value: getYearsOfService(selectedEmployee) },
+                        { label: 'HMO Provider', value: selectedEmployee.hmoInfo?.provider },
+                        { label: 'Allowance Type', value: selectedEmployee.payrollInfo?.allowanceType },
+                        { label: 'Allowance Amount', value: selectedEmployee.payrollInfo?.allowanceAmount
+                          ? `₱${Number(selectedEmployee.payrollInfo.allowanceAmount).toLocaleString()}`
+                          : '-' },
+                      ].map(field => (
+                        <div key={field.label} className="bg-white rounded-lg px-4 py-3 border border-gray-100">
+                          <p className="text-[10px] text-gray-400 uppercase tracking-widest mb-1">{field.label}</p>
+                          <p className="text-gray-800 font-semibold text-sm">{field.value || '-'}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 

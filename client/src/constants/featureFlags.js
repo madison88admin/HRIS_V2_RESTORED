@@ -41,7 +41,7 @@ export const isFeatureEnabled = (flagName) => {
  * @param {boolean} enabled - Whether to enable the feature
  */
 export const setFeatureFlag = (flagName, enabled) => {
-  if (FEATURE_FLAGS.hasOwnProperty(flagName)) {
+  if (Object.prototype.hasOwnProperty.call(FEATURE_FLAGS, flagName)) {
     FEATURE_FLAGS[flagName] = enabled;
   } else {
     console.warn(`Feature flag "${flagName}" does not exist`);

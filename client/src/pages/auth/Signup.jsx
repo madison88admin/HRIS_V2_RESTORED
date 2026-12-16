@@ -395,6 +395,8 @@ export default function Signup() {
                 <option value="Philippines">Philippines</option>
                 <option value="USA">USA</option>
                 <option value="Indonesia">Indonesia</option>
+                <option value="China">China</option>
+                <option value="Taiwan">Taiwan</option>
               </select>
               <input placeholder="Position title" className="input" {...register('position_title', { required: 'Required' })} />
               <input placeholder="Department" className="input" {...register('department', { required: 'Required' })} />

@@ -1,7 +1,7 @@
 import User from '../auth/user.model.js';
 import mongoose from 'mongoose';
 import { attachEmployeeCycleExceptions } from '../performance/peCycleEligibility.service.js';
-import { EMPLOYMENT_STATUS_VALUES } from '../auth/user.model.js';
+import { EMPLOYMENT_COUNTRY_VALUES, EMPLOYMENT_STATUS_VALUES } from '../auth/user.model.js';
 import { encrypt, decrypt } from '../../utils/encrypt.js';
 import { logger } from '../../utils/logger.js';
 import { getSupabaseClient } from '../../config/supabase.js';
@@ -329,6 +329,63 @@ export const getEmployeeById = async (id) => {
     throw error;
   }
 };
+
+export const updateCountryOfEmployment = async (employeeId, countryOfEmployment) => {
+  if (!EMPLOYMENT_COUNTRY_VALUES.includes(countryOfEmployment)) {
+    throw createError(400, `countryOfEmployment must be one of: ${EMPLOYMENT_COUNTRY_VALUES.join(', ')}`);
+  }
+
+  const employee = await User.findByIdAndUpdate(
+    employeeId,
+    { $set: { countryOfEmployment } },
+    { new: true, runValidators: true }
+  ).select('_id countryOfEmployment');
+
+  if (!employee) throw createError(404, 'User not found');
+  return { id: employee._id.toString(), countryOfEmployment: employee.countryOfEmployment };
+};
+
+export const bulkUpdateCountryOfEmployment = async (employeeIds, countryOfEmployment) => {
+  if (!EMPLOYMENT_COUNTRY_VALUES.includes(countryOfEmployment)) {
+    throw createError(400, `countryOfEmployment must be one of: ${EMPLOYMENT_COUNTRY_VALUES.join(', ')}`);
+  }
+  if (!Array.isArray(employeeIds) || employeeIds.length === 0 || employeeIds.length > 500) {
+    throw createError(400, 'Select between 1 and 500 employees');
+  }
+
+  const ids = employeeIds.map((id) => String(id));
+  if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id)) || new Set(ids).size !== ids.length) {
+    throw createError(400, 'Employee selection contains invalid or duplicate IDs');
+  }
+
+  const employees = await User.find({
+    _id: { $in: ids },
+    $or: [{ role: 'employee' }, { isFormerEmployee: true }],
+  }).select('_id countryOfEmployment').lean();
+
+  if (employees.length !== ids.length) {
+    throw createError(404, 'One or more selected employee records could not be found');
+  }
+
+  const changedEmployees = employees.filter((employee) => employee.countryOfEmployment !== countryOfEmployment);
+  if (changedEmployees.length > 0) {
+    await User.updateMany(
+      { _id: { $in: changedEmployees.map((employee) => employee._id) } },
+      { $set: { countryOfEmployment } },
+      { runValidators: true }
+    );
+  }
+
+  return {
+    selectedCount: ids.length,
+    updatedCount: changedEmployees.length,
+    unchangedCount: ids.length - changedEmployees.length,
+    updatedIds: changedEmployees.map((employee) => employee._id.toString()),
+    countryOfEmployment,
+  };
+};
+
+export const updateOwnCountryOfEmployment = updateCountryOfEmployment;
 
 export const updateEmployee = async (id, data = {}) => {
   try {

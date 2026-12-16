@@ -5,6 +5,7 @@ import {
   connectToTestDatabase,
   disconnectTestDatabase,
   dropTestCollections,
+  TEST_MONGO_URI,
 } from '../helpers/testDb.js';
 import { runMigration } from '../../scripts/migrateEvaluatorId.js';
 import PerformanceEvaluation from '../../modules/performance/performanceEvaluation.model.js';
@@ -78,11 +79,7 @@ describe('Migration: migrateEvaluatorId', () => {
     expect(beforeMigration.evaluatorCount).toBeUndefined();
 
     // Run the migration
-    const mongoUri = mongoose.connection.getClient().options.directConnection
-      ? mongoose.connection.getClient().options.directConnection
-      : mongoose.connection.getClient()._uri;
-
-    const result = await runMigration(mongoUri);
+    const result = await runMigration(TEST_MONGO_URI);
 
     // Verify the migration results
     expect(result.matchedCount).toBeGreaterThanOrEqual(1);
@@ -150,11 +147,7 @@ describe('Migration: migrateEvaluatorId', () => {
     expect(record.evaluatorCount).toBe(1);
 
     // Run migration
-    const mongoUri = mongoose.connection.getClient().options.directConnection
-      ? mongoose.connection.getClient().options.directConnection
-      : mongoose.connection.getClient()._uri;
-
-    const result = await runMigration(mongoUri);
+    const result = await runMigration(TEST_MONGO_URI);
 
     // Even though the record exists, it should not be in matchedCount
     // because it doesn't have the legacy 'evaluatorId' field
@@ -250,11 +243,7 @@ describe('Migration: migrateEvaluatorId', () => {
     });
 
     // Run migration
-    const mongoUri = mongoose.connection.getClient().options.directConnection
-      ? mongoose.connection.getClient().options.directConnection
-      : mongoose.connection.getClient()._uri;
-
-    const result = await runMigration(mongoUri);
+    const result = await runMigration(TEST_MONGO_URI);
 
     // Should find and migrate only the legacy record
     expect(result.matchedCount).toBeGreaterThanOrEqual(1);

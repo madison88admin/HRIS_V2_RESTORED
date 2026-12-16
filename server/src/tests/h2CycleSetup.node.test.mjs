@@ -4,16 +4,24 @@ import {createRequire} from 'node:module'
 import mongoose from 'mongoose'
 import {SCOPE,digest} from '../modules/performance/administrativeCloseout.service.js'
 import {createH2SetupService,ASSIGNMENT_FIXES} from '../scripts/peH2Setup.core.mjs'
+import {assertMaintenanceContext,maintenanceIdentity} from '../scripts/peMaintenanceCloseout.core.mjs'
 import {CYCLE_EMPLOYEES,CYCLE_COLLECTION,getCreationCycleException,attachEmployeeCycleExceptions} from '../modules/performance/peCycleEligibility.service.js'
 const require=createRequire(import.meta.url)
-const {MongoMemoryReplSet}=require(`${process.env.CLOSEOUT_TEST_TOOLS}/node_modules/mongodb-memory-server`)
+const testPackage=name=>require(process.env.CLOSEOUT_TEST_TOOLS && process.env.CLOSEOUT_TEST_TOOLS !== 'undefined' ? `${process.env.CLOSEOUT_TEST_TOOLS}/node_modules/${name}` : name)
+const {MongoMemoryReplSet}=testPackage('mongodb-memory-server')
 let repl,db,service,input,roster,candidates
 const oid=()=>new mongoose.Types.ObjectId()
 const reject=promise=>assert.rejects(promise)
+test('default maintenance guard rejects this non-SSH test process',async()=>{
+  assert.throws(()=>maintenanceIdentity(),/Root SSH maintenance session required/)
+  await assert.rejects(createH2SetupService(db).snapshot(),/Root SSH maintenance session required/)
+})
 before(async()=>{
   repl=await MongoMemoryReplSet.create({replSet:{count:1,ip:'127.0.0.1',storageEngine:'wiredTiger'},binary:{version:'7.0.24'}})
   const uri=repl.getUri('hris_h2_setup_synthetic');assert.match(uri,/^mongodb:\/\/127\.0\.0\.1:/);assert.ok(uri.includes('/hris_h2_setup_synthetic'))
-  await mongoose.connect(uri);db=mongoose.connection.db;service=createH2SetupService(db)
+  await mongoose.connect(uri);db=mongoose.connection.db
+  const syntheticMaintenanceIdentity=()=>assertMaintenanceContext({uid:0,sshConnection:'synthetic-test-session',host:'localhost'})
+  service=createH2SetupService(db,{getMaintenanceIdentity:syntheticMaintenanceIdentity})
 },{timeout:120000})
 after(async()=>{await mongoose.disconnect();if(repl)await repl.stop()})
 beforeEach(async()=>{

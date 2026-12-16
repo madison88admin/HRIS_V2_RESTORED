@@ -41,7 +41,7 @@ const makeToken = (user) =>
 
 // Deliberation is only available to Regular / Rank & File PEs, so every user
 // (including the rated employee) is created as Regular in this suite.
-const createUser = async ({ email, role = 'employee', positionTitle = '' } = {}) => {
+const createUser = async ({ email, role = 'employee', positionTitle = '', countryOfEmployment } = {}) => {
   return User.create({
     email,
     password: 'Password123!',
@@ -51,6 +51,7 @@ const createUser = async ({ email, role = 'employee', positionTitle = '' } = {})
     classification: 'Regular',
     employmentStatus: 'regular',
     positionTitle,
+    countryOfEmployment,
     personalInfo: { firstName: role, lastName: 'User', fullName: `${role} User` },
   })
 }
@@ -162,7 +163,8 @@ const createPEInDeliberation = async ({ admin, evaluator1, employee, hrScore = 1
 }
 
 describe('confirmDeliberation — Task 6.13', () => {
-  beforeAll(async () => { await connectToTestDatabase() })
+  // MongoMemoryServer may need to download its local test binary on a clean machine.
+  beforeAll(async () => { await connectToTestDatabase() }, 120_000)
 
   beforeEach(async () => {
     await User.deleteMany({ email: { $regex: new RegExp(`\\.delib\\.${RUN_ID}@test\\.local$`, 'i') } })
@@ -175,6 +177,40 @@ describe('confirmDeliberation — Task 6.13', () => {
     await PerformanceEvaluation.deleteMany({})
     await Notification.deleteMany({})
     await disconnectTestDatabase()
+  }, 120_000)
+
+  it('requires a country and counts only evaluations for the selected country', async () => {
+    const admin = await createUser({ email: makeEmail('admin'), role: 'hr' })
+    const philippineEmployee = await createUser({ email: makeEmail('ph'), countryOfEmployment: 'Philippines' })
+    const usEmployee = await createUser({ email: makeEmail('usa'), countryOfEmployment: 'USA' })
+    await PerformanceEvaluation.create({
+      employeeId: usEmployee._id,
+      evaluator1Id: admin._id,
+      evaluatorCount: 1,
+      evaluationType: '1st-half',
+      periodFrom: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+      periodTo: new Date(),
+      status: 'draft',
+      classification: 'Regular',
+    })
+
+    const missingCountry = await request(app)
+      .get('/api/performance/bulk-deliberation-count')
+      .set('Authorization', makeToken(admin))
+    expect(missingCountry.status).toBe(400)
+
+    const philippines = await request(app)
+      .get('/api/performance/bulk-deliberation-count?countryOfEmployment=Philippines')
+      .set('Authorization', makeToken(admin))
+    expect(philippines.status).toBe(200)
+    expect(philippines.body.data).toMatchObject({ count: 0, countryOfEmployment: 'Philippines', blocked: false })
+
+    const usa = await request(app)
+      .get('/api/performance/bulk-deliberation-count?countryOfEmployment=USA')
+      .set('Authorization', makeToken(admin))
+    expect(usa.status).toBe(400)
+    expect(usa.body.error).toContain('still in progress')
+    expect(philippineEmployee).toBeTruthy()
   })
 
   // 6.13.1: Success — valid score sets all fields atomically; the PE stays in

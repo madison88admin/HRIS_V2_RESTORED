@@ -503,8 +503,12 @@ export default function AdminPerformance() {
   });
 
   const [developmentNotesDraft, setDevelopmentNotesDraft] = useState('');
+  const [showBulkDeliberationCountryPicker, setShowBulkDeliberationCountryPicker] = useState(false);
   const [confirmBulkDeliberation, setConfirmBulkDeliberation] = useState(false);
   const [eligiblePECount, setEligiblePECount] = useState(0);
+  const [bulkDeliberationCountry, setBulkDeliberationCountry] = useState('');
+  const [reviewedBulkDeliberationCountry, setReviewedBulkDeliberationCountry] = useState('');
+  const [checkingBulkDeliberation, setCheckingBulkDeliberation] = useState(false);
   const [isFormDirty, setIsFormDirty] = useState(false);
 
   // Auto-save state for supervisor rating draft functionality
@@ -1451,20 +1455,33 @@ export default function AdminPerformance() {
   };
 
   const handleBulkStartDeliberation = async () => {
-    // Call backend API to get actual count of eligible PEs
+    setBulkDeliberationCountry('');
+    setReviewedBulkDeliberationCountry('');
+    setShowBulkDeliberationCountryPicker(true);
+  };
+
+  const handleCheckBulkDeliberationCountry = async () => {
+    if (!bulkDeliberationCountry) return;
+    const selectedCountry = bulkDeliberationCountry;
+
     try {
-      const res = await api.get('/performance/bulk-deliberation-count');
+      setCheckingBulkDeliberation(true);
+      const res = await api.get('/performance/bulk-deliberation-count', {
+        params: { countryOfEmployment: selectedCountry },
+      });
       const result = res.data?.data ?? res.data;
       
       if (result.count === 0) {
         setToast({
-          message: 'No Regular/Rank & File PEs are ready for deliberation. All evaluators and HR must complete ratings first.',
+          message: result.reason || `No eligible evaluations found for ${selectedCountry}. All ratings and HR review must be complete first.`,
           type: 'error',
         });
         return;
       }
       
       setEligiblePECount(result.count);
+      setReviewedBulkDeliberationCountry(selectedCountry);
+      setShowBulkDeliberationCountryPicker(false);
       setConfirmBulkDeliberation(true);
     } catch (err) {
       const errMsg = err?.response?.data?.error || err?.response?.data?.message || 'Failed to check eligible PEs for deliberation';
@@ -1472,6 +1489,8 @@ export default function AdminPerformance() {
         message: errMsg,
         type: 'error',
       });
+    } finally {
+      setCheckingBulkDeliberation(false);
     }
   };
 
@@ -1479,10 +1498,12 @@ export default function AdminPerformance() {
     setConfirmBulkDeliberation(false);
 
     try {
-      const res = await api.post('/performance/bulk-start-deliberation');
+      const res = await api.post('/performance/bulk-start-deliberation', {
+        countryOfEmployment: reviewedBulkDeliberationCountry,
+      });
       const result = res.data?.data ?? res.data;
       setToast({
-        message: `Deliberation started for ${result.count} performance evaluation(s)`,
+        message: `Deliberation started for ${result.count} ${reviewedBulkDeliberationCountry} performance evaluation(s)`,
         type: 'success',
       });
       // Refresh the PE list
@@ -2928,6 +2949,7 @@ export default function AdminPerformance() {
           </div>
         }
       /> 
+      {/* eslint-disable-next-line no-constant-condition -- Legacy banner intentionally disabled pending product approval. */}
       {false && showPEAttentionBanner && attentionItems.length > 0 ? (
         <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 text-[11px] text-warning-text">
           <span className="font-semibold">{attentionItems.length} evaluation{attentionItems.length === 1 ? '' : 's'} need{attentionItems.length === 1 ? 's' : ''} your attention</span>
@@ -2947,6 +2969,7 @@ export default function AdminPerformance() {
         </div>
       ) : null}
 
+      {/* eslint-disable-next-line no-constant-condition -- Legacy banner intentionally disabled pending product approval. */}
       {false && showPEAttentionBanner && !needsCreateLoading && needsCreateUrgentSummary.total > 0 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -5183,6 +5206,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
               </div>
             ) : null}
 
+            {/* eslint-disable-next-line no-constant-condition -- Legacy discussion panel intentionally disabled pending product approval. */}
             {false && selectedPEStatus === 'under-review' && canManageDiscussion && !selectedIsEvaluator ? (
                   <div className="space-y-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
                 <h4 className="text-[13px] font-semibold text-brand-primary">Schedule Discussion Meeting</h4>
@@ -5784,12 +5808,41 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
       </Modal>
 
       {/* Confirm bulk deliberation dialog */}
+      <Modal
+        isOpen={showBulkDeliberationCountryPicker}
+        onClose={() => setShowBulkDeliberationCountryPicker(false)}
+        title="Choose Country of Employment"
+        size="sm"
+        footer={(
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setShowBulkDeliberationCountryPicker(false)} isDisabled={checkingBulkDeliberation}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={handleCheckBulkDeliberationCountry} isLoading={checkingBulkDeliberation} isDisabled={!bulkDeliberationCountry || checkingBulkDeliberation}>
+              Review Eligible Evaluations
+            </Button>
+          </div>
+        )}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">Select one country. Only eligible Regular/Rank &amp; File evaluations for employees mapped to that country will be included.</p>
+          <Select
+            label="Country of Employment"
+            name="bulkDeliberationCountry"
+            value={bulkDeliberationCountry}
+            onChange={(event) => setBulkDeliberationCountry(event.target.value)}
+            placeholder="Select a country"
+            isRequired
+            options={['Philippines', 'USA', 'Indonesia', 'China', 'Taiwan'].map((country) => ({ value: country, label: country }))}
+          />
+        </div>
+      </Modal>
       <ConfirmDialog
         isOpen={confirmBulkDeliberation}
         onClose={() => setConfirmBulkDeliberation(false)}
         onConfirm={handleConfirmBulkDeliberation}
         title="Start Bulk Deliberation"
-        message={`Start deliberation for ${eligiblePECount} Regular/Rank & File evaluation(s)? All ratings must be complete.`}
+        message={`Start deliberation for ${eligiblePECount} Regular/Rank & File evaluation(s) in ${reviewedBulkDeliberationCountry}? Only this country's eligible evaluations will be changed. Employees and evaluators will receive the existing email and in-app notifications.`}
         confirmLabel="Start Deliberation"
       />
 

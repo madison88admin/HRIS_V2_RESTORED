@@ -31,6 +31,7 @@ const shouldEncrypt = (value) => {
 // Exported so consumers (e.g. getEmployees filter) stay in sync with the model enum.
 // If a new status is added here, filter guards that import this will automatically pick it up.
 export const EMPLOYMENT_STATUS_VALUES = ['probationary', 'regular', 'terminated', 'fixed-term', 'active', 'inactive'];
+export const EMPLOYMENT_COUNTRY_VALUES = ['Philippines', 'USA', 'Indonesia', 'China', 'Taiwan'];
 
 const userSchema = new mongoose.Schema(
   {
@@ -118,8 +119,7 @@ const userSchema = new mongoose.Schema(
 
     countryOfEmployment: {
       type: String,
-      enum: ['Philippines', 'USA', 'Indonesia'],
-      default: 'Philippines',
+      enum: EMPLOYMENT_COUNTRY_VALUES,
     },
     // Legacy employment fields retained temporarily for compatibility.
     positionTitle: String,

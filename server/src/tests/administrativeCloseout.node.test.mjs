@@ -8,7 +8,7 @@ import { createCloseoutService, CLOSED, SCOPE, digest } from '../modules/perform
 import { createCloseoutRouter } from '../modules/performance/administrativeCloseout.routes.js'
 import PE from '../modules/performance/performanceEvaluation.model.js'
 const require = createRequire(import.meta.url)
-const testPackage = name => require(process.env.CLOSEOUT_TEST_TOOLS ? `${process.env.CLOSEOUT_TEST_TOOLS}/node_modules/${name}` : name)
+const testPackage = name => require(process.env.CLOSEOUT_TEST_TOOLS && process.env.CLOSEOUT_TEST_TOOLS !== 'undefined' ? `${process.env.CLOSEOUT_TEST_TOOLS}/node_modules/${name}` : name)
 const { MongoMemoryReplSet } = testPackage('mongodb-memory-server')
 const request = testPackage('supertest')
 

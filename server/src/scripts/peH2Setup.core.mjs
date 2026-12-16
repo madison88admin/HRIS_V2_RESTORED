@@ -13,10 +13,10 @@ const fail = message => Object.assign(new Error(message), { status:409 })
 const userProjection = u => Object.fromEntries(['_id','email','classification','employmentInfo','dateOfEmployment','evaluatorAssignment','isActive','isEvaluator','role','terminatedAt','updatedAt','__v'].filter(k=>Object.hasOwn(u,k)).map(k=>[k,u[k]]))
 const protectedUser = u => Object.fromEntries(Object.entries(u).filter(([k])=>!['evaluatorAssignment','updatedAt','__v'].includes(k)))
 const brief = b => ({batchId:b._id,state:b.state,actor:b.actor,exceptionEmployees:b.grants.length,assignmentEmployees:b.userChanges.length,backup:b.backup,appliedAt:b.appliedAt})
-export function createH2SetupService(db) {
+export function createH2SetupService(db, { getMaintenanceIdentity = maintenanceIdentity } = {}) {
   const users=db.collection('users'), pes=db.collection('performanceevaluations'), grants=db.collection(CYCLE_COLLECTION), batches=db.collection('pe_h2_setup_batches'), logs=db.collection('logs')
   async function snapshot(session) {
-    maintenanceIdentity()
+    getMaintenanceIdentity()
     const all=await users.find({}, {session}).sort({_id:1}).toArray()
     const roster=all.filter(u=>SCOPE.includes(u.email))
     if(roster.length!==47||new Set(roster.map(u=>u.email)).size!==47)throw fail('Approved roster must resolve to exactly 47 users')
@@ -34,11 +34,11 @@ export function createH2SetupService(db) {
     return {...output,fingerprint:digest(output)}
   }
   async function transaction(fn) {
-    maintenanceIdentity();const session=db.client.startSession()
+    getMaintenanceIdentity();const session=db.client.startSession()
     try {let result;await session.withTransaction(async()=>{result=await fn(session)},{readConcern:{level:'snapshot'},writeConcern:{w:'majority'},readPreference:'primary'});return result}finally{await session.endSession()}
   }
   async function apply(input) {
-    const actor=maintenanceIdentity()
+    const actor=getMaintenanceIdentity()
     if(!/^[a-zA-Z0-9_-]{12,100}$/.test(input?.batchId||'')||!input.backup?.path||!/^[a-f0-9]{64}$/.test(input.backup.sha256||'')||!input.snapshot?.fingerprint||!input.approvalReference)throw fail('Verified snapshot, backup checksum and approval reference required')
     return transaction(async session=>{
       const prior=await batches.findOne({_id:input.batchId},{session})
@@ -103,7 +103,7 @@ export function createH2SetupService(db) {
   }
   async function rollback(batchId,reason){
     if(!reason||reason.length<15)throw fail('Explicit rollback reason required')
-    const actor=maintenanceIdentity()
+    const actor=getMaintenanceIdentity()
     return transaction(async session=>{
       const b=await batches.findOne({_id:batchId},{session})
       if(!b||b.source!=='ssh-maintenance-h2-setup')throw fail('Matching setup batch not found')

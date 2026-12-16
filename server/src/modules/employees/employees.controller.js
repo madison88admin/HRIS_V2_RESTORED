@@ -64,6 +64,76 @@ export const getEmployeeByIdController = async (req, res, next) => {
   }
 };
 
+export const updateOwnCountryOfEmploymentController = async (req, res, next) => {
+  try {
+    const { countryOfEmployment } = req.body || {};
+    if (Object.keys(req.body || {}).some((key) => key !== 'countryOfEmployment')) {
+      return res.status(400).json({ error: 'Only countryOfEmployment may be updated here' });
+    }
+
+    const data = await employeeService.updateOwnCountryOfEmployment(req.user.id, countryOfEmployment);
+    logActivity(req, 'Employee updated own country of employment', 'employee', req.user.id);
+    return res.status(200).json({ success: true, message: 'Country of employment updated', data });
+  } catch (error) {
+    if (error.status === 400 || error.status === 404) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    next(error);
+  }
+};
+
+export const updateCountryOfEmploymentController = async (req, res, next) => {
+  try {
+    const { countryOfEmployment } = req.body || {};
+    if (Object.keys(req.body || {}).some((key) => key !== 'countryOfEmployment')) {
+      return res.status(400).json({ error: 'Only countryOfEmployment may be updated here' });
+    }
+
+    const data = await employeeService.updateCountryOfEmployment(req.params.id, countryOfEmployment);
+    logActivity(
+      req,
+      `Country of employment updated for employee ${req.params.id}`,
+      'employee',
+      req.params.id
+    );
+    return res.status(200).json({ success: true, message: 'Country of employment updated', data });
+  } catch (error) {
+    if (error.status === 400 || error.status === 404) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    next(error);
+  }
+};
+
+export const bulkUpdateCountryOfEmploymentController = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    if (Object.keys(body).some((key) => !['employeeIds', 'countryOfEmployment'].includes(key))) {
+      return res.status(400).json({ error: 'Only employeeIds and countryOfEmployment may be submitted here' });
+    }
+
+    const result = await employeeService.bulkUpdateCountryOfEmployment(
+      body.employeeIds,
+      body.countryOfEmployment
+    );
+    result.updatedIds.forEach((employeeId) => {
+      logActivity(
+        req,
+        `Country of employment bulk-mapped to ${result.countryOfEmployment}`,
+        'employee',
+        employeeId
+      );
+    });
+    const { updatedIds, ...data } = result;
+    return res.status(200).json({ success: true, message: 'Bulk country mapping completed', data });
+  } catch (error) {
+    if ([400, 404].includes(error.status)) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    return next(error);
+  }
+};
+
 export const updateEmployeeController = async (req, res, next) => {
   try {
     const { id } = req.params;

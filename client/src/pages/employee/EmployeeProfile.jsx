@@ -30,12 +30,14 @@ import {
 const PROFILE_SECTIONS = [
   { key: 'personal', label: 'Personal & Contact', description: 'Identity, address, and emergency details', icon: User },
   { key: 'qualifications', label: 'Qualifications', description: 'Education and professional licenses', icon: GraduationCap },
-  { key: 'employment', label: 'Employment', description: 'Official HR-managed information', icon: Briefcase },
+  { key: 'employment', label: 'Employment', description: 'Work location and official employment information', icon: Briefcase },
   { key: 'benefits', label: 'Health & Benefits', description: 'Blood type and HMO coverage', icon: HeartPulse },
   { key: 'financial', label: 'IDs & Banking', description: 'Government and payroll details', icon: Landmark },
   { key: 'documents', label: 'Documents', description: 'Profile picture and uploaded files', icon: FileText },
   { key: 'security', label: 'Security', description: 'Password and account access', icon: ShieldCheck },
 ];
+
+const EMPLOYMENT_COUNTRIES = ['Philippines', 'USA', 'Indonesia', 'China', 'Taiwan'];
 
 const DRAWER_DESCRIPTIONS = {
   personal: 'Update your legal name and personal details.',
@@ -132,6 +134,9 @@ export default function EmployeeProfile() {
   const [isEditingBankDetails, setIsEditingBankDetails] = useState(false);
   const [bankDetailsForm, setBankDetailsForm] = useState({});
   const [isSavingSection, setIsSavingSection] = useState('');
+  const [isEditingCountryOfEmployment, setIsEditingCountryOfEmployment] = useState(false);
+  const [countryOfEmploymentForm, setCountryOfEmploymentForm] = useState('');
+  const [isSavingCountryOfEmployment, setIsSavingCountryOfEmployment] = useState(false);
   const [isUploadingProfilePic, setIsUploadingProfilePic] = useState(false);
   const [isUploadingDocument, setIsUploadingDocument] = useState(false);
   const [isDrawerDirty, setIsDrawerDirty] = useState(false);
@@ -295,6 +300,25 @@ export default function EmployeeProfile() {
       toast({ type: 'error', message: extractErrorMessage(err) });
     } finally {
       setIsSavingSection('');
+    }
+  };
+
+  const saveCountryOfEmployment = async () => {
+    try {
+      setIsSavingCountryOfEmployment(true);
+      const response = await api.patch('/employees/me/country-of-employment', {
+        countryOfEmployment: countryOfEmploymentForm,
+      });
+      setEmployee((current) => ({
+        ...current,
+        countryOfEmployment: response.data.data.countryOfEmployment,
+      }));
+      setIsEditingCountryOfEmployment(false);
+      toast({ type: 'success', message: 'Country of employment updated successfully' });
+    } catch (err) {
+      toast({ type: 'error', message: extractErrorMessage(err) });
+    } finally {
+      setIsSavingCountryOfEmployment(false);
     }
   };
 
@@ -943,6 +967,67 @@ export default function EmployeeProfile() {
                 </div>
               </div>
             )}
+          <div className="px-5 py-4 border-t border-gray-100">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className={labelClass}>Country of Employment</p>
+                <p className={valueClass}>{renderProfileValue(employee?.countryOfEmployment)}</p>
+                <p className="mt-1 text-xs text-gray-500">This is your work location, separate from your home address.</p>
+              </div>
+              {!isEditingCountryOfEmployment && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCountryOfEmploymentForm(employee?.countryOfEmployment || '');
+                    setIsEditingCountryOfEmployment(true);
+                  }}
+                  className={sectionHeaderButtonClass}
+                >
+                  Edit country
+                </button>
+              )}
+            </div>
+            {isEditingCountryOfEmployment && (
+              <div className="mt-4 rounded-md border border-blue-100 bg-blue-50/50 p-4">
+                <label htmlFor="country-of-employment" className="block text-sm font-medium text-gray-700">
+                  Country of Employment
+                </label>
+                <p className="mt-1 text-xs text-gray-500">
+                  Update only your work location. Other employment details remain managed by HR.
+                </p>
+                <select
+                  id="country-of-employment"
+                  value={countryOfEmploymentForm}
+                  onChange={(event) => setCountryOfEmploymentForm(event.target.value)}
+                  className={`${inputClass} mt-2`}
+                  disabled={isSavingCountryOfEmployment}
+                >
+                  <option value="">Select country</option>
+                  {EMPLOYMENT_COUNTRIES.map((country) => (
+                    <option key={country} value={country}>{country}</option>
+                  ))}
+                </select>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={saveCountryOfEmployment}
+                    disabled={isSavingCountryOfEmployment || !countryOfEmploymentForm}
+                    className="min-h-[44px] rounded-md bg-brand-accent px-4 text-sm font-medium text-white hover:bg-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isSavingCountryOfEmployment ? 'Saving…' : 'Save country'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingCountryOfEmployment(false)}
+                    disabled={isSavingCountryOfEmployment}
+                    className="min-h-[44px] rounded-md border border-gray-200 px-4 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </Card>
 
         {/* ── Qualifications: Education and Licenses ── */}
@@ -1520,7 +1605,7 @@ export default function EmployeeProfile() {
             )}
         </Card>
 
-        {/* ── Section 9: Employment Info (read-only) ── */}
+        {/* ── Section 9: Employment Info (HR-managed) ── */}
         <Card className={`border border-gray-200 ${activeProfileSection === 'employment' ? '' : 'hidden'}`}>
           <div className="flex items-center gap-2 px-5 py-4 border-b border-gray-100">
             <Briefcase size={18} className="text-brand-accent" />

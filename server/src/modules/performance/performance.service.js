@@ -1,5 +1,5 @@
 import PerformanceEvaluation from './performanceEvaluation.model.js'
-import User from '../auth/user.model.js'
+import User, { EMPLOYMENT_COUNTRY_VALUES } from '../auth/user.model.js'
 import { logger } from '../../utils/logger.js'
 import { paginate } from '../../utils/paginate.js'
 import { sendEmail } from '../../utils/email.js'
@@ -2832,10 +2832,21 @@ export const startDeliberation = async (peId, userId) => {
  *
  * @returns {Promise<Object>} Object with count of eligible PEs
  */
-export const countEligibleForBulkDeliberation = async () => {
+const getBulkDeliberationCountryFilter = async (countryOfEmployment) => {
+  if (!EMPLOYMENT_COUNTRY_VALUES.includes(countryOfEmployment)) {
+    throw Object.assign(new Error('Select a valid country of employment before continuing.'), { status: 400 })
+  }
+
+  const employeeIds = await User.distinct('_id', { countryOfEmployment })
+  return { employeeId: { $in: employeeIds } }
+}
+
+export const countEligibleForBulkDeliberation = async (countryOfEmployment) => {
   try {
+    const countryFilter = await getBulkDeliberationCountryFilter(countryOfEmployment)
     // FIRST: Find ALL active 1st-half/2nd-half Regular PEs (any status except completed/acknowledged/deliberation)
     const allActivePEs = await PerformanceEvaluation.find({
+      ...countryFilter,
       status: { $nin: ['deliberation', 'acknowledged', 'completed', 'administratively-closed'] },
       classification: { $in: ['Regular', 'Rank & File'] },
       evaluationType: { $in: ['1st-half', '2nd-half'] },
@@ -2848,6 +2859,7 @@ export const countEligibleForBulkDeliberation = async () => {
       // Some PEs are NOT in under-review (still in supervisor-rating, evaluator-review, etc.)
       return { 
         count: 0, 
+        countryOfEmployment,
         blocked: true,
         reason: `Cannot start bulk deliberation. ${notUnderReviewPEs.length} PE(s) are still in progress (not in under-review status). All 1st-half/2nd-half Regular PEs must reach under-review status first.`,
         notReadyCount: notUnderReviewPEs.length,
@@ -2885,6 +2897,7 @@ export const countEligibleForBulkDeliberation = async () => {
       // Some PEs are under-review but NOT fully ready (missing ratings or HR review)
       return { 
         count: 0, 
+        countryOfEmployment,
         blocked: true,
         reason: `Cannot start bulk deliberation. ${notWaitingPEs.length} PE(s) in under-review are not fully rated. All evaluators and HR must complete their ratings.`,
         notReadyCount: notWaitingPEs.length,
@@ -2894,7 +2907,7 @@ export const countEligibleForBulkDeliberation = async () => {
     // All PEs are under-review AND all ratings/HR review are complete
     const count = allActivePEs.length
 
-    return { count, blocked: false }
+    return { count, countryOfEmployment, blocked: false }
   } catch (error) {
     logger.error(`countEligibleForBulkDeliberation error: ${error.message}`)
     throw error
@@ -2908,10 +2921,12 @@ export const countEligibleForBulkDeliberation = async () => {
  * @param {string} userId - User ID of the HR/Admin starting deliberation
  * @returns {Promise<Object>} Object with count of PEs updated and list of updated PE IDs
  */
-export const bulkStartDeliberation = async (userId) => {
+export const bulkStartDeliberation = async (userId, countryOfEmployment) => {
   try {
+    const countryFilter = await getBulkDeliberationCountryFilter(countryOfEmployment)
     // FIRST: Find ALL active 1st-half/2nd-half Regular PEs
     const allActivePEs = await PerformanceEvaluation.find({
+      ...countryFilter,
       status: { $nin: ['deliberation', 'acknowledged', 'completed', 'administratively-closed'] },
       classification: { $in: ['Regular', 'Rank & File'] },
       evaluationType: { $in: ['1st-half', '2nd-half'] },
@@ -2962,7 +2977,7 @@ export const bulkStartDeliberation = async (userId) => {
     const pendingPEs = allActivePEs
 
     if (pendingPEs.length === 0) {
-      return { count: 0, updatedIds: [] }
+      return { count: 0, updatedIds: [], countryOfEmployment }
     }
 
     const updatedIds = []
@@ -3033,7 +3048,7 @@ export const bulkStartDeliberation = async (userId) => {
     }
 
     logger.info(`Bulk deliberation started for ${count} PEs by user ${userId}`)
-    return { count, updatedIds }
+    return { count, updatedIds, countryOfEmployment }
   } catch (error) {
     logger.error(`bulkStartDeliberation error: ${error.message}`)
     throw error

@@ -86,7 +86,7 @@ const DeliberationPanel = forwardRef((props, ref) => {
       });
       const updated = response.data?.data || {};
       onUpdate?.(updated);
-      onSuccess?.('Override score submitted. Employee and Evaluator 1 will be notified.');
+      onSuccess?.('Override submitted. The edited factor scores and final total are saved as the confirmed deliberation score.');
       setIsOverrideMode(false);
       setSubmitOverrideConfirm(null);
       setPendingOverrideData(null);

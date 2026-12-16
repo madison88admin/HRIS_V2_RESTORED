@@ -27,6 +27,23 @@ const makeEmail = (label) => `${label}.preemp.${RUN_ID}@test.local`;
 const makeToken = (user) =>
   `Bearer ${signToken({ id: user._id.toString(), role: user.role, email: user.email })}`;
 
+const waitForApprovalNotifications = async (adminId, employeeId, attempts = 40) => {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const [adminNotification, employeeNotification] = await Promise.all([
+      Notification.findOne({ userId: adminId, type: 'preemployment_approved' }).lean(),
+      Notification.findOne({ userId: employeeId, type: 'preemployment_reviewed' }).lean(),
+    ]);
+    if (adminNotification && employeeNotification) {
+      return { adminNotification, employeeNotification };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return {
+    adminNotification: await Notification.findOne({ userId: adminId, type: 'preemployment_approved' }).lean(),
+    employeeNotification: await Notification.findOne({ userId: employeeId, type: 'preemployment_reviewed' }).lean(),
+  };
+};
+
 const createUser = async ({
   email,
   role = 'applicant',
@@ -177,14 +194,8 @@ describe('Pre-employment API', () => {
     const finalRecord = await PreEmployment.findOne({ userId: applicant._id }).lean();
     expect(finalRecord.overallStatus).toBe('approved');
 
-    const adminNotif = await Notification.findOne({
-      userId: admin._id,
-      type: 'preemployment_approved',
-    }).lean();
-    const employeeNotif = await Notification.findOne({
-      userId: applicant._id,
-      type: 'preemployment_reviewed',
-    }).lean();
+    const { adminNotification: adminNotif, employeeNotification: employeeNotif } =
+      await waitForApprovalNotifications(admin._id, applicant._id);
 
     expect(adminNotif).toBeTruthy();
     expect(employeeNotif).toBeTruthy();

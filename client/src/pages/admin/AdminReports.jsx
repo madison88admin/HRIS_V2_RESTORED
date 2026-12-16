@@ -1130,6 +1130,8 @@ export default function Reports() {
                     <option value="Philippines">Philippines</option>
                     <option value="USA">USA</option>
                     <option value="Indonesia">Indonesia</option>
+                     <option value="China">China</option>
+                     <option value="Taiwan">Taiwan</option>
                   </select>
                 </div>
 
@@ -1332,6 +1334,8 @@ export default function Reports() {
                 <option value="Philippines">Philippines</option>
                 <option value="USA">USA</option>
                 <option value="Indonesia">Indonesia</option>
+                <option value="China">China</option>
+                <option value="Taiwan">Taiwan</option>
               </select>
             </div>
 

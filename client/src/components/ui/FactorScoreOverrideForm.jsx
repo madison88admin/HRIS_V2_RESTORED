@@ -112,6 +112,11 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
     }, 2000)
   );
 
+  const scoringKeysToUse = pe?.isLeadershipRole
+    ? SCORING_FACTOR_KEYS
+    : SCORING_FACTOR_KEYS.filter((key) => key !== 'leadership');
+  const overrideableKeys = viewerIsHR ? scoringKeysToUse : EVALUATOR_RATEABLE_KEYS;
+
   useEffect(() => () => {
     debouncedSaveRef.current?.cancel?.();
   }, []);
@@ -147,7 +152,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
 
   const changedFactors = useMemo(() => {
     const changed = new Set();
-    EVALUATOR_RATEABLE_KEYS.forEach((key) => {
+    overrideableKeys.forEach((key) => {
       const currentScore = scores?.[key] ?? null;
       const priorScore = priorScores?.[key] ?? 0;
       if (currentScore !== null && currentScore !== undefined && currentScore !== priorScore) {
@@ -155,7 +160,7 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
       }
     });
     return changed;
-  }, [scores, priorScores]);
+  }, [scores, priorScores, overrideableKeys]);
 
   const validationErrors = useMemo(() => {
     const errors = {};
@@ -173,10 +178,6 @@ const FactorScoreOverrideForm = forwardRef((props, ref) => {
   }, [changedFactors, comments, overallComment, showOverallComment]);
 
   const hasValidationErrors = Object.keys(validationErrors).length > 0;
-
-  const scoringKeysToUse = pe?.isLeadershipRole 
-    ? SCORING_FACTOR_KEYS 
-    : SCORING_FACTOR_KEYS.filter(key => key !== 'leadership');
 
   const computeTotal = (scoreObj) => scoringKeysToUse.reduce((sum, key) => {
     // If viewerIsHR is true, use edited score for all factors (including HR-only)

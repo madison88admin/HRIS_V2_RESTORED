@@ -100,6 +100,49 @@ describe('Employees API', () => {
     expect(blocked.status).toBe(403);
   });
 
+  it('PATCH /api/employees/me/country-of-employment updates only the signed-in user country', async () => {
+    const res = await request(app)
+      .patch('/api/employees/me/country-of-employment')
+      .set('Authorization', makeToken(employee))
+      .send({ countryOfEmployment: 'Taiwan' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      id: employee._id.toString(),
+      countryOfEmployment: 'Taiwan',
+    });
+
+    const updated = await User.findById(employee._id).lean();
+    expect(updated.countryOfEmployment).toBe('Taiwan');
+    expect(updated.department).toBeUndefined();
+    expect(updated.positionTitle).toBeUndefined();
+  });
+
+  it('PATCH /api/employees/me/country-of-employment rejects invalid countries and other fields', async () => {
+    const invalidCountry = await request(app)
+      .patch('/api/employees/me/country-of-employment')
+      .set('Authorization', makeToken(employee))
+      .send({ countryOfEmployment: 'Singapore' });
+    expect(invalidCountry.status).toBe(400);
+
+    const extraField = await request(app)
+      .patch('/api/employees/me/country-of-employment')
+      .set('Authorization', makeToken(employee))
+      .send({ countryOfEmployment: 'USA', role: 'admin' });
+    expect(extraField.status).toBe(400);
+
+    const unchanged = await User.findById(employee._id).lean();
+    expect(unchanged.countryOfEmployment).toBeUndefined();
+    expect(unchanged.role).toBe('employee');
+  });
+
+  it('PATCH /api/employees/me/country-of-employment requires authentication', async () => {
+    const res = await request(app)
+      .patch('/api/employees/me/country-of-employment')
+      .send({ countryOfEmployment: 'Indonesia' });
+    expect(res.status).toBe(401);
+  });
+
   it('PATCH /api/employees/:id/status updates employee status (admin)', async () => {
     const res = await request(app)
       .patch(`/api/employees/${employee._id}/status`)

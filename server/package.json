@@ -12,7 +12,8 @@
     "backfill:encrypt": "node src/scripts/backfillEncryption.js",
     "migrate:legacy": "node src/scripts/migrate-legacy-employees.js",
     "backfill:isFormerEmployee": "node src/scripts/backfill-is-former-employee.js",
-    "test": "vitest",
+    "test": "npm run test:node && vitest run",
+    "test:node": "node --test src/tests/administrativeCloseout.node.test.mjs src/tests/h2CycleSetup.node.test.mjs",
     "test:coverage": "vitest --coverage",
     "lint": "eslint src --ext .js"
   },

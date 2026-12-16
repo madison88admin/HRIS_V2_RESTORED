@@ -1811,6 +1811,7 @@ export default function AdminOnboardingSurveys() {
       {employeeDrawer?.mode === 'employee' ? renderEmployeeSurveyPerformanceView() : renderEmployeeSurveyPanel()}
 
       {/* Legacy Employee Modal */}
+      {/* eslint-disable-next-line no-constant-condition -- Legacy modal intentionally disabled; retained as reference during migration. */}
       {false ? (
         <Modal
           isOpen={true}

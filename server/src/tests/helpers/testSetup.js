@@ -3,6 +3,9 @@ import { vi } from 'vitest';
 process.env.NODE_ENV = 'test';
 process.env.VITEST = 'true';
 process.env.MOCK_EMAILS = 'true';
+// Keep tests deterministic and ensure encryption tests use a synthetic key,
+// never a developer or production secret from the surrounding environment.
+process.env.ENCRYPTION_KEY = 'a'.repeat(64);
 
 vi.mock('../../utils/email.js', () => ({
   sendEmail: vi.fn().mockResolvedValue({ messageId: 'mocked-test-email' }),

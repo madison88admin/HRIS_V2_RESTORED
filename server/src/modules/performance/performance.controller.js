@@ -373,7 +373,7 @@ export const bulkStartDeliberationController =
     try {
       const userId = req.user.id
 
-      const result = await bulkStartDeliberation(userId)
+      const result = await bulkStartDeliberation(userId, req.body?.countryOfEmployment)
 
       logActivity(
         req,
@@ -393,7 +393,7 @@ export const bulkStartDeliberationController =
 export const countEligibleForBulkDeliberationController =
   async (req, res, next) => {
     try {
-      const result = await countEligibleForBulkDeliberation()
+      const result = await countEligibleForBulkDeliberation(req.query?.countryOfEmployment)
       
       // If blocked, return error with detailed message
       if (result.blocked) {

@@ -63,6 +63,22 @@ router.post(
   uploadMyDocController
 );
 
+router.patch('/me/country-of-employment', verifyToken, employeeController.updateOwnCountryOfEmploymentController);
+
+router.post(
+  '/bulk/country-of-employment',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  employeeController.bulkUpdateCountryOfEmploymentController
+);
+
+router.patch(
+  '/:id/country-of-employment',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  employeeController.updateCountryOfEmploymentController
+);
+
 // IDP routes (Sprint 3) — BEFORE /:id catch-all to avoid shadowing
 router.post(
   '/:employeeId/idp',

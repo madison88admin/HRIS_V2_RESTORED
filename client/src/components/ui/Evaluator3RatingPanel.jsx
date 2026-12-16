@@ -219,9 +219,7 @@ const Evaluator3RatingPanel = forwardRef((props, ref) => {
         </div>
 
         <div className="space-y-3 p-3 bg-gray-50">
-          {groupFactors.map((key) => (
-            isEditMode ? renderFactorCard(key) : renderSummaryRow(key)
-          ))}
+          {groupFactors.map((key) => renderSummaryRow(key))}
         </div>
       </div>
     );
