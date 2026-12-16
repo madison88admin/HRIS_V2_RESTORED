@@ -3,6 +3,12 @@
   command = "npm run build"
 
 [[redirects]]
+  from = "/storage/*"
+  to = "http://5.223.78.194:8000/storage/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
