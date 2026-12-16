@@ -249,7 +249,7 @@ const DeliberationPanel = forwardRef((props, ref) => {
         }
       >
         <p className="text-sm text-gray-600">
-          You are about to submit an override score of <strong>{pendingOverrideData?.totalScore}</strong>. This will notify the employee and Evaluator 1 of the new score. The evaluation will transition to deliberation status for the employee to request a discussion.
+          You are about to submit an override score of <strong>{pendingOverrideData?.totalScore}</strong>. If the score changes, the assigned evaluators will be notified. The employee can review and acknowledge the result through the evaluation workflow.
         </p>
       </Modal>
     )}
