@@ -1654,10 +1654,10 @@ export default function EmployeeProfile() {
             )}
             <label className="mt-4 px-4 py-2 bg-brand-accent text-white rounded hover:bg-brand-primary cursor-pointer">
               {isUploadingProfilePic ? 'Uploading...' : 'Change Picture'}
-              <input type="file" accept="image/jpeg,image/png" onChange={handleProfilePicUpload}
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleProfilePicUpload}
                 disabled={isUploadingProfilePic} className="hidden" />
             </label>
-            <p className="text-sm text-gray-500 mt-2">Max 2MB, JPEG or PNG only</p>
+            <p className="text-sm text-gray-500 mt-2">Max 2MB, JPEG, PNG, or WebP</p>
           </div>
         </Card>
 

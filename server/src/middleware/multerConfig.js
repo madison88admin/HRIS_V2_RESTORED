@@ -6,16 +6,16 @@ const storage = multer.memoryStorage();
 /**
  * Image upload configuration (profile pictures)
  * - 2MB file size limit
- * - JPEG/PNG only
+ * - JPEG/PNG/WebP only
  */
 export const imageUpload = multer({
   storage,
   limits: { fileSize: 2 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowed = ['image/jpeg', 'image/png'];
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
     allowed.includes(file.mimetype)
       ? cb(null, true)
-      : cb(new Error('Profile picture must be JPEG or PNG'));
+      : cb(new Error('Profile picture must be JPEG, PNG, or WebP'));
   },
 });
 
