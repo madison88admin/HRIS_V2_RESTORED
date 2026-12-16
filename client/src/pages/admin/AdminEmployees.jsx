@@ -442,10 +442,6 @@ export default function Employees() {
   }, [search, filterDept, filterStatus, employmentType, page, sortBy, sortOrder]);
 
   useEffect(() => {
-    setSelectedEmployeeIds([]);
-  }, [search, filterDept, filterStatus, employmentType]);
-
-  useEffect(() => {
     setPage(1);
   }, [search, filterDept, filterStatus, employmentType]);
 
@@ -496,6 +492,9 @@ export default function Employees() {
         isLoading={isLoading}
         leftContent={selectedEmployeeIds.length > 0 ? (
           <>
+            <span className="text-xs text-gray-500" role="status">
+              {selectedEmployeeIds.length} selected across searches
+            </span>
             <Button
               variant="action-blue"
               size="sm"

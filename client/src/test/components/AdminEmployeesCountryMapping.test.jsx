@@ -30,8 +30,11 @@ const employee = {
 describe('Admin Employee Records country mapping', () => {
   beforeEach(() => {
     localStorage.clear();
-    mockGet.mockReset().mockImplementation((url) => {
+    mockGet.mockReset().mockImplementation((url, options) => {
       if (url === '/employees') {
+        if (options?.params?.search === 'no-match') {
+          return Promise.resolve({ data: { data: { employees: [], pagination: {}, meta: { departments: [] } } } });
+        }
         return Promise.resolve({ data: { data: { employees: [employee], pagination: {}, meta: { departments: [] } } } });
       }
       if (url === `/employees/${employee._id}`) {
@@ -86,5 +89,20 @@ describe('Admin Employee Records country mapping', () => {
         countryOfEmployment: 'Taiwan',
       });
     });
+  });
+
+  it('keeps selected employees selected when search results change', async () => {
+    render(<Employees />);
+
+    const checkbox = await screen.findByRole('checkbox', { name: 'Select Synthetic Employee' });
+    fireEvent.click(checkbox);
+    fireEvent.change(screen.getByPlaceholderText('Search name, email, department...'), {
+      target: { value: 'no-match' },
+    });
+
+    expect(await screen.findByText('No employees found')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 selected across searches');
+    expect(screen.getByRole('button', { name: 'Map Country (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument();
   });
 });
