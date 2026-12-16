@@ -42,8 +42,15 @@ describe('bulk deliberation country scope', () => {
     }))
   })
 
+  it('normalizes harmless casing and surrounding whitespace to a canonical country', async () => {
+    const result = await countEligibleForBulkDeliberation('  pHiLiPpInEs  ')
+
+    expect(result).toMatchObject({ countryOfEmployment: 'Philippines' })
+    expect(mocks.userDistinct).toHaveBeenCalledWith('_id', { countryOfEmployment: 'Philippines' })
+  })
+
   it('applies the same country scope to the start operation', async () => {
-    const result = await bulkStartDeliberation('hr-user', 'Taiwan')
+    const result = await bulkStartDeliberation('hr-user', '  tAiWaN  ')
 
     expect(result).toMatchObject({ count: 0, updatedIds: [], countryOfEmployment: 'Taiwan' })
     expect(mocks.userDistinct).toHaveBeenCalledWith('_id', { countryOfEmployment: 'Taiwan' })

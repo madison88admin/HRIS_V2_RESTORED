@@ -2832,18 +2832,26 @@ export const startDeliberation = async (peId, userId) => {
  *
  * @returns {Promise<Object>} Object with count of eligible PEs
  */
+const normalizeBulkDeliberationCountry = (value) => {
+  const requested = typeof value === 'string' ? value.trim().toLocaleLowerCase() : ''
+  return EMPLOYMENT_COUNTRY_VALUES.find(country => country.toLocaleLowerCase() === requested) ?? null
+}
+
 const getBulkDeliberationCountryFilter = async (countryOfEmployment) => {
-  if (!EMPLOYMENT_COUNTRY_VALUES.includes(countryOfEmployment)) {
+  const normalizedCountry = normalizeBulkDeliberationCountry(countryOfEmployment)
+  if (!normalizedCountry) {
     throw Object.assign(new Error('Select a valid country of employment before continuing.'), { status: 400 })
   }
 
-  const employeeIds = await User.distinct('_id', { countryOfEmployment })
-  return { employeeId: { $in: employeeIds } }
+  const employeeIds = await User.distinct('_id', { countryOfEmployment: normalizedCountry })
+  return { countryOfEmployment: normalizedCountry, filter: { employeeId: { $in: employeeIds } } }
 }
 
 export const countEligibleForBulkDeliberation = async (countryOfEmployment) => {
   try {
-    const countryFilter = await getBulkDeliberationCountryFilter(countryOfEmployment)
+    const normalized = await getBulkDeliberationCountryFilter(countryOfEmployment)
+    countryOfEmployment = normalized.countryOfEmployment
+    const countryFilter = normalized.filter
     // FIRST: Find ALL active 1st-half/2nd-half Regular PEs (any status except completed/acknowledged/deliberation)
     const allActivePEs = await PerformanceEvaluation.find({
       ...countryFilter,
@@ -2923,7 +2931,9 @@ export const countEligibleForBulkDeliberation = async (countryOfEmployment) => {
  */
 export const bulkStartDeliberation = async (userId, countryOfEmployment) => {
   try {
-    const countryFilter = await getBulkDeliberationCountryFilter(countryOfEmployment)
+    const normalized = await getBulkDeliberationCountryFilter(countryOfEmployment)
+    countryOfEmployment = normalized.countryOfEmployment
+    const countryFilter = normalized.filter
     // FIRST: Find ALL active 1st-half/2nd-half Regular PEs
     const allActivePEs = await PerformanceEvaluation.find({
       ...countryFilter,

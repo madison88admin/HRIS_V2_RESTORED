@@ -30,6 +30,12 @@ const getStatValueColor = (title) => {
 import { PE_CRITERIA, FACTOR_KEYS, SCORING_FACTOR_KEYS, getSelfRateableKeys, GRADE_COLORS, GRADE_COLORS_8, GRADE_DESCRIPTIONS, getGradeWithDescription, getAllowedEvaluationTypes, TYPE_LABEL_MAP, EVALUATION_TYPES_BY_CLASSIFICATION, CLASSIFICATION_LABELS } from '../../constants/peCriteria';
 import { getOriginalResolvedTotalScore } from '../../utils/peScoreUtils';
 
+const BULK_DELIBERATION_COUNTRIES = ['Philippines', 'USA', 'Indonesia', 'China', 'Taiwan'];
+const normalizeBulkDeliberationCountry = (value) => {
+  const requested = typeof value === 'string' ? value.trim().toLocaleLowerCase() : '';
+  return BULK_DELIBERATION_COUNTRIES.find((country) => country.toLocaleLowerCase() === requested) || '';
+};
+
 const getDisplayName = (user) => {
   const firstName = user?.personalInfo?.givenName || user?.personalInfo?.firstName || '';
   const lastName = user?.personalInfo?.lastName || '';
@@ -1461,8 +1467,12 @@ export default function AdminPerformance() {
   };
 
   const handleCheckBulkDeliberationCountry = async () => {
-    if (!bulkDeliberationCountry) return;
-    const selectedCountry = bulkDeliberationCountry;
+    const selectedCountry = normalizeBulkDeliberationCountry(bulkDeliberationCountry);
+    if (!selectedCountry) {
+      setToast({ message: 'Choose a country of employment before reviewing evaluations.', type: 'error' });
+      return;
+    }
+    setBulkDeliberationCountry(selectedCountry);
 
     try {
       setCheckingBulkDeliberation(true);
@@ -1495,15 +1505,22 @@ export default function AdminPerformance() {
   };
 
   const handleConfirmBulkDeliberation = async () => {
+    const selectedCountry = normalizeBulkDeliberationCountry(reviewedBulkDeliberationCountry);
+    if (!selectedCountry) {
+      setConfirmBulkDeliberation(false);
+      setShowBulkDeliberationCountryPicker(true);
+      setToast({ message: 'Choose a country of employment before continuing.', type: 'error' });
+      return;
+    }
     setConfirmBulkDeliberation(false);
 
     try {
       const res = await api.post('/performance/bulk-start-deliberation', {
-        countryOfEmployment: reviewedBulkDeliberationCountry,
+        countryOfEmployment: selectedCountry,
       });
       const result = res.data?.data ?? res.data;
       setToast({
-        message: `Deliberation started for ${result.count} ${reviewedBulkDeliberationCountry} performance evaluation(s)`,
+        message: `Deliberation started for ${result.count} ${selectedCountry} performance evaluation(s)`,
         type: 'success',
       });
       // Refresh the PE list
@@ -5833,7 +5850,7 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             onChange={(event) => setBulkDeliberationCountry(event.target.value)}
             placeholder="Select a country"
             isRequired
-            options={['Philippines', 'USA', 'Indonesia', 'China', 'Taiwan'].map((country) => ({ value: country, label: country }))}
+            options={BULK_DELIBERATION_COUNTRIES.map((country) => ({ value: country, label: country }))}
           />
         </div>
       </Modal>
