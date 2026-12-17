@@ -291,7 +291,7 @@ export default function Login() {
           <span>•</span>
           <a href="#" className="transition hover:text-brand-primary">Security Standards</a>
           <span>•</span>
-          <a href="#" className="transition hover:text-brand-primary">Contact Support</a>
+          <a href="https://m88itsm.netlify.app/login" className="transition hover:text-brand-primary">Contact Support</a>
         </footer>
       </div>
 
