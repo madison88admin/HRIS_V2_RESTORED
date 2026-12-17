@@ -4340,7 +4340,7 @@ export const listPerformanceEvaluations = async (
   try {
     const {
       employeeId, status, evaluationType,
-      disposition, page, limit, department
+      disposition, page, limit, department, countryOfEmployment
     } = query
 
     const filter = {}
@@ -4348,6 +4348,18 @@ export const listPerformanceEvaluations = async (
     if (status)         filter.status = status
     if (evaluationType) filter.evaluationType = evaluationType
     if (disposition)    filter.disposition = disposition
+    if (countryOfEmployment) {
+      const employeeIds = await User.distinct('_id', { countryOfEmployment })
+      if (employeeId) {
+        filter.$and = [
+          { employeeId },
+          { employeeId: { $in: employeeIds } },
+        ]
+        delete filter.employeeId
+      } else {
+        filter.employeeId = { $in: employeeIds }
+      }
+    }
     
     // Department filtering happens after populate (department lives on the
     // employee document), so a department request must fetch all matching PEs
@@ -4369,7 +4381,7 @@ export const listPerformanceEvaluations = async (
       .populate('employeeId',
         'personalInfo.fullName personalInfo.firstName ' +
         'personalInfo.lastName email department ' +
-        'positionTitle employmentInfo.hireDate dateOfEmployment isLeadershipRole'
+        'positionTitle countryOfEmployment employmentInfo.countryOfEmployment employmentInfo.hireDate dateOfEmployment isLeadershipRole'
       )
       .populate('evaluator1Id',
         'personalInfo.fullName personalInfo.firstName personalInfo.lastName email role positionTitle'

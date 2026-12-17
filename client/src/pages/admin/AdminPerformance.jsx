@@ -422,6 +422,7 @@ export default function AdminPerformance() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [peCountry, setPeCountry] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [fetchingDetail, setFetchingDetail] = useState(false);
@@ -679,7 +680,7 @@ export default function AdminPerformance() {
     const hasRoleFilter = !!peRole;
     const hasClassFilter = !!peClassification;
     let sourceData;
-    if (peDepartment || hasRoleFilter || hasClassFilter || peSearch) {
+    if (peDepartment || peCountry || hasRoleFilter || hasClassFilter || peSearch) {
       // Client-side filters (department, role, classification, search) need
       // the full record set to filter over.
       sourceData = allPes;
@@ -707,10 +708,12 @@ export default function AdminPerformance() {
       const matchesClassification =
         !peClassification
         || (peClassification === 'Regular' ? classification === 'Regular' : classification !== 'Regular');
+      const country = String(empRecord.countryOfEmployment || empRecord.employmentInfo?.countryOfEmployment || '').trim().toLocaleLowerCase();
+      const matchesCountry = !peCountry || country === peCountry.toLocaleLowerCase();
 
-      return matchesSearch && matchesRole && matchesClassification;
+      return matchesSearch && matchesRole && matchesClassification && matchesCountry;
     });
-  }, [pes, allPes, peSearch, peDepartment, peRole, peClassification]);
+  }, [pes, allPes, peSearch, peDepartment, peCountry, peRole, peClassification]);
 
   // Get allowed evaluation types based on employee classification
 
@@ -1077,6 +1080,7 @@ export default function AdminPerformance() {
           status: statusFilter || undefined,
           evaluationType: typeFilter || undefined,
           department: peDepartment || undefined,
+          countryOfEmployment: peCountry || undefined,
           page,
           limit: 20,
         },
@@ -1091,6 +1095,7 @@ export default function AdminPerformance() {
             status: statusFilter || undefined,
             evaluationType: typeFilter || undefined,
             department: peDepartment || undefined,
+            countryOfEmployment: peCountry || undefined,
             limit: 10000, // Get all records
           },
         });
@@ -1164,7 +1169,7 @@ export default function AdminPerformance() {
 
   useEffect(() => {
     fetchPEs();
-  }, [page, statusFilter, typeFilter, peDepartment]);
+  }, [page, statusFilter, typeFilter, peDepartment, peCountry]);
 
   useEffect(() => {
     fetchEmployees();
@@ -3104,6 +3109,7 @@ export default function AdminPerformance() {
           setStatusFilter('');
           setTypeFilter('');
           setPeDepartment('');
+          setPeCountry('');
           setPeRole('');
           setPeClassification('');
           setPage(1);
@@ -3172,6 +3178,23 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             options={[
               { value: '', label: 'All Departments' },
               ...peDepartments.map((d) => ({ value: d, label: d })),
+            ]}
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Location</span>
+          <Select
+            label=""
+            name="peCountryOfEmployment"
+            value={peCountry}
+            onChange={(e) => {
+              setPeCountry(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All Locations' },
+              ...BULK_DELIBERATION_COUNTRIES.map((country) => ({ value: country, label: country })),
             ]}
           />
         </div>
