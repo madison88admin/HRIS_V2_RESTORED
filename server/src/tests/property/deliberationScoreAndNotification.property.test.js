@@ -35,7 +35,8 @@ app.use('/api/performance', performanceRouter)
 app.use(globalErrorHandler)
 
 const RUN_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-const makeEmail = (label) => `${label}.pbt.${RUN_ID}@test.local`
+let emailSequence = 0
+const makeEmail = (label) => `${label}-${emailSequence++}.pbt.${RUN_ID}@test.local`
 
 const makeToken = (user) =>
   `Bearer ${signToken({ id: user._id.toString(), role: user.role, email: user.email })}`
@@ -152,9 +153,8 @@ describe('Property-Based Tests — Deliberation Score', () => {
           await PerformanceEvaluation.deleteMany({})
           await Notification.deleteMany({})
 
-          const idx = Math.floor(Math.random() * 1000)
           const employee = await createUser({
-            email: makeEmail(`emp-p9a-${idx}`),
+            email: makeEmail('emp-p9a'),
             role: 'employee',
           })
 
@@ -189,9 +189,8 @@ describe('Property-Based Tests — Deliberation Score', () => {
         async (invalidScore) => {
           await PerformanceEvaluation.deleteMany({})
 
-          const idx = Math.floor(Math.random() * 1000)
           const employee = await createUser({
-            email: makeEmail(`emp-p9b-${idx}`),
+            email: makeEmail('emp-p9b'),
             role: 'employee',
           })
 
@@ -229,9 +228,8 @@ describe('Property-Based Tests — Deliberation Score', () => {
           await PerformanceEvaluation.deleteMany({})
           await Notification.deleteMany({})
 
-          const idx = Math.floor(Math.random() * 1000)
           const employee = await createUser({
-            email: makeEmail(`emp-p10a-${idx}`),
+            email: makeEmail('emp-p10a'),
             role: 'employee',
           })
 
@@ -268,9 +266,8 @@ describe('Property-Based Tests — Deliberation Score', () => {
           await PerformanceEvaluation.deleteMany({})
           await Notification.deleteMany({})
 
-          const idx = Math.floor(Math.random() * 1000)
           const employee = await createUser({
-            email: makeEmail(`emp-p10b-${idx}`),
+            email: makeEmail('emp-p10b'),
             role: 'employee',
           })
 

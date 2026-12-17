@@ -121,7 +121,7 @@ export function createScoreCorrectionService(db, invalidate = clearCache) {
   async function list(actorId, evaluationId) {
     await authorize(actorId)
     if (!mongoose.isValidObjectId(evaluationId)) throw fail(400, 'Valid evaluation ID is required')
-    return corrections.find({ evaluationId: new mongoose.Types.ObjectId(evaluationId) }, { projection: { _id: 1, state: 1, actor: 1, reason: 1, approvalReference: 1, changedPaths: 1, beforeValues: 1, afterValues: 1, createdAt: 1, rolledBackAt: 1 } }).sort({ createdAt: -1 }).toArray()
+    return corrections.find({ evaluationId: new mongoose.Types.ObjectId(evaluationId) }, { projection: { _id: 1, state: 1, actor: 1, reason: 1, approvalReference: 1, changedPaths: 1, previousValues: 1, afterValues: 1, createdAt: 1, rolledBackAt: 1 } }).sort({ createdAt: -1 }).toArray()
   }
 
   async function rollback(actorId, correctionId, reason) {

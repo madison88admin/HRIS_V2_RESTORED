@@ -2847,6 +2847,41 @@ const getBulkDeliberationCountryFilter = async (countryOfEmployment) => {
   return { countryOfEmployment: normalizedCountry, filter: { employeeId: { $in: employeeIds } } }
 }
 
+const getBulkDeliberationReadiness = (evaluations) => {
+  const notUnderReview = evaluations.filter(pe => pe.status !== 'under-review')
+  if (notUnderReview.length) return { notUnderReview, notReady: [] }
+
+  const notReady = evaluations.filter(pe => {
+    const evaluatorCount = Number(pe.evaluatorCount) || 1
+    const submittedAt = [pe.supervisorRatedAt, pe.evaluator2RatedAt, pe.evaluator3RatedAt]
+    const allEvaluatorsSubmitted = evaluatorCount >= 1 && evaluatorCount <= 3 &&
+      submittedAt.slice(0, evaluatorCount).every(value => value != null)
+    const hrComplete = pe.scores?.adherenceCRR?.hr != null && pe.hrReviewedAt != null
+    try {
+      assertResolvedEvaluationComplete(pe, 'Management deliberation')
+      return !allEvaluatorsSubmitted || !hrComplete
+    } catch {
+      return true
+    }
+  })
+  return { notUnderReview, notReady }
+}
+
+const throwIfBulkDeliberationBlocked = ({ notUnderReview, notReady }) => {
+  if (notUnderReview.length) {
+    throw Object.assign(
+      new Error(`Cannot start bulk deliberation. ${notUnderReview.length} PE(s) are still in progress. All 1st-half/2nd-half Regular PEs must be in under-review status.`),
+      { status: 400 }
+    )
+  }
+  if (notReady.length) {
+    throw Object.assign(
+      new Error(`Cannot start bulk deliberation. ${notReady.length} PEs are not fully rated. All evaluators and HR must complete ratings.`),
+      { status: 400 }
+    )
+  }
+}
+
 export const countEligibleForBulkDeliberation = async (countryOfEmployment) => {
   try {
     const normalized = await getBulkDeliberationCountryFilter(countryOfEmployment)
@@ -2860,55 +2895,27 @@ export const countEligibleForBulkDeliberation = async (countryOfEmployment) => {
       evaluationType: { $in: ['1st-half', '2nd-half'] },
     })
 
-    // SECOND: Check if ALL active PEs are in under-review status
-    const notUnderReviewPEs = allActivePEs.filter(pe => pe.status !== 'under-review')
-    
-    if (notUnderReviewPEs.length > 0) {
+    const readiness = getBulkDeliberationReadiness(allActivePEs)
+    if (readiness.notUnderReview.length > 0) {
       // Some PEs are NOT in under-review (still in supervisor-rating, evaluator-review, etc.)
       return { 
         count: 0, 
         countryOfEmployment,
         blocked: true,
-        reason: `Cannot start bulk deliberation. ${notUnderReviewPEs.length} PE(s) are still in progress (not in under-review status). All 1st-half/2nd-half Regular PEs must reach under-review status first.`,
-        notReadyCount: notUnderReviewPEs.length,
+        reason: `Cannot start bulk deliberation. ${readiness.notUnderReview.length} PE(s) are still in progress (not in under-review status). All 1st-half/2nd-half Regular PEs must reach under-review status first.`,
+        notReadyCount: readiness.notUnderReview.length,
       }
     }
 
     // THIRD: Now check which under-review PEs are actually ready (all ratings + HR review complete)
-    const notWaitingPEs = allActivePEs.filter(pe => {
-      const evaluatorCount = Number(pe.evaluatorCount) || 1
-      
-      // Check all evaluators submitted
-      let allEvaluatorsSubmitted = false
-      if (evaluatorCount === 1) {
-        allEvaluatorsSubmitted = pe.supervisorRatedAt != null
-      } else if (evaluatorCount === 2) {
-        allEvaluatorsSubmitted = pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
-      } else if (evaluatorCount === 3) {
-        allEvaluatorsSubmitted = pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
-      }
-      
-      // Check HR reviewed
-      const hrComplete = (pe.scores?.adherenceCRR?.hr !== null && pe.scores?.adherenceCRR?.hr !== undefined) && pe.hrReviewedAt
-      let resolvedScoresComplete = true
-      try {
-        assertResolvedEvaluationComplete(pe, 'Management deliberation')
-      } catch {
-        resolvedScoresComplete = false
-      }
-      
-      // If not all submitted or HR not complete, it's not ready for deliberation
-      return !allEvaluatorsSubmitted || !hrComplete || !resolvedScoresComplete
-    })
-    
-    if (notWaitingPEs.length > 0) {
+    if (readiness.notReady.length > 0) {
       // Some PEs are under-review but NOT fully ready (missing ratings or HR review)
       return { 
         count: 0, 
         countryOfEmployment,
         blocked: true,
-        reason: `Cannot start bulk deliberation. ${notWaitingPEs.length} PE(s) in under-review are not fully rated. All evaluators and HR must complete their ratings.`,
-        notReadyCount: notWaitingPEs.length,
+        reason: `Cannot start bulk deliberation. ${readiness.notReady.length} PE(s) in under-review are not fully rated. All evaluators and HR must complete their ratings.`,
+        notReadyCount: readiness.notReady.length,
       }
     }
 
@@ -2933,91 +2940,48 @@ export const bulkStartDeliberation = async (userId, countryOfEmployment) => {
   try {
     const normalized = await getBulkDeliberationCountryFilter(countryOfEmployment)
     countryOfEmployment = normalized.countryOfEmployment
-    const countryFilter = normalized.filter
-    // FIRST: Find ALL active 1st-half/2nd-half Regular PEs
-    const allActivePEs = await PerformanceEvaluation.find({
-      ...countryFilter,
+    const filter = {
+      ...normalized.filter,
       status: { $nin: ['deliberation', 'acknowledged', 'completed', 'administratively-closed'] },
       classification: { $in: ['Regular', 'Rank & File'] },
       evaluationType: { $in: ['1st-half', '2nd-half'] },
-    })
-
-    // SECOND: Check if ALL active PEs are in under-review status
-    const notUnderReviewPEs = allActivePEs.filter(pe => pe.status !== 'under-review')
-    
-    if (notUnderReviewPEs.length > 0) {
-      throw Object.assign(
-        new Error(`Cannot start bulk deliberation. ${notUnderReviewPEs.length} PE(s) are still in progress. All 1st-half/2nd-half Regular PEs must be in under-review status.`),
-        { status: 400 }
-      )
     }
 
-    // THIRD: Check which under-review PEs are actually ready (all ratings + HR review complete)
-    const notWaitingPEs = allActivePEs.filter(pe => {
-      const evaluatorCount = Number(pe.evaluatorCount) || 1
-      
-      let allEvaluatorsSubmitted = false
-      if (evaluatorCount === 1) {
-        allEvaluatorsSubmitted = pe.supervisorRatedAt != null
-      } else if (evaluatorCount === 2) {
-        allEvaluatorsSubmitted = pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null
-      } else if (evaluatorCount === 3) {
-        allEvaluatorsSubmitted = pe.supervisorRatedAt != null && pe.evaluator2RatedAt != null && pe.evaluator3RatedAt != null
-      }
-      
-      const hrComplete = (pe.scores?.adherenceCRR?.hr !== null && pe.scores?.adherenceCRR?.hr !== undefined) && pe.hrReviewedAt
-      let resolvedScoresComplete = true
-      try {
-        assertResolvedEvaluationComplete(pe, 'Management deliberation')
-      } catch {
-        resolvedScoresComplete = false
-      }
-      
-      return !allEvaluatorsSubmitted || !hrComplete || !resolvedScoresComplete
-    })
-    
-    if (notWaitingPEs.length > 0) {
-      throw Object.assign(
-        new Error(`Cannot start bulk deliberation. ${notWaitingPEs.length} PE(s) are not fully rated. All evaluators and HR must complete ratings.`),
-        { status: 400 }
-      )
-    }
+    const session = await mongoose.startSession()
+    let pendingPEs = []
+    try {
+      await session.withTransaction(async () => {
+        pendingPEs = await PerformanceEvaluation.find(filter).session(session)
+        throwIfBulkDeliberationBlocked(getBulkDeliberationReadiness(pendingPEs))
 
-    // All PEs are ready - proceed
-    const pendingPEs = allActivePEs
+        for (const pe of pendingPEs) {
+          assertResolvedEvaluationComplete(pe, 'Management deliberation')
+          pe.status = 'deliberation'
+          pe.deliberationStartedAt = new Date()
+          pe.deliberationStartedBy = userId
+          await pe.save({ session })
+        }
+      }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary' })
+    } finally {
+      await session.endSession()
+    }
 
     if (pendingPEs.length === 0) {
       return { count: 0, updatedIds: [], countryOfEmployment }
     }
 
-    const updatedIds = []
-    let count = 0
-
+    const updatedIds = pendingPEs.map(pe => pe._id)
     for (const pe of pendingPEs) {
       try {
-        assertResolvedEvaluationComplete(pe, 'Management deliberation')
-
-        // Transition to deliberation
-        pe.status = 'deliberation'
-        pe.deliberationStartedAt = new Date()
-        pe.deliberationStartedBy = userId
-        await pe.save()
-
-        updatedIds.push(pe._id)
-        count++
-
-        // Send notifications for this PE
         const employee = await User.findById(pe.employeeId)
         const evaluatorIds = getAssignedEvaluatorIds(pe)
         const evaluators = await User.find({ _id: { $in: evaluatorIds } })
         const employeeName = getUserDisplayName(employee, 'Employee')
         const evaluationTypeLabel = getEvaluationTypeLabel(pe.evaluationType)
-
         const notificationRecipients = []
         if (employee) notificationRecipients.push({ user: employee, type: 'employee' })
         evaluators.forEach(evaluator => notificationRecipients.push({ user: evaluator, type: 'evaluator' }))
 
-        // Send emails to employee and evaluators
         for (const recipient of notificationRecipients) {
           if (recipient.user?.email) {
             sendEmail({
@@ -3025,46 +2989,43 @@ export const bulkStartDeliberation = async (userId, countryOfEmployment) => {
               subject: '[PE] Management Deliberation Started',
               html: buildSimpleEmailHtml({
                 title: 'Management Deliberation Started',
-                message: `Management deliberation has started for ${employeeName}'s ${evaluationTypeLabel} performance evaluation. You will be notified when the deliberation is confirmed.`,
-                 buttonLink: recipient.type === 'employee'
-                   ? '/employee/performance'
-                   : getPerformanceLinkForUser(recipient.user),
+                message: "Management deliberation has started for " + employeeName + "'s " + evaluationTypeLabel + " performance evaluation. You will be notified when the deliberation is confirmed.",
+                buttonLink: recipient.type === 'employee'
+                  ? '/employee/performance'
+                  : getPerformanceLinkForUser(recipient.user),
               }),
             }).catch(err =>
-              logger.error(`PE bulk deliberation start email error for ${recipient.type}: ${err.message}`)
+              logger.error("PE bulk deliberation start email error for " + recipient.type + ": " + err.message)
             )
           }
         }
 
-        // Send in-app notifications to employee and evaluators
         for (const recipient of notificationRecipients) {
           await createNotificationSafe({
             userId: recipient.user._id,
             type: 'pe_deliberation_started',
             title: 'Management Deliberation Started',
-            message: `Management deliberation has started for ${employeeName}'s ${evaluationTypeLabel} evaluation.`,
-             link: recipient.type === 'employee'
-               ? '/employee/performance'
-               : getPerformanceLinkForUser(recipient.user),
+            message: "Management deliberation has started for " + employeeName + "'s " + evaluationTypeLabel + " evaluation.",
+            link: recipient.type === 'employee'
+              ? '/employee/performance'
+              : getPerformanceLinkForUser(recipient.user),
             eventKey: buildNotificationEventKey('pe_deliberation_started', pe._id),
           }).catch(err =>
-            logger.error(`PE bulk deliberation start in-app notification error for ${recipient.type}: ${err.message}`)
+            logger.error("PE bulk deliberation start in-app notification error for " + recipient.type + ": " + err.message)
           )
         }
       } catch (error) {
-        logger.error(`Failed to start deliberation for PE ${pe._id}: ${error.message}`)
-        // Continue with next PE
+        logger.error("Bulk deliberation notification error for PE " + pe._id + ": " + error.message)
       }
     }
 
-    logger.info(`Bulk deliberation started for ${count} PEs by user ${userId}`)
-    return { count, updatedIds, countryOfEmployment }
+    logger.info("Bulk deliberation started for " + pendingPEs.length + " PEs by user " + userId)
+    return { count: pendingPEs.length, updatedIds, countryOfEmployment }
   } catch (error) {
-    logger.error(`bulkStartDeliberation error: ${error.message}`)
+    logger.error("bulkStartDeliberation error: " + error.message)
     throw error
   }
 }
-
 /**
  * Marks a deliberation-stage discussion as done.
  * Only HR/Admin or assigned evaluators can mark it done.

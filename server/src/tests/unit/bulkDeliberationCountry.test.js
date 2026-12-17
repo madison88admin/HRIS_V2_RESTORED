@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   evaluationFind: vi.fn(),
   userDistinct: vi.fn(),
+  startSession: vi.fn(),
 }))
+
+vi.mock('mongoose', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, default: { ...actual.default, startSession: mocks.startSession } }
+})
 
 vi.mock('../../modules/performance/performanceEvaluation.model.js', () => ({
   default: { find: mocks.evaluationFind },
@@ -20,7 +26,13 @@ describe('bulk deliberation country scope', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.userDistinct.mockResolvedValue(['employee-in-country'])
-    mocks.evaluationFind.mockResolvedValue([])
+    const query = Promise.resolve([])
+    query.session = vi.fn().mockReturnValue(query)
+    mocks.evaluationFind.mockReturnValue(query)
+    mocks.startSession.mockResolvedValue({
+      withTransaction: vi.fn(async (callback) => callback()),
+      endSession: vi.fn(),
+    })
   })
 
   it('rejects a missing or unsupported country before reading users or evaluations', async () => {
@@ -57,5 +69,27 @@ describe('bulk deliberation country scope', () => {
     expect(mocks.evaluationFind).toHaveBeenCalledWith(expect.objectContaining({
       employeeId: { $in: ['employee-in-country'] },
     }))
+    expect(mocks.startSession).toHaveBeenCalledOnce()
+  })
+
+  it('blocks preview and bulk start on the same incomplete ratings', async () => {
+    const evaluation = {
+      status: 'under-review',
+      classification: 'Regular',
+      evaluationType: '1st-half',
+      evaluatorCount: 1,
+      supervisorRatedAt: new Date(),
+      scores: { adherenceCRR: { hr: 8 } },
+      hrReviewedAt: new Date(),
+      isLeadershipRole: false,
+      evaluator2Scores: {},
+      evaluator3Scores: {},
+    }
+    const query = Promise.resolve([evaluation])
+    query.session = vi.fn().mockReturnValue(query)
+    mocks.evaluationFind.mockReturnValue(query)
+
+    await expect(countEligibleForBulkDeliberation('Taiwan')).resolves.toMatchObject({ count: 0, blocked: true, notReadyCount: 1 })
+    await expect(bulkStartDeliberation('hr-user', 'Taiwan')).rejects.toMatchObject({ status: 400 })
   })
 })
