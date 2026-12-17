@@ -3105,6 +3105,7 @@ export default function AdminPerformance() {
       <>
       {/* Filters */}
       <FiltersBar
+        compact
         onReset={() => {
           setStatusFilter('');
           setTypeFilter('');
@@ -3117,13 +3118,13 @@ export default function AdminPerformance() {
         onRefresh={() => fetchPEs()}
         isLoading={loading || refreshingPEs}
         leftContent={
-          <Button variant="primary" size="sm" onClick={handleBulkStartDeliberation}>
+          <Button variant="primary" size="sm" className="px-2" onClick={handleBulkStartDeliberation}>
             Start Bulk Deliberation
           </Button>
         }
       >
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500 flex-shrink-0">Search</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-xs text-gray-500 flex-shrink-0">Search</span>
           <div className="relative">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
               <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -3136,16 +3137,17 @@ export default function AdminPerformance() {
               placeholder="Search employee or evaluator..."
               value={peSearch}
               onChange={(e) => setPeSearch(e.target.value)}
-className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
+              className="w-48 h-8 pl-9 pr-2 py-1 text-xs border border-gray-200 rounded-md bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-accent"
             />
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Status</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-xs text-gray-500">Status</span>
           <Select
             label=""
             name="peStatus"
             value={statusFilter}
+            className="w-[106px] !h-8 !text-xs !px-2 !pr-6"
             onChange={(e) => {
               setStatusFilter(e.target.value);
               setPage(1);
@@ -3165,12 +3167,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
             ]}
           />
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Department</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-xs text-gray-500">Department</span>
           <Select
             label=""
             name="peDepartment"
             value={peDepartment}
+            className="w-[138px] !h-8 !text-xs !px-2 !pr-6"
             onChange={(e) => {
               setPeDepartment(e.target.value);
               setPage(1);
@@ -3182,12 +3185,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Location</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-xs text-gray-500">Location</span>
           <Select
             label=""
             name="peCountryOfEmployment"
             value={peCountry}
+            className="w-[112px] !h-8 !text-xs !px-2 !pr-6"
             onChange={(e) => {
               setPeCountry(e.target.value);
               setPage(1);
@@ -3199,12 +3203,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Role</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-xs text-gray-500">Role</span>
           <Select
             label=""
             name="peRole"
             value={peRole}
+            className="w-[92px] !h-8 !text-xs !px-2 !pr-6"
             onChange={(e) => {
               setPeRole(e.target.value);
               setPage(1);
@@ -3217,12 +3222,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Classification</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-xs text-gray-500">Classification</span>
           <Select
             label=""
             name="peClassification"
             value={peClassification}
+            className="w-[124px] !h-8 !text-xs !px-2 !pr-6"
             onChange={(e) => {
               setPeClassification(e.target.value);
               setPage(1);
@@ -3235,12 +3241,13 @@ className="w-72 pl-10 pr-3 py-1.5 text-sm border border-gray-200 rounded-md bg-w
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Type</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-xs text-gray-500">Type</span>
           <Select
             label=""
             name="peType"
             value={typeFilter}
+            className="w-[98px] !h-8 !text-xs !px-2 !pr-6"
             onChange={(e) => {
               setTypeFilter(e.target.value);
               setPage(1);
