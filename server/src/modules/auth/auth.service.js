@@ -239,6 +239,7 @@ export const login = async (email, password) => {
         isVerified: user.isVerified,
         isActive: user.isActive,
         status: user.status,
+        countryOfEmployment: user.countryOfEmployment || null,
         personalInfo: {
           firstName: user.personalInfo?.firstName || '',
           lastName: user.personalInfo?.lastName || '',
