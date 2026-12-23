@@ -2867,6 +2867,42 @@ const getBulkDeliberationReadiness = (evaluations) => {
   return { notUnderReview, notReady }
 }
 
+const summarizeBulkDeliberationBlocker = (pe, blockerType) => {
+  const employee = pe.employeeId && typeof pe.employeeId === 'object' ? pe.employeeId : null
+  const employeeName = [employee?.personalInfo?.firstName, employee?.personalInfo?.lastName]
+    .filter(Boolean)
+    .join(' ')
+    .trim() || 'Employee name unavailable'
+
+  let reason
+  if (blockerType === 'not-under-review') {
+    reason = 'Complete the current evaluation step before deliberation.'
+  } else {
+    const evaluatorCount = Number(pe.evaluatorCount) || 1
+    const ratedAt = [pe.supervisorRatedAt, pe.evaluator2RatedAt, pe.evaluator3RatedAt]
+    const pendingRatings = ratedAt
+      .slice(0, evaluatorCount)
+      .flatMap((submittedAt, index) => submittedAt ? [] : [index === 0 ? 'Supervisor rating' : `Evaluator ${index + 1} rating`])
+    if (pe.scores?.adherenceCRR?.hr == null || !pe.hrReviewedAt) pendingRatings.push('HR review')
+    try {
+      assertResolvedEvaluationComplete(pe, 'Management deliberation')
+    } catch {
+      pendingRatings.push('Required factor scores')
+    }
+    reason = pendingRatings.length ? `Pending: ${[...new Set(pendingRatings)].join(', ')}.` : 'Required ratings are incomplete.'
+  }
+
+  return {
+    id: String(pe._id),
+    employeeName,
+    evaluationType: pe.evaluationType,
+    status: pe.status,
+    periodFrom: pe.periodFrom,
+    periodTo: pe.periodTo,
+    reason,
+  }
+}
+
 const throwIfBulkDeliberationBlocked = ({ notUnderReview, notReady }) => {
   if (notUnderReview.length) {
     throw Object.assign(
@@ -2888,12 +2924,15 @@ export const countEligibleForBulkDeliberation = async (countryOfEmployment) => {
     countryOfEmployment = normalized.countryOfEmployment
     const countryFilter = normalized.filter
     // FIRST: Find ALL active 1st-half/2nd-half Regular PEs (any status except completed/acknowledged/deliberation)
-    const allActivePEs = await PerformanceEvaluation.find({
+    const activePEQuery = PerformanceEvaluation.find({
       ...countryFilter,
       status: { $nin: ['deliberation', 'acknowledged', 'completed', 'administratively-closed'] },
       classification: { $in: ['Regular', 'Rank & File'] },
       evaluationType: { $in: ['1st-half', '2nd-half'] },
     })
+    const allActivePEs = await (typeof activePEQuery.populate === 'function'
+      ? activePEQuery.populate('employeeId', 'personalInfo.firstName personalInfo.lastName')
+      : activePEQuery)
 
     const readiness = getBulkDeliberationReadiness(allActivePEs)
     if (readiness.notUnderReview.length > 0) {
@@ -2904,6 +2943,8 @@ export const countEligibleForBulkDeliberation = async (countryOfEmployment) => {
         blocked: true,
         reason: `Cannot start bulk deliberation. ${readiness.notUnderReview.length} PE(s) are still in progress (not in under-review status). All 1st-half/2nd-half Regular PEs must reach under-review status first.`,
         notReadyCount: readiness.notUnderReview.length,
+        blockerType: 'not-under-review',
+        blockingEvaluations: readiness.notUnderReview.map(pe => summarizeBulkDeliberationBlocker(pe, 'not-under-review')),
       }
     }
 
@@ -2916,6 +2957,8 @@ export const countEligibleForBulkDeliberation = async (countryOfEmployment) => {
         blocked: true,
         reason: `Cannot start bulk deliberation. ${readiness.notReady.length} PE(s) in under-review are not fully rated. All evaluators and HR must complete their ratings.`,
         notReadyCount: readiness.notReady.length,
+        blockerType: 'incomplete-ratings',
+        blockingEvaluations: readiness.notReady.map(pe => summarizeBulkDeliberationBlocker(pe, 'incomplete-ratings')),
       }
     }
 

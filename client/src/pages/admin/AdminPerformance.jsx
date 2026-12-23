@@ -168,6 +168,21 @@ const resolveFactorScore = (row, key) => {
       : (row?.scores?.[key]?.hr ?? row?.scores?.[key]?.supervisor ?? 0)
 }
 
+const formatBulkEvaluationPeriod = (from, to) => {
+  if (!from || !to) return 'Period unavailable';
+  const formatPart = (value) => new Date(value).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  return `${formatPart(from)} – ${formatPart(to)}`;
+};
+
+const formatBulkEvaluationStatus = (value) => String(value || 'Unknown')
+  .split('-')
+  .map((part) => part ? `${part[0].toUpperCase()}${part.slice(1)}` : part)
+  .join(' ');
+
 const computeManagerTotal = (row) => {
   try {
     // If HR has set a deliberation score (override), use that instead of recalculating
@@ -515,6 +530,8 @@ export default function AdminPerformance() {
   const [eligiblePECount, setEligiblePECount] = useState(0);
   const [bulkDeliberationCountry, setBulkDeliberationCountry] = useState('');
   const [reviewedBulkDeliberationCountry, setReviewedBulkDeliberationCountry] = useState('');
+  const [bulkDeliberationBlockers, setBulkDeliberationBlockers] = useState([]);
+  const [bulkDeliberationBlockerMessage, setBulkDeliberationBlockerMessage] = useState('');
   const [checkingBulkDeliberation, setCheckingBulkDeliberation] = useState(false);
   const [isFormDirty, setIsFormDirty] = useState(false);
 
@@ -1468,6 +1485,8 @@ export default function AdminPerformance() {
   const handleBulkStartDeliberation = async () => {
     setBulkDeliberationCountry('');
     setReviewedBulkDeliberationCountry('');
+    setBulkDeliberationBlockers([]);
+    setBulkDeliberationBlockerMessage('');
     setShowBulkDeliberationCountryPicker(true);
   };
 
@@ -1485,6 +1504,8 @@ export default function AdminPerformance() {
         params: { countryOfEmployment: selectedCountry },
       });
       const result = res.data?.data ?? res.data;
+      setBulkDeliberationBlockers([]);
+      setBulkDeliberationBlockerMessage('');
       
       if (result.count === 0) {
         setToast({
@@ -1500,10 +1521,13 @@ export default function AdminPerformance() {
       setConfirmBulkDeliberation(true);
     } catch (err) {
       const errMsg = err?.response?.data?.error || err?.response?.data?.message || 'Failed to check eligible PEs for deliberation';
-      setToast({
-        message: errMsg,
-        type: 'error',
-      });
+      const blockingEvaluations = err?.response?.data?.details?.blockingEvaluations;
+      if (Array.isArray(blockingEvaluations) && blockingEvaluations.length) {
+        setBulkDeliberationBlockers(blockingEvaluations);
+        setBulkDeliberationBlockerMessage(errMsg);
+      } else {
+        setToast({ message: errMsg, type: 'error' });
+      }
     } finally {
       setCheckingBulkDeliberation(false);
     }
@@ -5877,11 +5901,42 @@ export default function AdminPerformance() {
             label="Country of Employment"
             name="bulkDeliberationCountry"
             value={bulkDeliberationCountry}
-            onChange={(event) => setBulkDeliberationCountry(event.target.value)}
+            onChange={(event) => {
+              setBulkDeliberationCountry(event.target.value);
+              setBulkDeliberationBlockers([]);
+              setBulkDeliberationBlockerMessage('');
+            }}
             placeholder="Select a country"
             isRequired
             options={BULK_DELIBERATION_COUNTRIES.map((country) => ({ value: country, label: country }))}
           />
+          {bulkDeliberationBlockers.length > 0 ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3" role="alert">
+              <div className="mb-2">
+                <p className="text-sm font-semibold text-amber-950">Deliberation is blocked</p>
+                <p className="mt-1 text-xs leading-5 text-amber-900">{bulkDeliberationBlockerMessage}</p>
+              </div>
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {bulkDeliberationBlockers.map((evaluation) => (
+                  <div key={evaluation.id} className="rounded-md border border-amber-200/80 bg-white px-3 py-2.5">
+                    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                      <div>
+                        <p className="text-[13px] font-semibold text-slate-900">{evaluation.employeeName}</p>
+                        <p className="mt-0.5 text-xs text-slate-600">
+                          {formatEvaluationTypeLabel(evaluation.evaluationType)} · {formatBulkEvaluationPeriod(evaluation.periodFrom, evaluation.periodTo)}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        {formatBulkEvaluationStatus(evaluation.status)}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs leading-4 text-amber-900">{evaluation.reason}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] text-amber-900">Complete the listed steps, then review the country again.</p>
+            </div>
+          ) : null}
         </div>
       </Modal>
       <ConfirmDialog

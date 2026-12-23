@@ -92,4 +92,36 @@ describe('bulk deliberation country scope', () => {
     await expect(countEligibleForBulkDeliberation('Taiwan')).resolves.toMatchObject({ count: 0, blocked: true, notReadyCount: 1 })
     await expect(bulkStartDeliberation('hr-user', 'Taiwan')).rejects.toMatchObject({ status: 400 })
   })
+
+  it('returns a concise list of evaluations that are not yet under review', async () => {
+    const evaluation = {
+      _id: 'pe-123',
+      employeeId: { personalInfo: { firstName: 'Test', lastName: 'Employee' } },
+      status: 'supervisor-rating',
+      classification: 'Regular',
+      evaluationType: '1st-half',
+      periodFrom: new Date('2026-01-01T00:00:00.000Z'),
+      periodTo: new Date('2026-06-30T00:00:00.000Z'),
+      evaluatorCount: 1,
+    }
+    const query = Promise.resolve([evaluation])
+    query.session = vi.fn().mockReturnValue(query)
+    mocks.evaluationFind.mockReturnValue(query)
+
+    const result = await countEligibleForBulkDeliberation('Taiwan')
+
+    expect(result).toMatchObject({
+      blocked: true,
+      blockerType: 'not-under-review',
+      blockingEvaluations: [{
+        id: 'pe-123',
+        employeeName: 'Test Employee',
+        evaluationType: '1st-half',
+        status: 'supervisor-rating',
+        reason: 'Complete the current evaluation step before deliberation.',
+      }],
+    })
+    expect(result.blockingEvaluations[0].periodFrom).toEqual(evaluation.periodFrom)
+    expect(result.blockingEvaluations[0].periodTo).toEqual(evaluation.periodTo)
+  })
 })

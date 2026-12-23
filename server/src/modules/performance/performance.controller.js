@@ -402,7 +402,8 @@ export const countEligibleForBulkDeliberationController =
           error: result.reason,
           details: {
             notReadyCount: result.notReadyCount,
-            notReadyStatuses: result.notReadyStatuses,
+            blockerType: result.blockerType,
+            blockingEvaluations: result.blockingEvaluations ?? [],
           }
         })
       }
