@@ -105,4 +105,39 @@ describe('Admin Employee Records country mapping', () => {
     expect(screen.getByRole('button', { name: 'Map Country (1)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument();
   });
+
+  it('requires confirmation to archive and calls the protected archive route', async () => {
+    render(<Employees />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    expect(await screen.findByText(/PE records are preserved, and no email or notification is sent/)).toBeInTheDocument();
+    expect(mockPatch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Archive' }));
+    await waitFor(() => {
+      expect(mockPatch).toHaveBeenCalledWith(`/employees/${employee._id}/archive`);
+    });
+  });
+
+  it('can include archived employees and offers an unarchive confirmation', async () => {
+    const archivedEmployee = { ...employee, isArchived: true };
+    mockGet.mockImplementation((url, options) => {
+      if (url === '/employees') {
+        return Promise.resolve({
+          data: { data: { employees: options?.params?.includeArchived ? [archivedEmployee] : [], pagination: {}, meta: { departments: [] } } },
+        });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+    render(<Employees />);
+
+    fireEvent.click(await screen.findByLabelText('Include archived'));
+    const unarchive = await screen.findByRole('button', { name: 'Unarchive' });
+    fireEvent.click(unarchive);
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm Unarchive' }));
+
+    await waitFor(() => {
+      expect(mockPatch).toHaveBeenCalledWith(`/employees/${employee._id}/unarchive`);
+    });
+  });
 });

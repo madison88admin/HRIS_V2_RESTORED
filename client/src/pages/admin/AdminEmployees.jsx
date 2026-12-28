@@ -40,6 +40,7 @@ export default function Employees() {
   const [filterDept, setFilterDept] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [employmentType, setEmploymentType] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [departments, setDepartments] = useState([]);
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState('desc');
@@ -71,6 +72,8 @@ export default function Employees() {
   const [isTerminateModalOpen, setIsTerminateModalOpen] = useState(false);
   const [terminateEmployee, setTerminateEmployeeTarget] = useState(null);
   const [isTerminating, setIsTerminating] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState(null);
+  const [isArchiveSaving, setIsArchiveSaving] = useState(false);
 
   const getEmployeeName = (employee) => {
     const firstName = employee?.personalInfo?.firstName || '';
@@ -147,6 +150,7 @@ export default function Employees() {
     ...(filterDept && { department: filterDept }),
     ...(filterStatus && { status: filterStatus }),
     ...(employmentType && { employmentType }),
+    ...(showArchived && { includeArchived: true }),
     page,
     limit: 10,
     sortBy,
@@ -363,6 +367,30 @@ export default function Employees() {
     }
   };
 
+  const handleArchiveToggle = async () => {
+    if (!archiveTarget?._id) return;
+    const action = archiveTarget.isArchived ? 'unarchive' : 'archive';
+    try {
+      setIsArchiveSaving(true);
+      await api.patch(`/employees/${archiveTarget._id}/${action}`);
+      setArchiveTarget(null);
+      await fetchEmployees();
+      setToast({
+        message: action === 'archive'
+          ? 'Employee archived. Account access is disabled; PE history is preserved and excluded from bulk deliberation.'
+          : 'Employee unarchived. Their previous account access state was restored.',
+        type: 'success',
+      });
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.error || `Failed to ${action} employee.`,
+        type: 'error',
+      });
+    } finally {
+      setIsArchiveSaving(false);
+    }
+  };
+
   // State for inline status change from the detail modal sidebar
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
@@ -439,7 +467,7 @@ export default function Employees() {
       return;
     }
     fetchEmployees();
-  }, [search, filterDept, filterStatus, employmentType, page, sortBy, sortOrder]);
+  }, [search, filterDept, filterStatus, employmentType, showArchived, page, sortBy, sortOrder]);
 
   useEffect(() => {
     setPage(1);
@@ -620,6 +648,19 @@ export default function Employees() {
             ]}
           />
         </div>
+
+        <label className="inline-flex items-center gap-2 text-sm text-gray-600">
+          <input
+            type="checkbox"
+            checked={showArchived}
+            onChange={(event) => {
+              setShowArchived(event.target.checked);
+              setPage(1);
+            }}
+            className="h-4 w-4 rounded border-gray-300 text-brand-accent focus:ring-brand-accent"
+          />
+          Include archived
+        </label>
       </FiltersBar>
 
       {error ? <p className="text-sm text-red-600 mb-3">{error}</p> : null}
@@ -719,12 +760,21 @@ export default function Employees() {
                         <Button size="sm" variant="ghost" onClick={() => openDetail(emp)}>
                           View
                         </Button>
-                        {emp.status !== 'terminated' ? (
+                        {emp.isArchived ? (
+                          <Button size="sm" variant="action-blue" onClick={() => setArchiveTarget(emp)}>
+                            Unarchive
+                          </Button>
+                        ) : (
+                          <Button size="sm" variant="ghost" onClick={() => setArchiveTarget(emp)}>
+                            Archive
+                          </Button>
+                        )}
+                        {!emp.isArchived && emp.status !== 'terminated' ? (
                           <Button size="sm" variant={emp.status === 'active' ? 'danger-outline' : 'action-blue'} onClick={() => openStatusModal(emp)}>
                             {emp.status === 'active' ? 'Deactivate' : emp.status === 'on-leave' ? 'Return' : 'Activate'}
                           </Button>
                         ) : null}
-                        {emp.status === 'active' ? (
+                        {!emp.isArchived && emp.status === 'active' ? (
                           <Button size="sm" variant="pdf" onClick={() => openTerminateModal(emp)}>
                             Terminate
                           </Button>
@@ -786,6 +836,42 @@ export default function Employees() {
           />
           <p className="text-xs text-gray-500">Only the country field will be changed. The update is recorded in the HRIS activity log.</p>
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(archiveTarget)}
+        onClose={() => !isArchiveSaving && setArchiveTarget(null)}
+        title={archiveTarget?.isArchived ? 'Unarchive Employee' : 'Archive Employee'}
+        size="sm"
+      >
+        {archiveTarget ? (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              {archiveTarget.isArchived ? 'Restore' : 'Archive'} the account for{' '}
+              <strong>{getEmployeeName(archiveTarget)}</strong>?
+            </p>
+            <div className={`rounded-lg border p-3 ${archiveTarget.isArchived ? 'border-blue-200 bg-blue-50' : 'border-amber-200 bg-amber-50'}`}>
+              <p className={`text-sm ${archiveTarget.isArchived ? 'text-blue-800' : 'text-amber-900'}`}>
+                {archiveTarget.isArchived
+                  ? 'Unarchive restores the account’s previous access state and returns the employee to active workflows.'
+                  : 'Archiving disables sign-in and removes the employee from active bulk deliberation. Their PE records are preserved, and no email or notification is sent.'}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setArchiveTarget(null)} isDisabled={isArchiveSaving}>
+                Cancel
+              </Button>
+              <Button
+                variant={archiveTarget.isArchived ? 'primary' : 'danger'}
+                onClick={handleArchiveToggle}
+                isLoading={isArchiveSaving}
+                isDisabled={isArchiveSaving}
+              >
+                {archiveTarget.isArchived ? 'Confirm Unarchive' : 'Confirm Archive'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Modal>
 
       <ConfirmDialog
