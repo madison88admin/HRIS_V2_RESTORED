@@ -64,6 +64,12 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Soft archive keeps the employee and PE history while removing the account
+    // from active workflows. Archive operations are silent (no employee email).
+    isArchived: { type: Boolean, default: false, index: true },
+    archivedAt: Date,
+    archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    archivedPreviousIsActive: Boolean,
     terminatedAt: Date,
 
     // Employment Info (canonical)

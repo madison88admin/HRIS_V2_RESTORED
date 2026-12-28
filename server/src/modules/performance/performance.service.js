@@ -2843,7 +2843,12 @@ const getBulkDeliberationCountryFilter = async (countryOfEmployment) => {
     throw Object.assign(new Error('Select a valid country of employment before continuing.'), { status: 400 })
   }
 
-  const employeeIds = await User.distinct('_id', { countryOfEmployment: normalizedCountry })
+  // Archived employees retain their PE history but are excluded from the
+  // active country deliberation cohort.
+  const employeeIds = await User.distinct('_id', {
+    countryOfEmployment: normalizedCountry,
+    isArchived: { $ne: true },
+  })
   return { countryOfEmployment: normalizedCountry, filter: { employeeId: { $in: employeeIds } } }
 }
 

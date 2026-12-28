@@ -124,6 +124,11 @@ export const getEmployees = async (query = {}) => {
         { isFormerEmployee: true }
       ]
     };
+    // Archived records are hidden from the active employee list by default.
+    // HR can request them explicitly for audit/history with includeArchived=true.
+    if (String(query.includeArchived).toLowerCase() !== 'true') {
+      filter.isArchived = { $ne: true };
+    }
 
     if (department && department !== 'All Departments') {
       filter.$and = [

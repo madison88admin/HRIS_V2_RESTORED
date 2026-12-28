@@ -31,6 +31,21 @@ router.patch(
   employeeController.updateEmployeeStatusController
 );
 
+// Soft archive preserves employee and performance history; it does not send notifications.
+router.patch(
+  '/:id/archive',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  employeeController.archiveEmployeeController
+);
+
+router.patch(
+  '/:id/unarchive',
+  verifyToken,
+  requireRole(['admin', 'super-admin', 'hr']),
+  employeeController.unarchiveEmployeeController
+);
+
 // Document routes — all before /:id catch-all
 router.get(
   '/:id/documents',

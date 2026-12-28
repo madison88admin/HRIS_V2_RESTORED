@@ -332,6 +332,53 @@ export const updateEmployeeStatusController = async (req, res, next) => {
   }
 };
 
+// Archive is deliberately separate from termination: it blocks sign-in and
+// active workflows, but preserves the employee record and all PE history.
+// This action emits an audit log only; it does not email or notify the employee.
+export const archiveEmployeeController = async (req, res, next) => {
+  try {
+    const employee = await User.findById(req.params.id);
+    if (!employee) return res.status(404).json({ error: 'Employee not found' });
+    if (employee.isArchived) {
+      return res.status(200).json({ success: true, message: 'Employee is already archived', data: employee });
+    }
+
+    employee.archivedPreviousIsActive = employee.isActive === true;
+    employee.isArchived = true;
+    employee.archivedAt = new Date();
+    employee.archivedBy = req.user.id;
+    employee.isActive = false;
+    await employee.save();
+
+    await logActivity(req, `Archived employee account: ${employee.email}`, 'employee', employee._id);
+    return res.status(200).json({ success: true, message: 'Employee archived; history preserved', data: employee });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const unarchiveEmployeeController = async (req, res, next) => {
+  try {
+    const employee = await User.findById(req.params.id);
+    if (!employee) return res.status(404).json({ error: 'Employee not found' });
+    if (!employee.isArchived) {
+      return res.status(200).json({ success: true, message: 'Employee is not archived', data: employee });
+    }
+
+    employee.isActive = employee.archivedPreviousIsActive === true;
+    employee.isArchived = false;
+    employee.archivedAt = undefined;
+    employee.archivedBy = undefined;
+    employee.archivedPreviousIsActive = undefined;
+    await employee.save();
+
+    await logActivity(req, `Unarchived employee account: ${employee.email}`, 'employee', employee._id);
+    return res.status(200).json({ success: true, message: 'Employee unarchived; prior access state restored', data: employee });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ─── Document Controllers ────────────────────────────────────────────────────
 
 const upload = multer({ storage: multer.memoryStorage() });

@@ -46,7 +46,10 @@ describe('bulk deliberation country scope', () => {
     const result = await countEligibleForBulkDeliberation('Philippines')
 
     expect(result).toMatchObject({ count: 0, countryOfEmployment: 'Philippines', blocked: false })
-    expect(mocks.userDistinct).toHaveBeenCalledWith('_id', { countryOfEmployment: 'Philippines' })
+    expect(mocks.userDistinct).toHaveBeenCalledWith('_id', {
+      countryOfEmployment: 'Philippines',
+      isArchived: { $ne: true },
+    })
     expect(mocks.evaluationFind).toHaveBeenCalledWith(expect.objectContaining({
       employeeId: { $in: ['employee-in-country'] },
       classification: { $in: ['Regular', 'Rank & File'] },
@@ -58,14 +61,20 @@ describe('bulk deliberation country scope', () => {
     const result = await countEligibleForBulkDeliberation('  pHiLiPpInEs  ')
 
     expect(result).toMatchObject({ countryOfEmployment: 'Philippines' })
-    expect(mocks.userDistinct).toHaveBeenCalledWith('_id', { countryOfEmployment: 'Philippines' })
+    expect(mocks.userDistinct).toHaveBeenCalledWith('_id', {
+      countryOfEmployment: 'Philippines',
+      isArchived: { $ne: true },
+    })
   })
 
   it('applies the same country scope to the start operation', async () => {
     const result = await bulkStartDeliberation('hr-user', '  tAiWaN  ')
 
     expect(result).toMatchObject({ count: 0, updatedIds: [], countryOfEmployment: 'Taiwan' })
-    expect(mocks.userDistinct).toHaveBeenCalledWith('_id', { countryOfEmployment: 'Taiwan' })
+    expect(mocks.userDistinct).toHaveBeenCalledWith('_id', {
+      countryOfEmployment: 'Taiwan',
+      isArchived: { $ne: true },
+    })
     expect(mocks.evaluationFind).toHaveBeenCalledWith(expect.objectContaining({
       employeeId: { $in: ['employee-in-country'] },
     }))
